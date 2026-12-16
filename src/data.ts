@@ -89,6 +89,11 @@ export function eraRange(era: Era): string {
   return "2020–2025";
 }
 
+/** Display label for an era. The 1990s era is shown as "Pioneers". */
+export function eraLabel(era: Era): string {
+  return era === "1990s" ? "Pioneers" : era;
+}
+
 export function byEra(era: Era): Inductee[] {
   return inductees.filter((k) => eraOf(k.year) === era);
 }

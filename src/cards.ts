@@ -3,6 +3,7 @@ import {
   cardFile,
   countryNames,
   data,
+  eraLabel,
   eraOf,
   flagImage,
   inductees,
@@ -49,7 +50,7 @@ export function mountCards(root: HTMLElement): void {
   for (const name of ERAS) {
     const opt = document.createElement("option");
     opt.value = name;
-    opt.textContent = name;
+    opt.textContent = eraLabel(name);
     era.append(opt);
   }
   const sort = page.querySelector("[data-sort]") as HTMLSelectElement;

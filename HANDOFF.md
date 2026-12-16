@@ -2,14 +2,13 @@
 
 This is a static site for the Women's Goalkeeper Hall of Fame: 36 inductees, one a year, from Annie Hastie in 1990 through Hedvig Lindahl in 2025. It is meant to be handed to someone who does not have the machine it was built on. Everything needed is in this folder. The only outside pieces are public npm packages, pinned in `package-lock.json`.
 
-Four views, switched by the hash in the URL:
+Three views, switched by the hash in the URL (the world map is no longer a tab; it is an exhibit inside the hall):
 
 - `#/hall` — first-person walk through a winding gallery
-- `#/map` — world map shaded by how many inductees come from each country
 - `#/timeline` — one stop per year, 1990–2025
 - `#/cards` — the real card fronts, which flip to the real backs, with country, caps, weighted cap total, accomplishments, and a bio link
 
-Sort and filter live on the card grid (country, era, caps, WCT). One JSON file feeds all four views.
+Sort and filter live on the card grid (country, era, caps, WCT). One JSON file feeds every view.
 
 ## Design rules
 
@@ -136,6 +135,19 @@ The gallery is one winding path. Two places are left empty on purpose, with no s
 To add a room later, build the exhibits inside that volume (or lengthen the branch and add its points to the corridor list). Do not put a "coming soon" sign in the empty space. Give it a real label only when the exhibit exists. Keep the main gallery hung at `FRAME_GAP` so the new room does not open a dead stretch between cards.
 
 The path itself is `centerPath` / `derivPath` in `src/hall.ts`: a gentle S, lobby wide for the first few meters, then a corridor about 4.8 m across. Plaques for the title and the weighted-cap note sit on the lobby walls, off the centerline.
+
+## Changes after this handoff (December 2026)
+
+All requested by Billy.
+
+- Fullscreen button in the header. It uses the Fullscreen API (including the `webkit` prefix), works inside the iframe, exits with the button or Esc, and is hidden when the API is unavailable.
+- The world map is a framed exhibit in the short reserved branch off the right wall (`FUTURE_BRANCHES`). Clicking it opens the interactive map overlay. The Map tab is gone.
+- The weighted-caps explanation sign was removed from the lobby.
+- The "Women's Goalkeeper Hall of Fame" title sits above the entrance doors in clean spaced museum lettering (Teko), dark ink on the cream wall with a thin rule and one short orange rule.
+- Closed glass entrance doors with thin dark metal frames and push bars stand behind the visitor's start. The visitor cannot walk through them; a barrier just inside keeps the camera off the glass. Billy asked for these glass doors, which is an exception to the older "no glass" design note.
+- The name plaques under the framed cards were removed because the card art already shows each name.
+- A friendly cartoon host in a red jacket stands in the lobby on the right, near the entrance, with a gentle idle bob and a wave when the visitor is near. Walking near or clicking the host shows a welcome speech bubble. The host has collision. Billy asked for this figure, an exception to the older "no human figures" note.
+- The 1990s era is labeled "Pioneers" everywhere it is shown: the era sign in the hall, the era headings in the Inductees list, and the era filter on the Cards page. The small print under the hall sign still reads "1990–1999". 2000s, 2010s, and 2020s are unchanged. The mapping lives in `eraLabel()` in `src/data.ts`; the internal era key stays `"1990s"`.
 
 ## Loose ends
 
