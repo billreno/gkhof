@@ -159,3 +159,9 @@ All requested by Billy.
 ## What not to add back
 
 The hall used to be a cross of four straight wings, E used to open a card, and a round joystick was the phone control. Those are gone. Q and E turn. The phone control is the six-button pad. The credit line is gone.
+
+### Card viewer, Timeline removal, glass wall (in progress, December 2026)
+- Timeline tab removed; `#/timeline` redirects to `#/hall`. Header: Hall, Cards, Full screen.
+- Clicking a card (hall or Cards view) flies it from its spot to a large centered view (~0.5 s, ease-out). Flip button, clicking the card, or F turns it over in 3D to a designed back with the full bio as live text from `inductees.json` (name, year, country, caps, WCT, accomplishments, bio), with a styled scroll bar when it overflows. Close, Esc, or clicking the backdrop flies it back. The printed back images (`NNb.jpg`) are no longer shown anywhere.
+- Cards page no longer says "Annie Hastie has no recorded caps."
+- Uncommitted hall work in progress: portraits on one wall, glass wall with outside scene, title moved to the left wall before the first portraits, glove statue moved to the gap between Pioneers and 2000s.

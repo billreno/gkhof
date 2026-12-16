@@ -5,11 +5,10 @@ import "@fontsource/montserrat/600.css";
 import "./style.css";
 import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
-import { mountTimeline } from "./timeline";
 import { mountCards } from "./cards";
 import { mountOverlay } from "./overlay";
 
-type View = "hall" | "timeline" | "cards";
+type View = "hall" | "cards";
 
 const app = document.querySelector("#app");
 if (!(app instanceof HTMLElement)) throw new Error("missing app");
@@ -19,7 +18,6 @@ app.innerHTML = `
     <a class="brand" href="#/hall">Hall of Fame</a>
     <nav>
       <a href="#/hall" data-view="hall">Hall</a>
-      <a href="#/timeline" data-view="timeline">Timeline</a>
       <a href="#/cards" data-view="cards">Cards</a>
       <button type="button" class="fs-btn" data-fullscreen hidden aria-pressed="false" title="Full screen">
         <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -86,7 +84,7 @@ mountMapOverlay(app);
 
 function parse(): View {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0];
-  if (name === "timeline" || name === "cards") return name;
+  if (name === "cards") return name;
   return "hall";
 }
 
@@ -102,10 +100,17 @@ function render(): void {
   view.textContent = "";
   if (name === "hall") {
     unmount = mountHall(view);
-  } else if (name === "timeline") mountTimeline(view);
+  }
   else mountCards(view);
 }
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  if (location.hash.replace(/^#\/?/, "").startsWith("timeline")) {
+    location.replace("#/hall");
+    return;
+  }
+  render();
+});
+if (location.hash.replace(/^#\/?/, "").startsWith("timeline")) location.replace("#/hall");
 if (!location.hash) location.hash = "#/hall";
 else render();

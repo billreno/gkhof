@@ -21,7 +21,7 @@ export function mountCards(root: HTMLElement): void {
   page.innerHTML = `
     <div class="page-head">
       <h1>Cards</h1>
-      <p>Flip a card for the back. Caps and WCT marked with * are estimates. Annie Hastie has no recorded caps.</p>
+      <p>Click a card to open it, then flip it over to read her full bio. Caps and WCT marked with * are estimates.</p>
     </div>
     <div class="filters">
       <label>Country <select data-country><option value="">All</option></select></label>
@@ -97,17 +97,10 @@ function card(keeper: Inductee): HTMLElement {
   front.src = cardFile(keeper.year);
   front.alt = `${keeper.name} card front, ${keeper.year}`;
   front.loading = "lazy";
-  const back = document.createElement("img");
-  back.src = cardFile(keeper.year, true);
-  back.alt = "";
-  back.className = "back";
-  back.loading = "lazy";
-  inner.append(front, back);
+  inner.append(front);
   flip.append(inner);
   flip.addEventListener("click", () => {
-    const on = flip.classList.toggle("is-back");
-    flip.setAttribute("aria-pressed", on ? "true" : "false");
-    back.alt = on ? `${keeper.name} card back` : "";
+    openKeeper(keeper.year, flip.getBoundingClientRect());
   });
 
   const meta = document.createElement("div");
@@ -132,7 +125,7 @@ function card(keeper: Inductee): HTMLElement {
   open.type = "button";
   open.className = "text-btn";
   open.textContent = "Read bio";
-  open.addEventListener("click", () => openKeeper(keeper.year));
+  open.addEventListener("click", () => openKeeper(keeper.year, flip.getBoundingClientRect()));
   const link = document.createElement("a");
   link.href = keeper.bioUrl;
   link.target = "_blank";

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { byEra, cardFile, eraLabel, eraRange, findKeeper, inductees, type Era } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
@@ -14,6 +16,10 @@ const CARD_W = CARD_H * (700 / 954);
 /** Open wall between neighboring frames on one wall. Keep this at or under one card width. */
 const FRAME_GAP = 0.7;
 const CEILING = 3.68;
+/** First portrait center, leaving the left wall before it free for the title. */
+const FIRST_CARD_S = 7.3;
+/** Right wall of the first section (entrance to the statue alcove) is glass. */
+const GLASS_END_S = 26.9;
 const BASE = 0.16;
 
 /**
@@ -22,7 +28,7 @@ const BASE = 0.16;
  * corridor leaving the right wall at a shallow angle. Cards are not hung there.
  */
 const ALCOVE_BAYS: { side: 1 | -1; s0: number; s1: number; extra: number }[] = [
-  { side: 1, s0: 17.2, s1: 26.0, extra: 2.85 },
+  { side: 1, s0: 27.4, s1: 36.2, extra: 2.85 },
 ];
 const FUTURE_BRANCHES: { side: 1 | -1; s: number; turn: number; length: number; mouth: number }[] = [
   { side: -1, s: 40.5, turn: -1.08, length: 7.6, mouth: 2.55 },
@@ -153,7 +159,7 @@ async function boot(
   renderer.setClearColor(0xf3ecdf, 1);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(64, 1, 0.08, 90);
+  const camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220);
   scene.add(camera);
 
   const garbage = {
@@ -187,6 +193,8 @@ async function boot(
     const fb = frameAt(0.45);
     obstacles.push({ x: fb.x, z: fb.z, hx: 12, hz: 0.1, yaw: Math.atan2(-fb.lz, fb.lx) });
   }
+  const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
+  placeGloveStatue(scene, renderer, obstacles, trackGeo, trackMat, garbage);
   const host = placeHost(scene, obstacles, trackGeo, trackMat);
   pickables.push(host.hit);
 
@@ -325,7 +333,7 @@ async function boot(
       return;
     }
     const year = hit.object.userData.year as number | undefined;
-    if (year) openKeeper(year);
+    if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
@@ -442,6 +450,7 @@ async function boot(
     if (keeper) prompt.textContent = keeper.name;
     else if (Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6) prompt.textContent = "Map";
     else prompt.textContent = "";
+    outsideUpdate(now / 1000);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
@@ -632,24 +641,22 @@ function arcAtS(rows: ArcRow[], s: number): number {
 type CardSpot = { year: number; era: boolean; s: number; side: 1 | -1 };
 
 function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; branchCols: ColPt[][]; cards: CardSpot[]; endS: number } {
-  const rows = arcTable(72);
+  const rows = arcTable(120);
   const pitch = CARD_W + FRAME_GAP;
-  let nextL = arcAtS(rows, 9.05);
-  let nextR = nextL + pitch / 2;
   const keepers = [...inductees].sort((a, b) => a.year - b.year);
   const cards: CardSpot[] = [];
-  let side: 1 | -1 = 1;
+  // One wall, in chronological order: every portrait hangs on the left wall,
+  // skipping the statue alcove. Nothing alternates between the two walls.
+  const side: 1 | -1 = 1;
+  let arc = arcAtS(rows, FIRST_CARD_S);
   for (const keeper of keepers) {
-    let arc = side === 1 ? nextL : nextR;
     let s = sAtArc(rows, arc);
     if (cardBlocked(side, s)) {
       s = blockEnd(side, s);
       arc = arcAtS(rows, s);
     }
     cards.push({ year: keeper.year, era: ERAS.some((item) => item.year === keeper.year), s, side });
-    if (side === 1) nextL = arc + pitch;
-    else nextR = arc + pitch;
-    side = side === 1 ? -1 : 1;
+    arc += pitch;
   }
   const endS = Math.max(...cards.map((card) => card.s)) + 3.15;
   const main = sampleMain(endS);
@@ -784,7 +791,7 @@ function addRibbon(
     const openL = capEnds && mouthOpen(1, mid);
     const openR = capEnds && mouthOpen(-1, mid);
     if (!openL) band(wall, wallIdx, base, baseIdx, a.left, b.left);
-    if (!openR) band(wall, wallIdx, base, baseIdx, a.right, b.right);
+    if (!openR && !(capEnds && mid < GLASS_END_S)) band(wall, wallIdx, base, baseIdx, a.right, b.right);
   }
   const first = rings[0];
   const last = rings[rings.length - 1];
@@ -889,22 +896,28 @@ function placeSigns(
  * the visitor walks. Flat lettering on the wall in the card faces, with a thin
  * dark rule and one short orange rule. No panel, no border box.
  */
+/**
+ * Title on the left wall of the lobby, before the first portraits, facing the
+ * visitor at the start. Flat lettering on the wall in the card faces, with a thin
+ * dark rule and one short orange rule. No panel, no border box.
+ */
+const TITLE_S = 3.9;
 function placeTitle(
   scene: THREE.Scene,
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
 ): void {
-  const f = frameAt(0);
-  const w = 3.7;
+  const f = frameAt(TITLE_S);
+  const w = 4.3;
   const h = w * (TITLE_TEX_H / TITLE_TEX_W);
   const mesh = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(w, h)),
     trackMat(new THREE.MeshBasicMaterial({ map: titleTexture(), transparent: true, side: THREE.DoubleSide })),
   );
-  // Sits just in front of the back wall (which is at s = 0), centered between the side walls.
-  const inset = 0.035;
-  mesh.position.set(f.x + f.tx * inset, TITLE_Y, f.z + f.tz * inset);
-  mesh.rotation.y = Math.atan2(f.tx, f.tz);
+  const outward = wallOutward(f, 1);
+  const d = f.hL - 0.22;
+  mesh.position.set(f.x + outward.x * d, 2.42, f.z + outward.z * d);
+  mesh.rotation.y = Math.atan2(-outward.x, -outward.z);
   scene.add(mesh);
 }
 
@@ -912,7 +925,7 @@ function placeTitle(
 const DOOR_W = 3.3;
 const DOOR_H = 2.5;
 const TITLE_TEX_W = 2048;
-const TITLE_TEX_H = 560;
+const TITLE_TEX_H = 470;
 const TITLE_Y = 3.1;
 
 function entranceWall(
@@ -1302,11 +1315,6 @@ function titleTexture(): THREE.CanvasTexture {
     g.fillRect(w / 2 + 90, y, 470, 4);
     g.fillStyle = "#e07a28";
     g.fillRect(w / 2 - 62, y - 2, 124, 8);
-    g.fillStyle = ink;
-    g.font = "500 48px Montserrat, sans-serif";
-    g.letterSpacing = "14px";
-    g.fillText("1990 \u2013 2025", w / 2 + 7, 500);
-    g.letterSpacing = "0px";
   }, TITLE_TEX_W, TITLE_TEX_H);
 }
 
@@ -1486,4 +1494,501 @@ function placeHost(
     armL.rotation.z = -rest - 0.05 * Math.sin(t * 1.8);
   };
   return { x, z, hit, update };
+}
+
+/**
+ * "The Gloves": a bronze sculpture of a pair of goalkeeper gloves on a pale
+ * stone plinth, standing in the empty left alcove between the Pioneers and
+ * 2000s sections.
+ */
+const STATUE_S = 31.8;
+const STATUE_LAT = 3.75;
+
+function placeGloveStatue(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  obstacles: Obstacle[],
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  garbage: { maps: Set<THREE.Texture> },
+): void {
+  const f = frameAt(STATUE_S);
+  const x = f.x + f.lx * STATUE_LAT;
+  const z = f.z + f.lz * STATUE_LAT;
+  // Face the middle of the corridor, turned slightly toward approaching visitors.
+  const aim = frameAt(STATUE_S - 2.2);
+  const yaw = Math.atan2(aim.x - x, aim.z - z);
+
+  // Lighting for the metallic bronze. Basic materials elsewhere ignore lights.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  scene.environment = env;
+  garbage.maps.add(env);
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0xb89a6a, 0.55));
+  const spot = new THREE.SpotLight(0xfff1dc, 18, 9, 0.55, 0.7, 1.2);
+  spot.position.set(x - f.lx * 1.6, 3.55, z - f.lz * 1.6);
+  spot.target.position.set(x, 1.6, z);
+  scene.add(spot, spot.target);
+
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  root.rotation.y = yaw;
+  scene.add(root);
+
+  const add = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    m: THREE.Material,
+    px = 0,
+    py = 0,
+    pz = 0,
+  ) => {
+    const mesh = new THREE.Mesh(trackGeo(geo), m);
+    mesh.position.set(px, py, pz);
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Plinth: pale stone with a darker base and a thin top slab.
+  const stone = trackMat(new THREE.MeshStandardMaterial({ color: 0xefe7d8, roughness: 0.85, metalness: 0 }));
+  const stoneDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9cdb8, roughness: 0.9, metalness: 0 }));
+  const PW = 0.92;
+  const PD = 0.7;
+  const PH = 1.02;
+  add(root, new RoundedBoxGeometry(PW + 0.12, 0.1, PD + 0.12, 2, 0.015), stoneDark, 0, 0.05, 0);
+  add(root, new RoundedBoxGeometry(PW, PH - 0.16, PD, 2, 0.012), stone, 0, 0.1 + (PH - 0.16) / 2, 0);
+  add(root, new RoundedBoxGeometry(PW + 0.08, 0.06, PD + 0.08, 2, 0.012), stoneDark, 0, PH - 0.03, 0);
+
+  // Soft floor shadow.
+  const shadow = add(
+    root,
+    new THREE.CircleGeometry(0.95, 32),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0x8f7240, transparent: true, opacity: 0.28 })),
+    0,
+    0.005,
+    0,
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(1, 0.8, 1);
+
+  // Plaque on the front face of the plinth.
+  const plaqueTex = canvasTexture(
+    (g, w, h) => {
+      g.fillStyle = "#f7f1e6";
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#2a1e16";
+      g.lineWidth = 8;
+      g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = "#2a1e16";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = "600 118px Teko, sans-serif";
+      g.fillText("THE GLOVES", w / 2, h * 0.33);
+      g.fillStyle = "#e07a28";
+      g.fillRect(w / 2 - 44, h * 0.53, 88, 7);
+      g.fillStyle = "#2a1e16";
+      g.font = "500 40px Montserrat, sans-serif";
+      g.fillText("For every keeper who stood", w / 2, h * 0.68);
+      g.fillText("between the posts.", w / 2, h * 0.84);
+    },
+    768,
+    400,
+  );
+  garbage.maps.add(plaqueTex);
+  const plaque = add(
+    root,
+    new THREE.PlaneGeometry(0.58, 0.3),
+    trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })),
+    0,
+    0.66,
+    PD / 2 + 0.004,
+  );
+  void plaque;
+
+  // Bronze gloves.
+  const bronze = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xb07a45, metalness: 0.8, roughness: 0.35 }),
+  );
+  const bronzeDark = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x7d5430, metalness: 0.75, roughness: 0.42 }),
+  );
+  const bronzeLight = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xc28c55, metalness: 0.8, roughness: 0.32 }),
+  );
+
+  const gloves = new THREE.Group();
+  gloves.position.set(0, PH, 0);
+  root.add(gloves);
+
+  // Low bronze base plate the gloves rise from.
+  add(gloves, new RoundedBoxGeometry(0.78, 0.05, 0.46, 2, 0.015), bronzeDark, 0, 0.025, 0);
+
+  /** One glove, palm toward +z, fingers up. mirror = 1 puts the thumb on +x. */
+  const glove = (mirror: 1 | -1) => {
+    const g = new THREE.Group();
+    const flat = (m: THREE.Mesh, z: number) => {
+      m.scale.z = z;
+      return m;
+    };
+    // Long keeper cuff with a wrist strap wrapped around it.
+    flat(add(g, new THREE.CylinderGeometry(0.125, 0.15, 0.26, 28), bronze, 0, 0.18, -0.005), 0.62);
+    flat(add(g, new THREE.CylinderGeometry(0.15, 0.15, 0.085, 28), bronzeDark, 0, 0.13, -0.005), 0.64);
+    // Strap tab with a small buckle on the outer side.
+    const tab = add(g, new RoundedBoxGeometry(0.05, 0.07, 0.035, 2, 0.01), bronzeLight, mirror * 0.135, 0.13, 0.045);
+    tab.rotation.y = mirror * 0.5;
+    // Wrist into palm.
+    flat(add(g, new THREE.CylinderGeometry(0.12, 0.125, 0.08, 20), bronze, 0, 0.33, 0), 0.66);
+    // Thick padded palm, wide and slightly tapered.
+    add(g, new RoundedBoxGeometry(0.4, 0.36, 0.15, 5, 0.065), bronze, 0, 0.53, 0);
+    // Palm padding: a raised panel covering most of the palm face.
+    add(g, new RoundedBoxGeometry(0.31, 0.26, 0.04, 3, 0.018), bronzeLight, 0, 0.52, 0.062);
+    // Fingers: four wide, flat, padded digits with slight spread.
+    const lens = [0.34, 0.41, 0.38, 0.29];
+    for (let i = 0; i < 4; i++) {
+      const fx = mirror * (-0.15 + i * 0.1);
+      const pivot = new THREE.Group();
+      pivot.position.set(fx, 0.67, 0.0);
+      g.add(pivot);
+      const len = lens[i];
+      const fg = add(pivot, new THREE.CapsuleGeometry(0.052, len - 0.1, 6, 16), bronze, 0, len / 2 - 0.01, 0);
+      fg.scale.set(1, 1, 0.62);
+      // Finger padding seam.
+      const seam = add(pivot, new RoundedBoxGeometry(0.06, len - 0.14, 0.012, 2, 0.005), bronzeLight, 0, len / 2 - 0.01, 0.03);
+      void seam;
+      pivot.rotation.z = mirror * (i - 1.5) * -0.06;
+      pivot.rotation.x = -0.06;
+    }
+    // Thumb, angled clearly outward.
+    const tp = new THREE.Group();
+    tp.position.set(mirror * 0.19, 0.44, 0.0);
+    g.add(tp);
+    const th = add(tp, new THREE.CapsuleGeometry(0.055, 0.2, 6, 16), bronze, 0, 0.13, 0);
+    th.scale.z = 0.66;
+    tp.rotation.z = -mirror * 0.95;
+    tp.rotation.x = -0.12;
+    return g;
+  };
+
+  const left = glove(-1);
+  left.position.set(-0.23, 0.05, 0.02);
+  left.rotation.y = 0.18;
+  gloves.add(left);
+  const right = glove(1);
+  right.position.set(0.23, 0.05, -0.02);
+  right.rotation.y = -0.18;
+  gloves.add(right);
+  gloves.scale.setScalar(1.12);
+
+  // Collision: plinth plus a margin, so the visitor cannot walk through it.
+  obstacles.push({ x, z, hx: PW / 2 + 0.12, hz: PD / 2 + 0.12, yaw });
+}
+
+/**
+ * First section: the right wall is a floor-to-ceiling glass wall with slim dark
+ * mullions, looking out onto a garden with a fountain and children playing
+ * soccer in the distance. Returns an animation update for the outside scene.
+ */
+function placeGlassWall(
+  scene: THREE.Scene,
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  garbage: { maps: Set<THREE.Texture> },
+): (t: number) => void {
+  const metal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
+  const S0 = 0.02;
+  const S1 = GLASS_END_S;
+
+  // Sample the right wall line.
+  const pts: { s: number; x: number; z: number; ox: number; oz: number }[] = [];
+  for (let s = S0; s <= S1 + 1e-6; s += 0.35) {
+    const f = frameAt(Math.min(s, S1));
+    pts.push({ s, x: f.right.x, z: f.right.z, ox: -f.lx, oz: -f.lz });
+  }
+
+  // Glass panes: slightly tinted, a little transparent, with soft reflection streaks.
+  const glassTex = canvasTexture((g, w, h) => {
+    g.fillStyle = "#cfe0e4";
+    g.fillRect(0, 0, w, h);
+    const streak = g.createLinearGradient(0, h, w, 0);
+    streak.addColorStop(0.0, "rgba(255,255,255,0)");
+    streak.addColorStop(0.38, "rgba(255,255,255,0)");
+    streak.addColorStop(0.47, "rgba(255,255,255,0.42)");
+    streak.addColorStop(0.53, "rgba(255,255,255,0.12)");
+    streak.addColorStop(0.62, "rgba(255,255,255,0)");
+    streak.addColorStop(1.0, "rgba(255,255,255,0)");
+    g.fillStyle = streak;
+    g.fillRect(0, 0, w, h);
+  }, 256, 256);
+  garbage.maps.add(glassTex);
+  const glass = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: glassTex,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    pushQuad(pos, idx, { x: a.x, y: 0, z: a.z }, { x: b.x, y: 0, z: b.z }, { x: b.x, y: CEILING, z: b.z }, { x: a.x, y: CEILING, z: a.z });
+  }
+  const ggeo = trackGeo(new THREE.BufferGeometry());
+  ggeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  ggeo.setIndex(idx);
+  const pane = new THREE.Mesh(ggeo, glass);
+  pane.renderOrder = 2;
+  scene.add(pane);
+
+  const bar = (a: THREE.Vector3, b: THREE.Vector3, thick: number, depth = 0.08) => {
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(thick, len, depth)), metal);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    scene.add(m);
+    return m;
+  };
+  // Head and sill rails.
+  for (const y of [CEILING - 0.035, 0.03]) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const m = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.07, 0.07, Math.hypot(b.x - a.x, b.z - a.z) + 0.01)),
+        metal,
+      );
+      m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+      m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+      scene.add(m);
+    }
+  }
+  // Vertical mullions about every 1.9 m, plus end posts.
+  const mull = (s: number) => {
+    const f = frameAt(s);
+    const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, CEILING, 0.08)), metal);
+    m.position.set(f.right.x, CEILING / 2, f.right.z);
+    m.rotation.y = Math.atan2(f.tx, f.tz);
+    scene.add(m);
+  };
+  mull(S0 + 0.03);
+  for (let s = 2.0; s < S1 - 0.6; s += 1.9) mull(s);
+  mull(S1 - 0.03);
+  void bar;
+
+  // ---- Outside scene, built in a local frame at the middle of the glass. ----
+  const mid = frameAt((S0 + S1) / 2);
+  const out = new THREE.Group();
+  out.position.set(mid.right.x, 0, mid.right.z);
+  // local +z points outward (away from the hall), local +x along the wall.
+  const ox = -mid.lx;
+  const oz = -mid.lz;
+  out.rotation.y = Math.atan2(ox, oz);
+  scene.add(out);
+
+  const flat = (color: number) => trackMat(new THREE.MeshBasicMaterial({ color }));
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = out) => {
+    const mesh = new THREE.Mesh(trackGeo(geo), m);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Sky: big backdrop with a soft gradient.
+  const skyTex = canvasTexture((g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#cfe3ee");
+    grad.addColorStop(0.55, "#e6f0f3");
+    grad.addColorStop(1, "#f4f3ea");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  }, 64, 256);
+  garbage.maps.add(skyTex);
+  const sky = add(new THREE.CylinderGeometry(150, 150, 120, 48, 1, true), trackMat(new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })), 0, 30, 0);
+
+  // Ground: lawn, with a pale plaza around the fountain.
+  const ground = add(new THREE.CircleGeometry(150, 64), flat(0xa9c48a), 0, -0.02, 0);
+  ground.rotation.x = -Math.PI / 2;
+  const plaza = add(new THREE.CircleGeometry(6.2, 40), flat(0xe3d6bc), 1.5, -0.005, 12.5);
+  plaza.rotation.x = -Math.PI / 2;
+  const plazaRing = add(new THREE.RingGeometry(6.2, 6.55, 40), flat(0xd2c2a4), 1.5, -0.002, 12.5);
+  plazaRing.rotation.x = -Math.PI / 2;
+
+  // Distant tree line.
+  const treeDark = flat(0x7fa06c);
+  const treeMid = flat(0x8fb079);
+  const trunk = flat(0x8a6a4a);
+  const tree = (x: number, z: number, sc: number, m: THREE.Material) => {
+    add(new THREE.CylinderGeometry(0.12 * sc, 0.16 * sc, 1.4 * sc, 6), trunk, x, 0.7 * sc, z);
+    const c1 = add(new THREE.SphereGeometry(1.25 * sc, 10, 8), m, x, 2.1 * sc, z);
+    c1.scale.y = 1.15;
+    add(new THREE.SphereGeometry(0.85 * sc, 10, 8), m, x + 0.7 * sc, 1.7 * sc, z + 0.1);
+  };
+  for (let i = 0; i < 16; i++) {
+    const x = -48 + i * 6.4 + (i % 3) * 0.8;
+    tree(x, 62 + (i % 4) * 2.2, 2.2 + (i % 3) * 0.4, i % 2 ? treeDark : treeMid);
+  }
+  // Nearer garden trees flanking the view.
+  tree(-31, 18, 1.8, treeMid);
+  tree(15, 24, 2.0, treeDark);
+  tree(-33, 30, 2.2, treeDark);
+  tree(20, 36, 2.1, treeMid);
+
+  // Fountain: round stone basin, central column, two tiers.
+  const stone = flat(0xe8dfcc);
+  const stoneShade = flat(0xd3c6ad);
+  const water = flat(0x9cc6d3);
+  const fx = 1.5;
+  const fz = 12.5;
+  const basin = add(new THREE.CylinderGeometry(2.3, 2.45, 0.55, 32), stone, fx, 0.275, fz);
+  void basin;
+  const rim = add(new THREE.TorusGeometry(2.3, 0.12, 8, 32), stoneShade, fx, 0.55, fz);
+  rim.rotation.x = Math.PI / 2;
+  const pool = add(new THREE.CircleGeometry(2.2, 32), water, fx, 0.5, fz);
+  pool.rotation.x = -Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.28, 0.38, 1.3, 16), stone, fx, 1.1, fz);
+  add(new THREE.CylinderGeometry(1.05, 0.85, 0.18, 24), stone, fx, 1.78, fz);
+  const upper = add(new THREE.CircleGeometry(0.92, 24), water, fx, 1.88, fz);
+  upper.rotation.x = -Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.12, 0.16, 0.7, 12), stone, fx, 2.2, fz);
+  add(new THREE.SphereGeometry(0.2, 12, 8), stoneShade, fx, 2.6, fz);
+  // Water jets: thin translucent cones.
+  const jetMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xd9eef4, transparent: true, opacity: 0.7 }));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const jet = add(new THREE.CylinderGeometry(0.025, 0.04, 1.25, 6), jetMat, fx + Math.cos(a) * 0.55, 2.2, fz + Math.sin(a) * 0.55);
+    jet.rotation.z = Math.cos(a) * 0.35;
+    jet.rotation.x = -Math.sin(a) * 0.35;
+  }
+
+  // Soccer field farther away, to the right of the fountain.
+  const pitchX = -15;
+  const pitchZ = 33;
+  const pitch = new THREE.Group();
+  pitch.position.set(pitchX, 0, pitchZ);
+  pitch.scale.setScalar(1.15);
+  out.add(pitch);
+  let fieldX = 0;
+  let fieldZ = 0;
+  const field = add(new THREE.PlaneGeometry(26, 16), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
+  field.rotation.x = -Math.PI / 2;
+  const stripe = flat(0x97bf80);
+  for (let i = 0; i < 6; i += 2) {
+    const st = add(new THREE.PlaneGeometry(26 / 6, 16), stripe, fieldX - 13 + (i + 0.5) * (26 / 6), -0.008, fieldZ, pitch);
+    st.rotation.x = -Math.PI / 2;
+  }
+  const line = flat(0xf4f1e6);
+  const lineRect = (cx: number, cz: number, w: number, d: number) => {
+    const t = 0.12;
+    for (const [x, z, ww, dd] of [
+      [cx, cz - d / 2, w, t],
+      [cx, cz + d / 2, w, t],
+      [cx - w / 2, cz, t, d],
+      [cx + w / 2, cz, t, d],
+    ]) {
+      const l = add(new THREE.PlaneGeometry(ww, dd), line, x, -0.004, z, pitch);
+      l.rotation.x = -Math.PI / 2;
+    }
+  };
+  lineRect(fieldX, fieldZ, 25, 15);
+  const halfway = add(new THREE.PlaneGeometry(0.12, 15), line, fieldX, -0.004, fieldZ, pitch);
+  halfway.rotation.x = -Math.PI / 2;
+  const circle = add(new THREE.RingGeometry(2.2, 2.32, 32), line, fieldX, -0.003, fieldZ, pitch);
+  circle.rotation.x = -Math.PI / 2;
+  lineRect(fieldX - 12.5 + 2, fieldZ, 4, 7);
+  lineRect(fieldX + 12.5 - 2, fieldZ, 4, 7);
+  // Goals at each end.
+  const goalMat = flat(0xfbfaf5);
+  for (const sx of [-1, 1]) {
+    const gx = fieldX + sx * 12.5;
+    for (const sz of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), goalMat, gx, 0.8, fieldZ + sz * 1.8, pitch);
+    const cross = add(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 6), goalMat, gx, 1.6, fieldZ, pitch);
+    cross.rotation.x = Math.PI / 2;
+  }
+
+  // Children: simple stylized figures.
+  type Kid = { g: THREE.Group; legL: THREE.Mesh; legR: THREE.Mesh; x: number; z: number; phase: number; speed: number; rx: number; rz: number };
+  const kids: Kid[] = [];
+  const shirts = [0xd9534f, 0x4f7fc9, 0xf0c04a, 0xe88a3c, 0x6aa36a, 0xd9534f];
+  const skins = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xf1c9a5, 0xa8714e, 0xe8b48c];
+  const hairs = [0x3a2a22, 0x1f1a17, 0x6b4a2e, 0xd9b26a, 0x2a2420, 0x4a3328];
+  const shorts = flat(0x2f3a52);
+  const kid = (i: number, x: number, z: number, rx: number, rz: number, speed: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.scale.setScalar(1.7);
+    pitch.add(g);
+    const legL = add(new THREE.CapsuleGeometry(0.07, 0.36, 3, 6), shorts, -0.09, 0.3, 0, g);
+    const legR = add(new THREE.CapsuleGeometry(0.07, 0.36, 3, 6), shorts, 0.09, 0.3, 0, g);
+    const body = add(new THREE.CapsuleGeometry(0.17, 0.3, 3, 8), flat(shirts[i % shirts.length]), 0, 0.78, 0, g);
+    void body;
+    add(new THREE.SphereGeometry(0.15, 10, 8), flat(skins[i % skins.length]), 0, 1.2, 0, g);
+    const hair = add(new THREE.SphereGeometry(0.158, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), flat(hairs[i % hairs.length]), 0, 1.22, 0, g);
+    void hair;
+    kids.push({ g, legL, legR, x, z, phase: i * 1.3, speed, rx, rz });
+  };
+  kid(0, fieldX - 4, fieldZ - 2, 3.5, 2.2, 0.55);
+  kid(1, fieldX + 2, fieldZ + 3, 3.0, 2.5, 0.7);
+  kid(2, fieldX + 6, fieldZ - 3, 2.6, 2.0, 0.6);
+  kid(3, fieldX - 8, fieldZ + 2, 2.2, 2.4, 0.5);
+  kid(4, fieldX + 9, fieldZ + 1, 1.8, 2.2, 0.65);
+  // Goalkeeper by the left goal.
+  kid(5, fieldX - 11.6, fieldZ, 0.5, 1.2, 0.8);
+
+  const ball = add(new THREE.SphereGeometry(0.3, 10, 8), flat(0xfbfaf5), fieldX, 0.2, fieldZ, pitch);
+
+  return (t: number) => {
+    for (const k of kids) {
+      const a = t * k.speed + k.phase;
+      const nx = k.x + Math.cos(a) * k.rx;
+      const nz = k.z + Math.sin(a * 1.3) * k.rz;
+      const dx = nx - k.g.position.x;
+      const dz = nz - k.g.position.z;
+      k.g.position.x = nx;
+      k.g.position.z = nz;
+      if (Math.hypot(dx, dz) > 1e-4) k.g.rotation.y = Math.atan2(dx, dz);
+      const swing = Math.sin(t * 9 + k.phase) * 0.6;
+      k.legL.rotation.x = swing;
+      k.legR.rotation.x = -swing;
+      k.g.position.y = Math.abs(Math.sin(t * 9 + k.phase)) * 0.04;
+    }
+    const bt = t * 0.45;
+    ball.position.set(fieldX + Math.sin(bt) * 6, 0.2 + Math.abs(Math.sin(t * 2.2)) * 0.35, fieldZ + Math.cos(bt * 1.4) * 3.5);
+  };
+}
+
+/** Screen-space bounding box of a framed card, so the card viewer can fly out from it. */
+function cardScreenRect(obj: THREE.Object3D, camera: THREE.Camera): DOMRect | null {
+  const mesh = obj as THREE.Mesh;
+  const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+  if (!geo) return null;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  if (!bb) return null;
+  mesh.updateWorldMatrix(true, false);
+  const canvas = document.querySelector<HTMLCanvasElement>("canvas.hall-canvas") ?? document.querySelector("canvas");
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const v = new THREE.Vector3();
+  for (const x of [bb.min.x, bb.max.x]) {
+    for (const y of [bb.min.y, bb.max.y]) {
+      for (const z of [bb.min.z, bb.max.z]) {
+        v.set(x, y, z).applyMatrix4(mesh.matrixWorld).project(camera);
+        const px = rect.left + ((v.x + 1) / 2) * rect.width;
+        const py = rect.top + ((1 - v.y) / 2) * rect.height;
+        minX = Math.min(minX, px);
+        maxX = Math.max(maxX, px);
+        minY = Math.min(minY, py);
+        maxY = Math.max(maxY, py);
+      }
+    }
+  }
+  return new DOMRect(minX, minY, maxX - minX, maxY - minY);
 }
