@@ -1,0 +1,147 @@
+# Women's Goalkeeper Hall of Fame
+
+This is a static site for the Women's Goalkeeper Hall of Fame: 36 inductees, one a year, from Annie Hastie in 1990 through Hedvig Lindahl in 2025. It is meant to be handed to someone who does not have the machine it was built on. Everything needed is in this folder. The only outside pieces are public npm packages, pinned in `package-lock.json`.
+
+Four views, switched by the hash in the URL:
+
+- `#/hall` — first-person walk through a winding gallery
+- `#/map` — world map shaded by how many inductees come from each country
+- `#/timeline` — one stop per year, 1990–2025
+- `#/cards` — the real card fronts, which flip to the real backs, with country, caps, weighted cap total, accomplishments, and a bio link
+
+Sort and filter live on the card grid (country, era, caps, WCT). One JSON file feeds all four views.
+
+## Design rules
+
+Keep the hall looking like a printed card on a museum wall.
+
+- Palette is cream, tan, and orange. Type is Teko for headings and Montserrat for body text. Those faces are loaded from `@fontsource`, not from a remote stylesheet.
+- Flat color. Hall meshes use `MeshBasicMaterial`, so the walls stay cream instead of going gray under a light.
+- No banners, no pennants, no ornate gold serif, no human figures drawn into the hall. The only people are the ones already printed on the card images.
+- Do not chase an "AI" look: no gradients-for-their-own-sake, no glass, no decorative frames beyond the simple black rule already on the signs.
+
+## Names that must not appear in the running site
+
+Do not show "Bill Reno" or "Everybody Soccer" anywhere a visitor can see or a crawler can read. That includes the header, footer, page title, meta description, signs, watermarks, button labels, and credit lines. There is no quiet credit line.
+
+The only exception is the card JPEGs already in `public/cards/`. Those pixels stay as they are. Do not redraw or edit them to scrub marks that are printed on the cards.
+
+Bio links still go to the four bio pages listed below. The visible words are "Full bio". Do not print the domain next to the link.
+
+`src/data/inductees.json` keeps a `source` URL and each inductee's `bioUrl`. Those are data, not labels. Do not render `source` in the UI.
+
+## Squarespace
+
+Only Billy edits Squarespace and everybodysoccer.com. Do not log in, edit, or publish that site. Publishing this static app on its own host is fine. Billy pastes the iframe himself.
+
+## Folder structure
+
+```
+index.html                 page shell and meta description
+package.json
+package-lock.json          pinned public packages; commit this
+vite.config.ts             base is "./" so the build works as plain files
+tsconfig.json
+public/favicon.svg
+public/cards/              ES-HOF-01.jpg … ES-HOF-36.jpg and the backs ES-HOF-01b.jpg … ES-HOF-36b.jpg
+src/main.ts                header and hash router
+src/style.css
+src/hall.ts                the walkable gallery
+src/map.ts
+src/timeline.ts
+src/cards.ts               grid, sort, filter
+src/overlay.ts             the shared card reader
+src/data.ts                types, card paths, flags
+src/data/inductees.json    the only file of inductee facts
+```
+
+Card number is the induction year minus 1989. 1990 is `ES-HOF-01`. Fronts and backs are 700×954.
+
+`src/data.ts` imports one flag SVG per country from `flag-icons`. A new country needs both a `countries` entry in the JSON and a new import in that file. England uses `gb-eng` and map id 826, drawn on the United Kingdom. Ireland is 372 and is its own country.
+
+## Install, run, build, deploy
+
+Node 20 or newer.
+
+```bash
+npm ci
+npm run dev        # http://127.0.0.1:5173
+npm run build      # tsc and vite; output is dist/
+npm run preview    # serves dist/
+```
+
+`npm ci` installs the exact versions in the lockfile. Do not point the app at a private registry or a path outside this folder.
+
+`dist/` is the site. Upload its contents to any static host. Routes are hash URLs, so the host does not need a fallback rewrite. The site does not send `X-Frame-Options` or a frame-ancestors policy. Do not add one if the page is going to be embedded.
+
+A host that forbids framing cannot be the iframe source. Grok Build's hosting does that on every page. Use that address as a link. For the embed, use a copy of `dist/` on a host Billy controls that allows framing.
+
+```html
+<iframe
+  src="https://YOUR-HOST/"
+  title="Women's Goalkeeper Hall of Fame"
+  style="width: 100%; height: 720px; border: 0;"
+  allow="pointerlock; fullscreen"
+></iframe>
+```
+
+`allow="pointerlock; fullscreen"` is required. Desktop look-around is pointer lock, and without that token the browser will not lock the pointer inside a frame. Replace `https://YOUR-HOST/` with the static host. Billy adds this to Squarespace himself.
+
+## Controls
+
+Desktop and laptop:
+
+- W forward, S back, A strafe left, D strafe right
+- Q yaw left, E yaw right
+- Arrow keys do the same as W A S D
+- Click the hall to look with the mouse (pointer lock). Click again, while locked, to open the card in the center of the view
+- A key cluster sits at the lower left: Q W E on the top row, A S D below, each with a label. It fades out and is removed the first time Q or E is pressed. E does not open a card
+
+Phone and tablet (`pointer: coarse`):
+
+- Drag on the view to look
+- A six-button pad at the lower right. Top row: turn left, forward, turn right. Bottom row: step left, back, step right
+- Hold a button to keep moving. The buttons are about 64px
+- Tap a card to open it
+- The desktop key cluster is hidden
+
+Walking speed is about 4.2 m/s. Turn speed is about 1.7 rad/s. The player is blocked by the walls, the ends of the gallery, and the two lobby plaques.
+
+## Add an inductee and a card
+
+1. Copy the last object in `src/data/inductees.json`. Set `year`, `name`, `country`, `caps`, `wct`, `estimate`, `accomplishments`, `bio`, `bioUrl`, and `cardStatus`.
+2. `bioUrl` is one of these four pages, the same ones the Hall of Fame table uses:
+   - 1990–1999: `https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999`
+   - 2000–2009: `https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009`
+   - 2010–2019: `https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019`
+   - 2020 onward: `https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020`
+3. The index page for the table is `https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/goalkeeper-hall-of-fame`. That URL is the JSON `source` field. Do not print it in the UI.
+4. If the country is new, add it under `countries` with a [flag-icons](https://github.com/lipis/flag-icons) code and the world-atlas numeric id (ISO 3166-1 numeric), and import that SVG in `src/data.ts`.
+5. Put `ES-HOF-NN.jpg` and `ES-HOF-NNb.jpg` in `public/cards/`. `NN` is the year minus 1989, two digits. Use `cardStatus: "official"` for a finished card, or `"placeholder"` if the art is standing in.
+6. `npm run build`. The hall, map, timeline, and grid pick the new object up on their own. Cards are hung in year order, alternating walls, with about 0.7 m of open wall between neighbors on the same wall (`FRAME_GAP` in `src/hall.ts`). That gap is under one card width (the frame is about 1.50 m wide). Do not go back to long empty stretches between frames.
+
+`estimate: true` renders caps and WCT with an asterisk. `null` renders an em dash. Annie Hastie has no recorded caps, so both figures are `null`.
+
+## Future exhibit rooms
+
+The gallery is one winding path. Two places are left empty on purpose, with no sign and no card:
+
+- `ALCOVE_BAYS` in `src/hall.ts`: a widened bay on the left wall, path parameter `s` about 17.2 to 26. The outer wall of that bay is blank.
+- `FUTURE_BRANCHES`: a short corridor off the right wall at `s` 40.5, leaving the path at about 1.08 radians (not a right angle), about 7.6 m long. The doorway is a gap in the right wall. Nothing is written inside.
+
+`cardBlocked` keeps frames off those stretches. Collision is the union of the main ribbon and the branch ribbon, so a player can walk into both.
+
+To add a room later, build the exhibits inside that volume (or lengthen the branch and add its points to the corridor list). Do not put a "coming soon" sign in the empty space. Give it a real label only when the exhibit exists. Keep the main gallery hung at `FRAME_GAP` so the new room does not open a dead stretch between cards.
+
+The path itself is `centerPath` / `derivPath` in `src/hall.ts`: a gentle S, lobby wide for the first few meters, then a corridor about 4.8 m across. Plaques for the title and the weighted-cap note sit on the lobby walls, off the centerline.
+
+## Loose ends
+
+- Bios for 1990–2023 are the words on the printed card backs. A few older transcriptions still have OCR slips. Do not "correct" a printed card from another source. Known ones: Elisabeth Leidinge's bio says "Malmé" and "Hellstrém". Caroline Jönsson's bio says "Malmé", "claiming of the 1997", "After departing Malmo, the Chicago Red Stars", and "Jénsson".
+- Karen Bardsley's card back says 86 caps. The table figure in `caps` is 81. The bio keeps the card. The Caps figure keeps the table. Do not collapse them to one number.
+- 2024 Stephanie Labbé (`ES-HOF-35`, `ES-HOF-35b`) and 2025 Hedvig Lindahl (`ES-HOF-36`, `ES-HOF-36b`) are `cardStatus: "placeholder"`. The portraits trace the shapes on the Bardsley card and recolor them. The backs use the 2020-page bios, cut to card length. Swap the four JPEGs and set `cardStatus` to `"official"` when the real cards exist. Leave the bio unless the card text should change. Caps are Labbé 86 / WCT 78 and Lindahl 189 / WCT 169.
+- Not built, and not started: a sortable table, a caps-vs-WCT scatter, head-to-head compare, a WCT slider, and a fan vote.
+
+## What not to add back
+
+The hall used to be a cross of four straight wings, E used to open a card, and a round joystick was the phone control. Those are gone. Q and E turn. The phone control is the six-button pad. The credit line is gone.

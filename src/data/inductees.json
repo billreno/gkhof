@@ -1,0 +1,504 @@
+{
+  "source": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/goalkeeper-hall-of-fame",
+  "wct": "Weighted Cap Total balances international caps by how many games were available between ages 19 and 34. A crowded era is scaled down. A thin calendar is scaled up.",
+  "countries": {
+    "England": {
+      "flag": "gb-eng",
+      "mapId": 826
+    },
+    "Italy": {
+      "flag": "it",
+      "mapId": 380
+    },
+    "Denmark": {
+      "flag": "dk",
+      "mapId": 208
+    },
+    "Sweden": {
+      "flag": "se",
+      "mapId": 752
+    },
+    "Germany": {
+      "flag": "de",
+      "mapId": 276
+    },
+    "New Zealand": {
+      "flag": "nz",
+      "mapId": 554
+    },
+    "Brazil": {
+      "flag": "br",
+      "mapId": 76
+    },
+    "China": {
+      "flag": "cn",
+      "mapId": 156
+    },
+    "Russia": {
+      "flag": "ru",
+      "mapId": 643
+    },
+    "France": {
+      "flag": "fr",
+      "mapId": 250
+    },
+    "Ireland": {
+      "flag": "ie",
+      "mapId": 372
+    },
+    "Nigeria": {
+      "flag": "ng",
+      "mapId": 566
+    },
+    "Canada": {
+      "flag": "ca",
+      "mapId": 124
+    },
+    "Netherlands": {
+      "flag": "nl",
+      "mapId": 528
+    },
+    "Norway": {
+      "flag": "no",
+      "mapId": 578
+    },
+    "USA": {
+      "flag": "us",
+      "mapId": 840
+    }
+  },
+  "inductees": [
+    {
+      "year": 1990,
+      "name": "Annie Hastie",
+      "country": "England",
+      "caps": null,
+      "wct": null,
+      "estimate": false,
+      "accomplishments": "Dick, Kerr Ladies FC",
+      "bio": "Starting in 1917, Dick, Kerr Ladies FC amassed an unmatched record of 759-46-28 (W-T-L) in 833 matches over the next 50 years. Over their tenure, the club featured standout goalkeepers such as E Clayton (Dick, Kerr Ladies’ original goalkeeper, 1917-20), Emma Grice (1921), and June Gregson (1950s). Hastie played Dick, Kerr Ladies from 1919-21, with 1920-21 being some of the most successful years for the club. Hastie was also the starting goalkeeper in an all-English side against an all-French side for the first women’s international match in 1920. Although there were many who helped pave the way to the modern game, Hastie represents the first generation of top goalkeepers in the women’s game before the English FA banned women from playing games on FA fields until 1971.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1991,
+      "name": "Wilma Seghetti",
+      "country": "Italy",
+      "caps": 35,
+      "wct": 83,
+      "estimate": true,
+      "accomplishments": "'70 WC RU, '79 Euro RU",
+      "bio": "Italy was one of the first powerhouse nations in women’s international football thanks, in part, to top-tier goalkeeping. In 1970 Italy finished runner-up in the 1970 World Cup with Seghetti in goal at the young age of 14. Seghetti was featured for the Italian national team over the next decade, including the 1971 World Cup (where Italy finished third), the prestigious Mundalito tournaments, and the 1979 Euro. In domestic play, Seghetti won the league four times (Gamma 3 Padua 1973, Valdobbiadene 1976-78) and the Italian Cup in 1980 with Gorgonzola. After a sub-1.00 GAA season with Flase Cagliari in 1982, conceding 23 goals in 24 matches, Seghetti retired.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1992,
+      "name": "Birte Kjems",
+      "country": "Denmark",
+      "caps": 12,
+      "wct": 48,
+      "estimate": true,
+      "accomplishments": "1971 WC Winner",
+      "bio": "In the early 1970s, Kjems debuted for the Danish international team and would ultimately be the winning goalkeeper in the 1971 World Cup. Although the previous appearances in goal for Denmark were not FIFA-sanctioned (and thus not counting towards her total caps), Kjems earned six official caps for the national team, never conceding a goal in a match in the three years of the Nordic Championship (74-76). Kjems’ undefeated run in the 1971 World Cup, where she conceded one goal over the four matches, was named second all-time in the Guardian's Women's World Cup game-changing moments. Kjems also played for Ribe in the Elitedivisionen, an early dominant force in the Danish football league.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1993,
+      "name": "Marianne Riis",
+      "country": "Denmark",
+      "caps": 27,
+      "wct": 84,
+      "estimate": false,
+      "accomplishments": "1979 Euro Winner",
+      "bio": "Riis originally began her international career in handball, playing for the national team 38 teams in the 1970s before sliding to the football team. She led the Danish football team in the Nordic Championships, playing in each tournament from 1978-1982, finishing second three times and winning the tournament in 1982. Riis was in goal for the 1979 championship run during Denmark's campaign in the 1979 Euro, giving up only one goal in four games. Riis played for Hjortshgj-EGA (now known as VSK Aarhus), winning the Elitedivisionen five times in the 1980s. In April of 1988, Riis died suddenly at 4A years old. She is remembered by her peers for being confident yet down-to-earth, possessing an exemplary fighting attitude throughout her sporting career.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1994,
+      "name": "Sue Buckett",
+      "country": "England",
+      "caps": 30,
+      "wct": 170,
+      "estimate": false,
+      "accomplishments": "8x FA Cup Winner",
+      "bio": "Upon the English FA repealing their ban on women’s football playing on member club grounds in 1970, Buckett immediately put her stamp on English football. Of the first eleven FA Cups, Buckett led Southampton to the finals ten times, winning eight of the contests. At 45 years old, Red Star Southampton finished second in both the Premier League National Division and the FA Cup with Buckett in goal. Buckett utilized her skill as a supremely agile shot stopper, decisive on crosses, and calm authority with marshalling the defense. Buckett continued her club career until 1994 at the age of 48. She remains an undervalued pioneer of the position who paved the way for future English greats.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1995,
+      "name": "Theresa Wiseman",
+      "country": "England",
+      "caps": 60,
+      "wct": 167,
+      "estimate": false,
+      "accomplishments": "1984 Euro RU",
+      "bio": "Wiseman set the standard for the next wave of English goalkeepers as she led England to fourth ('79), second ('84), and fourth-place ('87) finishes in her first three Euros. In the 1984 Euro, Wiseman was a standout in goal for England, who held a Pia Sundhage-led Swedish side to only one goal in the two-leg final before losing in penalties. Wiseman was affectionately nicknamed as the “female Shilton”, after contemporary English goalkeeping legend Peter Shilton. She won back-to-back FA Cups with Howbury Grange (1984) and then Friends of Fulham (1985). Both FA Cup wins came against the Doncaster Belles and fellow English international goalkeeper Tracey Davidson (15 caps / 37 WCT). Wiseman would return to the FA Cup final with Friends of Fulham in 1989 and 1990.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1996,
+      "name": "Elisabeth Leidinge",
+      "country": "Sweden",
+      "caps": 112,
+      "wct": 239,
+      "estimate": false,
+      "accomplishments": "'84 Euro Winner, '91 WC 3rd",
+      "bio": "Originally one of the great goalkeepers prior to the World Cup-era, Leidinge assisted Sweden in earning their only major trophy to date. The 1984 Euro final finished with alternating 1-0 results between Sweden and England, before Sweden won in penalties. Leidinge stayed in goal for Sweden through the 1991 and 1995 World Cups, displaying dominating performances to lead Sweden to third and fifth-place finishes, respectively. In domestic play, she won four league titles with Jitex BK and two with Malmé in the Damallsvenskan. Leidinge was one of the first goalkeepers to showcase a modern approach to shot stopping, emulating her idol Ronnie Hellstrém, which can be seen on display in the quarterfinal win over China in the 1991 World Cup where she withstood a barrage of shots on goal.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1997,
+      "name": "Marion Isbert",
+      "country": "Germany",
+      "caps": 58,
+      "wct": 85,
+      "estimate": false,
+      "accomplishments": "'89/91 Euro Winner, '95 WC RU",
+      "bio": "At just 20 years old, Isbert and Germany reached the final of the 1984 Mundalito, before falling to Italy 3-1. Isbert had more success in the 1989 Euro, where Germany got revenge against Italy in the semifinal. Tied at one, the game went to penalties, where Isbert saved three penalties and converted her own to capture the win. Germany topped Norway 4-1 in the following final, marking Germany's first major title. Two years later, FIFA praised Isbert during the 1991 World Cup, “[Isbert] proved to be one of the best, along with her Swedish counterpart (Leidinge). These two were real towers of strength within their teams.” Isbert returned as the starter in the 1991 Euro, featuring another successful win over Norway. 4",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1998,
+      "name": "Manuela Goller",
+      "country": "Germany",
+      "caps": 45,
+      "wct": 47,
+      "estimate": false,
+      "accomplishments": "'95 WC RU, '95 Euro Winner",
+      "bio": "At just 21 years old, Goller led the German side to a fourth-place finish at the 1993 Euro, before following it up two years later with a second place finish at the 1995 World Cup. Goller won her first international major trophy at the 1995 Euro, becoming the first of six consecutive Euro championships by Germany. Goller was the starter in the 1996 Olympics although the run resulted in a disappointing finish for Germany, tying Brazil 1-1 in the last group stage game and ending the Germans’ quest for gold. In the Bundesliga, Goller and FFC Brauweiler Pulheim were named champions of Germany after finishing as runner-ups in 1992, 1994, and 1995.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 1999,
+      "name": "Eva Russo",
+      "country": "Italy",
+      "caps": 57,
+      "wct": 87,
+      "estimate": false,
+      "accomplishments": "'84/86 Mundalito Winner",
+      "bio": "Russo was the starting goalkeeper for the 1984, 1987, and 1989 Euro campaigns, falling short in the semifinals to the eventual champion each time. Italy were named champions of the prestigious Mundalito tournament in 1984 and 1986, both times with Russo in goal. Russo's strengths were found in her speed off her line, opting to confront attackers early through utilizing her quickness. The Italian goalkeeper’s bravery helped fend off opposing teams and drew comparisons to Italian international goalkeeper Walter Zenga. Russo played in Serie A until 1998, winning the league title in 1980, 1987, 1988 and the Coppa Italia in 1985. Russo played for half a dozen Italian clubs but she was mainly featured with Lazio, totaling nine years with the club over four different stints.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-1990-1999",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2000,
+      "name": "Leslie King",
+      "country": "New Zealand",
+      "caps": 28,
+      "wct": 115,
+      "estimate": false,
+      "accomplishments": "1991 WC Standout",
+      "bio": "King’s career can best be summed up as a perennial athlete. Playing shortstop for the New Zealand national softball team for 14 years, King earned admittance into the New Zealand Softball Hall of Fame in 2017. The dual-sport athlete first suited up for the New Zealand football team in 1987 and proceeded to play every official match until 1994. The Football Ferns were a formidable team throughout the 1980s, topping the US, Canada, and Australia in the 1987 World Invitational. In 1991, New Zealand qualified for the World Cup, where King was praised by FIFA for “[showing] great talent with innumerable saves.” In 1993, New Zealand traveled to the US for a second-place finish in the CONCACAF Invitational Tournament. 4",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2001,
+      "name": "Margarete Pioresan",
+      "country": "Brazil",
+      "caps": 22,
+      "wct": 212,
+      "estimate": true,
+      "accomplishments": "1996 Olympics 4th",
+      "bio": "Pioresan’s arrival to the Brazilian national football team was delayed due to her success with the national handball team, where she won a the bronze medal team at the 1987 Pan-American Games. In 1989, Pioresan returned to football to focus her efforts on the national football team. At 35 years old, Pioresan and Brazil breezed through qualifying for the 1991 World Cup. Although eventually losing to the US in a 5-0 loss, Pioresan's athleticism and bravery were still apparent even at such a late stage in her career. Pioresan continued on as the national team’s starting goalkeeper for the 1995 World Cup and 1996 Olympics, the latter tournament featuring the Brazilians’ first top-four finish, losing to China 3-2 in the semifinal. Pioresan retired in 2000 at the age of 44.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2002,
+      "name": "Daniela Sogliani",
+      "country": "Italy",
+      "caps": 27,
+      "wct": 71,
+      "estimate": false,
+      "accomplishments": "1971 WC 3rd",
+      "bio": "Sogliani was a modern rival to fellow Italian goalkeeper Wilma Seghetti. Sogliani won the league and Italian Cup with AC Milan in 1975 before becoming Serie A champions three years in a row with Alaska Gelati Lecce (1981-1983), as well as two league cups. With the Italian national team, Sogliani debuted in 1971 and received her last cap in 1982. Most notably, Sogliani was in goal for Italy's 1971 World Cup run. Although she was only 17, Italy drew eventual champions 1-1 in group play before a surprising loss to Mexico in the semifinals resulted in a third-place finish. Despite the disappointing finish in 1971, Sogliani's decade long relevancy and longevity was matched by few goalkeepers throughout the 1970s.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2003,
+      "name": "Giorgia Brenzan",
+      "country": "Italy",
+      "caps": 111,
+      "wct": 168,
+      "estimate": false,
+      "accomplishments": "'93/97 Euro RU",
+      "bio": "Brenzan made her first appearance with Italy in the 1991 Euro, earning a fourth-place finish, before capturing second place finishes in 1993 and 1997. Brenzan had a strong individual run in the 1991 World Cup, conceding only three goals in the Group of Death. Domestically, Brenzan captured her first Serie A title in 1994 with Torres FO.S. and again in 1998 with AC Milan. Brenzan won four Italian Cups (1986, 1988, 1991, 1995), two Italian Super Cups (1998, 1999), and was named the league's best goalkeeper for four years straight. From 1990 through 2001, Brenzan's clubs maintained a .82 goals allowed average. Perhaps best summed up by legendary Italian striker Carolina Morace on having Brenzan in goal, “[the] whole world envied us”.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2004,
+      "name": "Gao Hong",
+      "country": "China",
+      "caps": 110,
+      "wct": 114,
+      "estimate": true,
+      "accomplishments": "'96 Olympics RU, '99 WC RU",
+      "bio": "At the 1995 World Cup, Gao saved two penalties against Sweden before a surprise fourth place finish for China. A year later, China drew the US 0-0 in the group stage at 1996 Olympics, before losing a close 2-1 match for the gold medal a week later. Between the 1995 and 1997 AFC Championships, China conceded one goal and won ten straight matches with Gao in goal. The 1999 Algarve Cup finished with China as champions, winning 2-1 over the US in the final before losing to the Americans in the 1999 World Cup final. After 2000, Gao played two seasons for the WUSA's New York Power and reached the semifinals in 2001. Gao had a memorable aggressive play style and utilized her bravery and quick reflexes to place China on a formidable level for any national team.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2005,
+      "name": "Pauline Cope",
+      "country": "England",
+      "caps": 60,
+      "wct": 114,
+      "estimate": false,
+      "accomplishments": "'95 Euro SF, '95 WC 7th",
+      "bio": "Once hailed as “the best female goalkeeper in the world”, Cope was a mainstay with the English national team from 1995 to 2004. Cope was featured in goal during England's first World Cup appearance (1995) and England's semifinal finish in the 1995 Euro. Cope's domestic career featured alternating stints with Arsenal and Millwall, where she amassed 11 trophies from the Premier League National Division, the FA Cup, and the League Cup. In 2008 she was inducted into the English Football Hall of Fame, where she praised by former teammate and then-current English manager Hope Powell as “a tremendous presence in goal for England. She had no fear. As a character in the dressing room, she was very competitive, and she had a huge influence on the side.” 4",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2006,
+      "name": "Svetlana Petko",
+      "country": "Russia",
+      "caps": 144,
+      "wct": 199,
+      "estimate": false,
+      "accomplishments": "'99 WC 5th, '97/01 Euro",
+      "bio": "For a decade and a half, Petko oversaw the peak years in Russian football. Petko was in goal for the 1999 World Cup, where Russia advanced from the group stage with surprise wins over Japan and Canada. Petko followed up the historic run with a 7th place finish at the 2001 Euro. In the Russian Football Championship, Petko won the league with Interros Moscow (1992) and CSK VVS Samara (1994, 1996, and 2001), along with five more top-three finishes. Petko won the Russian Cup twice (Interros Moscow, 1992 and CSK VVS Samara, 1994) and reached the final in 1995 and 1996 as well. In 2003, CSK VVS Samara made it to the UEFA Champions League quarterfinal before losing to Arsenal. In 2013, Petko was named to the 25th-anniversary team for the Russian national team.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2007,
+      "name": "Stefania Antonini",
+      "country": "Italy",
+      "caps": 32,
+      "wct": 44,
+      "estimate": false,
+      "accomplishments": "'91 WC 6th, 5x Serie A Champ",
+      "bio": "Upon her debut for the national team at just 20 years old, the Dizionario del Calcio Italiano described Antonini as a “rare talent... capable of making extraordinary acrobatic saves”. Teammate Carolina Morace praised Antonini as well, saying, “she is only twenty years old but leads the defense with the determination and authority of the champion.” The following year, Antonini was in goal for Italy's sixth-place finish at the 1991 World Cup, losing to eventual runner-ups, Norway, in a 3-2 extra-time loss. Antonini was featured in and out of the national team for five years as well as all of the three Euro campaigns in (1991-95), splitting time with Giorgia Brenzan. Domestically, Antonini won five Serie A titles (1990, 1991, 1993, 1997, 1998) and three Italian Cups (1992, 1993, 1994).",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2008,
+      "name": "Marleen Wissink",
+      "country": "Netherlands",
+      "caps": 141,
+      "wct": 230,
+      "estimate": false,
+      "accomplishments": "4x Euro QF, 6x Bundesliga Champ",
+      "bio": "For almost 20 years, Wissink was nearly the only goalkeeper featured for the Dutch national team. In 1996, the Netherlands earned a 3-1 victory of the US in a friendly and followed it up with surprise wins over Russia and the Czech Republic in the 1997 Euro qualifying due to Wissink's performances in goal. The next year, the Netherlands pulled off a shocking 1-0 win over Germany in the 1999 World Cup qualifying process. In club play, Wissink excelled in the Bundesliga through her decade long tenure with 1.FFC Frankfurt. Wissink won the German Cup five times (1999-03), the Bundesliga another five times (1999, 2001-03, 2005), and the UEFA Women’s Cup twice (2002 and 2006).",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2009,
+      "name": "Silke Rottenberg",
+      "country": "Germany",
+      "caps": 125,
+      "wct": 124,
+      "estimate": false,
+      "accomplishments": "'03 WC Winner, '00/04 Oly 3rd",
+      "bio": "On the heels of her winning her first of five Bundesliga titles, Rottenberg received her first start with the national team in 1993. Four years later, Germany won the 1997 Euro with Rottenberg at the helm, conceding only one goal over the five games. After a disappointing 1999 World Cup run, Germany captured revenge four years later, topping the United States at the 2003 World Cup in-route to Germany’s first World Cup title. Over the course of a two-decade professional career, Rotenberg won the World Cup (2003), the Euro three times (1997, 2001, 2005), the Champions League (2008), the Bundesliga five times (1992, 1994, 1996, 2007, 2008), the German Cup (1991, 1993) as well as two bronze finishes at the Olympics (2000, 2004) and the second-ever women’s treble (2008).",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/womens-goalkeeper-hall-of-fame-bios-2000-2009",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2010,
+      "name": "Bente Nordby",
+      "country": "Norway",
+      "caps": 172,
+      "wct": 159,
+      "estimate": false,
+      "accomplishments": "'95 WC Winner, '00 Oly Winner",
+      "bio": "Bente Nordby was Norway's national team goalkeeper from 1991 to 2007 and retired with the most caps as a goalkeeper in the world. In 1995, Nordby led Norway to winning their first and only World Cup win, topping the US 1-0 in the semifinal and Germany 2-0 in the final. The following year, Norway finished third at the 1996 Olympics but rebounded in 2000 to win gold. The Grasshoppers would finish in the top four at the Euro three times with Nordby (1995, 2001, 2005) and twice more at the 1999 and 2007 World Cups. In 2003, Nordby was named the “player of the match” in the quarterfinal matchup against the US, despite losing 1-0. Nordby consistently elevated her team to put them in a position to compete, conceding only 23 goals over 22 World Cup matches.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2011,
+      "name": "Briana Scurry",
+      "country": "USA",
+      "caps": 175,
+      "wct": 125,
+      "estimate": false,
+      "accomplishments": "'96/04 Oly Winner, '99 WC Winner",
+      "bio": "Scurry was not only named a High School All-American and Minnesota’s top female athlete in the state, but she once again won All-American honors during her senior year at UMass. UMass' 1993 Final Four run earned Scurry an invite into the national team camp with her standout performance against eventual championship winners, UNC. After being named the started, Scurry and the US captured two gold medals (1996, 2004) and a first-place finish at the 1999 World Cup. Scurry is perhaps best remembered for her penalty save in the 1999 final but her performance in the semifinal match against Brazil ensured the US's trip to the final and marked her as the best in the world. Frequently cited as not only the best goalkeeper of her era but as one of the greatest of all-time.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2012,
+      "name": "Sandrine Roux",
+      "country": "France",
+      "caps": 70,
+      "wct": 127,
+      "estimate": false,
+      "accomplishments": "6x French League Champ, '97 Euro 6th",
+      "bio": "Roux grew up playing on boys teams while hiding her hair in a cap. At just 16 years old, Roux became the starting goalkeeper for VGA Saint-Maur, where she led the club to win the league in her first season (1983). VGA Saint-Maur continued their dominance over an eight-year span, winning the league six times from 1983-1990. Roux was first featured for the national team in 1984, a few days before she turned 17 years old. Roux went on to be a part of France's 1988 Mundalito squad, as well as Euro qualifying campaigns from 1989-1997. Roux was named captain in the last Euro run, 1997, which also marked the first time France qualified for the final eight, narrowly missing out on the knockout round due to goal differential.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2013,
+      "name": "Caroline Jönsson",
+      "country": "Sweden",
+      "caps": 80,
+      "wct": 72,
+      "estimate": false,
+      "accomplishments": "'01 Euro RU, '03 WC RU",
+      "bio": "In her career, Jonsson spent 13 years with Malmé FF Dam (now known as FC Rosengard), making 222 appearances for the Swedish topflight side, finishing runners-up seven times in the Damallsvenskan and claiming of the 1997 Svenska Cupen. After departing Malmo, the Chicago Red Stars, Jonsson played every minute during the 2009 season, leading the league in saves. At the international level, Jonsson made 80 appearances for the Swedish national team and earned multiple “Goalkeeper of the Year” (2003, 2006) accolades. With Jénsson in goal, Blagult finished runners-up at the 2001 UEFA Women's Championship and 2003 Women's World Cup. Jonsson was praised for her ability to structure the back-line and squad's overall cohesion, and control the 18 yard box by cutting off crosses with confidence.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2014,
+      "name": "Carla Brunozzi",
+      "country": "Italy",
+      "caps": 55,
+      "wct": 66,
+      "estimate": false,
+      "accomplishments": "3x Serie A, 2x Italian Cup",
+      "bio": "In 2000, Brunozzi joined Torres Calcio and won her first Serie A and Coppa Italia titles. After playing at Senigallia Vigor, she moved to the now-defunct ASD Bardolino, spending six seasons with the Gialloblu and winning three consecutive Scudetti, two domestic cups, and two Super Cups, while also becoming the first Italian team to reach the semifinals of the UEFA Women’s Cup. Brunozzi earned 55 caps for the Italian national team, highlighted by a strong run in the the 2007 World Cup qualifying, conceding only six goals in the seven matches. Standing a mere 5'5\", she earned the nicknames “Batman” and “Taz” for her speed and intensity, a whirling dervish of energy that never stood down from an opponent.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2015,
+      "name": "Ursula Holl",
+      "country": "Germany",
+      "caps": 5,
+      "wct": 4,
+      "estimate": false,
+      "accomplishments": "2x UEFA CL, 3x Bundesliga Champ",
+      "bio": "Despite the limited international cap total, Holl proved her ability on the club scene while bolstering a very talented German goalkeeping core along the way. Holl would capture the UEFA Women's Cup twice in her career with 1. FFC Frankfurt (2003, 2006) as well as winning the Bundesliga and German Cup four times each. Holl was featured prominently for German youth international sides, capturing two UEFA Women’s Under-19 Championships in 2005 and 2007. Holl is described as an “open and self-confident character” that would conduct her team confidently, backing up the demands with quick reactions, acrobatic saves, and stopping fast breaks in goal. Holl was praised for her professional attitude, high level of discipline, and willingness to work hard.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2016,
+      "name": "Nadine Angerer",
+      "country": "Germany",
+      "caps": 146,
+      "wct": 134,
+      "estimate": false,
+      "accomplishments": "'07 WC Winner, 2013 FIFA POTY",
+      "bio": "There are few goalkeepers as decorated as Nadine Angerer. Angerer set multiple records at the 2007 World Cup for total shutouts and minutes conceded without a goal. Perhaps most memorably, Angerer notched a penalty save against Marta in the World Cup final and was named the Best Goalkeeper of the tournament. At the 2013 Euro, Angerer once again saved two penalties to defeat Norway in the final and was subsequently given the Ballon d'Or, the first goalkeeper to earn the honor. At the cup level, she claimed a UEFA Women's Cup, two Bundesliga titles, and four German Cups. After retiring, the IFFHS named her to the All-Time Women's Dream Team.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2017,
+      "name": "Hope Solo",
+      "country": "USA",
+      "caps": 202,
+      "wct": 119,
+      "estimate": false,
+      "accomplishments": "'15 WC Winner, '08/12 Oly Winner",
+      "bio": "Over 17 years, the Washington native brought a fearless nature and athleticism to the position. Originally winning All-American awards in both high school and college (University of Washington), Solo would make her first apperance for the US national team in 2000. In 2008, Solo and the US won gold medal at the Olympics in extra time over Brazil, repeating the gold medal finish in 2012. After prior frustrating World Cup finishes, the US finally returned to the final in 2015, where Hope Solo and the US defeated Japan 5-2. From 2012-15, Solo was named the IFFHS' top goalkeeper for each year, as well as the decade's best goalkeeper (2011-2020). An iconic goalkeeper for years after her retirement, Solo left a standard that modern goalkeepers are still compared to.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2018,
+      "name": "Emma Byrne",
+      "country": "Ireland",
+      "caps": 134,
+      "wct": 256,
+      "estimate": false,
+      "accomplishments": "11x English League Champion",
+      "bio": "Byrne joined Arsenal at 21 years old and made an immediate impact, winning the domestic treble in 2001. During her 16 year tenure, the Gunners claimed nine league titles, two FA Super League trophies, nine FA Cups, three League Cups, and five Premier League Cups. The crowning achievement was the 2007 quadruple, capped off with stellar play in the UEFA Women’s Cup. At the international level, Byrne made 134 appearances for Ireland, serving as captain and setting the cap record for her country. Byrne commanded the final third by controlling the box and making spectacular reaction saves. She was of the sweeper-keeper mold, “always running out” with pace, before shifting to a focus on deliberate and calculated movement in the latter stages of her career.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2019,
+      "name": "Precious Dede",
+      "country": "Nigeria",
+      "caps": 99,
+      "wct": 182,
+      "estimate": false,
+      "accomplishments": "'04 Oly 6th, 4x WC Starter",
+      "bio": "Dede was a stalwart for the Nigerian national team, making 99 appearances in 15 years. She was on the squad for four World Cups, three Olympic Games, and six editions of the African Women's Championship, winning the latter competition four times. Dede's steady play kept Nigeria within striking distance of far stronger opponents, most notably at the 1999 World Cup, where Nigeria lost a close quarterfinal contest to Brazil, 4-3 in extra time. Dede would later showcase a “five-star performance” against Ghana in the third round of 2004 CAF Olympic qualifying with multiple stops in the penalty shootout, silencing the crowd at Accra Stadium and helping the Super Falcons qualify for the Olympics. The Nigerian Football Federation named Dede the Female Footballer of the Year in 2009.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/womens-goalkeeper-hall-of-fame-bios-2010-2019",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2020,
+      "name": "Ingrid Hjelmseth",
+      "country": "Norway",
+      "caps": 138,
+      "wct": 125,
+      "estimate": false,
+      "accomplishments": "2013 Euro RU, 2009 Euro SF",
+      "bio": "At age 28, and only 16 caps to her name, Hjelmseth broke onto the scene in a surprise run during the 2009 Euro, where an underdog Norway topped a heavily favored Swedish side in route to a top-four finish. Hjelmseth helped re-establish Norway on the international stage, with positive Four Nations Tournament and Algarve Cup performances, as well as a runner-up finish in the 2013 Euro. Hjelmseth concluded her time with the national team in 2019, finishing with 138 caps to her name. In club play, Hjelmseth spent 20 years with three Norwegian clubs, winning the Toppserien five times and the Norwegian Cup six times. Hjelmseth played with a stunning combination of patience and bravery, consistently reading each attack ina precise manner and rarely relying on rash decision-making.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2021,
+      "name": "Rachel Brown-Finnis",
+      "country": "England",
+      "caps": 82,
+      "wct": 98,
+      "estimate": false,
+      "accomplishments": "'10 FA Cup, '07 WC 7th, '09 Euro 2nd",
+      "bio": "In 1996, Liverpool's Rachel Brown-Finnis was the young goalkeeper to start in an FA Cup Final. She then led her club to a fourth-place finish in the Premier League in 1997 before heading off to the US for collegiate play, where she won the 2000 Big East Goalkeeper of the Year award. Brown would switch Merseyside allegiances in her return to England, playing for Everton until 2014. Brown and Everton finished in the top three in the league for eight straight seasons, regularly having one of the best defenses in the league. Everton made three trips to the UEFA Champions League and in 2010 Brown led the Blues over Arsenal 3-2 in the FA Cup Final. Brown earned 82 caps for England, starting every match at the 2007 World Cup and 2009 Euro, finishing seventh and second, respectively.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2022,
+      "name": "Sari van Veenendaal",
+      "country": "Netherlands",
+      "caps": 91,
+      "wct": 94,
+      "estimate": false,
+      "accomplishments": "'17 Euro, '19 WC RU, '19 World Best XI",
+      "bio": "Van Veenendaal originally made a name for herself at the 2017 Euro, surrendering a mere three goals and registering shutouts against England, Norway, and Sweden. For her performance, the goalkeeper was named to the tournament's Best XI. The Oranje and van Veenendaal had another successful run at the 2019 World Cup, falling in the final to the United States Women’s National Team by a 2-0 margin. That year, she was cascaded by a bevy of honors, including Golden Gloves and Best FIFA Goalkeeper of the Year. Van Veenendaal was an elite shot-stopper and composure to stare down all manner of point-blank opportunities. A reliable and no-nonsense competitor with excellent hands, she focused on limiting mistakes and the self-evident task of keeping the ball out of the goal.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2023,
+      "name": "Karen Bardsley",
+      "country": "England",
+      "caps": 81,
+      "wct": 92,
+      "estimate": false,
+      "accomplishments": "'15 WC 3rd, 8 trophies w/Man City",
+      "bio": "Karen Bardsley arrived at Cal State Fullerton in 2002, where she promptly won the conference's Freshman of the Year and subsequently multiple First Team and GOTY honors. In 2013, Bardsley joined the Lincoln Ladies, helping the club reach the Leagues Cup final and avoid relegation. Her success led to a move to Manchester City, where she collected eight trophies in as many years, including the 2016 WSL title. At the international level, Bardsley collected 86 caps for England and Great Britain. She played at three World Cups ('11, '15, and '19) and two Euros (13 and '18). At the 2015 World Cup, Bardsley led England over Germany in a 1-0 win for a third-place finish and was named her to the World Cup All-Star squad due to her stellar performance at the tournament.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "official"
+    },
+    {
+      "year": 2024,
+      "name": "Stephanie Labbé",
+      "country": "Canada",
+      "caps": 86,
+      "wct": 78,
+      "estimate": false,
+      "accomplishments": "'16 Oly 3rd, '19 NWSL, '21 Oly Gold",
+      "bio": "Born in Edmonton, Stephanie Labbé went to the University of Connecticut and was named Big East Goalkeeper of the Year as a senior. She played for Piteå and KIF Örebro, then the Washington Spirit and the North Carolina Courage, helping lead the club to the NWSL Shield and playoff titles. Labbé earned 86 caps for Canada. Her breakout came at the 2016 Olympics in Rio, where she started five of six matches and Canada took bronze with a 2-1 win over Brazil. At the next Games she kept clean sheets against Brazil and the United States and made two huge stops in the shootout as Canada won its first Olympic gold.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "placeholder"
+    },
+    {
+      "year": 2025,
+      "name": "Hedvig Lindahl",
+      "country": "Sweden",
+      "caps": 189,
+      "wct": 169,
+      "estimate": false,
+      "accomplishments": "'16/21 Oly + '03 WC RU, '11/19 WC 3rd",
+      "bio": "Hedvig Lindahl spent five seasons at Linköpings, claiming two Svenska Cupen titles, after coming through Malmö. Her big break came in December 2014 at Chelsea, where she earned the club's first major trophy, a 1-0 FA Cup win over Notts County, and the WSL title that completed the double. She later led Wolfsburg to a league and cup double. Lindahl earned 189 caps for Sweden from her 2002 debut through 2022. She was on the squad that finished second at the 2003 World Cup and on the squads that took third in 2011 and 2019 and Olympic silver in 2016 and 2020. She was awarded the Diamantbollen in 2015 and 2016.",
+      "bioUrl": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/12/31/womens-goalkeeper-hall-of-fame-bios-2020",
+      "cardStatus": "placeholder"
+    }
+  ]
+}
