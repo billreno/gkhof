@@ -205,7 +205,8 @@ async function boot(
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   const desk = placeDesk(scene, obstacles, trackGeo, trackMat);
-  const host = placeHost(scene, obstacles, trackGeo, trackMat, desk);
+  const hostVariant = Math.max(0, Math.min(4, Number(new URLSearchParams(location.search).get("host")) || 0));
+  const host = hostVariant ? placeHostVariant(hostVariant, scene, obstacles, trackGeo, trackMat, desk, camera) : placeHost(scene, obstacles, trackGeo, trackMat, desk);
   pickables.push(host.hit);
 
   const bubble = document.createElement("div");
@@ -1898,6 +1899,504 @@ function placeHost(
     if (lift > 0) armR.rotation.x = (reachR - 0.45 * lift) * busy + reachR * 0 * (1 - busy);
   };
   return { x, z, hit, update };
+}
+
+
+/**
+ * Alternative host options, chosen with ?host=1..4. The default host above is
+ * untouched. Each option stands behind the reception desk and shares the same
+ * behaviour: facing the visitor and waving when near, turning to the desk and
+ * looking through the papers when the visitor walks away.
+ */
+function placeHostVariant(
+  variant: number,
+  scene: THREE.Scene,
+  obstacles: Obstacle[],
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  desk: Desk,
+  camera: THREE.PerspectiveCamera,
+): Host {
+  const f = frameAt(HOST_S);
+  const x = f.x + f.lx * HOST_LAT;
+  const z = f.z + f.lz * HOST_LAT;
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  const sp = frameAt(1.05);
+  root.rotation.y = Math.atan2(sp.x - x, sp.z - z);
+  scene.add(root);
+  const body = new THREE.Group();
+  root.add(body);
+
+  const shadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.42, 24)), trackMat(new THREE.MeshBasicMaterial({ color: 0x8f7240, transparent: true, opacity: 0.45 })));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.006;
+  root.add(shadow);
+
+  let rig: { torso: THREE.Object3D; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; billboard?: THREE.Group; waveArm?: THREE.Object3D; front?: THREE.Object3D; back?: THREE.Object3D };
+  if (variant === 1) rig = buildFlatHost(body, trackGeo, trackMat);
+  else rig = buildToonHost(variant, body, trackGeo, trackMat);
+  const { torso, head, armL, armR } = rig;
+
+  const hit = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 1.95, 10)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+  hit.position.set(x, 0.97, z);
+  hit.userData.host = true;
+  scene.add(hit);
+  obstacles.push({ x, z, hx: 0.42, hz: 0.42, yaw: 0 });
+
+  let wave = 0;
+  let busy = 0;
+  const baseYaw = root.rotation.y;
+  const camPos = new THREE.Vector3();
+  const update = (t: number, near: boolean, dt: number) => {
+    const breath = Math.sin(t * 1.8);
+    body.position.y = 0.012 * Math.sin(t * 1.8) + 0.004;
+    torso.scale.y = 1 + 0.015 * breath;
+    busy += ((near ? 0 : 1) - busy) * Math.min(1, dt * 2.2);
+    if (rig.billboard) {
+      // Flat cutout always faces the camera; turns slightly toward the desk when busy.
+      camera.getWorldPosition(camPos);
+      root.rotation.y = Math.atan2(camPos.x - x, camPos.z - z);
+      rig.billboard.rotation.z = -0.04 * busy;
+      if (rig.front && rig.back) {
+        rig.back.visible = busy > 0.5;
+        rig.front.visible = busy <= 0.5;
+      }
+    } else {
+      root.rotation.y = baseYaw + 0.22 * busy;
+    }
+    const scan = Math.sin(t * 0.7) * 0.12;
+    head.rotation.z = 0.04 * Math.sin(t * 0.9) * (1 - busy) + 0.06 * busy;
+    head.rotation.y = 0.08 * Math.sin(t * 0.6) * (1 - busy) + scan * busy;
+    head.rotation.x = 0.42 * busy;
+    body.rotation.x = 0.1 * busy;
+    wave += ((near ? 1 : 0) - wave) * Math.min(1, dt * 4);
+    const rest = 0.16;
+    const raised = 2.45 + 0.28 * Math.sin(t * 7);
+    const reachR = -1.05 + 0.08 * Math.sin(t * 1.3);
+    const reachL = -1.0 + 0.1 * Math.sin(t * 1.1 + 1.7);
+    armR.rotation.z = (rest + (raised - rest) * wave) * (1 - busy) + -0.28 * busy;
+    armL.rotation.z = (-rest - 0.05 * Math.sin(t * 1.8)) * (1 - busy) + 0.28 * busy;
+    armR.rotation.x = reachR * busy;
+    armL.rotation.x = reachL * busy;
+    const cyc = (t % 6.2) / 6.2;
+    const lift = cyc > 0.62 && cyc < 0.86 ? Math.sin(((cyc - 0.62) / 0.24) * Math.PI) : 0;
+    desk.page.rotation.z = -lift * 1.25 * busy;
+    if (lift > 0) armR.rotation.x = (reachR - 0.45 * lift) * busy;
+    if (rig.waveArm) {
+      // 2D arms: rotate in the picture plane.
+      rig.waveArm.visible = busy <= 0.5;
+      armL.visible = busy <= 0.5;
+      rig.waveArm.rotation.z = -0.1 + 2.0 * wave * (1 - busy) - 0.15 * Math.sin(t * 7) * wave * (1 - busy) + 0.9 * busy;
+      armL.rotation.z = -0.22 - 0.05 * Math.sin(t * 1.8) - 0.7 * busy;
+      armR.rotation.x = 0;
+      armL.rotation.x = 0;
+      rig.waveArm.rotation.x = 0;
+    }
+  };
+  return { x, z, hit, update };
+}
+
+type HostRig = { torso: THREE.Object3D; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; billboard?: THREE.Group; waveArm?: THREE.Object3D; front?: THREE.Object3D; back?: THREE.Object3D };
+
+/** Option 1: flat illustrated cutout in the card-art style, drawn on canvas planes. */
+function buildFlatHost(body: THREE.Group, trackGeo: TrackGeo, trackMat: TrackMat): HostRig {
+  const billboard = new THREE.Group();
+  body.add(billboard);
+  const draw = (w: number, h: number, paint: (g: CanvasRenderingContext2D, W: number, H: number) => void) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d")!;
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    paint(g, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  };
+  const INK = "#2a1e16";
+  const SKIN = "#f3c9a6";
+  const RED = "#d23b32";
+  const REDD = "#b02c26";
+  const HAIR = "#4a3328";
+
+  const bodyMat = draw(512, 900, (g, W) => {
+    const cx = W / 2;
+    g.strokeStyle = INK;
+    g.lineWidth = 9;
+    // Legs.
+    g.fillStyle = "#3a3f4d";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.roundRect(cx + s * 58 - 36, 600, 72, 230, 30);
+      g.fill();
+      g.stroke();
+    }
+    // Shoes.
+    g.fillStyle = "#2a2420";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 58 + s * 8, 832, 52, 24, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    // Jacket torso.
+    g.fillStyle = RED;
+    g.beginPath();
+    g.moveTo(cx - 120, 380);
+    g.quadraticCurveTo(cx - 140, 600, cx - 118, 640);
+    g.lineTo(cx + 118, 640);
+    g.quadraticCurveTo(cx + 140, 600, cx + 120, 380);
+    g.quadraticCurveTo(cx, 340, cx - 120, 380);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    // Shirt and collar.
+    g.fillStyle = "#f6efe2";
+    g.beginPath();
+    g.moveTo(cx - 34, 362);
+    g.lineTo(cx + 34, 362);
+    g.lineTo(cx + 22, 470);
+    g.lineTo(cx - 22, 470);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = REDD;
+    g.fillRect(cx - 118, 618, 236, 22);
+    // Neck.
+    g.fillStyle = SKIN;
+    g.fillRect(cx - 26, 318, 52, 52);
+    // Head.
+    g.fillStyle = SKIN;
+    g.beginPath();
+    g.ellipse(cx, 210, 118, 126, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    // Ears.
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 116, 222, 16, 22, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    // Short neat hair: a clean cap with a soft side part.
+    g.fillStyle = HAIR;
+    g.beginPath();
+    g.moveTo(cx - 120, 214);
+    g.bezierCurveTo(cx - 134, 30, cx + 134, 30, cx + 120, 214);
+    g.quadraticCurveTo(cx + 112, 160, cx + 80, 150);
+    g.quadraticCurveTo(cx + 20, 176, cx - 50, 146);
+    g.quadraticCurveTo(cx - 104, 150, cx - 120, 214);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    // Face.
+    g.fillStyle = INK;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 44, 222, 11, 15, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = "rgba(240,140,120,0.55)";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 74, 258, 20, 11, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = INK;
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(cx, 258, 30, 0.2 * Math.PI, 0.8 * Math.PI);
+    g.stroke();
+  });
+  // Back view, used when the visitor walks away: the host turns to the desk and looks down at the papers.
+  const backMat = draw(512, 900, (g, W) => {
+    const cx = W / 2;
+    g.strokeStyle = INK;
+    g.lineWidth = 9;
+    g.fillStyle = "#3a3f4d";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.roundRect(cx + s * 58 - 36, 600, 72, 230, 30);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = "#2a2420";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 58 + s * 8, 832, 52, 24, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    // Arms reaching forward onto the desk, seen from behind.
+    for (const s of [-1, 1]) {
+      g.save();
+      g.translate(cx + s * 118, 400);
+      g.rotate(s * 0.42);
+      g.fillStyle = RED;
+      g.beginPath();
+      g.roundRect(-34, 0, 68, 210, 34);
+      g.fill();
+      g.stroke();
+      g.fillStyle = SKIN;
+      g.beginPath();
+      g.arc(0, 222, 38, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+    g.fillStyle = RED;
+    g.beginPath();
+    g.moveTo(cx - 120, 380);
+    g.quadraticCurveTo(cx - 140, 600, cx - 118, 640);
+    g.lineTo(cx + 118, 640);
+    g.quadraticCurveTo(cx + 140, 600, cx + 120, 380);
+    g.quadraticCurveTo(cx, 340, cx - 120, 380);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = REDD;
+    g.fillRect(cx - 118, 618, 236, 22);
+    // Centre back seam.
+    g.strokeStyle = REDD;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(cx, 372);
+    g.lineTo(cx, 616);
+    g.stroke();
+    g.strokeStyle = INK;
+    g.lineWidth = 9;
+    // Neck and head from behind, tilted down.
+    g.fillStyle = SKIN;
+    g.fillRect(cx - 26, 318, 52, 52);
+    g.beginPath();
+    g.ellipse(cx, 214, 118, 126, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * 116, 236, 16, 22, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = HAIR;
+    g.beginPath();
+    g.ellipse(cx, 200, 124, 124, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    // Nape hairline.
+    g.fillStyle = SKIN;
+    g.beginPath();
+    g.ellipse(cx, 330, 34, 10, 0, 0, Math.PI);
+    g.fill();
+  });
+  const H = 1.95;
+  const fig = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(H * (512 / 900), H)), bodyMat);
+  fig.position.set(0, H / 2, 0);
+  billboard.add(fig);
+  const figBack = new THREE.Mesh(fig.geometry, backMat);
+  figBack.position.set(0, H / 2, -0.003);
+  figBack.visible = false;
+  billboard.add(figBack);
+
+  // Arms as separate flat pieces pivoting at the shoulder.
+  const armMat = (mirror: number) =>
+    draw(160, 360, (g) => {
+      g.strokeStyle = INK;
+      g.lineWidth = 9;
+      g.fillStyle = RED;
+      g.beginPath();
+      g.roundRect(46, 20, 68, 230, 34);
+      g.fill();
+      g.stroke();
+      g.fillStyle = SKIN;
+      g.beginPath();
+      g.arc(80, 272, 40, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      void mirror;
+    });
+  const mkArm = (sx: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * 0.265, 1.17, 0.006);
+    billboard.add(pivot);
+    const m = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.17, 0.39)), armMat(sx));
+    m.position.set(0, -0.17, 0);
+    pivot.add(m);
+    return pivot;
+  };
+  const armL = mkArm(-1);
+  const armR = mkArm(1);
+  const head = new THREE.Group();
+  billboard.add(head);
+  return { torso: fig, head, armL, armR, billboard, waveArm: armR, front: fig, back: figBack };
+}
+
+/** Options 2-4: soft toon-shaded 3D hosts. */
+function buildToonHost(variant: number, body: THREE.Group, trackGeo: TrackGeo, trackMat: TrackMat): HostRig {
+  const grad = (() => {
+    const c = document.createElement("canvas");
+    c.width = 4;
+    c.height = 1;
+    const g = c.getContext("2d")!;
+    ["#8a8a8a", "#bdbdbd", "#e4e4e4", "#ffffff"].forEach((col, i) => {
+      g.fillStyle = col;
+      g.fillRect(i, 0, 1, 1);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+  })();
+  const outlineMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16, side: THREE.BackSide }));
+  const toon = (color: number) => trackMat(new THREE.MeshToonMaterial({ color, gradientMap: grad, emissive: color, emissiveIntensity: 0.62 }));
+  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, px = 0, py = 0, pz = 0, outline = 1.045) => {
+    const mesh = new THREE.Mesh(trackGeo(geo), m);
+    mesh.position.set(px, py, pz);
+    parent.add(mesh);
+    if (outline > 0) {
+      const o = new THREE.Mesh(mesh.geometry, outlineMat);
+      o.scale.setScalar(outline);
+      mesh.add(o);
+    }
+    return mesh;
+  };
+
+  const SKIN = toon(0xf1c9a5);
+  const RED = toon(0xd23b32);
+  const REDD = toon(0xae2b25);
+  const SHIRT = toon(0xf6efe2);
+  const PANTS = toon(0x3a3f4d);
+  const SHOE = toon(0x2a2420);
+  const HAIR = toon(0x4a3328);
+  const INK = toon(0x2a1e16);
+  const WHITE = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const BLUSH = trackMat(new THREE.MeshBasicMaterial({ color: 0xee8f7c, transparent: true, opacity: 0.6 }));
+
+  // Proportions per option.
+  const mascot = variant === 3;
+  const slim = variant === 4;
+  const legR = slim ? 0.062 : mascot ? 0.08 : 0.075;
+  const hipX = slim ? 0.085 : 0.1;
+  const torsoR = slim ? 0.19 : mascot ? 0.24 : 0.215;
+  const shoulderY = mascot ? 1.12 : 1.3;
+  const headY = mascot ? 1.5 : slim ? 1.66 : 1.62;
+  const headR = mascot ? 0.27 : slim ? 0.165 : 0.175;
+
+  for (const sx of [-1, 1]) {
+    add(body, new THREE.CapsuleGeometry(legR, 0.52, 6, 16), PANTS, sx * hipX, 0.4, 0);
+    const shoe = add(body, new THREE.SphereGeometry(legR * 1.35, 16, 12), SHOE, sx * hipX, 0.06, 0.04);
+    shoe.scale.set(1, 0.6, 1.5);
+  }
+
+  const torsoH = mascot ? 0.26 : 0.36;
+  const torsoY = mascot ? 0.9 : 1.02;
+  const torso = add(body, new THREE.CapsuleGeometry(torsoR, torsoH, 8, 24), RED, 0, torsoY, 0);
+  torso.scale.set(slim ? 1.02 : 1.08, 1, 0.78);
+
+  if (slim) {
+    // Blazer: white shirt front, notched lapels, two buttons.
+    const shirt = add(body, new THREE.CylinderGeometry(0.075, 0.03, 0.34, 12), SHIRT, 0, 1.2, torsoR * 0.62);
+    shirt.scale.z = 0.3;
+    for (const sx of [-1, 1]) {
+      const lap = add(body, new THREE.BoxGeometry(0.03, 0.2, 0.014), REDD, sx * 0.052, 1.25, torsoR * 0.74, 0);
+      lap.rotation.z = -sx * 0.32;
+    }
+    for (const yy of [0.98, 0.9]) add(body, new THREE.SphereGeometry(0.014, 8, 6), INK, 0.0, yy, torsoR * 0.8, 0);
+    // Slim trousers hem line is implicit; add a narrow belt.
+    const belt = add(body, new THREE.CylinderGeometry(torsoR * 1.0, torsoR * 1.0, 0.035, 20), SHOE, 0, 0.8, 0, 0);
+    belt.scale.z = 0.78;
+  } else {
+    const shirt = add(body, new THREE.CylinderGeometry(0.085, 0.05, 0.26, 12), SHIRT, 0, shoulderY - 0.08, torsoR * 0.64);
+    shirt.scale.z = 0.3;
+    const hem = add(body, new THREE.CylinderGeometry(torsoR * 1.08, torsoR * 1.1, 0.05, 20), REDD, 0, torsoY - torsoH / 2 - torsoR * 0.55, 0);
+    hem.scale.z = 0.78;
+    if (variant === 2) {
+      // Zip line down the jacket.
+      add(body, new THREE.BoxGeometry(0.012, 0.42, 0.01), REDD, 0.035, torsoY - 0.02, torsoR * 0.79, 0);
+    }
+  }
+
+  const armR0 = slim ? 0.052 : mascot ? 0.07 : 0.06;
+  const armLen = mascot ? 0.3 : 0.4;
+  const arm = (sx: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * (torsoR * 1.12), shoulderY, 0);
+    body.add(pivot);
+    add(pivot, new THREE.SphereGeometry(armR0 * 1.25, 16, 12), RED, 0, 0, 0);
+    add(pivot, new THREE.CapsuleGeometry(armR0, armLen, 6, 14), RED, 0, -armLen / 2 - armR0, 0);
+    add(pivot, new THREE.SphereGeometry(armR0 * 1.1, 14, 10), SKIN, 0, -armLen - armR0 * 2.1, 0.01);
+    return pivot;
+  };
+  const armL = arm(-1);
+  const armR = arm(1);
+  armL.rotation.z = -0.16;
+  armR.rotation.z = 0.16;
+
+  add(body, new THREE.CylinderGeometry(headR * 0.42, headR * 0.48, 0.1, 12), SKIN, 0, headY - headR * 0.95, 0, 0);
+  const head = new THREE.Group();
+  head.position.set(0, headY, 0);
+  body.add(head);
+  const skull = add(head, new THREE.SphereGeometry(headR, 32, 24), SKIN);
+  skull.scale.set(slim ? 0.94 : 1, mascot ? 0.96 : 1.08, 0.96);
+  for (const sx of [-1, 1]) {
+    const ear = add(head, new THREE.SphereGeometry(headR * 0.2, 12, 8), SKIN, sx * headR * 0.96, -headR * 0.05, 0, 0);
+    ear.scale.x = 0.55;
+  }
+
+  if (variant === 2) {
+    // Short tousled crop: one clean mass, slightly fuller on top, soft hairline.
+    const hair = add(head, new THREE.SphereGeometry(headR * 1.06, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.4), HAIR, 0, headR * 0.1, -headR * 0.06);
+    hair.scale.set(1, 1.0, 1.0);
+    const top = add(head, new THREE.SphereGeometry(headR * 0.92, 28, 20), HAIR, 0.0, headR * 0.42, -headR * 0.08, 1.03);
+    top.scale.set(1.02, 0.62, 0.98);
+    const side = add(head, new THREE.SphereGeometry(headR * 1.02, 28, 20, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.24), HAIR, 0, headR * 0.04, -headR * 0.1, 1.02);
+    void side;
+  } else if (variant === 3) {
+    // Beanie: soft rounded cap with a folded brim and a small bobble.
+    const BEANIE = toon(0x2f5d62);
+    const BRIM = toon(0x274c50);
+    const cap = add(head, new THREE.SphereGeometry(headR * 1.07, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.42), BEANIE, 0, headR * 0.2, -headR * 0.02);
+    cap.scale.set(1, 1.08, 1);
+    const brim = add(head, new THREE.TorusGeometry(headR * 1.02, headR * 0.13, 12, 36), BRIM, 0, headR * 0.2, -headR * 0.02);
+    brim.rotation.x = Math.PI / 2;
+    brim.scale.y = 0.98;
+    brim.position.y = headR * 0.42;
+    add(head, new THREE.SphereGeometry(headR * 0.17, 14, 10), BRIM, 0, headR * 1.3, -headR * 0.02);
+  } else {
+    // Sleek short bob / undercut: smooth mass over the top, sweeping to the jaw at the sides, close at the back.
+    const top = add(head, new THREE.SphereGeometry(headR * 1.05, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.48), HAIR, 0, headR * 0.08, -headR * 0.02);
+    top.scale.set(1, 0.98, 1.02);
+    for (const sx of [-1, 1]) {
+      const wing = add(head, new THREE.SphereGeometry(headR * 0.42, 20, 14), HAIR, sx * headR * 0.86, -headR * 0.18, headR * 0.12, 1.05);
+      wing.scale.set(0.55, 1.55, 0.95);
+    }
+    const sweep = add(head, new THREE.SphereGeometry(headR * 0.7, 24, 16), HAIR, -headR * 0.3, headR * 0.62, headR * 0.5, 1.03);
+    sweep.scale.set(1.25, 0.34, 0.6);
+    sweep.rotation.z = 0.18;
+    const back = add(head, new THREE.SphereGeometry(headR * 1.0, 28, 20, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.32), HAIR, 0, 0, -headR * 0.08, 1.02);
+    void back;
+  }
+
+  // Face.
+  const ez = headR * 0.9;
+  for (const sx of [-1, 1]) {
+    const eye = add(head, new THREE.SphereGeometry(headR * (mascot ? 0.15 : 0.12), 14, 10), INK, sx * headR * 0.36, headR * 0.05, ez, 0);
+    eye.scale.set(1, mascot ? 1.2 : 1.25, 0.45);
+    const hi = add(head, new THREE.SphereGeometry(headR * 0.04, 8, 6), WHITE, sx * headR * 0.36 + headR * 0.04, headR * 0.1, ez + headR * 0.05, 0);
+    void hi;
+    const cheek = add(head, new THREE.SphereGeometry(headR * 0.16, 12, 8), BLUSH, sx * headR * 0.6, -headR * 0.22, headR * 0.74, 0);
+    cheek.scale.set(1.2, 0.7, 0.3);
+    if (slim) {
+      const brow = add(head, new THREE.BoxGeometry(headR * 0.3, headR * 0.035, headR * 0.03), HAIR, sx * headR * 0.36, headR * 0.27, ez + headR * 0.02, 0);
+      brow.rotation.z = -sx * 0.08;
+    }
+  }
+  const smile = add(head, new THREE.TorusGeometry(headR * 0.22, headR * 0.035, 6, 20, Math.PI), INK, 0, -headR * 0.3, headR * 0.86, 0);
+  smile.rotation.z = Math.PI;
+  return { torso, head, armL, armR };
 }
 
 /**
