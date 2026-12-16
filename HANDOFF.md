@@ -137,8 +137,8 @@ The path itself is `centerPath` / `derivPath` in `src/hall.ts`: a gentle S, lobb
 
 ## Loose ends
 
-- Bios for 1990–2023 are the words on the printed card backs. A few older transcriptions still have OCR slips. Do not "correct" a printed card from another source. Known ones: Elisabeth Leidinge's bio says "Malmé" and "Hellstrém". Caroline Jönsson's bio says "Malmé", "claiming of the 1997", "After departing Malmo, the Chicago Red Stars", and "Jénsson".
-- Karen Bardsley's card back says 86 caps. The table figure in `caps` is 81. The bio keeps the card. The Caps figure keeps the table. Do not collapse them to one number.
+- Bios for 1990–2023 are the words on the printed card backs. Do not "correct" a printed card from another source. OCR slips in the Leidinge, Jönsson, and Riis (Hjortshøj) bios were fixed to match the card backs. Two Jönsson phrases were reworded with Billy's approval and no longer match the card word for word: "claiming of the 1997" became "claiming the 1997", and "After departing Malmö, the Chicago Red Stars, Jönsson played" became "After departing Malmö, she joined the Chicago Red Stars and played". Still open: Riis's bio says "4A years old"; her card back says "44 years old".
+- Karen Bardsley's caps are 87 in both `caps` and her bio, per Billy: 82 for England plus 5 for Great Britain at the 2012 Olympics. Her card back still prints 86, and the old table figure was 81. Her WCT stays 92.
 - 2024 Stephanie Labbé (`ES-HOF-35`, `ES-HOF-35b`) and 2025 Hedvig Lindahl (`ES-HOF-36`, `ES-HOF-36b`) are `cardStatus: "placeholder"`. The portraits trace the shapes on the Bardsley card and recolor them. The backs use the 2020-page bios, cut to card length. Swap the four JPEGs and set `cardStatus` to `"official"` when the real cards exist. Leave the bio unless the card text should change. Caps are Labbé 86 / WCT 78 and Lindahl 189 / WCT 169.
 - Not built, and not started: a sortable table, a caps-vs-WCT scatter, head-to-head compare, a WCT slider, and a fan vote.
 
