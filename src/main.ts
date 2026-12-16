@@ -5,6 +5,7 @@ import "@fontsource/montserrat/600.css";
 import "./style.css";
 import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
+import { mountHonorOverlay } from "./honors";
 import { mountCards } from "./cards";
 import { mountOverlay } from "./overlay";
 
@@ -81,6 +82,7 @@ document.addEventListener("webkitfullscreenchange", syncFs);
 const view = document.querySelector("#view") as HTMLElement;
 let unmount: (() => void) | null = null;
 mountMapOverlay(app);
+mountHonorOverlay(app);
 
 function parse(): View {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0];

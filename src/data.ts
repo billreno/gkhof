@@ -15,6 +15,8 @@ import ca from "flag-icons/flags/4x3/ca.svg";
 import nl from "flag-icons/flags/4x3/nl.svg";
 import no from "flag-icons/flags/4x3/no.svg";
 import us from "flag-icons/flags/4x3/us.svg";
+import jp from "flag-icons/flags/4x3/jp.svg";
+import cl from "flag-icons/flags/4x3/cl.svg";
 
 const FLAGS: Record<string, string> = {
   "gb-eng": eng,
@@ -33,6 +35,8 @@ const FLAGS: Record<string, string> = {
   nl,
   no,
   us,
+  jp,
+  cl,
 };
 
 export function flagImage(code: string): HTMLImageElement {

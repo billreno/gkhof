@@ -1,10 +1,15 @@
 import * as THREE from "three";
+import { Font } from "three/examples/jsm/loaders/FontLoader.js";
+import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
+import tekoFont from "./data/teko.typeface.json";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { byEra, cardFile, eraLabel, eraRange, findKeeper, inductees, type Era } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
 import { isMapOpen, mapTextureCanvas, openMap } from "./map";
+import { isHonorOpen, openHonors } from "./honors";
+import honorsJson from "./data/honors.json";
 
 const EYE = 1.62;
 const RADIUS = 0.32;
@@ -102,6 +107,7 @@ export function mountHall(root: HTMLElement): () => void {
 
   if (coarse) keysEl.hidden = true;
   else pad.hidden = true;
+  enter.hidden = true;
   enter.innerHTML = coarse
     ? `<p class="enter-title">Hall</p><p>Drag to look. Hold the arrows to walk and turn. Tap a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`
     : `<p class="enter-title">Hall</p><p>Click to look around. Use the keys below to walk and turn. Click a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`;
@@ -181,12 +187,15 @@ async function boot(
   const layout = buildLayout();
   const obstacles: Obstacle[] = [];
   const corridors = [layout.mainCol, ...layout.branchCols];
+  mainColPts = layout.mainCol;
   buildShell(scene, layout.main, layout.branches, trackGeo, trackMat);
   const pickables: THREE.Object3D[] = [];
   const spots: { year: number; x: number; z: number }[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
+  placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   placeSigns(scene, obstacles, trackGeo, trackMat);
   placeDoors(scene, trackGeo, trackMat, garbage);
+  placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
@@ -194,8 +203,9 @@ async function boot(
     obstacles.push({ x: fb.x, z: fb.z, hx: 12, hz: 0.1, yaw: Math.atan2(-fb.lz, fb.lx) });
   }
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
-  placeGloveStatue(scene, renderer, obstacles, trackGeo, trackMat, garbage);
-  const host = placeHost(scene, obstacles, trackGeo, trackMat);
+  placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
+  const desk = placeDesk(scene, obstacles, trackGeo, trackMat);
+  const host = placeHost(scene, obstacles, trackGeo, trackMat, desk);
   pickables.push(host.hit);
 
   const bubble = document.createElement("div");
@@ -203,9 +213,13 @@ async function boot(
   bubble.hidden = true;
   bubble.setAttribute("role", "status");
   bubble.innerHTML = coarse
-    ? `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Drag to look around, use the arrows to walk and turn, and tap a card to open it.</p>`
-    : `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Click to look around, use W A S D to walk, Q and E to turn, and click a card to open it.</p>`;
+    ? `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Drag to look around, use the arrows to walk and turn, and tap a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`
+    : `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Click to look around, use W A S D to walk, Q and E to turn, and click a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`;
   hall.append(bubble);
+  bubble.querySelector("[data-list]")!.addEventListener("click", (event) => {
+    event.stopPropagation();
+    list.hidden = !list.hidden;
+  });
   const bubblePos = new THREE.Vector3();
   let hostPinned = false;
 
@@ -258,7 +272,7 @@ async function boot(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (isOverlayOpen() || isMapOpen() || !list.hidden) return;
+      if (isOverlayOpen() || (isMapOpen() || isHonorOpen()) || !list.hidden) return;
       const key = event.key.toLowerCase();
       if (!moveKeys.has(key)) return;
       keys.add(key);
@@ -282,7 +296,7 @@ async function boot(
   });
   controls.addEventListener("lock", () => enter.classList.add("is-hidden"));
   controls.addEventListener("unlock", () => {
-    if (!isOverlayOpen() && !isMapOpen() && !coarse) enter.classList.remove("is-hidden");
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && !coarse) enter.classList.remove("is-hidden");
   });
 
   let lookId = -1;
@@ -332,13 +346,17 @@ async function boot(
       openMap();
       return;
     }
+    if (hit.object.userData.exhibit === "honors") {
+      openHonors();
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
     lookId = -1;
-    if (dragged || isOverlayOpen() || isMapOpen()) return;
+    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen())) return;
     if (!coarse) {
       if (!controls.isLocked) {
         controls.lock();
@@ -429,7 +447,7 @@ async function boot(
     if (hostD > 6.5) hostPinned = false;
     const hostNear = hostD < 5.6;
     host.update(now / 1000, hostNear || hostPinned, dt);
-    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !isMapOpen() && list.hidden;
+    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && list.hidden;
     if (showBubble) {
       bubblePos.set(host.x, 2.05, host.z).project(camera);
       const inFront = bubblePos.z < 1 && Math.abs(bubblePos.x) < 1.3;
@@ -444,7 +462,7 @@ async function boot(
         bubble.style.top = `${((1 - bubblePos.y) / 2) * bh}px`;
       }
     } else bubble.hidden = true;
-    if (!isOverlayOpen() && !isMapOpen() && list.hidden) move(dt);
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && list.hidden) move(dt);
     const year = nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
@@ -638,6 +656,7 @@ function arcAtS(rows: ArcRow[], s: number): number {
   return rows[rows.length - 1].arc;
 }
 
+const rotundaCards: number[] = [];
 type CardSpot = { year: number; era: boolean; s: number; side: 1 | -1 };
 
 function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; branchCols: ColPt[][]; cards: CardSpot[]; endS: number } {
@@ -645,6 +664,7 @@ function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; br
   const pitch = CARD_W + FRAME_GAP;
   const keepers = [...inductees].sort((a, b) => a.year - b.year);
   const cards: CardSpot[] = [];
+  rotundaCards.length = 0;
   // One wall, in chronological order: every portrait hangs on the left wall,
   // skipping the statue alcove. Nothing alternates between the two walls.
   const side: 1 | -1 = 1;
@@ -655,10 +675,14 @@ function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; br
       s = blockEnd(side, s);
       arc = arcAtS(rows, s);
     }
+    if (keeper.year >= 2010) {
+      rotundaCards.push(keeper.year);
+      continue;
+    }
     cards.push({ year: keeper.year, era: ERAS.some((item) => item.year === keeper.year), s, side });
     arc += pitch;
   }
-  const endS = Math.max(...cards.map((card) => card.s)) + 3.15;
+  const endS = ROT_S + 0.6;
   const main = sampleMain(endS);
   const branches = FUTURE_BRANCHES.map((br) => sampleBranch(br));
   return {
@@ -796,7 +820,7 @@ function addRibbon(
   const first = rings[0];
   const last = rings[rings.length - 1];
   if (capEnds) entranceWall(wall, wallIdx, base, baseIdx, first.left, first.right);
-  band(wall, wallIdx, base, baseIdx, last.left, last.right);
+  if (!capEnds) band(wall, wallIdx, base, baseIdx, last.left, last.right);
 }
 
 function band(wall: number[], wallIdx: number[], base: number[], baseIdx: number[], a: Pt, b: Pt): void {
@@ -848,7 +872,6 @@ function placeCards(
   trackMat: TrackMat,
 ): void {
   const cardGeo = trackGeo(new THREE.PlaneGeometry(CARD_W, CARD_H));
-  const eraGeo = trackGeo(new THREE.PlaneGeometry(1.7, 0.42));
   for (const card of cards) {
     const frame = frameAt(card.s);
     const outward = wallOutward(frame, card.side);
@@ -868,12 +891,19 @@ function placeCards(
     if (card.era) {
       const era = ERAS.find((item) => item.year === card.year);
       if (!era) continue;
-      const map = eraTexture(eraLabel(era.era), eraRange(era.era));
-      garbage.maps.add(map);
-      const sign = new THREE.Mesh(eraGeo, trackMat(new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })));
-      sign.position.set(x, 3.05, z);
-      sign.rotation.y = yaw;
-      scene.add(sign);
+      // Dimensional vertical lettering on the wall just before the first card of the era.
+      const fs = frameAt(card.year === 1990 ? card.s + 0.95 : card.s - 1.2);
+      const fo = wallOutward(fs, card.side);
+      const fh = card.side === 1 ? fs.hL : fs.hR;
+      placeEraLetters(
+        scene,
+        era.era === "1990s" ? "PIONEERS" : eraLabel(era.era).toUpperCase(),
+        { x: fs.x + fo.x * (fh - 0.05), z: fs.z + fo.z * (fh - 0.05) },
+        Math.atan2(-fo.x, -fo.z),
+        CEILING - 0.42,
+        trackGeo,
+        trackMat,
+      );
     }
   }
 }
@@ -901,24 +931,374 @@ function placeSigns(
  * visitor at the start. Flat lettering on the wall in the card faces, with a thin
  * dark rule and one short orange rule. No panel, no border box.
  */
-const TITLE_S = 3.9;
+const TITLE_S = 5.35;
+const TITLE_S0 = 4.55;
+const TITLE_S1 = 6.55;
+
 function placeTitle(
   scene: THREE.Scene,
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
 ): void {
-  const f = frameAt(TITLE_S);
-  const w = 4.3;
-  const h = w * (TITLE_TEX_H / TITLE_TEX_W);
+  // Curved panel that follows the left wall as the lobby narrows, so the title is
+  // fully visible (and faces the visitor) from the default start view.
+  const segs = 48;
+  const rows = 1;
+  const arcLen = (() => {
+    let L = 0;
+    let prev = frameAt(TITLE_S0);
+    let pd = prev.hL - 0.07;
+    let px = prev.x + prev.lx * pd;
+    let pz = prev.z + prev.lz * pd;
+    for (let i = 1; i <= segs; i++) {
+      const f = frameAt(TITLE_S0 + ((TITLE_S1 - TITLE_S0) * i) / segs);
+      const d = f.hL - 0.07;
+      const x = f.x + f.lx * d;
+      const z = f.z + f.lz * d;
+      L += Math.hypot(x - px, z - pz);
+      px = x;
+      pz = z;
+    }
+    return L;
+  })();
+  const h = arcLen * (TITLE_TEX_H / TITLE_TEX_W);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  let run = 0;
+  let prev: [number, number] | null = null;
+  for (let i = 0; i <= segs; i++) {
+    const f = frameAt(TITLE_S0 + ((TITLE_S1 - TITLE_S0) * i) / segs);
+    const d = f.hL - 0.07;
+    const x = f.x + f.lx * d;
+    const z = f.z + f.lz * d;
+    if (prev) run += Math.hypot(x - prev[0], z - prev[1]);
+    prev = [x, z];
+    const u = run / arcLen;
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      pos.push(x, 2.42 - h / 2 + h * v, z);
+      uv.push(u, v);
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * (rows + 1);
+    const b = (i + 1) * (rows + 1);
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
   const mesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(w, h)),
+    trackGeo(geo),
     trackMat(new THREE.MeshBasicMaterial({ map: titleTexture(), transparent: true, side: THREE.DoubleSide })),
   );
-  const outward = wallOutward(f, 1);
-  const d = f.hL - 0.22;
-  mesh.position.set(f.x + outward.x * d, 2.42, f.z + outward.z * d);
-  mesh.rotation.y = Math.atan2(-outward.x, -outward.z);
   scene.add(mesh);
+  void rows;
+}
+
+/**
+ * Subtle floor path: an inlaid runner in a slightly deeper tone with thin darker
+ * edge strips, following the route from the entrance, set toward the portrait
+ * wall and widening a little at the title, the statue and the map exhibit.
+ */
+function placeFloorPath(
+  scene: THREE.Scene,
+  endS: number,
+  mapS: number | null,
+  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
+  trackMat: TrackMat,
+): void {
+  const bump = (s: number, c: number, w: number) => Math.exp(-((s - c) * (s - c)) / (2 * w * w));
+  const runner: number[] = [];
+  const edges: number[] = [];
+  const idxR: number[] = [];
+  const idxE: number[] = [];
+  const samples: { lo: Pt; li: Pt; ri: Pt; ro: Pt }[] = [];
+  const S0 = 0.35;
+  const S1 = endS - 1.2;
+  let prev: { l: Pt; r: Pt } | null = null;
+  for (let s = S0; s <= S1 + 1e-6; s += 0.3) {
+    const f = frameAt(Math.min(s, S1));
+    const hL = f.hL;
+    const hR = f.hR;
+    // Offset toward the left (portrait) wall, gently.
+    const center = Math.min(0.55, (hL + hR) * 0.14) * Math.min(1, (s - S0) / 4);
+    let half = 0.95 + 0.28 * bump(s, TITLE_S0 + 1, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
+    if (mapS !== null) half += 0.35 * bump(s, mapS, 2.0);
+    half = Math.min(half, (hL + hR) / 2 - 0.5);
+    const pt = (lat: number): Pt => ({ x: f.x + f.lx * lat, z: f.z + f.lz * lat });
+    const cur = { l: pt(center + half), r: pt(center - half) };
+    const e = {
+      lo: pt(center + half + 0.055),
+      li: pt(center + half),
+      ri: pt(center - half),
+      ro: pt(center - half - 0.055),
+    };
+    if (prev) {
+      // runner
+      const n = runner.length / 3;
+      runner.push(prev.l.x, 0.004, prev.l.z, prev.r.x, 0.004, prev.r.z, cur.r.x, 0.004, cur.r.z, cur.l.x, 0.004, cur.l.z);
+      idxR.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    }
+    prev = cur;
+    samples.push(e);
+  }
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1];
+    const b = samples[i];
+    for (const [k0, k1] of [["lo", "li"], ["ri", "ro"]] as const) {
+      const n = edges.length / 3;
+      edges.push(a[k0].x, 0.005, a[k0].z, a[k1].x, 0.005, a[k1].z, b[k1].x, 0.005, b[k1].z, b[k0].x, 0.005, b[k0].z);
+      idxE.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    }
+  }
+  const mk = (pos: number[], idx: number[], color: number) => {
+    const g = trackGeo(new THREE.BufferGeometry());
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })));
+    scene.add(m);
+  };
+  mk(runner, idxR, 0xcba76b);
+  mk(edges, idxE, 0xb8935a);
+}
+/**
+ * Rotunda: a large circular room after the 2000s section holding every 2010s and
+ * later inductee, hung in chronological order clockwise from the entrance.
+ */
+const ROT_S = 57.6;
+const ROT_R = 8.4;
+const ROT_H = 5.7;
+
+function rotundaCenter(): Pt {
+  const f = frameAt(ROT_S);
+  return { x: f.x + f.tx * ROT_R, z: f.z + f.tz * ROT_R };
+}
+
+function placeRotunda(
+  scene: THREE.Scene,
+  pickables: THREE.Object3D[],
+  spots: { year: number; x: number; z: number }[],
+  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
+  trackMat: TrackMat,
+): void {
+  const f = frameAt(ROT_S);
+  const C = rotundaCenter();
+  // Angle around the center; 0 points back toward the hall entrance.
+  const bx = -f.tx;
+  const bz = -f.tz;
+  const at = (th: number, r: number, y: number) => ({
+    x: C.x + (bx * Math.cos(th) + bz * Math.sin(th)) * r,
+    y,
+    z: C.z + (bz * Math.cos(th) - bx * Math.sin(th)) * r,
+  });
+  // Door half-angle: where the corridor side walls meet the circle.
+  const halfW = f.hL;
+  const door = Math.asin(Math.min(0.9, (halfW + 0.02) / ROT_R)) + 0.012;
+
+  const wall: number[] = [];
+  const wallIdx: number[] = [];
+  const base: number[] = [];
+  const baseIdx: number[] = [];
+  const N = 160;
+  for (let i = 0; i < N; i++) {
+    const t0 = door + ((Math.PI * 2 - 2 * door) * i) / N;
+    const t1 = door + ((Math.PI * 2 - 2 * door) * (i + 1)) / N;
+    const a = at(t0, ROT_R, 0);
+    const b = at(t1, ROT_R, 0);
+    pushQuad(base, baseIdx, a, b, { ...b, y: BASE }, { ...a, y: BASE });
+    pushQuad(wall, wallIdx, { ...a, y: BASE }, { ...b, y: BASE }, { ...b, y: ROT_H }, { ...a, y: ROT_H });
+  }
+  // Close the gaps beside and above the doorway: the corridor walls end on the
+  // chord plane, while the circle's doorway edges sit slightly further in.
+  {
+    const jw: number[] = [];
+    const jwIdx: number[] = [];
+    const jb: number[] = [];
+    const jbIdx: number[] = [];
+    const ends = [f.left, f.right];
+    for (const sg of [-1, 1]) {
+      const e = at(sg * door, ROT_R, 0);
+      let best = ends[0];
+      for (const c of ends) if (Math.hypot(c.x - e.x, c.z - e.z) < Math.hypot(best.x - e.x, best.z - e.z)) best = c;
+      const a = { x: best.x, y: 0, z: best.z };
+      const b = { x: e.x, y: 0, z: e.z };
+      pushQuad(jb, jbIdx, a, b, { ...b, y: BASE }, { ...a, y: BASE });
+      pushQuad(jw, jwIdx, { ...a, y: BASE }, { ...b, y: BASE }, { ...b, y: ROT_H }, { ...a, y: ROT_H });
+    }
+    // Header above the corridor ceiling, following the doorway arc.
+    const M = 24;
+    for (let i = 0; i < M; i++) {
+      const t0 = -door + (2 * door * i) / M;
+      const t1 = -door + (2 * door * (i + 1)) / M;
+      const a = at(t0, ROT_R, CEILING - 0.02);
+      const b = at(t1, ROT_R, CEILING - 0.02);
+      pushQuad(jw, jwIdx, a, b, { ...b, y: ROT_H }, { ...a, y: ROT_H });
+    }
+    const hm = trackMat(new THREE.MeshBasicMaterial({ color: 0xf6f1e6, side: THREE.DoubleSide }));
+    for (const [pos, idx, m] of [[jw, jwIdx, hm], [jb, jbIdx, trackMat(new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }))]] as const) {
+      const g = trackGeo(new THREE.BufferGeometry());
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      scene.add(new THREE.Mesh(g, m));
+    }
+  }
+  addMesh(scene, wall, wallIdx, 0xf6f1e6, trackGeo, trackMat);
+  addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
+
+  // Floor disc.
+  const floor = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(ROT_R + 0.05, 96)),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0xd2ae72 })),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(C.x, 0.001, C.z);
+  scene.add(floor);
+
+  // Ceiling: ring with a central oculus.
+  const OC = 2.3;
+  const ceilPos: number[] = [];
+  const ceilIdx: number[] = [];
+  for (let i = 0; i <= 96; i++) {
+    const th = (i / 96) * Math.PI * 2;
+    const o = at(th, OC, ROT_H);
+    const e = at(th, ROT_R + 0.05, ROT_H);
+    ceilPos.push(o.x, o.y, o.z, e.x, e.y, e.z);
+  }
+  for (let i = 0; i < 96; i++) {
+    const n = i * 2;
+    ceilIdx.push(n, n + 1, n + 3, n, n + 3, n + 2);
+  }
+  const cg = trackGeo(new THREE.BufferGeometry());
+  cg.setAttribute("position", new THREE.Float32BufferAttribute(ceilPos, 3));
+  cg.setIndex(ceilIdx);
+  scene.add(new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ color: 0xefe6d4, side: THREE.DoubleSide }))));
+  // Oculus: bright sky disc above, with a slim dark rim and a soft light ring.
+  const sky = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(OC + 0.9, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xd9ebf2 })));
+  sky.rotation.x = Math.PI / 2;
+  sky.position.set(C.x, ROT_H + 0.7, C.z);
+  scene.add(sky);
+  const rim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(OC + 0.06, OC + 0.06, 0.72, 64, 1, true)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe6dcc8, side: THREE.BackSide })));
+  rim.position.set(C.x, ROT_H + 0.36, C.z);
+  scene.add(rim);
+  const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(OC + 0.08, 0.05, 8, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(C.x, ROT_H - 0.01, C.z);
+  scene.add(ring);
+  const glow = new THREE.Mesh(trackGeo(new THREE.RingGeometry(OC + 0.14, OC + 0.5, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf4e4, side: THREE.DoubleSide })));
+  glow.rotation.x = Math.PI / 2;
+  glow.position.set(C.x, ROT_H - 0.012, C.z);
+  scene.add(glow);
+  // Cornice line around the top of the wall.
+  const cornice = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(ROT_R - 0.02, 0.045, 6, 128)), trackMat(new THREE.MeshBasicMaterial({ color: 0xdccfb4 })));
+  cornice.rotation.x = Math.PI / 2;
+  cornice.position.set(C.x, ROT_H - 0.12, C.z);
+  scene.add(cornice);
+
+  // Floor: the path ends in a circle in the middle.
+  const disc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2.6, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xcba76b })));
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.set(C.x, 0.004, C.z);
+  scene.add(disc);
+  const discEdge = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.6, 2.66, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8935a })));
+  discEdge.rotation.x = -Math.PI / 2;
+  discEdge.position.set(C.x, 0.005, C.z);
+  scene.add(discEdge);
+  const discIn = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.25, 2.29, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xc19c60 })));
+  discIn.rotation.x = -Math.PI / 2;
+  discIn.position.set(C.x, 0.005, C.z);
+  scene.add(discIn);
+
+  // Portraits around the curved wall, clockwise from the entrance.
+  const years = [...rotundaCards].sort((a, b) => a - b);
+  const n = years.length;
+  const start = door + 0.2;
+  const span = Math.PI * 2 - 2 * door - 0.4;
+  const step = span / n;
+  const cardGeo = trackGeo(new THREE.PlaneGeometry(CARD_W, CARD_H));
+  years.forEach((year, i) => {
+    // negative theta direction = clockwise as seen from above? checked visually.
+    const th = -(start + step * (i + 0.5));
+    const p = at(th, ROT_R - 0.06, 1.8);
+    const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf69b48, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(cardGeo, mat);
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.rotation.y = Math.atan2(C.x - p.x, C.z - p.z);
+    // Curve the card slightly? Flat is fine at this radius.
+    mesh.userData.year = year;
+    scene.add(mesh);
+    pickables.push(mesh);
+    spots.push({ year, x: p.x, z: p.z });
+  });
+
+  // Vertical decade numerals on the curved wall above the first card of each decade.
+  const marks: [string, number][] = [["2010S", -(start + step * 0.05)]];
+  const i2020 = years.findIndex((y) => y >= 2020);
+  if (i2020 > 0) marks.push(["2020S", -(start + step * i2020)]);
+  for (const [text, th] of marks) {
+    const p = at(th, ROT_R - 0.06, 0);
+    placeEraLetters(scene, text, { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ROT_H - 0.55, trackGeo, trackMat, 2.35);
+  }
+  void marks;
+}
+
+let teko: Font | null = null;
+
+/**
+ * Era marker: large dimensional letters stacked vertically (2 / 0 / 0 / 0, or
+ * PIONEERS), in Teko, dark bronze-black, standing slightly off the wall with a
+ * soft offset shadow and a small orange accent at the foot.
+ * top is the top of the stack; the wall point faces into the room.
+ */
+function placeEraLetters(
+  scene: THREE.Scene,
+  text: string,
+  wall: Pt,
+  yaw: number,
+  top: number,
+  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
+  trackMat: TrackMat,
+  maxHeight = 2.9,
+): void {
+  if (!teko) teko = new Font(tekoFont as unknown as ConstructorParameters<typeof Font>[0]);
+  const chars = [...text];
+  const n = chars.length;
+  const size = Math.min(0.62, maxHeight / (n * 0.92 + 0.5));
+  const step = size * 0.92;
+  const group = new THREE.Group();
+  group.position.set(wall.x, 0, wall.z);
+  group.rotation.y = yaw;
+  scene.add(group);
+  const face = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a2c22, metalness: 0.55, roughness: 0.42 }));
+  const shadow = trackMat(new THREE.MeshBasicMaterial({ color: 0x8d7a62, transparent: true, opacity: 0.38 }));
+  chars.forEach((ch, i) => {
+    const small = i === n - 1 && ch === "S" && n > 1 && /\d/.test(chars[i - 1]);
+    const sz = small ? size * 0.62 : size;
+    const geo = trackGeo(new TextGeometry(ch, { font: teko!, size: sz, depth: small ? 0.025 : 0.035, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 2 }));
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    const cx = (bb.min.x + bb.max.x) / 2;
+    const cy = (bb.min.y + bb.max.y) / 2;
+    const y = top - step * (i + 0.5);
+    const m = new THREE.Mesh(geo, face);
+    m.position.set(-cx, y - cy, 0.012);
+    group.add(m);
+    const sh = new THREE.Mesh(geo, shadow);
+    sh.position.set(-cx + 0.025, y - cy - 0.03, 0.004);
+    sh.scale.z = 0.1;
+    group.add(sh);
+  });
+  // Thin dark rule and short orange accent below the stack.
+  const yb = top - step * n - 0.08;
+  const rule = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(size * 0.9, 0.012, 0.012)), trackMat(new THREE.MeshBasicMaterial({ color: 0x3a2c22 })));
+  rule.position.set(0, yb, 0.02);
+  group.add(rule);
+  const acc = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(size * 0.32, 0.03, 0.014)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe07a28 })));
+  acc.position.set(0, yb - 0.07, 0.02);
+  group.add(acc);
 }
 
 /** Entrance wall at s = 0, with a doorway left open for the glass doors. */
@@ -1190,6 +1570,8 @@ function insideAny(corridors: ColPt[][], x: number, z: number): boolean {
   return corridors.some((pts) => insideCorridor(pts, x, z));
 }
 
+let mainColPts: ColPt[] | null = null;
+
 function insideCorridor(pts: ColPt[], x: number, z: number): boolean {
   let best = Infinity;
   let allow = 0;
@@ -1223,9 +1605,13 @@ function insideCorridor(pts: ColPt[], x: number, z: number): boolean {
     // Keep the visitor a little back from the entrance doors so the glass never clips the camera.
     if ((x - a.x) * a.tx + (z - a.z) * a.tz < ENTRANCE_MARGIN) return false;
   }
-  if (bestI === pts.length - 2 && bestT === 1) {
+  if (pts === mainColPts && bestI === pts.length - 2 && bestT === 1) {
     const b = pts[pts.length - 1];
-    if ((x - b.x) * b.tx + (z - b.z) * b.tz > 0.04) return false;
+    if ((x - b.x) * b.tx + (z - b.z) * b.tz > 0.04) {
+      // Past the end of the hall: allowed inside the rotunda.
+      const rc = rotundaCenter();
+      return Math.hypot(x - rc.x, z - rc.z) < ROT_R - RADIUS;
+    }
   }
   return best <= allow + 0.03;
 }
@@ -1366,6 +1752,7 @@ function placeHost(
   obstacles: Obstacle[],
   trackGeo: TrackGeo,
   trackMat: TrackMat,
+  desk: Desk,
 ): Host {
   const f = frameAt(HOST_S);
   const x = f.x + f.lx * HOST_LAT;
@@ -1480,20 +1867,130 @@ function placeHost(
   obstacles.push({ x, z, hx: 0.42, hz: 0.42, yaw: 0 });
 
   let wave = 0;
+  let busy = 0;
+  const baseYaw = root.rotation.y;
   const update = (t: number, near: boolean, dt: number) => {
     const breath = Math.sin(t * 1.8);
     body.position.y = 0.012 * Math.sin(t * 1.8) + 0.004;
     torso.scale.y = 1 + 0.015 * breath;
-    head.rotation.z = 0.04 * Math.sin(t * 0.9);
-    head.rotation.y = 0.08 * Math.sin(t * 0.6);
+    // Away from the desk: the host turns slightly toward the papers and looks down.
+    busy += ((near ? 0 : 1) - busy) * Math.min(1, dt * 2.2);
+    root.rotation.y = baseYaw + 0.22 * busy;
+    const scan = Math.sin(t * 0.7) * 0.12;
+    head.rotation.z = 0.04 * Math.sin(t * 0.9) * (1 - busy) + 0.06 * busy;
+    head.rotation.y = 0.08 * Math.sin(t * 0.6) * (1 - busy) + scan * busy;
+    head.rotation.x = 0.42 * busy;
+    body.rotation.x = 0.1 * busy;
     wave += ((near ? 1 : 0) - wave) * Math.min(1, dt * 4);
-    // Rest: arm hangs slightly out. Wave: arm raised beside the head, swinging.
     const rest = 0.16;
     const raised = 2.45 + 0.28 * Math.sin(t * 7);
-    armR.rotation.z = rest + (raised - rest) * wave;
-    armL.rotation.z = -rest - 0.05 * Math.sin(t * 1.8);
+    // Reading pose: arms reach forward onto the desk, hands shifting over the pages.
+    const reachR = -1.05 + 0.08 * Math.sin(t * 1.3);
+    const reachL = -1.0 + 0.1 * Math.sin(t * 1.1 + 1.7);
+    armR.rotation.z = (rest + (raised - rest) * wave) * (1 - busy) + -0.28 * busy;
+    armL.rotation.z = (-rest - 0.05 * Math.sin(t * 1.8)) * (1 - busy) + 0.28 * busy;
+    armR.rotation.x = reachR * busy;
+    armL.rotation.x = reachL * busy;
+    // Occasional page lift: every ~6 s the right hand raises a page.
+    const cyc = (t % 6.2) / 6.2;
+    const lift = cyc > 0.62 && cyc < 0.86 ? Math.sin(((cyc - 0.62) / 0.24) * Math.PI) : 0;
+    desk.page.rotation.z = -lift * 1.25 * busy;
+    if (lift > 0) armR.rotation.x = (reachR - 0.45 * lift) * busy + reachR * 0 * (1 - busy);
   };
   return { x, z, hit, update };
+}
+
+/**
+ * Modern museum reception desk in front of the host: pale stone body, warm wood
+ * top with a thin dark edge, matching the doors and signage. The host stands
+ * behind it; a small stack of papers sits on the visitor side of the top.
+ */
+type Desk = { papers: THREE.Group; page: THREE.Mesh };
+
+function placeDesk(
+  scene: THREE.Scene,
+  obstacles: Obstacle[],
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+): Desk {
+  const f = frameAt(HOST_S);
+  const hx = f.x + f.lx * HOST_LAT;
+  const hz = f.z + f.lz * HOST_LAT;
+  const sp = frameAt(1.05);
+  const yaw = Math.atan2(sp.x - hx, sp.z - hz);
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const cx = hx + fx * 0.78;
+  const cz = hz + fz * 0.78;
+  const root = new THREE.Group();
+  root.position.set(cx, 0, cz);
+  root.rotation.y = yaw;
+  scene.add(root);
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number) => {
+    const mesh = new THREE.Mesh(trackGeo(geo), m);
+    mesh.position.set(px, py, pz);
+    root.add(mesh);
+    return mesh;
+  };
+  const stone = trackMat(new THREE.MeshBasicMaterial({ color: 0xefe7d8 }));
+  const stoneShade = trackMat(new THREE.MeshBasicMaterial({ color: 0xdccfb9 }));
+  const wood = trackMat(new THREE.MeshBasicMaterial({ color: 0xb98a55 }));
+  const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
+  const W = 1.95;
+  const D = 0.66;
+  const H = 1.0;
+  // Recessed dark plinth.
+  add(new RoundedBoxGeometry(W - 0.16, 0.08, D - 0.14, 2, 0.01), dark, 0, 0.04, 0);
+  // Body.
+  add(new RoundedBoxGeometry(W, H - 0.12, D, 3, 0.025), stone, 0, 0.08 + (H - 0.12) / 2, 0);
+  // Front panel inset line, a subtle detail on the visitor side.
+  add(new THREE.BoxGeometry(W - 0.3, 0.012, 0.006), stoneShade, 0, 0.8, D / 2 + 0.002);
+  add(new THREE.BoxGeometry(W - 0.3, 0.012, 0.006), stoneShade, 0, 0.2, D / 2 + 0.002);
+  // Top: thin dark edge, warm wood surface.
+  add(new RoundedBoxGeometry(W + 0.1, 0.025, D + 0.1, 2, 0.008), dark, 0, H - 0.03, 0);
+  add(new RoundedBoxGeometry(W + 0.06, 0.035, D + 0.06, 2, 0.008), wood, 0, H - 0.005, 0);
+  const top = H + 0.013;
+
+  // Papers: a small neat stack near the host side of the top, plus a loose page.
+  const paperMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf7ee }));
+  const paperEdge = trackMat(new THREE.MeshBasicMaterial({ color: 0xe3d9c6 }));
+  const papers = new THREE.Group();
+  papers.position.set(-0.12, top, -0.1);
+  papers.rotation.y = 0.12;
+  root.add(papers);
+  add2(papers, trackGeo(new THREE.BoxGeometry(0.3, 0.022, 0.4)), paperEdge, 0, 0.011, 0);
+  add2(papers, trackGeo(new THREE.BoxGeometry(0.292, 0.004, 0.392)), paperMat, 0.004, 0.024, 0);
+  // Lines of "text" on the top sheet.
+  const ink = trackMat(new THREE.MeshBasicMaterial({ color: 0x9a8a76 }));
+  for (let i = 0; i < 5; i++) add2(papers, trackGeo(new THREE.PlaneGeometry(0.2 - (i % 2) * 0.05, 0.006)), ink, -0.02, 0.0265, -0.12 + i * 0.055, true);
+  // Loose page that the host lifts now and then; pivots at its far edge.
+  const pagePivot = new THREE.Group();
+  pagePivot.position.set(0.36, top + 0.002, -0.1);
+  pagePivot.rotation.y = -0.2;
+  root.add(pagePivot);
+  const page = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.27, 0.003, 0.37)), paperMat);
+  page.position.set(0.135, 0.002, 0);
+  pagePivot.add(page);
+  for (let i = 0; i < 4; i++) {
+    const l = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.17, 0.006)), ink);
+    l.rotation.x = -Math.PI / 2;
+    l.position.set(0.13, 0.0042, -0.1 + i * 0.06);
+    pagePivot.add(l);
+  }
+
+  // Soft shadow.
+  const sh = add(new THREE.PlaneGeometry(W + 0.5, D + 0.5), trackMat(new THREE.MeshBasicMaterial({ color: 0x8f7240, transparent: true, opacity: 0.18 })), 0, 0.003, 0);
+  sh.rotation.x = -Math.PI / 2;
+
+  obstacles.push({ x: cx, z: cz, hx: W / 2 + 0.1, hz: D / 2 + 0.12, yaw });
+  return { papers, page: pagePivot as unknown as THREE.Mesh };
+}
+
+function add2(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number, flat = false): void {
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(px, py, pz);
+  if (flat) mesh.rotation.x = -Math.PI / 2;
+  parent.add(mesh);
 }
 
 /**
@@ -1508,6 +2005,7 @@ function placeGloveStatue(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
   obstacles: Obstacle[],
+  pickables: THREE.Object3D[],
   trackGeo: TrackGeo,
   trackMat: TrackMat,
   garbage: { maps: Set<THREE.Texture> },
@@ -1550,61 +2048,115 @@ function placeGloveStatue(
     return mesh;
   };
 
-  // Plinth: pale stone with a darker base and a thin top slab.
+  // Plinth: pale stone with a darker base and a thin top slab. Wider and a little
+  // taller than before so the Honor Roll names can be engraved on the front.
   const stone = trackMat(new THREE.MeshStandardMaterial({ color: 0xefe7d8, roughness: 0.85, metalness: 0 }));
   const stoneDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9cdb8, roughness: 0.9, metalness: 0 }));
-  const PW = 0.92;
-  const PD = 0.7;
-  const PH = 1.02;
-  add(root, new RoundedBoxGeometry(PW + 0.12, 0.1, PD + 0.12, 2, 0.015), stoneDark, 0, 0.05, 0);
-  add(root, new RoundedBoxGeometry(PW, PH - 0.16, PD, 2, 0.012), stone, 0, 0.1 + (PH - 0.16) / 2, 0);
-  add(root, new RoundedBoxGeometry(PW + 0.08, 0.06, PD + 0.08, 2, 0.012), stoneDark, 0, PH - 0.03, 0);
+  const PW = 1.34;
+  const PD = 0.78;
+  const PH = 1.14;
+  const honorPick: THREE.Mesh[] = [];
+  honorPick.push(add(root, new RoundedBoxGeometry(PW + 0.12, 0.1, PD + 0.12, 2, 0.015), stoneDark, 0, 0.05, 0));
+  honorPick.push(add(root, new RoundedBoxGeometry(PW, PH - 0.16, PD, 2, 0.012), stone, 0, 0.1 + (PH - 0.16) / 2, 0));
+  honorPick.push(add(root, new RoundedBoxGeometry(PW + 0.08, 0.06, PD + 0.08, 2, 0.012), stoneDark, 0, PH - 0.03, 0));
 
   // Soft floor shadow.
   const shadow = add(
     root,
-    new THREE.CircleGeometry(0.95, 32),
+    new THREE.CircleGeometry(1.25, 32),
     trackMat(new THREE.MeshBasicMaterial({ color: 0x8f7240, transparent: true, opacity: 0.28 })),
     0,
     0.005,
     0,
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1, 0.8, 1);
+  shadow.scale.set(1, 0.7, 1);
 
-  // Plaque on the front face of the plinth.
+  // Engraved names: three columns of five, clean condensed sans, darker inlaid letters
+  // with a faint light lip below, as if cut into the stone.
+  const honorNames = (honorsJson as { keepers: { name: string }[] }).keepers.map((k) => k.name);
+  const namesTex = canvasTexture(
+    (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const cols = 3;
+      const rows = Math.ceil(honorNames.length / cols);
+      const cw = w / cols;
+      const rh = h / rows;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      honorNames.forEach((name, i) => {
+        const c = Math.floor(i / rows);
+        const r = i % rows;
+        const label = name.toUpperCase();
+        let size = 92;
+        g.font = "500 " + size + "px Teko, sans-serif";
+        while (g.measureText(label).width > cw - 50 && size > 30) {
+          size -= 2;
+          g.font = "500 " + size + "px Teko, sans-serif";
+        }
+        const x = cw * c + cw / 2;
+        const y = rh * r + rh / 2 + 4;
+        g.fillStyle = "rgba(255, 250, 240, 0.75)";
+        g.fillText(label, x, y + 3);
+        g.fillStyle = "#3b291c";
+        g.fillText(label, x, y);
+      });
+      // Thin column dividers.
+      g.fillStyle = "rgba(120, 96, 66, 0.35)";
+      for (let c = 1; c < cols; c++) g.fillRect(cw * c - 1, 14, 2, h - 28);
+    },
+    1536,
+    520,
+  );
+  garbage.maps.add(namesTex);
+  honorPick.push(add(
+    root,
+    new THREE.PlaneGeometry(PW - 0.1, (PW - 0.1) * (520 / 1536)),
+    trackMat(new THREE.MeshBasicMaterial({ map: namesTex, transparent: true })),
+    0,
+    0.49,
+    PD / 2 + 0.004,
+  ));
+  // Thin engraved rule above the names.
+  add(root, new THREE.PlaneGeometry(PW - 0.3, 0.006), trackMat(new THREE.MeshBasicMaterial({ color: 0x8a6f50 })), 0, 0.86, PD / 2 + 0.004);
+
+  // Small Honor Roll plaque, mounted on a low stand in front of the plinth.
   const plaqueTex = canvasTexture(
     (g, w, h) => {
       g.fillStyle = "#f7f1e6";
       g.fillRect(0, 0, w, h);
       g.strokeStyle = "#2a1e16";
-      g.lineWidth = 8;
+      g.lineWidth = 7;
       g.strokeRect(6, 6, w - 12, h - 12);
       g.fillStyle = "#2a1e16";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = "600 118px Teko, sans-serif";
-      g.fillText("THE GLOVES", w / 2, h * 0.33);
+      g.font = "600 112px Teko, sans-serif";
+      g.fillText("HONOR ROLL", w / 2, h * 0.34);
       g.fillStyle = "#e07a28";
-      g.fillRect(w / 2 - 44, h * 0.53, 88, 7);
+      g.fillRect(w / 2 - 44, h * 0.55, 88, 6);
       g.fillStyle = "#2a1e16";
       g.font = "500 40px Montserrat, sans-serif";
-      g.fillText("For every keeper who stood", w / 2, h * 0.68);
-      g.fillText("between the posts.", w / 2, h * 0.84);
+      g.fillText("World Cup Golden Glove  \u00b7  World Cup All-Star Team", w / 2, h * 0.72);
+      g.fillText("FIFA Best Goalkeeper", w / 2, h * 0.88);
     },
-    768,
-    400,
+    900,
+    330,
   );
   garbage.maps.add(plaqueTex);
-  const plaque = add(
-    root,
-    new THREE.PlaneGeometry(0.58, 0.3),
-    trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })),
-    0,
-    0.66,
-    PD / 2 + 0.004,
-  );
-  void plaque;
+  const stand = new THREE.Group();
+  stand.position.set(PW / 2 + 0.42, 0, PD / 2 - 0.05);
+  stand.rotation.y = -0.55;
+  root.add(stand);
+  add(stand, new THREE.CylinderGeometry(0.018, 0.022, 0.62, 12), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })), 0, 0.31, 0);
+  add(stand, new THREE.CylinderGeometry(0.16, 0.18, 0.025, 24), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })), 0, 0.012, 0);
+  const board = add(stand, new RoundedBoxGeometry(0.62, 0.23, 0.02, 2, 0.006), trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 })), 0, 0.66, 0);
+  board.rotation.x = -0.42;
+  const face = add(stand, new THREE.PlaneGeometry(0.6, 0.22), trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })), 0, 0.664, 0.012);
+  face.rotation.x = -0.42;
+  face.position.z = Math.cos(0.42) * 0.012;
+  face.position.y = 0.664 + Math.sin(0.42) * 0.012 * 0;
+  honorPick.push(board, face);
 
   // Bronze gloves.
   const bronze = trackMat(
@@ -1624,49 +2176,78 @@ function placeGloveStatue(
   // Low bronze base plate the gloves rise from.
   add(gloves, new RoundedBoxGeometry(0.78, 0.05, 0.46, 2, 0.015), bronzeDark, 0, 0.025, 0);
 
-  /** One glove, palm toward +z, fingers up. mirror = 1 puts the thumb on +x. */
+  /** One modern keeper glove, palm toward +z, fingers up. mirror = 1 puts the thumb on +x. */
   const glove = (mirror: 1 | -1) => {
     const g = new THREE.Group();
-    const flat = (m: THREE.Mesh, z: number) => {
-      m.scale.z = z;
+    const soft = (m: THREE.Mesh, sx: number, sy: number, sz: number) => {
+      m.scale.set(sx, sy, sz);
       return m;
     };
-    // Long keeper cuff with a wrist strap wrapped around it.
-    flat(add(g, new THREE.CylinderGeometry(0.125, 0.15, 0.26, 28), bronze, 0, 0.18, -0.005), 0.62);
-    flat(add(g, new THREE.CylinderGeometry(0.15, 0.15, 0.085, 28), bronzeDark, 0, 0.13, -0.005), 0.64);
-    // Strap tab with a small buckle on the outer side.
-    const tab = add(g, new RoundedBoxGeometry(0.05, 0.07, 0.035, 2, 0.01), bronzeLight, mirror * 0.135, 0.13, 0.045);
-    tab.rotation.y = mirror * 0.5;
-    // Wrist into palm.
-    flat(add(g, new THREE.CylinderGeometry(0.12, 0.125, 0.08, 20), bronze, 0, 0.33, 0), 0.66);
-    // Thick padded palm, wide and slightly tapered.
-    add(g, new RoundedBoxGeometry(0.4, 0.36, 0.15, 5, 0.065), bronze, 0, 0.53, 0);
-    // Palm padding: a raised panel covering most of the palm face.
-    add(g, new RoundedBoxGeometry(0.31, 0.26, 0.04, 3, 0.018), bronzeLight, 0, 0.52, 0.062);
-    // Fingers: four wide, flat, padded digits with slight spread.
-    const lens = [0.34, 0.41, 0.38, 0.29];
+    // Wrist cuff: smooth rounded, slightly flared toward the opening.
+    const cuff = new THREE.LatheGeometry(
+      [
+        [0.0, 0.0],
+        [0.15, 0.0],
+        [0.158, 0.02],
+        [0.15, 0.08],
+        [0.138, 0.18],
+        [0.128, 0.27],
+        [0.12, 0.3],
+        [0.0, 0.3],
+      ].map(([r, y]) => new THREE.Vector2(r, y)),
+      40,
+    );
+    soft(add(g, cuff, bronze, 0, 0.05, 0), 1, 1, 0.74);
+    // Wide wrist strap band wrapped around the cuff, with a small closure tab.
+    const strap = new THREE.LatheGeometry(
+      [
+        [0.0, 0.0],
+        [0.156, 0.0],
+        [0.16, 0.012],
+        [0.16, 0.075],
+        [0.156, 0.087],
+        [0.0, 0.087],
+      ].map(([r, y]) => new THREE.Vector2(r, y)),
+      40,
+    );
+    soft(add(g, strap, bronzeDark, 0, 0.09, 0), 1, 1, 0.76);
+    const tab = add(g, new THREE.SphereGeometry(0.03, 16, 12), bronzeLight, mirror * 0.15, 0.133, 0.035);
+    tab.scale.set(0.7, 1.1, 0.6);
+    // Thick padded palm: a soft rounded slab, wider and puffier than a hand.
+    add(g, new RoundedBoxGeometry(0.43, 0.34, 0.17, 6, 0.08), bronze, 0, 0.52, 0);
+    // Palm latex pad: a slightly raised, rounded panel on the palm face.
+    add(g, new RoundedBoxGeometry(0.33, 0.25, 0.05, 5, 0.024), bronzeLight, 0, 0.515, 0.066);
+    // Fingers: four fat, rounded rolls, set close together and gently curved forward.
+    const lens = [0.3, 0.37, 0.345, 0.265];
+    const rad = [0.056, 0.06, 0.059, 0.053];
     for (let i = 0; i < 4; i++) {
-      const fx = mirror * (-0.15 + i * 0.1);
-      const pivot = new THREE.Group();
-      pivot.position.set(fx, 0.67, 0.0);
-      g.add(pivot);
+      const fx = mirror * (-0.153 + i * 0.102);
       const len = lens[i];
-      const fg = add(pivot, new THREE.CapsuleGeometry(0.052, len - 0.1, 6, 16), bronze, 0, len / 2 - 0.01, 0);
-      fg.scale.set(1, 1, 0.62);
-      // Finger padding seam.
-      const seam = add(pivot, new RoundedBoxGeometry(0.06, len - 0.14, 0.012, 2, 0.005), bronzeLight, 0, len / 2 - 0.01, 0.03);
-      void seam;
-      pivot.rotation.z = mirror * (i - 1.5) * -0.06;
-      pivot.rotation.x = -0.06;
+      const r = rad[i];
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(fx, 0.64, 0),
+        new THREE.Vector3(fx, 0.64 + len * 0.6, 0.0),
+        new THREE.Vector3(fx, 0.64 + len, 0.055),
+      );
+      const fg = add(g, new THREE.TubeGeometry(curve, 20, r, 20, false), bronze);
+      fg.scale.z = 0.86;
+      // Rounded tip.
+      const tipP = curve.getPoint(1);
+      const tip = add(g, new THREE.SphereGeometry(r, 20, 14), bronze, tipP.x, tipP.y, tipP.z * 0.86);
+      tip.scale.z = 0.86;
+      // Base blend into the palm.
+      add(g, new THREE.SphereGeometry(r, 16, 12), bronze, fx, 0.645, 0).scale.z = 0.86;
     }
-    // Thumb, angled clearly outward.
+    // Thumb: thick rounded roll rising naturally from the side of the palm.
     const tp = new THREE.Group();
-    tp.position.set(mirror * 0.19, 0.44, 0.0);
+    tp.position.set(mirror * 0.2, 0.42, 0.0);
     g.add(tp);
-    const th = add(tp, new THREE.CapsuleGeometry(0.055, 0.2, 6, 16), bronze, 0, 0.13, 0);
-    th.scale.z = 0.66;
-    tp.rotation.z = -mirror * 0.95;
-    tp.rotation.x = -0.12;
+    const th = add(tp, new THREE.CapsuleGeometry(0.062, 0.2, 10, 24), bronze, 0, 0.13, 0);
+    th.scale.z = 0.82;
+    tp.rotation.z = -mirror * 0.85;
+    tp.rotation.x = -0.1;
+    // Subtle backhand seam: a thin raised line across the back of the palm (rear side).
+    soft(add(g, new THREE.TorusGeometry(0.13, 0.006, 8, 40, Math.PI), bronzeDark, 0, 0.56, -0.085), 1.0, 0.8, 1);
     return g;
   };
 
@@ -1682,6 +2263,26 @@ function placeGloveStatue(
 
   // Collision: plinth plus a margin, so the visitor cannot walk through it.
   obstacles.push({ x, z, hx: PW / 2 + 0.12, hz: PD / 2 + 0.12, yaw });
+  // Small stand in front of the plinth.
+  {
+    const d = PD / 2 - 0.05;
+    const sx = PW / 2 + 0.42;
+    obstacles.push({ x: x + Math.cos(yaw) * sx + Math.sin(yaw) * d, z: z - Math.sin(yaw) * sx + Math.cos(yaw) * d, hx: 0.2, hz: 0.2, yaw });
+  }
+  // Invisible hit volume so a click anywhere on the statue or plinth opens the Honor Roll.
+  const hitBox = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(PW + 0.1, PH + 1.35, PD + 0.1)),
+    trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  hitBox.position.set(0, (PH + 1.35) / 2, 0);
+  root.add(hitBox);
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.userData.exhibit = "honors";
+      pickables.push(o);
+    }
+  });
+  void honorPick;
 }
 
 /**

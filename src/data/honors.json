@@ -1,0 +1,238 @@
+{
+  "keepers": [
+    {
+      "name": "Gao Hong",
+      "nation": "China",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 1999,
+          "event": "1999 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Briana Scurry",
+      "nation": "USA",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 1999,
+          "event": "1999 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Silke Rottenberg",
+      "nation": "Germany",
+      "honors": [
+        {
+          "award": "Golden Glove",
+          "year": 2003,
+          "event": "2003 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        },
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2003,
+          "event": "2003 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Caroline Jönsson",
+      "nation": "Sweden",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2003,
+          "event": "2003 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/2003_FIFA_Women%27s_World_Cup"
+        }
+      ]
+    },
+    {
+      "name": "Nadine Angerer",
+      "nation": "Germany",
+      "honors": [
+        {
+          "award": "Golden Glove",
+          "year": 2007,
+          "event": "2007 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        },
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2007,
+          "event": "2007 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        },
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2015,
+          "event": "2015 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Bente Nordby",
+      "nation": "Norway",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2007,
+          "event": "2007 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Hope Solo",
+      "nation": "USA",
+      "honors": [
+        {
+          "award": "Golden Glove",
+          "year": 2011,
+          "event": "2011 FIFA Women's World Cup",
+          "source": "https://www.fifa.com/en/tournaments/womens/womensworldcup/articles/golden-glove-best-goalkeeper-winners"
+        },
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2011,
+          "event": "2011 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        },
+        {
+          "award": "Golden Glove",
+          "year": 2015,
+          "event": "2015 FIFA Women's World Cup",
+          "source": "https://www.fifa.com/en/tournaments/womens/womensworldcup/articles/golden-glove-best-goalkeeper-winners"
+        },
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2015,
+          "event": "2015 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Ayumi Kaihori",
+      "nation": "Japan",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2011,
+          "event": "2011 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Karen Bardsley",
+      "nation": "England",
+      "honors": [
+        {
+          "award": "World Cup All-Star Team",
+          "year": 2015,
+          "event": "2015 FIFA Women's World Cup",
+          "source": "https://en.wikipedia.org/wiki/FIFA_Women%27s_World_Cup_awards"
+        }
+      ]
+    },
+    {
+      "name": "Sari van Veenendaal",
+      "nation": "Netherlands",
+      "honors": [
+        {
+          "award": "Golden Glove",
+          "year": 2019,
+          "event": "2019 FIFA Women's World Cup",
+          "source": "https://www.fifa.com/en/tournaments/womens/womensworldcup/articles/golden-glove-best-goalkeeper-winners"
+        },
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2019,
+          "event": "The Best FIFA Football Awards 2019",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    },
+    {
+      "name": "Sarah Bouhaddi",
+      "nation": "France",
+      "honors": [
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2020,
+          "event": "The Best FIFA Football Awards 2020",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    },
+    {
+      "name": "Christiane Endler",
+      "nation": "Chile",
+      "honors": [
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2021,
+          "event": "The Best FIFA Football Awards 2021",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    },
+    {
+      "name": "Mary Earps",
+      "nation": "England",
+      "honors": [
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2022,
+          "event": "The Best FIFA Football Awards 2022",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        },
+        {
+          "award": "Golden Glove",
+          "year": 2023,
+          "event": "2023 FIFA Women's World Cup",
+          "source": "https://www.fifa.com/en/tournaments/womens/womensworldcup/articles/golden-glove-best-goalkeeper-winners"
+        },
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2023,
+          "event": "The Best FIFA Football Awards 2023",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    },
+    {
+      "name": "Alyssa Naeher",
+      "nation": "USA",
+      "honors": [
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2024,
+          "event": "The Best FIFA Football Awards 2024",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    },
+    {
+      "name": "Hannah Hampton",
+      "nation": "England",
+      "honors": [
+        {
+          "award": "FIFA Best Goalkeeper",
+          "year": 2025,
+          "event": "The Best FIFA Football Awards 2025 (announced 16 Dec 2025)",
+          "source": "https://en.wikipedia.org/wiki/The_Best_FIFA_Goalkeeper"
+        }
+      ]
+    }
+  ]
+}
