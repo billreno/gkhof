@@ -143,7 +143,7 @@ All requested by Billy.
 - Fullscreen button in the header. It uses the Fullscreen API (including the `webkit` prefix), works inside the iframe, exits with the button or Esc, and is hidden when the API is unavailable.
 - The world map is a framed exhibit in the short reserved branch off the right wall (`FUTURE_BRANCHES`). Clicking it opens the interactive map overlay. The Map tab is gone.
 - The weighted-caps explanation sign was removed from the lobby.
-- The "Women's Goalkeeper Hall of Fame" title sits above the entrance doors in clean spaced museum lettering (Teko), dark ink on the cream wall with a thin rule and one short orange rule.
+- The "Women's Goalkeeper Hall of Fame" title is in clean spaced museum lettering (Teko), dark ink on the cream wall with a thin rule and one short orange rule. It was later moved to the left wall before the first portraits, and the years line was removed (see below).
 - Closed glass entrance doors with thin dark metal frames and push bars stand behind the visitor's start. The visitor cannot walk through them; a barrier just inside keeps the camera off the glass. Billy asked for these glass doors, which is an exception to the older "no glass" design note.
 - The name plaques under the framed cards were removed because the card art already shows each name.
 - A friendly cartoon host in a red jacket stands in the lobby on the right, near the entrance, with a gentle idle bob and a wave when the visitor is near. Walking near or clicking the host shows a welcome speech bubble. The host has collision. Billy asked for this figure, an exception to the older "no human figures" note.
@@ -160,8 +160,26 @@ All requested by Billy.
 
 The hall used to be a cross of four straight wings, E used to open a card, and a round joystick was the phone control. Those are gone. Q and E turn. The phone control is the six-button pad. The credit line is gone.
 
-### Card viewer, Timeline removal, glass wall (in progress, December 2026)
+### Card viewer, hall layout, Honor Roll, rotunda, host options (December 2026)
+
+Commits on `main`: `f29a27f` card viewer and Timeline removal, `7b87c68` Honor Roll, remodeled gloves, era numerals, rotunda, `a38f2dc` host options.
+
 - Timeline tab removed; `#/timeline` redirects to `#/hall`. Header: Hall, Cards, Full screen.
 - Clicking a card (hall or Cards view) flies it from its spot to a large centered view (~0.5 s, ease-out). Flip button, clicking the card, or F turns it over in 3D to a designed back with the full bio as live text from `inductees.json` (name, year, country, caps, WCT, accomplishments, bio), with a styled scroll bar when it overflows. Close, Esc, or clicking the backdrop flies it back. The printed back images (`NNb.jpg`) are no longer shown anywhere.
 - Cards page no longer says "Annie Hastie has no recorded caps."
-- Uncommitted hall work in progress: portraits on one wall, glass wall with outside scene, title moved to the left wall before the first portraits, glove statue moved to the gap between Pioneers and 2000s.
+- Portraits run in chronological order along one wall, never zigzagging left and right. In the first section they are all on the left wall.
+- The right wall of the first section is a floor-to-ceiling glass wall with slim dark mullions. Outside: sky, grass, trees, a fountain, and a soccer field farther off with small kids playing and a ball.
+- The title sign is on the left wall the visitor faces at the start, before the first portraits. The "1990 – 2025" years line was removed.
+- A subtle inlaid floor runner guides visitors along the route and widens at key exhibits.
+- A modern reception desk with papers stands near the start, with collision. The host stands behind it. When the visitor is near, the host faces them and the welcome bubble shows. When the visitor walks away, the bubble hides and the host turns to the desk and looks through the papers (head down, hands moving, an occasional page lift).
+- The separate top-left "Hall" intro box was removed. Its welcome line, controls hint, and INDUCTEES button are folded into the host's welcome bubble. The bottom-left key hints stay.
+- The glove statue in the gap between Pioneers and 2000s was remodeled as a pair of modern keeper gloves in bronze (rounded padded palms, fat rounded fingers, wrist straps) on a pale stone plinth. The plinth is an Honor Roll: the 15 names from `src/data/honors.json` are engraved on the front, with a small plaque "Honor Roll — World Cup Golden Glove · World Cup All-Star Team · FIFA Best Goalkeeper". Clicking the statue opens an overlay in the map overlay style, listing each keeper with nation flag and honors by year, plus a section by award. Keepers who are also inductees link to their card in the viewer.
+- Era markers: large dimensional vertical lettering (2 / 0 / 0 / 0 stacked, and PIONEERS letter by letter) in Teko, dark bronze, slightly off the wall with a soft shadow and a small orange accent. The 2010s and 2020s markers are on the rotunda wall.
+- After the 2000s section the hall opens into a large circular rotunda holding the 2010s and later inductees. Portraits hang on the curved wall in chronological order, evenly spaced, facing the center. Higher ceiling with a skylight, and the floor path ends in a circle in the middle. The curved wall has collision and the portraits open in the card viewer.
+- Host options for Billy to choose from, selected with `?host=1`, `?host=2`, `?host=3`, `?host=4`. Without the parameter (or any other value) the current host is shown unchanged.
+  1. Flat 2D illustrated cutout in the card-art style (simple shapes, solid outlines, short neat hair). It faces the camera, and when the visitor walks away it switches to a back view looking down at the papers.
+  2. Soft toon-shaded 3D (MeshToonMaterial with a subtle outline), natural proportions, short tousled crop as one clean mass.
+  3. Friendly mascot proportions with a bigger head and a teal beanie instead of hair, red jacket.
+  4. Slim museum-guide look with a sleek short bob and a red blazer with lapels.
+  All four are friendly and androgynous, wear a red jacket, stand behind the reception desk, and use the same welcome and papers behaviour and the same bubble.
+- Not built yet: a "Next Gen" section (Billy is still deciding what it would look like) and the save-moment murals (shown for feedback, not yet placed in the hall).
