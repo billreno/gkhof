@@ -74,14 +74,7 @@ function spreadTexture(): THREE.CanvasTexture {
   g.textBaseline = "middle";
 
   // Left page: title.
-  g.strokeStyle = "#D15B27";
-  g.lineWidth = 5;
-  g.beginPath();
-  g.arc(256, 118, 50, 0, Math.PI * 2);
-  g.stroke();
-  g.fillStyle = "#D15B27";
-  g.font = "600 50px " + display;
-  g.fillText("GK", 256, 122);
+  // The orange "GK" circle emblem was removed from the yearbook cover (Billy t183u).
   g.fillStyle = "#6E8575";
   g.font = "600 24px " + display;
   g.fillText("E V E R Y B O D Y   S O C C E R", 256, 196);
