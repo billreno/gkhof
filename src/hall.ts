@@ -28,6 +28,7 @@ import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
 import { placeHallCeiling } from "./hallCeiling";
+import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
@@ -657,16 +658,12 @@ async function boot(
     const mesh = pickables.find((obj) => obj.userData.year === spot.year) as THREE.Mesh | undefined;
     const mat = mesh?.material as THREE.MeshBasicMaterial | undefined;
     if (!mat) continue;
-    loader.load(cardFile(spot.year), (tex) => {
+    void loadCutoutTexture(cardFile(spot.year), renderer.capabilities.getMaxAnisotropy()).then((tex) => {
       if (disposed) {
         tex.dispose();
         return;
       }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      mat.map = tex;
-      mat.color.set(0xffffff);
-      mat.needsUpdate = true;
+      applyCutout(mat, tex);
       garbage.maps.add(tex);
     });
   }
@@ -1277,7 +1274,8 @@ function placeCards(
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
 ): void {
-  const cardGeo = trackGeo(new THREE.PlaneGeometry(CARD_W, CARD_H));
+  const cut = cutoutSize(CARD_W, CARD_H);
+  const cardGeo = trackGeo(new THREE.PlaneGeometry(cut.w, cut.h));
   for (const card of cards) {
     const frame = frameAt(card.s);
     // Align the card with the wall itself (not the path): where the lobby narrows
@@ -1304,12 +1302,13 @@ function placeCards(
     const x = wm.x + nx * 0.06;
     const z = wm.z + nz * 0.06;
     const yaw = Math.atan2(nx, nz);
-    const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf69b48, side: THREE.DoubleSide }));
+    const mat = trackMat(cutoutCardMaterial());
     const mesh = new THREE.Mesh(cardGeo, mat);
     mesh.position.set(x, 1.7, z);
     mesh.rotation.y = yaw;
     mesh.userData.year = card.year;
     scene.add(mesh);
+    mountPlaque(mesh, cut.w, cut.h, card.year, trackGeo, trackMat);
     pickables.push(mesh);
     spots.push({ year: card.year, x, z });
 
@@ -1619,18 +1618,20 @@ function placeRotunda(
   const start = door + 0.2;
   const span = Math.PI * 2 - 2 * door - 0.4;
   const step = span / n;
-  const cardGeo = trackGeo(new THREE.PlaneGeometry(CARD_W, CARD_H));
+  const cut = cutoutSize(CARD_W, CARD_H);
+  const cardGeo = trackGeo(new THREE.PlaneGeometry(cut.w, cut.h));
   years.forEach((year, i) => {
     // negative theta direction = clockwise as seen from above? checked visually.
     const th = -(start + step * (i + 0.5));
     const p = at(th, ROT_R - 0.06, 1.8);
-    const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf69b48, side: THREE.DoubleSide }));
+    const mat = trackMat(cutoutCardMaterial());
     const mesh = new THREE.Mesh(cardGeo, mat);
     mesh.position.set(p.x, p.y, p.z);
     mesh.rotation.y = Math.atan2(C.x - p.x, C.z - p.z);
     // Curve the card slightly? Flat is fine at this radius.
     mesh.userData.year = year;
     scene.add(mesh);
+    mountPlaque(mesh, cut.w, cut.h, year, trackGeo, trackMat);
     pickables.push(mesh);
     spots.push({ year, x: p.x, z: p.z });
   });
@@ -1638,24 +1639,13 @@ function placeRotunda(
     const th = -(start + step * (years.length + 0.5));
     const p = at(th, ROT_R - 0.06, 1.8);
     const yaw = Math.atan2(C.x - p.x, C.z - p.z);
-    const frame = new THREE.Mesh(cardGeo, trackMat(new THREE.MeshBasicMaterial({ map: emptyFrameTexture() })));
+    // The same 4A two-step walnut plaque as every inductee, with a blank recessed slot awaiting 2026 (no plate).
+    const frame = new THREE.Mesh(cardGeo, emptySlotMaterial(trackMat));
     frame.position.set(p.x, p.y, p.z);
     frame.rotation.y = yaw;
     frame.name = "emptyInducteeFrame2026";
     scene.add(frame);
-    const ps = at(th, ROT_R - 0.035, 1.8 - 0.03);
-    const shadow = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(CARD_W + 0.08, CARD_H + 0.08)),
-      trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16, transparent: true, opacity: 0.16, depthWrite: false })),
-    );
-    shadow.position.set(ps.x + 0.0, ps.y, ps.z);
-    shadow.rotation.y = yaw;
-    scene.add(shadow);
-    const pp = at(th, ROT_R - 0.062, 1.8 - CARD_H / 2 - 0.13);
-    const plate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.3, 0.084)), trackMat(new THREE.MeshBasicMaterial({ map: yearPlateTexture("2026") })));
-    plate.position.set(pp.x, pp.y, pp.z);
-    plate.rotation.y = yaw;
-    scene.add(plate);
+    mountPlaque(frame, cut.w, cut.h, 2026, trackGeo, trackMat, { cardShadow: false });
   }
 
   // Vertical decade numerals on the curved wall above the first card of each decade.
