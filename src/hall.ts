@@ -955,6 +955,113 @@ function sampleBranch(br: (typeof FUTURE_BRANCHES)[number]): Ring[] {
   return rings;
 }
 
+
+/**
+ * Faint seamless matte plaster / fine limestone grain for the gallery walls.
+ * Periodic sine sums keep it tileable; values sit just under white so the
+ * multiplier only dips the wall tone by a few percent. Linear (no colour decode).
+ */
+let plasterTex: THREE.Texture | null = null;
+function wallPlasterTexture(): THREE.Texture {
+  if (plasterTex) return plasterTex;
+  const N = 512;
+  const cv = document.createElement("canvas");
+  cv.width = N;
+  cv.height = N;
+  const g = cv.getContext("2d")!;
+  const img = g.createImageData(N, N);
+  const rand = rng(20261217);
+  type Wave = { fx: number; fy: number; a: number; p: number };
+  const waves: Wave[] = [];
+  // Broad trowel clouds (low frequency), mid mottling, fine grain.
+  const bands: [number, number, number][] = [
+    [1, 4, 1.0],
+    [5, 14, 0.45],
+    [16, 48, 0.16],
+  ];
+  for (const [lo, hi, amp] of bands) {
+    for (let k = 0; k < 26; k++) {
+      const fx = Math.round((rand() * 2 - 1) * hi);
+      const fy = Math.round((rand() * 2 - 1) * hi);
+      if (Math.max(Math.abs(fx), Math.abs(fy)) < lo) continue;
+      waves.push({ fx, fy, a: amp * (0.5 + rand()), p: rand() * Math.PI * 2 });
+    }
+  }
+  const field = new Float32Array(N * N);
+  let mn = Infinity;
+  let mx = -Infinity;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let v = 0;
+      for (const w of waves) v += w.a * Math.sin((2 * Math.PI * (w.fx * x + w.fy * y)) / N + w.p);
+      field[y * N + x] = v;
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+    }
+  }
+  const span = mx - mn || 1;
+  for (let i = 0; i < N * N; i++) {
+    const t = (field[i] - mn) / span; // 0..1
+    // Very fine speckle for limestone grain.
+    const speck = (rand() - 0.5) * 0.25;
+    const v = Math.round(255 * (1 - PLASTER_DEPTH * (1 - t) - 0.012 * Math.max(0, speck)));
+    img.data[i * 4] = v;
+    img.data[i * 4 + 1] = v;
+    img.data[i * 4 + 2] = v;
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  plasterTex = tex;
+  return tex;
+}
+/** Maximum darkening from the plaster texture (fraction of the wall tone). */
+const PLASTER_DEPTH = 0.07;
+/** Metres of wall per texture tile. */
+const PLASTER_TILE = 2.6;
+
+/**
+ * Multiply a wall material by the faint plaster texture, projected from world
+ * position (triplanar blend on the wall normal) so no UVs are needed and the
+ * grain keeps a constant scale on straight, curved and round walls.
+ */
+function applyWallPlaster<M extends THREE.Material>(mat: M): M {
+  const tex = wallPlasterTexture();
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.plasterMap = { value: tex };
+    shader.vertexShader =
+      "varying vec3 vPlasterPos;\n" +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n  vPlasterPos = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      );
+    shader.fragmentShader =
+      "uniform sampler2D plasterMap;\nvarying vec3 vPlasterPos;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+  {
+    vec3 pn = normalize(cross(dFdx(vPlasterPos), dFdy(vPlasterPos)));
+    vec3 pw = abs(pn);
+    pw /= max(pw.x + pw.y + pw.z, 1e-4);
+    float inv = 1.0 / ${PLASTER_TILE.toFixed(2)};
+    vec3 tx = texture2D(plasterMap, vPlasterPos.zy * inv).rgb;
+    vec3 ty = texture2D(plasterMap, vPlasterPos.xz * inv).rgb;
+    vec3 tz = texture2D(plasterMap, vPlasterPos.xy * inv).rgb;
+    diffuseColor.rgb *= tx * pw.x + ty * pw.y + tz * pw.z;
+  }`,
+      );
+  };
+  mat.customProgramCacheKey = () => "wall-plaster";
+  return mat;
+}
+
 function buildShell(
   scene: THREE.Scene,
   main: Ring[],
@@ -1000,14 +1107,14 @@ const CEILING_COLOR = 0xf6f1e7;
 const WALL_TONES = {
   /** Entrance & Pioneers lobby: warm sandstone / toasted linen. */
   lobby: 0xe3d5be,
-  /** Golden Gloves alcove, 2000s portraits and the rotunda: muted sage-stone. */
-  gloves: 0xcfd6c8,
-  /** Iconic Moments / top saves wall: soft terracotta-clay putty. */
-  moments: 0xdfc5b0,
-  /** Map cove (map, Foundations, Int'l Soccer, College book, Today's Stars): warm slate-eucalyptus. */
-  cove: 0xc9d2d4,
-  /** Champions wall: warm taupe-limestone. */
-  champions: 0xd8cec0,
+  /** Golden Gloves alcove, 2000s portraits and the rotunda: rich muted terracotta (Option 1 earth tones). */
+  gloves: 0x9e543e,
+  /** Iconic Moments / top saves wall: deep architectural slate. */
+  moments: 0x3d4a54,
+  /** Map cove (map, Foundations, Int'l Soccer, College book, Today's Stars): warm olive / sage. */
+  cove: 0x59634b,
+  /** Champions wall: warm taupe. */
+  champions: 0x8f7e6a,
 } as const;
 
 /** Wall tone for a main-hall wall segment on one side at path position s. */
@@ -1155,7 +1262,9 @@ function addMesh(
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const vc = !!colors && colors.length === pos.length;
-  const mesh = new THREE.Mesh(geo, trackMat(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: vc })));
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: vc });
+  if (colors) applyWallPlaster(mat);
+  const mesh = new THREE.Mesh(geo, trackMat(mat));
   scene.add(mesh);
 }
 
@@ -1225,6 +1334,8 @@ function placeCards(
         era.year === 2000 ? ERA_LOWER_TOP : CEILING - 0.42,
         trackGeo,
         trackMat,
+        2.9,
+        eraLetterTone(card.side, es),
       );
     }
   }
@@ -1399,7 +1510,7 @@ function placeRotunda(
       const b = at(t1, ROT_R, CEILING - 0.02);
       pushQuad(jw, jwIdx, a, b, { ...b, y: ROT_H }, { ...a, y: ROT_H });
     }
-    const hm = trackMat(new THREE.MeshBasicMaterial({ color: WALL_TONES.gloves, side: THREE.DoubleSide }));
+    const hm = trackMat(applyWallPlaster(new THREE.MeshBasicMaterial({ color: WALL_TONES.gloves, side: THREE.DoubleSide })));
     for (const [pos, idx, m] of [[jw, jwIdx, hm], [jb, jbIdx, trackMat(new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }))]] as const) {
       const g = trackGeo(new THREE.BufferGeometry());
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -1407,7 +1518,7 @@ function placeRotunda(
       scene.add(new THREE.Mesh(g, m));
     }
   }
-  addMesh(scene, wall, wallIdx, WALL_TONES.gloves, trackGeo, trackMat);
+  addMesh(scene, wall, wallIdx, WALL_TONES.gloves, trackGeo, trackMat, []);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
 
   // Floor: inlaid radial museum medallion (one textured disc, no stacked coplanar layers).
@@ -1554,7 +1665,7 @@ function placeRotunda(
   for (const [text, th] of marks) {
     const p = at(th, ROT_R - 0.06, 0);
     // Same lowered top as the 2000 marker in the corridor, so 2010 and 2020 sit at portrait height.
-    placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ERA_LOWER_TOP, trackGeo, trackMat, 2.35);
+    placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ERA_LOWER_TOP, trackGeo, trackMat, 2.35, "light");
   }
   void marks;
 }
@@ -1796,6 +1907,12 @@ let teko: Font | null = null;
  * soft offset shadow and a small orange accent at the foot.
  * top is the top of the stack; the wall point faces into the room.
  */
+/** Era lettering tone: warm cream on the darker earth-tone section walls, dark bronze on light sandstone/taupe. */
+function eraLetterTone(side: 1 | -1, s: number): "dark" | "light" {
+  const c = mainWallColor(side, s);
+  return c === WALL_TONES.gloves || c === WALL_TONES.moments || c === WALL_TONES.cove ? "light" : "dark";
+}
+
 /** Top of the 2000, 2010 and 2020 stacks: centres the four digits on the portrait centre line (about eye level). */
 const ERA_LOWER_TOP = 2.84;
 
@@ -1808,6 +1925,7 @@ function placeEraLetters(
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
   maxHeight = 2.9,
+  tone: "dark" | "light" = "dark",
 ): void {
   if (!teko) teko = new Font(tekoFont as unknown as ConstructorParameters<typeof Font>[0]);
   const chars = [...text];
@@ -1818,8 +1936,15 @@ function placeEraLetters(
   group.position.set(wall.x, 0, wall.z);
   group.rotation.y = yaw;
   scene.add(group);
-  const face = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a2c22, metalness: 0.55, roughness: 0.42 }));
-  const shadow = trackMat(new THREE.MeshBasicMaterial({ color: 0x8d7a62, transparent: true, opacity: 0.38 }));
+  // Dark bronze-black on the light sandstone walls; warm cream on the darker earth-tone walls.
+  const face =
+    tone === "light"
+      ? trackMat(new THREE.MeshStandardMaterial({ color: 0xf1e6d2, metalness: 0.25, roughness: 0.5 }))
+      : trackMat(new THREE.MeshStandardMaterial({ color: 0x3a2c22, metalness: 0.55, roughness: 0.42 }));
+  const shadow =
+    tone === "light"
+      ? trackMat(new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true, opacity: 0.42 }))
+      : trackMat(new THREE.MeshBasicMaterial({ color: 0x8d7a62, transparent: true, opacity: 0.38 }));
   chars.forEach((ch, i) => {
     const small = i === n - 1 && ch === "S" && n > 1 && /\d/.test(chars[i - 1]);
     const sz = small ? size * 0.62 : size;
