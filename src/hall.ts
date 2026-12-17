@@ -31,6 +31,7 @@ import { placeRotundaCase } from "./rotundaCase";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
+import { addFountainWater } from "./fountainWater";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
@@ -3834,6 +3835,7 @@ function placeGlassWall(
     jet.rotation.z = Math.cos(a) * 0.35;
     jet.rotation.x = -Math.sin(a) * 0.35;
   }
+  const fountainWater = addFountainWater(out);
 
   // Soccer field farther away, to the right of the fountain.
   const pitchX = -15;
@@ -4549,6 +4551,7 @@ function placeGlassWall(
 
   return (t: number) => {
     for (const gr of groups) animateGroup(gr, t);
+    fountainWater.update(t);
   };
 }
 
