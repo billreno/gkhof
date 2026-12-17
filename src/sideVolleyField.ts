@@ -49,10 +49,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const pulse = (u: number, a: number, b: number, c: number, d: number) => smooth((u - a) / (b - a)) * (1 - smooth((u - c) / (d - c)));
 
 // Field placement in the outdoor local frame.
-const FX0 = 27.0; // near (right) edge; leaves a clear grass buffer past the existing pitch edge (x 5.1) and the garden trees at x 15 / 20
-const FX1 = 65.0;
-const FZ0 = 24.0;
-const FZ1 = 43.0;
+const FX0 = 23.0; // right edge; leaves a clear grass buffer past the existing pitch edge (x 5.1) and the garden trees at x 15 / 20
+const FX1 = 55.0; // left edge kept inside radius ~62 so the pitch stays on flat lawn, clear of the hills (which start at radius 64)
+const FZ0 = 3.0; // pulled toward the glass so the whole field stays on flat lawn
+const FZ1 = 24.0;
 const FCX = (FX0 + FX1) / 2;
 const FCZ = (FZ0 + FZ1) / 2;
 
@@ -173,50 +173,103 @@ export function buildSideVolleyField(): THREE.Group {
     ground(new THREE.PlaneGeometry(LW, z1 - z0), lineM, x0, -0.004, (z0 + z1) / 2);
     ground(new THREE.PlaneGeometry(LW, z1 - z0), lineM, x1, -0.004, (z0 + z1) / 2);
   };
-  rect(FX0 + 1, FX1 - 1, FZ0 + 1, FZ1 - 1); // touchlines + goal lines
+  rect(FX0 + 5.0, FX1 - 5.0, FZ0 + 1, FZ1 - 1); // touchlines + goal lines
   ground(new THREE.PlaneGeometry(LW, FZ1 - FZ0 - 2), lineM, FCX, -0.004, FCZ); // halfway line
   const circle = ground(new THREE.RingGeometry(3.0, 3.14, 48), lineM, FCX, -0.003, FCZ);
   void circle;
   ground(new THREE.CircleGeometry(0.18, 12), lineM, FCX, -0.003, FCZ);
   // Penalty areas and goal areas on the two goal lines (x ends).
   for (const s of [-1, 1] as const) {
-    const gx = s < 0 ? FX0 + 1 : FX1 - 1;
+    const gx = s < 0 ? FX0 + 5.0 : FX1 - 5.0;
     const pd = 5.2;
     const px = gx + s * -pd;
-    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ - 6.2);
-    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ + 6.2);
-    ground(new THREE.PlaneGeometry(LW, 12.4), lineM, px, -0.004, FCZ);
+    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ - 8.6);
+    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ + 8.6);
+    ground(new THREE.PlaneGeometry(LW, 17.2), lineM, px, -0.004, FCZ);
     const gd = 2.0;
     const qx = gx - s * gd;
-    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ - 3.0);
-    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ + 3.0);
-    ground(new THREE.PlaneGeometry(LW, 6.0), lineM, qx, -0.004, FCZ);
+    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ - 8.0);
+    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ + 8.0);
+    ground(new THREE.PlaneGeometry(LW, 16.0), lineM, qx, -0.004, FCZ);
     ground(new THREE.CircleGeometry(0.14, 10), lineM, gx - s * 3.6, -0.003, FCZ);
   }
-  // Small training goals on the goal lines, matching the existing pitch's white goals.
-  const postM = flat(0xf7f6f1);
+  // Full-size goals on the goal lines: exactly the same size and styling as the
+  // goals on the main training pitch (twice regulation: 14.64 m wide x 4.88 m tall
+  // x 4.0 m deep, white posts, gridded soft net).
+  const postM = flat(0xfbfaf5);
+  const GW = 7.32 * 2;
+  const GH = 2.44 * 2;
+  const GD = 2.0 * 2;
+  const GTOP = 0.85 * 2;
+  const POST_R = 0.06 * 1.6;
+  const netTex = (() => {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const g = cv.getContext("2d")!;
+    g.clearRect(0, 0, 64, 64);
+    g.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    g.lineWidth = 2;
+    for (let i = 0; i <= 64; i += 16) {
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i, 64);
+      g.stroke();
+    }
+    for (let j = 0; j <= 64; j += 16) {
+      g.beginPath();
+      g.moveTo(0, j);
+      g.lineTo(64, j);
+      g.stroke();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    return t;
+  })();
+  const netMat = new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+  const goalBar = (a: THREE.Vector3, b: THREE.Vector3, parent: THREE.Object3D, r = POST_R) => {
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), postM);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    parent.add(m);
+  };
+  const netPanel = (pts: THREE.Vector3[], parent: THREE.Object3D, uv?: [number, number]) => {
+    const [a, b, , d] = pts;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts.flatMap((p) => [p.x, p.y, p.z]), 3));
+    const u = uv ? uv[0] : a.distanceTo(b) * 3;
+    const v = uv ? uv[1] : a.distanceTo(d) * 3;
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, u, 0, u, v, 0, v], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    parent.add(new THREE.Mesh(geo, netMat));
+  };
+  const GOAL_INSET = 5.0; // goal line distance from the turf edge, leaving room for the 4 m deep goal behind
   for (const s of [-1, 1] as const) {
-    const gx = s < 0 ? FX0 + 1 : FX1 - 1;
+    const gx = s < 0 ? FX0 + GOAL_INSET : FX1 - GOAL_INSET;
     const goal = new THREE.Group();
     goal.position.set(gx, 0, FCZ);
     root.add(goal);
-    const GW = 5.0;
-    const GH = 2.0;
-    for (const dz of [-GW / 2, GW / 2]) {
-      add(new THREE.CylinderGeometry(0.06, 0.06, GH, 8), postM, 0, GH / 2, dz, goal);
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(-x * s, y, z); // back of the goal points away from the field
+    const hw = GW / 2;
+    for (const sz of [-1, 1]) {
+      goalBar(V(0, 0, sz * hw), V(0, GH, sz * hw), goal);
+      goalBar(V(0, GH, sz * hw), V(GTOP, GH, sz * hw), goal, POST_R * 0.6);
+      goalBar(V(GTOP, GH, sz * hw), V(GD, 0, sz * hw), goal, POST_R * 0.6);
+      goalBar(V(0, 0.02, sz * hw), V(GD, 0.02, sz * hw), goal, POST_R * 0.5);
     }
-    const bar = add(new THREE.CylinderGeometry(0.06, 0.06, GW + 0.12, 8), postM, 0, GH, 0, goal);
-    bar.rotation.x = Math.PI / 2;
-    const netM = new THREE.MeshBasicMaterial({ color: 0xf2f2ea, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-    const back = add(new THREE.PlaneGeometry(GW, GH * 0.95), netM, -s * 1.2, GH * 0.45, 0, goal);
-    back.rotation.y = Math.PI / 2;
-    for (const dz of [-GW / 2, GW / 2]) {
-      add(new THREE.PlaneGeometry(1.2, GH * 0.95), netM, -s * 0.6, GH * 0.45, dz, goal);
+    goalBar(V(0, GH, -hw), V(0, GH, hw), goal);
+    goalBar(V(GD, 0.02, -hw), V(GD, 0.02, hw), goal, POST_R * 0.5);
+    netPanel([V(0, GH, -hw), V(0, GH, hw), V(GTOP, GH, hw), V(GTOP, GH, -hw)], goal);
+    netPanel([V(GD, 0, -hw), V(GD, 0, hw), V(GTOP, GH, hw), V(GTOP, GH, -hw)], goal);
+    for (const sz of [-1, 1]) {
+      netPanel([V(0, 0, sz * hw), V(GD, 0, sz * hw), V(GTOP, GH, sz * hw), V(0, GH, sz * hw)], goal, [GD * 3, GH * 3]);
     }
   }
   // Corner cones, a small goalkeeper-training touch.
   const coneM = flat(0xf08a2a);
-  for (const x of [FX0 + 1, FX1 - 1]) for (const z of [FZ0 + 1, FZ1 - 1]) add(new THREE.ConeGeometry(0.16, 0.42, 8), coneM, x, 0.21, z);
+  for (const x of [FX0 + 5.0, FX1 - 5.0]) for (const z of [FZ0 + 1, FZ1 - 1]) add(new THREE.ConeGeometry(0.16, 0.42, 8), coneM, x, 0.21, z);
 
   // ---- Keepers ----
   const skinTones = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xe8b48c, 0xa8714e, 0xf3d2b5, 0x6f4630, 0xd9a077];
@@ -380,9 +433,9 @@ export function buildSideVolleyField(): THREE.Group {
   const pairs: Pair[] = [];
   const ballTex = soccerBallTexture();
   const ballM = new THREE.MeshBasicMaterial({ map: ballTex });
-  const cols = [34.0, 44.0, 53.0, 61.5];
-  const zNear = [24.8, 25.4, 24.6, 25.2];
-  const zFar = [42.4, 41.9, 42.6, 42.0];
+  const cols = [31.5, 36.5, 41.5, 46.5];
+  const zNear = [4.6, 5.2, 4.4, 5.0];
+  const zFar = [22.4, 21.9, 22.6, 22.0];
   const feet: (1 | -1)[][] = [
     [1, -1],
     [-1, 1],
