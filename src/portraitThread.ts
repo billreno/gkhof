@@ -44,7 +44,7 @@ const BAND_BACK = 0.0166;
 const BAND_FRONT = 0.019;
 const HAIRLINE_FRONT = 0.0194;
 /** Band heights. */
-const BAND_H = 0.12;
+const BAND_H = 0.34;
 const HAIRLINE_H = 0.0045;
 /** Hairline centre, inset below the band's top edge. */
 const HAIRLINE_INSET = 0.017;
