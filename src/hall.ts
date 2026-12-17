@@ -2201,6 +2201,12 @@ function placeMapExhibit(
  * map cove, with a small museum plaque beneath it. Clicking the screen opens the
  * Foundations overlay with tabs for each topic.
  */
+/** Wide Women's Int'l Soccer screen on the right cove wall (metres). */
+const INTL_SCREEN_W = 3.4;
+const INTL_SCREEN_H = 1.9;
+/** Shift of the screen centre along the wall from the old pair midpoint, toward the cove mouth. */
+const INTL_SCREEN_SHIFT = -0.25;
+
 function placeFoundationsScreen(
   scene: THREE.Scene,
   rings: Ring[],
@@ -2233,11 +2239,14 @@ function placeFoundationsScreen(
   // Two matching portrait screens side by side in museum framing: Women's Int'l Soccer
   // (1968-2004) nearer the cove mouth, Foundations of the Game beside it (deeper), so the
   // College Goalkeepers lectern can stand just past Foundations, clear of the visitors' routes.
-  const sw = 1.55;
-  const sh = 2.25;
-  const cy = 1.66; // bottom edge ~0.54 m, top ~2.79 m (cove ceiling 3.68)
+  // Women's Int'l Soccer now has this cove wall to itself and is a wide landscape
+  // screen, close to the World Map's 3.7 m width, centred on the wall with clear
+  // margins to the cove mouth and to the corner where the College Yearbook stands.
+  const sw = INTL_SCREEN_W;
+  const sh = INTL_SCREEN_H;
+  const cy = 1.72; // bottom edge ~0.77 m, top ~2.67 m (cove ceiling 3.68)
   const PAIR = 0.98; // centre offset of each screen from the wall midpoint (0.29 m gap)
-  const CW = 868;
+  const CW = 1680;
   const CH = Math.round(CW * (sh / sw));
   const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x1f1a17 }));
   const trim = trackMat(new THREE.MeshBasicMaterial({ color: 0xb08a3e }));
@@ -2276,6 +2285,67 @@ function placeFoundationsScreen(
     }
     return s;
   };
+  // Landscape layout for the wide Women's Int'l Soccer screen: title block on the
+  // left, the three topics listed on the right, drawn at the screen's own aspect.
+  const drawWideScreen = (title: string[], kicker: string, items: string[], foot: string) =>
+    canvasTexture(
+      (g, w, h) => {
+        g.fillStyle = "#3a3129";
+        g.fillRect(0, 0, w, h);
+        const glow = g.createRadialGradient(w * 0.3, h * 0.2, 10, w * 0.3, h * 0.2, w * 0.6);
+        glow.addColorStop(0, "rgba(224, 122, 40, 0.16)");
+        glow.addColorStop(1, "rgba(224, 122, 40, 0)");
+        g.fillStyle = glow;
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = "rgba(224, 122, 40, 0.55)";
+        g.lineWidth = 5;
+        for (const r of [250, 165]) {
+          g.beginPath();
+          g.arc(w * 0.97, h * 1.02, r, Math.PI, Math.PI * 1.5);
+          g.stroke();
+        }
+        const L = 96;
+        const split = Math.round(w * 0.55);
+        g.strokeStyle = "rgba(247, 241, 230, 0.18)";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(split, 120);
+        g.lineTo(split, h - 120);
+        g.stroke();
+        g.textAlign = "left";
+        g.textBaseline = "alphabetic";
+        const leftMax = split - L - 70;
+        g.fillStyle = "#f0c08a";
+        fitFont(g, kicker, "600", 38, "Montserrat, sans-serif", leftMax);
+        g.fillText(kicker, L, 170);
+        g.fillStyle = "#e07a28";
+        g.fillRect(L, 200, 120, 10);
+        g.fillStyle = "#f7f1e6";
+        let y = 370;
+        for (const line of title) {
+          const fs = fitFont(g, line, "600", 176, "Teko, sans-serif", leftMax);
+          g.fillText(line, L - 4, y);
+          y += Math.round(fs * 0.9);
+        }
+        g.fillStyle = "#f0c08a";
+        fitFont(g, foot, "500", 40, "Montserrat, sans-serif", leftMax);
+        g.fillText(foot, L, h - 90);
+        const R = split + 90;
+        const rightMax = w - R - 80;
+        let ry = h * 0.5 - (items.length - 1) * 62 + 18;
+        for (const t of items) {
+          fitFont(g, t, "500", 60, "Montserrat, sans-serif", rightMax - 60);
+          g.fillStyle = "#e07a28";
+          g.fillRect(R, ry - 36, 22, 22);
+          g.fillStyle = "#e8dcc8";
+          g.fillText(t, R + 52, ry);
+          ry += 124;
+        }
+      },
+      CW,
+      CH,
+    );
+
   const drawScreen = (title: string[], kicker: string, items: string[], foot: string) =>
     canvasTexture(
       (g, w, h) => {
@@ -2358,8 +2428,8 @@ function placeFoundationsScreen(
   );
   // Women's Int'l Soccer is centred on the cove wall spot the pair used to share.
   mount(
-    0,
-    drawScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"], "Touch the screen to explore"),
+    INTL_SCREEN_SHIFT,
+    drawWideScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"], "Touch the screen to explore"),
     "intlSoccer",
   );
   return foundations;
@@ -4964,31 +5034,41 @@ function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage
 }
 
 /**
- * Women's College Goalkeepers book on its walnut lectern, freestanding in the map
- * cove on the Foundations (right) side just past the Foundations screen, reading
- * face turned back toward visitors arriving from the main hall. About 1 m of floor
- * stays clear to the side wall and the screen (~0.6 m to the map end wall), and the
- * walking visitors' cove routes (visitors.ts) pass at least ~0.4 m from its footprint.
+ * Women's College Goalkeepers book on its walnut lectern, tucked into the deep
+ * right corner of the map cove (where the Women's Int'l Soccer wall meets the map
+ * end wall). The lectern stands close to the right wall with its long reading board
+ * running along that wall, the reading face turned out toward the cove and angled a
+ * little toward visitors arriving from the cove mouth. It sits past the deep end of
+ * the wide Int'l Soccer screen and close to the right wall, so it stays clear of
+ * both that screen and the World Map on the end wall.
  */
-const LECTERN_DIST = 6.2; // metres into the cove from the jamb line (map end wall at ~7.2)
-const LECTERN_WALL_CLEAR = 0.9;
+const LECTERN_DIST = 6.1; // metres into the cove from the jamb line (map end wall at ~7.2)
+const LECTERN_FROM_RIGHT_WALL = 0.62; // centre distance from the right cove wall
+const LECTERN_TURN = THREE.MathUtils.degToRad(10); // turn from facing straight into the cove, toward the mouth
 
 function placeCollegeLectern(scene: THREE.Scene, rings: Ring[], pickables: THREE.Object3D[], obstacles: Obstacle[], garbage: Garbage): Pt {
-  let ring = rings[1];
-  for (const r of rings) if (Math.abs(r.s - LECTERN_DIST) < Math.abs(ring.s - LECTERN_DIST)) ring = r;
-  const wall = ring.right;
-  let lx = wall.x - ring.x;
-  let lz = wall.z - ring.z;
+  let k = 1;
+  while (k < rings.length - 2 && rings[k + 1].s < LECTERN_DIST) k++;
+  const a = rings[k];
+  const b = rings[k + 1];
+  const t = Math.min(1, Math.max(0, (LECTERN_DIST - a.s) / (b.s - a.s || 1)));
+  const cx = a.x + (b.x - a.x) * t;
+  const cz = a.z + (b.z - a.z) * t;
+  // Unit vector from the cove centre line toward the right wall, and the wall distance.
+  const wa = { x: a.right.x - a.x, z: a.right.z - a.z };
+  const wb = { x: b.right.x - b.x, z: b.right.z - b.z };
+  let lx = wa.x + (wb.x - wa.x) * t;
+  let lz = wa.z + (wb.z - wa.z) * t;
   const half = Math.hypot(lx, lz) || 1;
   lx /= half;
   lz /= half;
   const ped = buildCollegeBookPedestal();
-  const off = Math.max(0.5, half - LECTERN_WALL_CLEAR - ped.footprint.halfWidth);
-  const x = ring.x + lx * off;
-  const z = ring.z + lz * off;
-  // Face back toward the cove mouth, turned a little toward the cove centre line.
-  let fx = -ring.tx - lx * 0.18;
-  let fz = -ring.tz - lz * 0.18;
+  const off = half - LECTERN_FROM_RIGHT_WALL;
+  const x = cx + lx * off;
+  const z = cz + lz * off;
+  // Reading face looks out from the right wall into the cove, turned slightly toward the mouth.
+  let fx = -lx * Math.cos(LECTERN_TURN) - a.tx * Math.sin(LECTERN_TURN);
+  let fz = -lz * Math.cos(LECTERN_TURN) - a.tz * Math.sin(LECTERN_TURN);
   const fl = Math.hypot(fx, fz) || 1;
   fx /= fl;
   fz /= fl;

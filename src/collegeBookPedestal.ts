@@ -407,17 +407,32 @@ export function buildCollegeBookPedestal(): CollegeBookPedestal {
 
   // Burnt-orange silk ribbon bookmark: a flat strip from the spine, across the
   // right page, over the front edge and draping down in front of the lectern.
+  // Each point over the page sits a clear ~9 mm above the arched page surface
+  // (the old path sank up to ~12 mm into the page toward the front edge, so the
+  // ribbon clipped through the page and z-fought with it). Past the front edge the
+  // ribbon crests over the page block and the front lip, then drapes down in front.
+  const pageBase = 0.045 + coverT + blockT + 0.001;
+  const pageTop = (x: number) => {
+    const t = Math.min(1, Math.abs(x) / (pageW - 0.005));
+    return pageBase + arch * Math.pow(1 - t, 1.6) + 0.004 * Math.sin(t * Math.PI);
+  };
+  const LIFT = 0.009;
   const ribbonPts = [
-    new THREE.Vector3(0.012, 0.045 + coverT + blockT + arch + 0.004, -0.12),
-    new THREE.Vector3(0.1, 0.045 + coverT + blockT + arch * 0.78 + 0.004, -0.02),
-    new THREE.Vector3(0.22, 0.045 + coverT + blockT + arch * 0.42 + 0.004, 0.1),
-    new THREE.Vector3(0.33, 0.045 + coverT + blockT + 0.012, 0.26),
-    new THREE.Vector3(0.37, 0.045 + coverT + blockT - 0.02, pageD / 2 + 0.04),
-    new THREE.Vector3(0.375, -0.06, pageD / 2 + 0.075),
-    new THREE.Vector3(0.372, -0.2, pageD / 2 + 0.07),
-    new THREE.Vector3(0.37, -0.3, pageD / 2 + 0.05),
+    new THREE.Vector3(0.012, pageTop(0.012) + LIFT, -0.12),
+    new THREE.Vector3(0.1, pageTop(0.1) + LIFT, -0.02),
+    new THREE.Vector3(0.22, pageTop(0.22) + LIFT, 0.1),
+    new THREE.Vector3(0.33, pageTop(0.33) + LIFT, 0.26),
+    new THREE.Vector3(0.365, pageTop(0.365) + LIFT + 0.002, pageD / 2 - 0.005),
+    new THREE.Vector3(0.378, pageTop(0.37) + 0.004, pageD / 2 + 0.05),
+    new THREE.Vector3(0.38, 0.03, pageD / 2 + 0.085),
+    new THREE.Vector3(0.378, -0.08, pageD / 2 + 0.09),
+    new THREE.Vector3(0.374, -0.2, pageD / 2 + 0.08),
+    new THREE.Vector3(0.37, -0.3, pageD / 2 + 0.06),
   ];
-  const ribbon = new THREE.Mesh(ribbonStrip(new THREE.CatmullRomCurve3(ribbonPts), 40, 0.036, new THREE.Vector3(0, 1, 0)), new THREE.MeshBasicMaterial({ color: RIBBON, side: THREE.DoubleSide }));
+  const ribbon = new THREE.Mesh(
+    ribbonStrip(new THREE.CatmullRomCurve3(ribbonPts), 80, 0.036, new THREE.Vector3(0, 1, 0)),
+    new THREE.MeshBasicMaterial({ color: RIBBON, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  );
   book.add(ribbon);
 
   // ---------------- Hit box ----------------
