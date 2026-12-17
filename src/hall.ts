@@ -1464,59 +1464,338 @@ function placeFloorPath(
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
 ): void {
+  void mapS;
   const bump = (s: number, c: number, w: number) => Math.exp(-((s - c) * (s - c)) / (2 * w * w));
-  const runner: number[] = [];
-  const edges: number[] = [];
-  const idxR: number[] = [];
-  const idxE: number[] = [];
-  const samples: { lo: Pt; li: Pt; ri: Pt; ro: Pt }[] = [];
-  const S0 = 0.35;
-  const S1 = endS - 1.2;
-  let prev: { l: Pt; r: Pt } | null = null;
-  for (let s = S0; s <= S1 + 1e-6; s += 0.3) {
-    const f = frameAt(Math.min(s, S1));
-    const hL = f.hL;
-    const hR = f.hR;
-    // Offset toward the left (portrait) wall, gently.
-    const center = Math.min(0.55, (hL + hR) * 0.14) * Math.min(1, (s - S0) / 4);
+  // Runner / inlay-line layout (unchanged from the original path runner).
+  const layout = (s: number) => {
+    const f = frameAt(s);
+    const center = Math.min(0.55, (f.hL + f.hR) * 0.14) * Math.min(1, Math.max(0, (s - 0.35) / 4));
     let half = 0.95 + 0.28 * bump(s, 5.55, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
-    if (mapS !== null) half += 0.35 * bump(s, mapS, 2.0);
-    half = Math.min(half, (hL + hR) / 2 - 0.5);
-    const pt = (lat: number): Pt => ({ x: f.x + f.lx * lat, z: f.z + f.lz * lat });
-    const cur = { l: pt(center + half), r: pt(center - half) };
-    const e = {
-      lo: pt(center + half + 0.055),
-      li: pt(center + half),
-      ri: pt(center - half),
-      ro: pt(center - half - 0.055),
-    };
-    if (prev) {
-      // runner
-      const n = runner.length / 3;
-      runner.push(prev.l.x, 0.004, prev.l.z, prev.r.x, 0.004, prev.r.z, cur.r.x, 0.004, cur.r.z, cur.l.x, 0.004, cur.l.z);
-      idxR.push(n, n + 1, n + 2, n, n + 2, n + 3);
-    }
-    prev = cur;
-    samples.push(e);
-  }
-  for (let i = 1; i < samples.length; i++) {
-    const a = samples[i - 1];
-    const b = samples[i];
-    for (const [k0, k1] of [["lo", "li"], ["ri", "ro"]] as const) {
-      const n = edges.length / 3;
-      edges.push(a[k0].x, 0.005, a[k0].z, a[k1].x, 0.005, a[k1].z, b[k1].x, 0.005, b[k1].z, b[k0].x, 0.005, b[k0].z);
-      idxE.push(n, n + 1, n + 2, n, n + 2, n + 3);
-    }
-  }
-  const mk = (pos: number[], idx: number[], color: number) => {
-    const g = trackGeo(new THREE.BufferGeometry());
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })));
-    scene.add(m);
+    half = Math.min(half, (f.hL + f.hR) / 2 - 0.5);
+    return { f, center, half };
   };
-  mk(runner, idxR, 0xcba76b);
-  mk(edges, idxE, 0xb8935a);
+  const C = rotundaCenter();
+  const distC = (p: Pt) => Math.hypot(p.x - C.x, p.z - C.z);
+  const RC = ROT_R + 0.03; // tuck just under the rotunda disc edge
+
+  // --- Hallway floor: warm honed limestone with a tonal runner and subliminal inlays.
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const NL = 14;
+  const ds = 0.2;
+  const U0 = 7; // lateral metres mapped across u in [0,1] over [-7, 7]
+  let prevRow: { p: Pt; u: number; v: number }[] | null = null;
+  const rows: number[] = [];
+  for (let s = 0; s <= endS + 1e-6; s += ds) rows.push(Math.min(s, endS));
+  if (rows[rows.length - 1] < endS) rows.push(endS);
+  for (const s of rows) {
+    const f = frameAt(s);
+    const row: { p: Pt; u: number; v: number }[] = [];
+    for (let j = 0; j <= NL; j++) {
+      const lat = f.hL + (-f.hR - f.hL) * (j / NL);
+      let p = { x: f.x + f.lx * lat, z: f.z + f.lz * lat };
+      const d = distC(p);
+      if (d < RC) {
+        // Pull inside points radially out to the rotunda disc edge (under its rim).
+        p = { x: C.x + ((p.x - C.x) / d) * RC, z: C.z + ((p.z - C.z) / d) * RC };
+      }
+      row.push({ p, u: (lat + U0) / (2 * U0), v: s / 60 });
+    }
+    if (prevRow) {
+      for (let j = 0; j < NL; j++) {
+        const n = pos.length / 3;
+        for (const q of [prevRow[j], prevRow[j + 1], row[j + 1], row[j]]) {
+          pos.push(q.p.x, 0.0022, q.p.z);
+          uv.push(q.u, q.v);
+        }
+        idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      }
+    }
+    prevRow = row;
+  }
+  const tex = hallwayFloorTexture(layout, C, U0);
+  tex.anisotropy = 8;
+  tex.flipY = false;
+  const g = trackGeo(new THREE.BufferGeometry());
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const floorMesh = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+  floorMesh.name = "HallwayFloorUpgrade";
+  scene.add(floorMesh);
+
+  // --- Carry the subliminal inlay lines into the rotunda: each line continues
+  // through the doorway and sweeps outward in a smooth curve that meets the
+  // rotunda's outer walnut/brass border ring tangentially, tapering and fading.
+  const RING = 7.98; // just outside the terrazzo ring's outer edge (7.8)
+  const lp: number[] = [];
+  const lc: number[] = [];
+  const li: number[] = [];
+  const base = new THREE.Color(0x9c7546);
+  for (const side of [1, -1] as const) {
+    // Entry: where this inlay line crosses the rotunda edge.
+    let sIn = ROT_S;
+    for (let s = 50; s < 60; s += 0.01) {
+      const { f, center, half } = layout(s);
+      const lat = center + side * half;
+      if (distC({ x: f.x + f.lx * lat, z: f.z + f.lz * lat }) <= ROT_R + 0.02) { sIn = s; break; }
+    }
+    const ptAt = (s: number): Pt => {
+      const { f, center, half } = layout(Math.max(0, s));
+      const lat = center + side * half;
+      return { x: f.x + f.lx * lat, z: f.z + f.lz * lat };
+    };
+    const P0 = ptAt(sIn);
+    const Pa = ptAt(sIn - 0.5);
+    let d0 = { x: P0.x - Pa.x, z: P0.z - Pa.z };
+    const dl = Math.hypot(d0.x, d0.z) || 1;
+    d0 = { x: d0.x / dl, z: d0.z / dl };
+    // Polar angle of the entry around the rotunda centre, and which way is "outward".
+    const a0 = Math.atan2(P0.z - C.z, P0.x - C.x);
+    const sgn = side; // left line sweeps to the left side of the room, right to the right
+    // Determine sweep direction: compare tangent of circle for both senses against d0.
+    const tang = (sg: number) => ({ x: -Math.sin(a0) * sg, z: Math.cos(a0) * sg });
+    const tPlus = tang(1);
+    const sweep = tPlus.x * f_lx(sIn) * side + tPlus.z * f_lz(sIn) * side > 0 ? 1 : -1;
+    // Outward lateral direction (away from the hall centre line) for this side.
+    const out = { x: f_lx(sIn) * side, z: f_lz(sIn) * side };
+    void sweep;
+    // Continue straight into the room, then bow gently outward and fade.
+    const P1 = { x: P0.x + d0.x * 2.0, z: P0.z + d0.z * 2.0 };
+    const P2 = { x: P0.x + d0.x * 3.3 + out.x * 0.35, z: P0.z + d0.z * 3.3 + out.z * 0.35 };
+    const P3 = { x: P0.x + d0.x * 4.0 + out.x * 1.05, z: P0.z + d0.z * 4.0 + out.z * 1.05 };
+    const bez = (t: number): Pt => {
+      const m = 1 - t;
+      return {
+        x: m * m * m * P0.x + 3 * m * m * t * P1.x + 3 * m * t * t * P2.x + t * t * t * P3.x,
+        z: m * m * m * P0.z + 3 * m * m * t * P1.z + 3 * m * t * t * P2.z + t * t * t * P3.z,
+      };
+    };
+    const pts: { p: Pt; t: number }[] = [];
+    // Start slightly before the edge so the curve joins the painted hallway line.
+    for (let s = sIn - 3.2; s < sIn; s += 0.1) pts.push({ p: ptAt(s), t: 0 });
+    const N = 48;
+    for (let i = 0; i <= N; i++) pts.push({ p: bez(i / N), t: i / N });
+    const start = lp.length / 3;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)].p;
+      const b = pts[Math.min(pts.length - 1, i + 1)].p;
+      let tx = b.x - a.x;
+      let tz = b.z - a.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l;
+      tz /= l;
+      const t = pts[i].t;
+      const w = 0.024 * (1 - 0.6 * Math.min(1, t));
+      const alpha = 0.8 * (1 - Math.pow(Math.min(1, t), 2.2));
+      for (const sg of [1, -1]) {
+        lp.push(pts[i].p.x - tz * w * sg, 0.0032, pts[i].p.z + tx * w * sg);
+        lc.push(base.r, base.g, base.b, alpha);
+      }
+      if (i > 0) {
+        const n = start + (i - 1) * 2;
+        li.push(n, n + 1, n + 3, n, n + 3, n + 2);
+      }
+    }
+  }
+  const lg = trackGeo(new THREE.BufferGeometry());
+  lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+  lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 4));
+  lg.setIndex(li);
+  // Threshold bridge: carry the hallway limestone across the rotunda's dark
+  // outer walnut border inside the doorway, so the floor flows into the
+  // rotunda without a hard dark band across the entrance. Soft edges all round.
+  {
+    const fE = frameAt(ROT_S);
+    const aEnt = Math.atan2(fE.z - C.z, fE.x - C.x);
+    const doorHalf = Math.asin(Math.min(0.9, (fE.hL + 0.02) / ROT_R)) + 0.012;
+    const bp: number[] = [];
+    const bc: number[] = [];
+    const bi: number[] = [];
+    const col = new THREE.Color(0xd8bd93);
+    const NA = 40;
+    const NR = 8;
+    const r0 = 7.8;
+    const r1 = ROT_R + 0.04;
+    const halfA = doorHalf + 0.2;
+    for (let i = 0; i <= NA; i++) {
+      const u = -1 + (2 * i) / NA;
+      const a = aEnt + u * halfA;
+      const ea = Math.min(1, (1 - Math.abs(u)) / 0.28);
+      for (let j = 0; j <= NR; j++) {
+        const v = j / NR;
+        const rr = r0 + (r1 - r0) * v;
+        const er = Math.min(1, v / 0.3);
+        const al = Math.min(1, ea) * Math.min(1, er);
+        bp.push(C.x + Math.cos(a) * rr, 0.0026, C.z + Math.sin(a) * rr);
+        bc.push(col.r, col.g, col.b, al * al * (3 - 2 * al) * 0.92);
+      }
+    }
+    for (let i = 0; i < NA; i++) {
+      for (let j = 0; j < NR; j++) {
+        const n = i * (NR + 1) + j;
+        const m = n + NR + 1;
+        bi.push(n, m, m + 1, n, m + 1, n + 1);
+      }
+    }
+    const bg = trackGeo(new THREE.BufferGeometry());
+    bg.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3));
+    bg.setAttribute("color", new THREE.Float32BufferAttribute(bc, 4));
+    bg.setIndex(bi);
+    const bm = new THREE.Mesh(
+      bg,
+      trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })),
+    );
+    bm.name = "RotundaThresholdBridge";
+    bm.renderOrder = 0;
+    scene.add(bm);
+  }
+  const lm = new THREE.Mesh(
+    lg,
+    trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })),
+  );
+  lm.name = "RotundaInlayContinuation";
+  lm.renderOrder = 1;
+  scene.add(lm);
+
+  function f_lx(s: number) { return frameAt(s).lx; }
+  function f_lz(s: number) { return frameAt(s).lz; }
+}
+
+/**
+ * Main hallway floor texture: warm honed limestone (soft tonal clouds, fine grain,
+ * faint large-format slab joints), a slightly lighter warm sandstone runner, and
+ * subliminal muted-bronze inlay lines along the runner edges plus a hairline
+ * centre line. Near the rotunda the limestone eases toward the rotunda's warm
+ * sandstone so the threshold reads as one continuous floor. u spans lateral
+ * [-U0, U0] m, v spans s in [0, 60] m.
+ */
+function hallwayFloorTexture(
+  layout: (s: number) => { f: Frame; center: number; half: number },
+  C: Pt,
+  U0: number,
+): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 4096;
+  return canvasTexture((g) => {
+    const rnd = rng(23);
+    const X = (lat: number) => ((lat + U0) / (2 * U0)) * W;
+    const Y = (s: number) => (s / 60) * H;
+    g.fillStyle = "#dcc096";
+    g.fillRect(0, 0, W, H);
+    // Soft tonal clouds (honed stone variation).
+    for (let i = 0; i < 260; i++) {
+      const x = rnd() * W;
+      const y = rnd() * H;
+      const r = 60 + rnd() * 220;
+      const light = rnd() > 0.5;
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, light ? "rgba(240,224,194,0.16)" : "rgba(176,142,98,0.13)");
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grd;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Fine grain.
+    for (let i = 0; i < 90000; i++) {
+      const x = rnd() * W;
+      const y = rnd() * H;
+      g.fillStyle = rnd() > 0.5 ? "rgba(255,246,226,0.10)" : "rgba(140,108,70,0.09)";
+      g.fillRect(x, y, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+    }
+    // Faint large-format slab joints (1.2 m courses, staggered).
+    const pxPerM = W / (2 * U0);
+    const pyPerM = H / 60;
+    g.lineWidth = 1.4;
+    for (let s = 1.2, k = 0; s < 60; s += 1.2, k++) {
+      g.strokeStyle = "rgba(150,116,76,0.13)";
+      g.beginPath();
+      g.moveTo(0, Y(s));
+      g.lineTo(W, Y(s));
+      g.stroke();
+      g.strokeStyle = "rgba(255,246,226,0.12)";
+      g.beginPath();
+      g.moveTo(0, Y(s) + 1.6);
+      g.lineTo(W, Y(s) + 1.6);
+      g.stroke();
+      for (let lat = -7 + (k % 2) * 0.9; lat < 7; lat += 1.8) {
+        g.strokeStyle = "rgba(150,116,76,0.11)";
+        g.beginPath();
+        g.moveTo(X(lat), Y(s));
+        g.lineTo(X(lat), Y(s + 1.2));
+        g.stroke();
+      }
+    }
+    void pxPerM;
+    void pyPerM;
+    // Runner band and inlay lines, following the original runner layout.
+    const ss: number[] = [];
+    for (let s = 0; s <= 58.4; s += 0.15) ss.push(s);
+    const latOf = (s: number, k: -1 | 0 | 1, off = 0) => {
+      const L = layout(s);
+      return L.center + k * (L.half + off);
+    };
+    const trace = (k: -1 | 1, off: number) => {
+      g.beginPath();
+      ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, k, off)), Y(s)) : g.moveTo(X(latOf(s, k, off)), Y(s))));
+    };
+    // Runner: slightly lighter, warmer sandstone with a faint weave.
+    g.beginPath();
+    ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, 1)), Y(s)) : g.moveTo(X(latOf(s, 1)), Y(s))));
+    for (let i = ss.length - 1; i >= 0; i--) g.lineTo(X(latOf(ss[i], -1)), Y(ss[i]));
+    g.closePath();
+    g.save();
+    g.clip();
+    g.fillStyle = "rgba(236,214,176,0.42)";
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(160,124,80,0.045)";
+    g.lineWidth = 1;
+    for (let y = 0; y < H; y += 5) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(W, y);
+      g.stroke();
+    }
+    g.restore();
+    // Subliminal edge inlays: muted bronze, softened by a faint lighter lip.
+    for (const k of [1, -1] as const) {
+      trace(k, 0.035);
+      g.strokeStyle = "rgba(255,244,222,0.22)";
+      g.lineWidth = 5;
+      g.stroke();
+      trace(k, 0);
+      g.strokeStyle = "rgba(150,110,66,0.55)";
+      g.lineWidth = 3.4;
+      g.stroke();
+    }
+    // Hairline centre line (echo of a pitch centre line), very faint.
+    g.beginPath();
+    ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, 0)), Y(s)) : g.moveTo(X(latOf(s, 0)), Y(s))));
+    g.strokeStyle = "rgba(150,110,66,0.16)";
+    g.lineWidth = 2;
+    g.stroke();
+
+    // Threshold blend: ease toward the rotunda's warm sandstone near its edge.
+    const img = g.getImageData(0, 0, W, H);
+    const d = img.data;
+    const target = [0xd4, 0xba, 0x90];
+    for (let y = 0; y < H; y++) {
+      const s = ((y + 0.5) / H) * 60;
+      if (s < 48) continue;
+      const f = frameAt(Math.min(s, 58.2));
+      for (let x = 0; x < W; x++) {
+        const lat = ((x + 0.5) / W) * 2 * U0 - U0;
+        const wx = f.x + f.lx * lat;
+        const wz = f.z + f.lz * lat;
+        const dc = Math.hypot(wx - C.x, wz - C.z);
+        const t = Math.min(1, Math.max(0, (11.2 - dc) / 2.8)) * 0.7;
+        if (t <= 0) continue;
+        const o = (y * W + x) * 4;
+        for (let c = 0; c < 3; c++) d[o + c] = d[o + c] + (target[c] - d[o + c]) * t;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }, W, H);
 }
 /**
  * Rotunda: a large circular room after the 2000s section holding every 2010s and
