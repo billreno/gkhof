@@ -49,6 +49,16 @@ const INK = 0x2a1e16;
 const LANYARD = 0x3f5273;
 const BADGE = 0xfbf7ee;
 const BADGE_BAND = 0xb5563a;
+// Goofy-host extras.
+const SCLERA = 0xfbf8f2;
+const IRIS = 0x4a6b8a;
+const MOUTH = 0x6e2a2a;
+const TONGUE = 0xe8757f;
+const TOOTH = 0xfffdf6;
+const CHEEK = 0xe07a6a;
+const GLASSES = 0x2e2622;
+const BOWTIE = 0xd9a326; // mustard, loudly mismatched with the rust blazer
+const BOWTIE_DOT = 0x3f5273;
 
 const H = 1.7; // host height, matching the adult visitors (1.68-1.80)
 
@@ -92,6 +102,9 @@ function latheGeo(key: string, pts: [number, number][], seg = 22): THREE.BufferG
   return cached(key, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.0005, r), y)), seg));
 }
 const cyl = () => cached("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 12));
+const torus = (r: number, t: number) =>
+  cached(`torus:${r.toFixed(3)}:${t.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, 8, 24));
+const box = () => cached("box", () => new THREE.BoxGeometry(1, 1, 1));
 
 type Part = {
   geo: THREE.BufferGeometry;
@@ -270,37 +283,115 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
       });
     }
     // Badge: cream card with a terracotta header band.
-    parts.push({ geo: cached("badge", () => new THREE.BoxGeometry(1, 1, 1)), color: BADGE, p: [0, th * 0.44, chest * 0.72], s: [H * 0.052, H * 0.036, H * 0.004] });
-    parts.push({ geo: cached("badge", () => new THREE.BoxGeometry(1, 1, 1)), color: BADGE_BAND, p: [0, th * 0.44 + H * 0.012, chest * 0.72 + H * 0.0025], s: [H * 0.052, H * 0.01, H * 0.002] });
+    parts.push({ geo: cached("badge", () => new THREE.BoxGeometry(1, 1, 1)), color: BADGE, p: [H * 0.006, th * 0.42, chest * 0.72], s: [H * 0.09, H * 0.06, H * 0.004], r: [0, 0, 0.22] });
+    parts.push({ geo: cached("badge", () => new THREE.BoxGeometry(1, 1, 1)), color: BADGE_BAND, p: [H * 0.003, th * 0.42 + H * 0.02, chest * 0.72 + H * 0.0025], s: [H * 0.09, H * 0.014, H * 0.002], r: [0, 0, 0.22] });
+    // Comically tiny crooked bow tie at the collar.
+    const btY = th * 0.965;
+    const btZ = chest * 0.8; // in front of the necktie knot
+    parts.push({ geo: sphere(), color: BOWTIE, p: [-H * 0.013, btY + H * 0.002, btZ], s: [H * 0.013, H * 0.008, H * 0.005], r: [0, 0, 0.35] });
+    parts.push({ geo: sphere(), color: BOWTIE, p: [H * 0.012, btY - H * 0.003, btZ], s: [H * 0.011, H * 0.007, H * 0.005], r: [0, 0, -0.1] });
+    parts.push({ geo: sphere(), color: BOWTIE_DOT, p: [0, btY, btZ + H * 0.003], s: [H * 0.0045, H * 0.0045, H * 0.004] });
     torso.add(new THREE.Mesh(bake(parts), mat));
+    // Lopsided shoulders: one padded up high, the other slumped.
+    const shParts: Part[] = [
+      { geo: sphere(), color: BLAZER, p: [-chest * 0.78, shoulderY - hipY - H * 0.035, 0], s: [H * 0.05, H * 0.05, H * 0.05] },
+      { geo: sphere(), color: BLAZER, p: [chest * 0.8, shoulderY - hipY - H * 0.075, -H * 0.004], s: [H * 0.036, H * 0.03, H * 0.04] },
+    ];
+    torso.add(new THREE.Mesh(bake(shParts), mat));
   }
 
-  // Head: skull, ears, nose, subtle eyes, neutral cropped haircut.
+  // Head: goofy, weird, deadpan-stupid host. Mismatched googly eyes, lopsided grin with a
+  // buck tooth and a tongue poking out, crooked glasses slipping down a big nose, rosy
+  // cheeks, and wild hair with one comically tall cowlick.
   const head = new THREE.Group();
   head.position.y = headC - hipY;
   torso.add(head);
   {
     const parts: Part[] = [];
     const S = sphere();
-    parts.push({ geo: S, color: SKIN, s: [headR * 0.92, headR * 1.08, headR * 0.96] });
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: SKIN, p: [sx * headR * 0.9, -headR * 0.05, 0], s: [headR * 0.16, headR * 0.26, headR * 0.14] });
+    const cone = cached("cone8", () => new THREE.ConeGeometry(1, 1, 8));
+    parts.push({ geo: S, color: SKIN, s: [headR * 0.96, headR * 1.08, headR * 0.96] });
+    // Ears: one sticks out more than the other.
+    parts.push({ geo: S, color: SKIN, p: [-headR * 0.98, -headR * 0.08, -headR * 0.02], s: [headR * 0.22, headR * 0.3, headR * 0.15], r: [0, 0, 0.35] });
+    parts.push({ geo: S, color: SKIN, p: [headR * 0.9, -headR * 0.02, -headR * 0.02], s: [headR * 0.15, headR * 0.24, headR * 0.13] });
+    // Hair: lopsided cap sitting askew.
+    parts.push({ geo: S, color: HAIR, p: [-headR * 0.04, headR * 0.3, -headR * 0.1], s: [headR * 1.0, headR * 0.9, headR * 1.0], r: [0, 0, -0.12] });
+    parts.push({ geo: S, color: HAIR, p: [-headR * 0.86, headR * 0.02, -headR * 0.12], s: [headR * 0.18, headR * 0.5, headR * 0.56] });
+    parts.push({ geo: S, color: HAIR, p: [headR * 0.84, headR * 0.16, -headR * 0.12], s: [headR * 0.17, headR * 0.36, headR * 0.52] });
+    parts.push({ geo: S, color: HAIR, p: [0, -headR * 0.2, -headR * 0.62], s: [headR * 0.82, headR * 0.6, headR * 0.4] });
+    // Wild tufts sticking out at weird angles: [x, y, z, radius, length, tiltX, tiltZ]
+    const tufts: [number, number, number, number, number, number, number][] = [
+      [-0.25, 1.0, -0.05, 0.26, 1.55, -0.1, 0.22], // the comically tall cowlick, leaning
+      [0.55, 0.95, -0.1, 0.2, 0.75, -0.2, -0.9],
+      [0.92, 0.55, 0.05, 0.18, 0.7, 0.1, -1.45], // sideways spike
+      [-0.9, 0.6, 0.0, 0.2, 0.8, 0.0, 1.25],
+      [-0.62, 0.95, 0.25, 0.2, 0.7, 0.55, 0.6],
+      [0.1, 0.95, -0.6, 0.2, 0.7, -1.0, 0.1],
+      [0.45, 0.7, 0.62, 0.17, 0.55, 1.0, -0.35], // fringe flopping forward
+      [-0.5, 0.45, -0.75, 0.18, 0.6, -1.35, 0.4],
+      [0.75, 0.25, -0.62, 0.16, 0.55, -0.6, -1.1],
+    ];
+    for (const [x, y, z, r, len, tx, tz] of tufts) {
+      // Cone base sits at the tuft root; offset the centre half a length along its axis.
+      const dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tx, 0, tz));
+      parts.push({
+        geo: cone,
+        color: HAIR,
+        p: [x * headR + dir.x * len * headR * 0.5, y * headR + dir.y * len * headR * 0.5, z * headR + dir.z * len * headR * 0.5],
+        s: [r * headR, len * headR, r * headR],
+        r: [tx, 0, tz],
+      });
+      parts.push({ geo: S, color: HAIR, p: [x * headR, y * headR, z * headR], s: [r * 1.3 * headR, r * 1.3 * headR, r * 1.3 * headR] });
     }
-    // Neutral cropped cut: close shell over the crown, tidy tapered sides and nape.
-    parts.push({ geo: S, color: HAIR, p: [0, headR * 0.18, -headR * 0.06], s: [headR * 0.98, headR * 1.0, headR * 1.0] });
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: HAIR, p: [sx * headR * 0.84, headR * 0.06, -headR * 0.1], s: [headR * 0.17, headR * 0.44, headR * 0.56] });
-    }
-    parts.push({ geo: S, color: HAIR, p: [0, -headR * 0.22, -headR * 0.6], s: [headR * 0.82, headR * 0.6, headR * 0.4] });
-    // Face opening in front of the hair shell.
-    parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.2, headR * 0.5], s: [headR * 0.8, headR * 0.92, headR * 0.5] });
-    // Short textured top swept slightly to one side.
-    parts.push({ geo: S, color: HAIR, p: [-headR * 0.08, headR * 0.72, headR * 0.5], s: [headR * 0.82, headR * 0.22, headR * 0.42], r: [0, 0, 0.12] });
-    parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.08, headR * 0.98], s: [headR * 0.13, headR * 0.16, headR * 0.16] });
-    // Subtle warm expression: small soft eyes.
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: INK, p: [sx * headR * 0.34, headR * 0.04, headR * 0.9], s: [headR * 0.085, headR * 0.11, headR * 0.05] });
-    }
+
+    // ---- Big googly eye (host's right, -x): huge, wide open, pupil drifting up-outward.
+    const bx = -headR * 0.36;
+    const by = headR * 0.08;
+    parts.push({ geo: S, color: SCLERA, p: [bx, by, headR * 0.8], s: [headR * 0.34, headR * 0.36, headR * 0.2] });
+    parts.push({ geo: S, color: IRIS, p: [bx - headR * 0.08, by + headR * 0.08, headR * 0.955], s: [headR * 0.17, headR * 0.18, headR * 0.06] });
+    parts.push({ geo: S, color: INK, p: [bx - headR * 0.1, by + headR * 0.1, headR * 0.99], s: [headR * 0.09, headR * 0.1, headR * 0.04] });
+    parts.push({ geo: S, color: SCLERA, p: [bx - headR * 0.05, by + headR * 0.16, headR * 1.01], s: [headR * 0.035, headR * 0.035, headR * 0.02] });
+    // Raised surprised brow over the big eye.
+    parts.push({ geo: S, color: HAIR, p: [bx - headR * 0.02, by + headR * 0.5, headR * 0.82], s: [headR * 0.3, headR * 0.06, headR * 0.06], r: [0, 0, 0.18] });
+
+    // ---- Smaller squinted eye (host's left, +x): half-lidded, pupil looking down-inward.
+    const sx2 = headR * 0.38;
+    const sy = headR * 0.02;
+    parts.push({ geo: S, color: SCLERA, p: [sx2, sy, headR * 0.82], s: [headR * 0.22, headR * 0.13, headR * 0.14] });
+    parts.push({ geo: S, color: IRIS, p: [sx2 - headR * 0.05, sy - headR * 0.03, headR * 0.94], s: [headR * 0.1, headR * 0.08, headR * 0.05] });
+    parts.push({ geo: S, color: INK, p: [sx2 - headR * 0.06, sy - headR * 0.04, headR * 0.975], s: [headR * 0.055, headR * 0.05, headR * 0.03] });
+    // Droopy lid: a skin-coloured cap over the top half of the eye.
+    parts.push({ geo: S, color: SKIN, p: [sx2, sy + headR * 0.11, headR * 0.86], s: [headR * 0.25, headR * 0.09, headR * 0.12], r: [0, 0, -0.08] });
+    parts.push({ geo: S, color: HAIR, p: [sx2, sy + headR * 0.24, headR * 0.84], s: [headR * 0.24, headR * 0.05, headR * 0.06], r: [0, 0, -0.22] });
+
+    // ---- Goofy nose: big, round, slightly off-centre and crooked.
+    parts.push({ geo: S, color: SKIN, p: [headR * 0.04, -headR * 0.14, headR * 1.0], s: [headR * 0.2, headR * 0.22, headR * 0.26], r: [0, 0, 0.2] });
+    parts.push({ geo: S, color: CHEEK, p: [headR * 0.06, -headR * 0.2, headR * 1.22], s: [headR * 0.1, headR * 0.08, headR * 0.06] });
+
+    // ---- Rosy goofy cheeks, one bigger.
+    parts.push({ geo: S, color: CHEEK, p: [-headR * 0.6, -headR * 0.3, headR * 0.72], s: [headR * 0.2, headR * 0.14, headR * 0.06] });
+    parts.push({ geo: S, color: CHEEK, p: [headR * 0.6, -headR * 0.34, headR * 0.72], s: [headR * 0.16, headR * 0.11, headR * 0.06] });
+
+    // ---- Lopsided open-mouthed grin, tilted.
+    const mx = headR * 0.02;
+    const my = -headR * 0.55;
+    parts.push({ geo: S, color: MOUTH, p: [mx, my, headR * 0.84], s: [headR * 0.42, headR * 0.24, headR * 0.1], r: [0, 0, -0.28] });
+    // Single prominent buck tooth hanging from the top lip, off to one side.
+    parts.push({ geo: box(), color: TOOTH, p: [mx - headR * 0.1, my + headR * 0.06, headR * 0.93], s: [headR * 0.13, headR * 0.2, headR * 0.04], r: [0, 0, -0.12] });
+    // Little pink tongue poking out the side of the grin.
+    parts.push({ geo: S, color: TONGUE, p: [mx + headR * 0.3, my - headR * 0.27, headR * 0.9], s: [headR * 0.11, headR * 0.19, headR * 0.06], r: [0.3, 0, -0.4] });
+
+    // ---- Oversized crooked round glasses, slipping down the nose. Left lens sits lower.
+    const gz = headR * 1.02;
+    const lensR = headR * 0.36;
+    const tube = headR * 0.045;
+    parts.push({ geo: torus(lensR, tube), color: GLASSES, p: [bx - headR * 0.02, by - headR * 0.1, gz], r: [0, 0, 0.1] });
+    parts.push({ geo: torus(lensR * 0.86, tube), color: GLASSES, p: [sx2 + headR * 0.02, sy - headR * 0.2, gz], r: [0, 0.1, -0.16] });
+    // Bridge, crooked.
+    parts.push({ geo: box(), color: GLASSES, p: [headR * 0.0, headR * 0.0, gz], s: [headR * 0.2, headR * 0.04, headR * 0.04], r: [0, 0, -0.3] });
+    // Arms back to the ears.
+    parts.push({ geo: box(), color: GLASSES, p: [-headR * 0.86, by - headR * 0.04, headR * 0.5], s: [headR * 0.035, headR * 0.035, headR * 1.0] });
+    parts.push({ geo: box(), color: GLASSES, p: [headR * 0.84, sy - headR * 0.1, headR * 0.5], s: [headR * 0.035, headR * 0.035, headR * 1.0], r: [0.08, 0, 0] });
     head.add(new THREE.Mesh(bake(parts), mat));
   }
 
@@ -454,7 +545,14 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     headPitch += (wantHeadPitch - headPitch) * smooth(3.2, dt);
     head.rotation.y = headYaw;
     head.rotation.x = headPitch;
-    head.rotation.z = Math.sin(elapsed * 0.8) * 0.025 * nearAmt + thanks * Math.sin(elapsed * 2.0) * 0.04;
+    // Goofy lopsided head wobble: a slow lean to one side plus an eager little bobble.
+    head.rotation.z =
+      0.1 +
+      Math.sin(elapsed * 1.3) * 0.11 +
+      Math.sin(elapsed * 2.9 + 0.7) * 0.035 +
+      nearAmt * Math.sin(elapsed * 3.4) * 0.05 +
+      thanks * Math.sin(elapsed * 3.0) * 0.08;
+    head.rotation.x = headPitch + Math.sin(elapsed * 2.2) * 0.035 * (0.5 + 0.5 * nearAmt);
 
     // Breathing and idle sway.
     const breath = Math.sin(elapsed * 1.6);
@@ -467,7 +565,7 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     const R = 0;
     const L = 1;
     waveAmt += (waving - waveAmt) * smooth(6, dt);
-    const osc = Math.sin(elapsed * 7.5);
+    const osc = Math.sin(elapsed * 10.5); // over-eager, faster flapping
 
     // Far: forearms reach forward onto the desk toward the papers, small shifts.
     const farShX = -0.62;
@@ -480,10 +578,11 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     // Right arm (her right is -x).
     const restRX = lerp(farShX, nearShX, nearAmt) + (1 - nearAmt) * 0.05 * Math.sin(elapsed * 1.3);
     shoulders[R].rotation.x = lerp(restRX, -0.3, raise);
-    shoulders[R].rotation.z = lerp(-0.08 - 0.02 * (1 - nearAmt), -2.05, raise);
+    shoulders[R].rotation.z = lerp(-0.08 - 0.02 * (1 - nearAmt), -2.3, raise);
     const restREl = lerp(farElX, nearElX, nearAmt);
     elbows[R].rotation.x = lerp(restREl, -0.15, raise);
-    elbows[R].rotation.z = -(1.25 + 0.32 * osc * waveAmt) * raise;
+    elbows[R].rotation.z = -(1.2 + 0.6 * osc * waveAmt) * raise;
+    shoulders[R].rotation.x += 0.12 * osc * waveAmt * raise; // flails a little forward and back too
     // Left arm.
     shoulders[L].rotation.x = lerp(farShX - 0.04, nearShX, nearAmt) + (1 - nearAmt) * 0.06 * Math.sin(elapsed * 1.1 + 1.7);
     shoulders[L].rotation.z = 0.08 + 0.02 * (1 - nearAmt);
