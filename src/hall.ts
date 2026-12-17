@@ -12,7 +12,8 @@ import { isFoundationsOpen, openFoundations } from "./foundations";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
 import { isChampionsOpen, TOURNAMENTS } from "./champions";
-import { isStarsOpen } from "./stars";
+import { isStarsOpen, openStars } from "./stars";
+import { buildResearchLibrary } from "./researchLibrary";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
@@ -227,8 +228,19 @@ async function boot(
   placeDoors(scene, trackGeo, trackMat, garbage);
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
-  const foundationsSpot = placeFoundationsScreen(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat, "right");
-  const lectern = placeCollegeLectern(scene, layout.branches[0], pickables, obstacles, garbage);
+  const library = buildResearchLibrary({
+    scene,
+    coveRings: layout.branches[0],
+    frameAt,
+    pickables,
+    obstacles,
+    garbage,
+    trackGeo,
+    trackMat,
+    applyWallPlaster,
+  });
+  const foundationsSpot = library.spots.entrance;
+  const lectern = library.spots.shelves;
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
@@ -271,7 +283,7 @@ async function boot(
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
   const muralSpots = placeMurals(scene, pickables, garbage, trackGeo, trackMat, w2loader, maxAniso);
-  const starsSpot = placeTodaysStars(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
+  const starsSpot = { x: mapSpot.x, z: mapSpot.z, nx: -layout.branches[0][1].lx, nz: -layout.branches[0][1].lz };
   const visitors = placeVisitors({
     scene,
     renderer,
@@ -574,6 +586,10 @@ async function boot(
       openMap();
       return;
     }
+    if (hit.object.userData.exhibit === "stars") {
+      openStars(0);
+      return;
+    }
     if (hit.object.userData.exhibit === "honors") {
       openHonors();
       return;
@@ -631,7 +647,7 @@ async function boot(
     galleries: [{ label: "Take me there", run: () => goToPath(5.9, "ahead") }],
     yearbook: [
       { label: "Open the Yearbook", run: () => openCollegeBook() },
-      { label: "Take me to the lectern", run: () => goToPath(40.5, "right") },
+      { label: "Take me to the Research Library", run: () => goToPath(40.5, "right") },
     ],
     gloves: [
       { label: "Take me to the Golden Gloves", run: () => goToPath(31.8, "left") },
@@ -713,7 +729,7 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z)) && !hitObstacle(obstacles, x, z);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -783,8 +799,10 @@ async function boot(
     const year = blocked ? null : nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
-    else if (!blocked && Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6 && facing(camera, mapSpot)) prompt.textContent = "Map";
-    else if (!blocked && Math.hypot(lectern.x - camera.position.x, lectern.z - camera.position.z) < 2.6 && facing(camera, lectern)) prompt.textContent = "Women's College Goalkeepers";
+    else if (!blocked && Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6 && facing(camera, mapSpot)) prompt.textContent = "World Map";
+    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) prompt.textContent = "College Yearbook Shelves";
+    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets)) prompt.textContent = "International Match Archives";
+    else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers)) prompt.textContent = "Today's Stars Computers";
     else prompt.textContent = "";
     if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
       hoverPt.set(0, 0);
@@ -816,6 +834,8 @@ async function boot(
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
+      library,
+      openStars,
       lectern,
       guestBook,
       visitors: () => visitors.positions(),
@@ -1407,7 +1427,7 @@ function addRibbon(
     pushQuad(ceil, ceilIdx, at(a.left, CEILING), at(b.left, CEILING), at(b.right, CEILING), at(a.right, CEILING));
     const mid = (a.s + b.s) / 2;
     const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid));
-    const openR = capEnds && mouthOpen(-1, mid);
+    const openR = !capEnds || mouthOpen(-1, mid);
     if (!openL) {
       band(wall, wallIdx, base, baseIdx, a.left, b.left);
       paint?.(1, mid);
@@ -2595,29 +2615,15 @@ function placeMapExhibit(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
 ): Pt {
-  const br = FUTURE_BRANCHES[0];
-  const atSide = (s: number): Pt => {
-    const fr = frameAt(s);
-    return br.side === 1 ? fr.left : fr.right;
-  };
-  const jambA = atSide(br.s - br.mouth);
-  const jambB = atSide(br.s + br.mouth);
-  const door = frameAt(br.s);
-  const dirx = door.tx * Math.cos(br.turn) + door.lx * Math.sin(br.turn);
-  const dirz = door.tz * Math.cos(br.turn) + door.lz * Math.sin(br.turn);
-  const len = Math.hypot(dirx, dirz) || 1;
-  const tx = dirx / len;
-  const tz = dirz / len;
-  const mid = { x: (jambA.x + jambB.x) / 2, z: (jambA.z + jambB.z) / 2 };
-  // The branch rings stop at the last step before br.length, so use the built end wall.
-  const lastRing = rings[rings.length - 1];
-  const end = { x: lastRing.x, z: lastRing.z };
-  // Inward normal of the end wall points back down the corridor.
-  const nx = -tx;
-  const nz = -tz;
+  // Relocated onto the cove's left wall (where Today's Stars used to be),
+  // leaving the cove's back wall clean warm plaster for a future wing.
+  const w = coveWall(rings, "left", 0.52);
+  const end = { x: w.x, z: w.z };
+  const nx = w.nx;
+  const nz = w.nz;
   const yaw = Math.atan2(nx, nz);
 
-  const mapW = 3.7;
+  const mapW = Math.min(3.7, (w.room - 0.35) * 2);
   const mapH = mapW * (520 / 960);
   const frame = 0.07;
   const cy = 1.92;
