@@ -419,6 +419,73 @@ async function boot(
     if (!isOverlayOpen() && !exhibitOpen() && !coarse) enter.classList.remove("is-hidden");
   });
 
+  // ---- Two-finger pinch-to-zoom (touch) ----
+  const touchPtrs = new Map<number, { x: number; y: number }>();
+  let pinching = false;
+  const DEFAULT_FOV = camera.fov;
+  const MIN_FOV = 27;
+  const MAX_FOV = 78;
+  // Touches that began on the 3D canvas (touches that began on the pad, HUD or modals never count).
+  const pinchTouches = new Map<number, { x: number; y: number }>();
+  let pinchDist = 0;
+  const pinchDistance = () => {
+    const pts = [...pinchTouches.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  };
+  const setFov = (fov: number) => {
+    const next = Math.max(MIN_FOV, Math.min(MAX_FOV, fov));
+    if (Math.abs(next - camera.fov) < 1e-4) return;
+    camera.fov = next;
+    camera.updateProjectionMatrix();
+  };
+  const touchOpt = { signal: ac.signal, passive: false };
+  canvas.addEventListener(
+    "touchstart",
+    (event) => {
+      for (const t of Array.from(event.changedTouches)) pinchTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      if (pinchTouches.size >= 2) {
+        pinching = true;
+        dragged = true;
+        pinchDist = pinchDistance();
+      }
+    },
+    touchOpt,
+  );
+  canvas.addEventListener(
+    "touchmove",
+    (event) => {
+      for (const t of Array.from(event.changedTouches)) {
+        if (pinchTouches.has(t.identifier)) pinchTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      if (pinchTouches.size < 2) return;
+      if (event.cancelable) event.preventDefault();
+      const dist = pinchDistance();
+      if (pinchDist > 4 && dist > 4) {
+        // Spread apart (dist grows) zooms in; pinch together zooms out. Scale the view tangent like native photo/map zoom.
+        const half = Math.tan((camera.fov * Math.PI) / 360);
+        setFov((Math.atan(half * (pinchDist / dist)) * 360) / Math.PI);
+      }
+      pinchDist = dist;
+    },
+    touchOpt,
+  );
+  const endPinchTouches = (event: TouchEvent) => {
+    for (const t of Array.from(event.changedTouches)) pinchTouches.delete(t.identifier);
+    if (pinchTouches.size >= 2) {
+      pinchDist = pinchDistance();
+      return;
+    }
+    pinchDist = 0;
+    if (pinchTouches.size === 0 && touchPtrs.size < 2) pinching = false;
+  };
+  canvas.addEventListener("touchend", endPinchTouches, touchOpt);
+  canvas.addEventListener("touchcancel", endPinchTouches, touchOpt);
+  // iOS Safari proprietary pinch gestures: keep them from zooming the page/HUD.
+  for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+    canvas.addEventListener(name, (event) => event.preventDefault(), touchOpt);
+  }
+
   let lookId = -1;
   let lastX = 0;
   let lastY = 0;
@@ -427,6 +494,14 @@ async function boot(
     "pointerdown",
     (event) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
+      if ((event.pointerType === "touch" || event.pointerType === "pen") && touchPtrs.size >= 1 && lookId !== -1 && touchPtrs.has(lookId)) {
+        // A second finger landed during a look drag: hand over to pinch, keep the first finger's look anchor.
+        touchPtrs.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        dragged = true;
+        pinching = true;
+        return;
+      }
+      if (event.pointerType === "touch" || event.pointerType === "pen") touchPtrs.set(event.pointerId, { x: event.clientX, y: event.clientY });
       lookId = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
@@ -438,7 +513,14 @@ async function boot(
   canvas.addEventListener(
     "pointermove",
     (event) => {
+      if (touchPtrs.has(event.pointerId)) touchPtrs.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (event.pointerId !== lookId) return;
+      if (pinching) {
+        // Pinch in progress: follow the finger without turning the camera.
+        lastX = event.clientX;
+        lastY = event.clientY;
+        return;
+      }
       const dx = event.clientX - lastX;
       const dy = event.clientY - lastY;
       if (Math.abs(dx) + Math.abs(dy) > 4) dragged = true;
@@ -570,6 +652,22 @@ async function boot(
     pitch: [{ label: "Take me to the windows", run: () => goToPath(13.5, "right") }],
   });
   const endLook = (event: PointerEvent) => {
+    touchPtrs.delete(event.pointerId);
+    if (pinching) {
+      dragged = true;
+      if (touchPtrs.size >= 2) return;
+      pinching = false;
+      if (touchPtrs.size === 1) {
+        // One finger stays down after the pinch: it becomes the look finger, anchored where it is now.
+        const [id, pt] = [...touchPtrs.entries()][0];
+        lookId = id;
+        lastX = pt.x;
+        lastY = pt.y;
+      } else {
+        lookId = -1;
+      }
+      return;
+    }
     if (event.pointerId !== lookId) return;
     lookId = -1;
     if (dragged || isOverlayOpen() || exhibitOpen()) return;
@@ -701,7 +799,7 @@ async function boot(
     holder.raf = requestAnimationFrame(loop);
   };
   holder.raf = requestAnimationFrame(loop);
-  if (import.meta.env.DEV) {
+  {
     (window as unknown as { __hall: unknown }).__hall = {
       frameAt,
       set: (x: number, z: number, yaw: number) => {
@@ -713,6 +811,8 @@ async function boot(
       pitch: (pt: number, y: number) => { applyLook(mobileYaw, pt); camera.position.y = y; },
       scene,
       cam: camera,
+      fov: () => camera.fov,
+      fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
