@@ -183,3 +183,14 @@ Commits on `main`: `f29a27f` card viewer and Timeline removal, `7b87c68` Honor R
   4. Slim museum-guide look with a sleek short bob and a red blazer with lapels.
   All four are friendly and androgynous, wear a red jacket, stand behind the reception desk, and use the same welcome and papers behaviour and the same bubble.
 - Not built yet: a "Next Gen" section (Billy is still deciding what it would look like) and the save-moment murals (shown for feedback, not yet placed in the hall).
+
+### Map cove, training field, Honor Roll, Foundations screen, card links (December 2026)
+
+- Card viewer back and Cards grid: the "Read more on Everybody Soccer" link (and the grid's "Full bio" link) were removed. The grid keeps only the "Read bio" button.
+- Map cove: the side walls of the cove now run straight out from their jambs, and the corners where the cove meets the main hall are sealed in wall, floor and ceiling. One small pale notch is still visible at the base of the far corner of the cove mouth; it is wall-coloured, not a hole through to the outside.
+- Outside the glass wall, the soccer field now has two goalkeeper training groups, one at each goal: 3 keepers in bright keeper jerseys and 2 coaches in navy, with a looping serve, save and roll-back. The field was pulled closer and more trees were added.
+- Honor Roll plinth: the names are now in three columns by award (World Cup Golden Glove, World Cup All-Star Team, FIFA Best Goalkeeper), each with a bold two-line header and the years beside each name. Names in the Honor Roll overlay are plain dark text, not links.
+- Gloves sculpture: the procedural gloves were replaced by a bronze cutout (`public/art/bronze-gloves.png`) of two gloves cradling a ball.
+- Pioneers lettering now stands before Annie Hastie. The rules under the era markers and the trailing "s" on 2000/2010/2020 were removed. The rotunda 2010/2020 markers sit at portrait height.
+- Map cove: a wall-mounted interactive screen, "Foundations of the Game", on the right side wall, with a plaque below. Clicking it opens an overlay with tabs: Dick, Kerr Ladies; Copa 71; Title IX; The Women's College Game (`src/foundations.ts`).
+- Not built yet (next wave): B4 host as default, the six murals, the museum guests, Today's Stars in the map cove, the Champions spread, and the global + 50-state map.

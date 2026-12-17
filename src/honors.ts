@@ -1,6 +1,6 @@
 import honorsData from "./data/honors.json";
-import { data, flagImage } from "./data";
-import { isOverlayOpen, openKeeper } from "./overlay";
+import { flagImage } from "./data";
+import { isOverlayOpen } from "./overlay";
 
 type Honor = { award: string; year: number; event: string };
 type HonorKeeper = { name: string; nation: string; honors: Honor[] };
@@ -20,11 +20,6 @@ const NATION_FLAGS: Record<string, string> = {
   Chile: "cl",
 };
 
-function inducteeYear(name: string): number | null {
-  const k = data.inductees.find((item) => item.name === name);
-  return k ? k.year : null;
-}
-
 let root: HTMLElement | null = null;
 let open = false;
 let lastFocus: HTMLElement | null = null;
@@ -34,23 +29,10 @@ export function isHonorOpen(): boolean {
 }
 
 function nameEl(k: HonorKeeper): HTMLElement {
-  const year = inducteeYear(k.name);
-  if (year === null) {
-    const s = document.createElement("span");
-    s.className = "honor-name";
-    s.textContent = k.name;
-    return s;
-  }
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "honor-name honor-link";
-  b.textContent = k.name;
-  b.title = "Open her Hall of Fame card";
-  b.addEventListener("click", () => {
-    closeHonors();
-    openKeeper(year);
-  });
-  return b;
+  const s = document.createElement("span");
+  s.className = "honor-name";
+  s.textContent = k.name;
+  return s;
 }
 
 function flagEl(k: HonorKeeper): HTMLElement {
@@ -75,7 +57,7 @@ export function mountHonorOverlay(parent: HTMLElement): void {
   const head = document.createElement("div");
   head.className = "map-sheet-head";
   const hd = document.createElement("div");
-  hd.innerHTML = '<h2 id="honor-title">Honor Roll</h2><p>Every goalkeeper who won the World Cup Golden Glove, was named to a World Cup All-Star Team, or was named FIFA Best Goalkeeper. Names in orange are Hall of Fame inductees; choose one to open her card.</p>';
+  hd.innerHTML = '<h2 id="honor-title">Honor Roll</h2><p>Every goalkeeper who won the World Cup Golden Glove, was named to a World Cup All-Star Team, or was named FIFA Best Goalkeeper.</p>';
   head.append(hd);
   const close = document.createElement("button");
   close.type = "button";

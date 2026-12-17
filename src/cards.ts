@@ -126,12 +126,7 @@ function card(keeper: Inductee): HTMLElement {
   open.className = "text-btn";
   open.textContent = "Read bio";
   open.addEventListener("click", () => openKeeper(keeper.year, flip.getBoundingClientRect()));
-  const link = document.createElement("a");
-  link.href = keeper.bioUrl;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "Full bio";
-  row.append(open, link);
+  row.append(open);
   if (keeper.cardStatus === "placeholder") {
     const tag = document.createElement("p");
     tag.className = "tag";

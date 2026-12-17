@@ -6,6 +6,7 @@ import "./style.css";
 import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
 import { mountHonorOverlay } from "./honors";
+import { mountFoundationsOverlay } from "./foundations";
 import { mountCards } from "./cards";
 import { mountOverlay } from "./overlay";
 
@@ -83,6 +84,7 @@ const view = document.querySelector("#view") as HTMLElement;
 let unmount: (() => void) | null = null;
 mountMapOverlay(app);
 mountHonorOverlay(app);
+mountFoundationsOverlay(app);
 
 function parse(): View {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0];

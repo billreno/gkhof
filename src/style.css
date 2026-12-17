@@ -864,3 +864,17 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .honor-col li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid #e6dcc8; }
 .honor-col li .honor-nation { margin-left: auto; }
 @media (max-width: 800px) { .honor-cols { grid-template-columns: 1fr; } .honor-overlay { padding: 8px; } }
+
+.foundations-overlay { display: grid; place-items: center; padding: 16px; background: rgba(42, 30, 22, 0.55); }
+.foundations-sheet { height: min(88vh, 680px); flex-direction: column; padding: 22px 26px; }
+.foundations-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 14px; }
+.foundations-tab {
+  font-family: Teko, sans-serif; font-weight: 500; font-size: 24px; letter-spacing: 0.04em; text-transform: uppercase;
+  background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); padding: 2px 14px 0; cursor: pointer;
+}
+.foundations-tab.is-active { background: #e8902f; }
+.foundations-tab:focus-visible { outline: 3px solid #d4651a; outline-offset: 2px; }
+.foundations-panels { flex: 1; min-height: 0; overflow: auto; }
+.foundations-panel h3 { font-family: Teko, sans-serif; font-weight: 600; font-size: 40px; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; line-height: 1; }
+.foundations-years { margin: 4px 0 14px; color: #d4651a; font-weight: 600; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+.foundations-panel p { max-width: 78ch; line-height: 1.6; margin: 0 0 12px; }

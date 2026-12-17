@@ -60,7 +60,6 @@ export function mountOverlay(parent: HTMLElement): void {
                 </dl>
                 <p class="cb-acc"></p>
                 <p class="cb-bio"></p>
-                <p class="cb-link"></p>
               </div>
               <div class="cb-bar" aria-hidden="true"><div class="cb-thumb"></div></div>
             </div>
@@ -239,15 +238,6 @@ export function openKeeper(year: number, source?: DOMRect | null): void {
   q(".cb-acc").textContent = keeper.accomplishments;
   q(".cb-bio").textContent = keeper.bio;
   q(".cb-scroll").scrollTop = 0;
-
-  const linkP = q(".cb-link");
-  linkP.textContent = "";
-  const a = document.createElement("a");
-  a.href = keeper.bioUrl;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  a.textContent = "Read more on Everybody Soccer";
-  linkP.append(a);
 
   const flipper = q<HTMLElement>(".ov-flipper");
   flipper.classList.remove("is-back");

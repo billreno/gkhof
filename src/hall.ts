@@ -8,6 +8,7 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { byEra, cardFile, eraLabel, eraRange, findKeeper, inductees, type Era } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
 import { isMapOpen, mapTextureCanvas, openMap } from "./map";
+import { isFoundationsOpen, openFoundations } from "./foundations";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
 
@@ -22,7 +23,7 @@ const CARD_W = CARD_H * (700 / 954);
 const FRAME_GAP = 0.7;
 const CEILING = 3.68;
 /** First portrait center, leaving the left wall before it free for the title. */
-const FIRST_CARD_S = 7.3;
+const FIRST_CARD_S = 8.0;
 /** Right wall of the first section (entrance to the statue alcove) is glass. */
 const GLASS_END_S = 26.9;
 const BASE = 0.16;
@@ -197,6 +198,7 @@ async function boot(
   placeDoors(scene, trackGeo, trackMat, garbage);
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
+  const foundationsSpot = placeFoundationsScreen(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat, "right");
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
@@ -273,7 +275,7 @@ async function boot(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (isOverlayOpen() || (isMapOpen() || isHonorOpen()) || !list.hidden) return;
+      if (isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen()) || !list.hidden) return;
       const key = event.key.toLowerCase();
       if (!moveKeys.has(key)) return;
       keys.add(key);
@@ -297,7 +299,7 @@ async function boot(
   });
   controls.addEventListener("lock", () => enter.classList.add("is-hidden"));
   controls.addEventListener("unlock", () => {
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && !coarse) enter.classList.remove("is-hidden");
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && !coarse) enter.classList.remove("is-hidden");
   });
 
   let lookId = -1;
@@ -351,13 +353,17 @@ async function boot(
       openHonors();
       return;
     }
+    if (hit.object.userData.exhibit === "foundations") {
+      openFoundations();
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
     lookId = -1;
-    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen())) return;
+    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen())) return;
     if (!coarse) {
       if (!controls.isLocked) {
         controls.lock();
@@ -448,7 +454,7 @@ async function boot(
     if (hostD > 6.5) hostPinned = false;
     const hostNear = hostD < 5.6;
     host.update(now / 1000, hostNear || hostPinned, dt);
-    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && list.hidden;
+    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && list.hidden;
     if (showBubble) {
       bubblePos.set(host.x, 2.05, host.z).project(camera);
       const inFront = bubblePos.z < 1 && Math.abs(bubblePos.x) < 1.3;
@@ -463,7 +469,7 @@ async function boot(
         bubble.style.top = `${((1 - bubblePos.y) / 2) * bh}px`;
       }
     } else bubble.hidden = true;
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen()) && list.hidden) move(dt);
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && list.hidden) move(dt);
     const year = nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
@@ -483,6 +489,9 @@ async function boot(
         applyLook(yaw, 0);
       },
       pos: () => [camera.position.x, camera.position.z],
+      pitch: (pt: number, y: number) => { applyLook(mobileYaw, pt); camera.position.y = y; },
+      scene,
+      cam: camera,
     };
   }
 
@@ -737,6 +746,10 @@ function sampleBranch(br: (typeof FUTURE_BRANCHES)[number]): Ring[] {
   const score = (p: Pt) => (p.x - mid.x) * lx + (p.z - mid.z) * lz;
   const left0 = score(jambA) >= score(jambB) ? jambA : jambB;
   const right0 = left0 === jambA ? jambB : jambA;
+  // The cove leaves the main wall at a shallow angle, so the jamb-to-jamb line is
+  // not perpendicular to the cove axis. Build the side walls by sliding each jamb
+  // straight along the cove axis; using perpendicular cross-sections made the first
+  // segment on one side run backwards into the hall and left a gap at the corner.
   const half = Math.hypot(left0.x - right0.x, left0.z - right0.z) / 2;
   const rings: Ring[] = [];
   const push = (dist: number, left: Pt, right: Pt, cx: number, cz: number) => {
@@ -766,6 +779,33 @@ function sampleBranch(br: (typeof FUTURE_BRANCHES)[number]): Ring[] {
     push(dist, { x: cx + lx * half, z: cz + lz * half }, { x: cx - lx * half, z: cz - lz * half }, cx, cz);
     if (dist >= br.length) break;
   }
+  // On the acute-corner side the first perpendicular cross-section lands behind the
+  // jamb, so that side wall ran backwards into the hall and left a gap at the corner
+  // by the map. Slide that side outward so it runs straight out from its jamb.
+  for (const key of ["left", "right"] as const) {
+    const jamb = rings[1][key];
+    const first = rings[2][key];
+    const along = (first.x - jamb.x) * tx + (first.z - jamb.z) * tz;
+    if (along >= -0.01) continue;
+    const latJ = jamb.x * lx + jamb.z * lz;
+    const latF = first.x * lx + first.z * lz;
+    const shift = latJ - latF;
+    for (let k = 2; k < rings.length; k++) {
+      rings[k][key] = { x: rings[k][key].x + lx * shift, z: rings[k][key].z + lz * shift };
+    }
+  }
+  // Even after that slide, the first cross-section or two on the acute side can sit
+  // behind the jamb along the cove axis, so the wall doubled back into the hall.
+  // Pin those points to the jamb; the side wall then starts at the jamb and runs out.
+  for (const key of ["left", "right"] as const) {
+    const jamb = rings[1][key];
+    for (let k = 2; k < rings.length; k++) {
+      const p = rings[k][key];
+      const along = (p.x - jamb.x) * tx + (p.z - jamb.z) * tz;
+      if (along < 0.02) rings[k][key] = { x: jamb.x, z: jamb.z };
+      else break;
+    }
+  }
   return rings;
 }
 
@@ -788,10 +828,75 @@ function buildShell(
   for (const branch of branches) {
     addRibbon(branch, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx, false);
   }
+  // Seal the corners where each branch (map cove) meets the main hall: the main
+  // wall opening is cut on ring boundaries, which do not fall exactly on the
+  // branch jambs, leaving a slit in the wall and a notch in the floor.
+  for (const branch of branches) sealBranchCorners(branch, main, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx);
   addMesh(scene, floor, floorIdx, 0xd2ae72, trackGeo, trackMat);
   addMesh(scene, ceil, ceilIdx, 0xefe6d4, trackGeo, trackMat);
   addMesh(scene, wall, wallIdx, 0xf6f1e6, trackGeo, trackMat);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
+}
+
+function sealBranchCorners(
+  branch: Ring[],
+  main: Ring[],
+  floor: number[],
+  floorIdx: number[],
+  ceil: number[],
+  ceilIdx: number[],
+  wall: number[],
+  wallIdx: number[],
+  base: number[],
+  baseIdx: number[],
+): void {
+  const mouth = branch[1];
+  for (const corner of [mouth.left, mouth.right]) {
+    // Nearest endpoint of a built main-hall side wall.
+    let best: Pt | null = null;
+    let bestD = Infinity;
+    for (let i = 0; i < main.length - 1; i++) {
+      const a = main[i];
+      const b = main[i + 1];
+      const mid = (a.s + b.s) / 2;
+      for (const side of [1, -1] as const) {
+        if (mouthOpen(side, mid)) continue;
+        for (const ring of [a, b]) {
+          const p = side === 1 ? ring.left : ring.right;
+          const d = Math.hypot(p.x - corner.x, p.z - corner.z);
+          if (d < bestD) {
+            bestD = d;
+            best = p;
+          }
+        }
+      }
+    }
+    if (!best || bestD < 0.005 || bestD > 1.2) continue;
+    band(wall, wallIdx, base, baseIdx, best, corner);
+    // Floor and ceiling wedges: the gap between the wall ends, closed back into
+    // the hall and out into the cove so the patch overlaps both surfaces.
+    const dx = corner.x - best.x;
+    const dz = corner.z - best.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = -dz / len;
+    const pz = dx / len;
+    const ext = 0.35;
+    const quad = (pos: number[], idx: number[], y: number) => {
+      pushQuad(
+        pos,
+        idx,
+        { x: best!.x + px * ext, y, z: best!.z + pz * ext },
+        { x: corner.x + px * ext, y, z: corner.z + pz * ext },
+        { x: corner.x - px * ext, y, z: corner.z - pz * ext },
+        { x: best!.x - px * ext, y, z: best!.z - pz * ext },
+      );
+    };
+    quad(floor, floorIdx, 0.004);
+    quad(ceil, ceilIdx, CEILING - 0.0008);
+  }
+  // Floor seam across the mouth: extend the cove floor back into the hall.
+  const back = branch[0];
+  pushQuad(floor, floorIdx, at(back.left, 0.0008), at(back.right, 0.0008), at(mouth.right, 0.0008), at(mouth.left, 0.004));
 }
 
 function addRibbon(
@@ -893,12 +998,12 @@ function placeCards(
       const era = ERAS.find((item) => item.year === card.year);
       if (!era) continue;
       // Dimensional vertical lettering on the wall just before the first card of the era.
-      const fs = frameAt(card.year === 1990 ? card.s + 0.95 : card.s - 1.2);
+      const fs = frameAt(card.year === 1990 ? card.s - 0.75 : card.s - 1.2);
       const fo = wallOutward(fs, card.side);
       const fh = card.side === 1 ? fs.hL : fs.hR;
       placeEraLetters(
         scene,
-        era.era === "1990s" ? "PIONEERS" : eraLabel(era.era).toUpperCase(),
+        era.era === "1990s" ? "PIONEERS" : eraLabel(era.era).toUpperCase().replace(/S$/, ""),
         { x: fs.x + fo.x * (fh - 0.05), z: fs.z + fo.z * (fh - 0.05) },
         Math.atan2(-fo.x, -fo.z),
         CEILING - 0.42,
@@ -1241,7 +1346,8 @@ function placeRotunda(
   if (i2020 > 0) marks.push(["2020S", -(start + step * i2020)]);
   for (const [text, th] of marks) {
     const p = at(th, ROT_R - 0.06, 0);
-    placeEraLetters(scene, text, { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ROT_H - 0.55, trackGeo, trackMat, 2.35);
+    // Same top height as the Pioneers / 2000 markers in the corridor, at portrait height.
+    placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), CEILING - 0.42, trackGeo, trackMat, 2.35);
   }
   void marks;
 }
@@ -1292,14 +1398,6 @@ function placeEraLetters(
     sh.scale.z = 0.1;
     group.add(sh);
   });
-  // Thin dark rule and short orange accent below the stack.
-  const yb = top - step * n - 0.08;
-  const rule = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(size * 0.9, 0.012, 0.012)), trackMat(new THREE.MeshBasicMaterial({ color: 0x3a2c22 })));
-  rule.position.set(0, yb, 0.02);
-  group.add(rule);
-  const acc = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(size * 0.32, 0.03, 0.014)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe07a28 })));
-  acc.position.set(0, yb - 0.07, 0.02);
-  group.add(acc);
 }
 
 /** Entrance wall at s = 0, with a doorway left open for the glass doors. */
@@ -1539,6 +1637,131 @@ function placeMapExhibit(
   return { x: panel.position.x, z: panel.position.z };
 }
 
+
+/**
+ * "Foundations of the Game": a wall-mounted interactive screen on one side wall of the
+ * map cove, with a small museum plaque beneath it. Clicking the screen opens the
+ * Foundations overlay with tabs for each topic.
+ */
+function placeFoundationsScreen(
+  scene: THREE.Scene,
+  rings: Ring[],
+  pickables: THREE.Object3D[],
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  side: "left" | "right" = "right",
+): Pt {
+  const k = Math.max(2, Math.floor((rings.length - 1) * 0.55));
+  const a = rings[k - 1];
+  const b = rings[Math.min(k + 1, rings.length - 1)];
+  const p0 = a[side];
+  const p1 = b[side];
+  const mid = { x: (p0.x + p1.x) / 2, z: (p0.z + p1.z) / 2 };
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  let nx = c.x - mid.x;
+  let nz = c.z - mid.z;
+  const nl = Math.hypot(nx, nz) || 1;
+  nx /= nl;
+  nz /= nl;
+  const yaw = Math.atan2(nx, nz);
+  const put = (mesh: THREE.Mesh, off: number, y: number) => {
+    mesh.position.set(mid.x + nx * off, y, mid.z + nz * off);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+    return mesh;
+  };
+
+  const sw = 2.5;
+  const sh = sw * (9 / 16);
+  const cy = 1.95;
+  const screenTex = canvasTexture(
+    (g, w, h) => {
+      g.fillStyle = "#3a3129";
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = "rgba(224, 122, 40, 0.55)";
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(w * 0.86, h * 0.86, 200, Math.PI, Math.PI * 1.5);
+      g.stroke();
+      g.beginPath();
+      g.arc(w * 0.86, h * 0.86, 125, Math.PI, Math.PI * 1.5);
+      g.stroke();
+      g.strokeStyle = "rgba(247, 241, 230, 0.18)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, h * 0.84);
+      g.lineTo(w, h * 0.84);
+      g.stroke();
+      g.textAlign = "left";
+      g.textBaseline = "alphabetic";
+      g.fillStyle = "#e07a28";
+      g.fillRect(90, 80, 90, 8);
+      g.fillStyle = "#f7f1e6";
+      g.font = "600 118px Teko, sans-serif";
+      g.fillText("FOUNDATIONS", 88, 214);
+      g.fillText("OF THE GAME", 88, 324);
+      g.font = "500 38px Montserrat, sans-serif";
+      const items = ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game"];
+      items.forEach((t, i) => {
+        const y = 412 + i * 56;
+        g.fillStyle = "#e07a28";
+        g.fillRect(92, y - 24, 14, 14);
+        g.fillStyle = "#e8dcc8";
+        g.fillText(t, 124, y);
+      });
+      g.fillStyle = "#f0c08a";
+      g.font = "500 32px Montserrat, sans-serif";
+      g.fillText("Touch the screen to explore", 90, h - 40);
+    },
+    1280,
+    720,
+  );
+  garbage.maps.add(screenTex);
+  const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x1f1a17 }));
+  const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.12, sh + 0.12, 0.05)), dark);
+  put(bezel, 0.03, cy);
+  const screen = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(sw, sh)),
+    trackMat(new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide })),
+  );
+  put(screen, 0.058, cy);
+  screen.userData.exhibit = "foundations";
+  pickables.push(screen);
+  bezel.userData.exhibit = "foundations";
+  pickables.push(bezel);
+
+  const plaqueTex = canvasTexture(
+    (g, w, h) => {
+      g.fillStyle = "#f7f1e6";
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#2a1e16";
+      g.lineWidth = 6;
+      g.strokeRect(4, 4, w - 8, h - 8);
+      g.fillStyle = "#2a1e16";
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      g.font = "600 80px Teko, sans-serif";
+      g.fillText("FOUNDATIONS OF THE GAME", 40, 78);
+      g.fillStyle = "#e07a28";
+      g.fillRect(40, 118, 70, 7);
+      g.fillStyle = "#2a1e16";
+      g.font = "500 34px Montserrat, sans-serif";
+      g.fillText("Dick, Kerr Ladies \u00b7 Copa 71 \u00b7 Title IX", 40, 172);
+      g.fillText("The Women's College Game. Select the screen.", 40, 222);
+    },
+    900,
+    270,
+  );
+  garbage.maps.add(plaqueTex);
+  const plaque = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.95, 0.285)),
+    trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })),
+  );
+  put(plaque, 0.03, cy - sh / 2 - 0.3);
+
+  return { x: mid.x + nx * 0.06, z: mid.z + nz * 0.06 };
+}
 
 function hangSign(
   scene: THREE.Scene,
@@ -2571,49 +2794,80 @@ function placeGloveStatue(
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(1, 0.7, 1);
 
-  // Engraved names: three columns of five, clean condensed sans, darker inlaid letters
-  // with a faint light lip below, as if cut into the stone.
-  const honorNames = (honorsJson as { keepers: { name: string }[] }).keepers.map((k) => k.name);
+  // Engraved names: three columns BY AWARD, each with a bold header, names with years,
+  // darker inlaid letters with a faint light lip below, as if cut into the stone.
+  type HK = { name: string; honors: { award: string; year: number }[] };
+  const honorKeepers = (honorsJson as { keepers: HK[] }).keepers;
+  const awardCols: { award: string; head: string[] }[] = [
+    { award: "Golden Glove", head: ["WORLD CUP", "GOLDEN GLOVE"] },
+    { award: "World Cup All-Star Team", head: ["WORLD CUP", "ALL-STAR TEAM"] },
+    { award: "FIFA Best Goalkeeper", head: ["FIFA BEST", "GOALKEEPER"] },
+  ];
   const namesTex = canvasTexture(
     (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      const cols = 3;
-      const rows = Math.ceil(honorNames.length / cols);
+      const cols = awardCols.length;
       const cw = w / cols;
-      const rh = h / rows;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      honorNames.forEach((name, i) => {
-        const c = Math.floor(i / rows);
-        const r = i % rows;
-        const label = name.toUpperCase();
-        let size = 92;
-        g.font = "500 " + size + "px Teko, sans-serif";
-        while (g.measureText(label).width > cw - 50 && size > 30) {
-          size -= 2;
-          g.font = "500 " + size + "px Teko, sans-serif";
-        }
-        const x = cw * c + cw / 2;
-        const y = rh * r + rh / 2 + 4;
+      const engrave = (text: string, x: number, y: number, align: CanvasTextAlign) => {
+        g.textAlign = align;
         g.fillStyle = "rgba(255, 250, 240, 0.75)";
-        g.fillText(label, x, y + 3);
+        g.fillText(text, x, y + 3);
         g.fillStyle = "#3b291c";
-        g.fillText(label, x, y);
+        g.fillText(text, x, y);
+      };
+      g.textBaseline = "middle";
+      awardCols.forEach((col, c) => {
+        const x0 = cw * c;
+        g.font = "700 70px Teko, sans-serif";
+        engrave(col.head[0], x0 + cw / 2, 52, "center");
+        engrave(col.head[1], x0 + cw / 2, 112, "center");
+        g.fillStyle = "#c4621f";
+        g.fillRect(x0 + cw / 2 - 40, 150, 80, 6);
+        const rows: { name: string; years: number[] }[] = [];
+        for (const k of honorKeepers) {
+          const ys = k.honors.filter((x) => x.award === col.award).map((x) => x.year).sort((a, b) => a - b);
+          if (ys.length) rows.push({ name: k.name, years: ys });
+        }
+        rows.sort((a, b) => a.years[0] - b.years[0] || a.name.localeCompare(b.name));
+        const top = 176;
+        const rh = (h - top - 10) / Math.max(rows.length, 1);
+        rows.forEach((r, i) => {
+          const y = top + rh * i + rh / 2;
+          const name = r.name.toUpperCase();
+          const years = r.years.map((yy) => "'" + String(yy).slice(2)).join(" ");
+          let size = 62;
+          g.font = "500 " + size + "px Teko, sans-serif";
+          const yrW = () => { g.font = "600 50px Teko, sans-serif"; const m = g.measureText(years).width; g.font = "500 " + size + "px Teko, sans-serif"; return m; };
+          while (g.measureText(name).width + yrW() + 26 > cw - 56 && size > 28) {
+            size -= 2;
+            g.font = "500 " + size + "px Teko, sans-serif";
+          }
+          const nw = g.measureText(name).width;
+          const yw = yrW();
+          const left = x0 + (cw - (nw + 18 + yw)) / 2;
+          g.font = "500 " + size + "px Teko, sans-serif";
+          engrave(name, left, y, "left");
+          g.font = "600 50px Teko, sans-serif";
+          g.textAlign = "left";
+          g.fillStyle = "rgba(255, 250, 240, 0.75)";
+          g.fillText(years, left + nw + 18, y + 3);
+          g.fillStyle = "#9a4a14";
+          g.fillText(years, left + nw + 18, y);
+        });
       });
-      // Thin column dividers.
       g.fillStyle = "rgba(120, 96, 66, 0.35)";
       for (let c = 1; c < cols; c++) g.fillRect(cw * c - 1, 14, 2, h - 28);
     },
     1536,
-    520,
+    860,
   );
   garbage.maps.add(namesTex);
   honorPick.push(add(
     root,
-    new THREE.PlaneGeometry(PW - 0.1, (PW - 0.1) * (520 / 1536)),
+    new THREE.PlaneGeometry(PW - 0.06, (PW - 0.06) * (860 / 1536)),
     trackMat(new THREE.MeshBasicMaterial({ map: namesTex, transparent: true })),
     0,
-    0.49,
+    0.5,
     PD / 2 + 0.004,
   ));
   // Thin engraved rule above the names.
@@ -2672,93 +2926,29 @@ function placeGloveStatue(
   gloves.position.set(0, PH, 0);
   root.add(gloves);
 
-  // Low bronze base plate the gloves rise from.
-  add(gloves, new RoundedBoxGeometry(0.78, 0.05, 0.46, 2, 0.015), bronzeDark, 0, 0.025, 0);
+  // Bronze gloves sculpture: a bronze relief of a pair of goalkeeper gloves cradling
+  // a ball, mounted as a cutout standing on the plinth.
+  const gloveTex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + "art/bronze-gloves.png");
+  gloveTex.colorSpace = THREE.SRGBColorSpace;
+  gloveTex.anisotropy = 8;
+  garbage.maps.add(gloveTex);
+  const gh = 1.22;
+  const gw = gh * (629 / 724);
+  const gloveMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: gloveTex,
+      transparent: true,
+      alphaTest: 0.45,
+      metalness: 0.35,
+      roughness: 0.5,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const sculpture = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(gw, gh)), gloveMat);
+  sculpture.position.set(0, 0.05 + gh / 2, 0);
+  gloves.add(sculpture);
+  add(gloves, new RoundedBoxGeometry(gw * 0.72, 0.05, 0.3, 2, 0.015), bronzeDark, 0, 0.025, 0);
 
-  /** One modern keeper glove, palm toward +z, fingers up. mirror = 1 puts the thumb on +x. */
-  const glove = (mirror: 1 | -1) => {
-    const g = new THREE.Group();
-    const soft = (m: THREE.Mesh, sx: number, sy: number, sz: number) => {
-      m.scale.set(sx, sy, sz);
-      return m;
-    };
-    // Wrist cuff: smooth rounded, slightly flared toward the opening.
-    const cuff = new THREE.LatheGeometry(
-      [
-        [0.0, 0.0],
-        [0.15, 0.0],
-        [0.158, 0.02],
-        [0.15, 0.08],
-        [0.138, 0.18],
-        [0.128, 0.27],
-        [0.12, 0.3],
-        [0.0, 0.3],
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-      40,
-    );
-    soft(add(g, cuff, bronze, 0, 0.05, 0), 1, 1, 0.74);
-    // Wide wrist strap band wrapped around the cuff, with a small closure tab.
-    const strap = new THREE.LatheGeometry(
-      [
-        [0.0, 0.0],
-        [0.156, 0.0],
-        [0.16, 0.012],
-        [0.16, 0.075],
-        [0.156, 0.087],
-        [0.0, 0.087],
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-      40,
-    );
-    soft(add(g, strap, bronzeDark, 0, 0.09, 0), 1, 1, 0.76);
-    const tab = add(g, new THREE.SphereGeometry(0.03, 16, 12), bronzeLight, mirror * 0.15, 0.133, 0.035);
-    tab.scale.set(0.7, 1.1, 0.6);
-    // Thick padded palm: a soft rounded slab, wider and puffier than a hand.
-    add(g, new RoundedBoxGeometry(0.43, 0.34, 0.17, 6, 0.08), bronze, 0, 0.52, 0);
-    // Palm latex pad: a slightly raised, rounded panel on the palm face.
-    add(g, new RoundedBoxGeometry(0.33, 0.25, 0.05, 5, 0.024), bronzeLight, 0, 0.515, 0.066);
-    // Fingers: four fat, rounded rolls, set close together and gently curved forward.
-    const lens = [0.3, 0.37, 0.345, 0.265];
-    const rad = [0.056, 0.06, 0.059, 0.053];
-    for (let i = 0; i < 4; i++) {
-      const fx = mirror * (-0.153 + i * 0.102);
-      const len = lens[i];
-      const r = rad[i];
-      const curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(fx, 0.64, 0),
-        new THREE.Vector3(fx, 0.64 + len * 0.6, 0.0),
-        new THREE.Vector3(fx, 0.64 + len, 0.055),
-      );
-      const fg = add(g, new THREE.TubeGeometry(curve, 20, r, 20, false), bronze);
-      fg.scale.z = 0.86;
-      // Rounded tip.
-      const tipP = curve.getPoint(1);
-      const tip = add(g, new THREE.SphereGeometry(r, 20, 14), bronze, tipP.x, tipP.y, tipP.z * 0.86);
-      tip.scale.z = 0.86;
-      // Base blend into the palm.
-      add(g, new THREE.SphereGeometry(r, 16, 12), bronze, fx, 0.645, 0).scale.z = 0.86;
-    }
-    // Thumb: thick rounded roll rising naturally from the side of the palm.
-    const tp = new THREE.Group();
-    tp.position.set(mirror * 0.2, 0.42, 0.0);
-    g.add(tp);
-    const th = add(tp, new THREE.CapsuleGeometry(0.062, 0.2, 10, 24), bronze, 0, 0.13, 0);
-    th.scale.z = 0.82;
-    tp.rotation.z = -mirror * 0.85;
-    tp.rotation.x = -0.1;
-    // Subtle backhand seam: a thin raised line across the back of the palm (rear side).
-    soft(add(g, new THREE.TorusGeometry(0.13, 0.006, 8, 40, Math.PI), bronzeDark, 0, 0.56, -0.085), 1.0, 0.8, 1);
-    return g;
-  };
-
-  const left = glove(-1);
-  left.position.set(-0.23, 0.05, 0.02);
-  left.rotation.y = 0.18;
-  gloves.add(left);
-  const right = glove(1);
-  right.position.set(0.23, 0.05, -0.02);
-  right.rotation.y = -0.18;
-  gloves.add(right);
-  gloves.scale.setScalar(1.12);
 
   // Collision: plinth plus a margin, so the visitor cannot walk through it.
   obstacles.push({ x, z, hx: PW / 2 + 0.12, hz: PD / 2 + 0.12, yaw });
@@ -3009,54 +3199,255 @@ function placeGlassWall(
     cross.rotation.x = Math.PI / 2;
   }
 
-  // Children: simple stylized figures.
-  type Kid = { g: THREE.Group; legL: THREE.Mesh; legR: THREE.Mesh; x: number; z: number; phase: number; speed: number; rx: number; rz: number };
-  const kids: Kid[] = [];
-  const shirts = [0xd9534f, 0x4f7fc9, 0xf0c04a, 0xe88a3c, 0x6aa36a, 0xd9534f];
-  const skins = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xf1c9a5, 0xa8714e, 0xe8b48c];
-  const hairs = [0x3a2a22, 0x1f1a17, 0x6b4a2e, 0xd9b26a, 0x2a2420, 0x4a3328];
-  const shorts = flat(0x2f3a52);
-  const kid = (i: number, x: number, z: number, rx: number, rz: number, speed: number) => {
+  // Goalkeeper training: one group at each goal. Each group is 3 keepers in bright
+  // keeper jerseys (with gloves and dark shorts) and 2 coaches in navy tracksuits.
+  // Loop: a coach serves a ball toward the goal, the keeper in goal dives or steps to
+  // catch it, rolls it back, and every third serve the keepers rotate.
+  type Person = {
+    g: THREE.Group;
+    upper: THREE.Group;
+    armL: THREE.Group;
+    armR: THREE.Group;
+    legL: THREE.Mesh;
+    legR: THREE.Mesh;
+  };
+  const skinTones = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xe8b48c, 0xa8714e];
+  const hairTones = [0x3a2a22, 0x1f1a17, 0x6b4a2e, 0x2a2420, 0x4a3328];
+  const person = (
+    x: number,
+    z: number,
+    shirt: number,
+    shortsColor: number,
+    pants: boolean,
+    gloves: boolean,
+    seed: number,
+    bib?: number,
+  ): Person => {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    g.scale.setScalar(1.7);
+    g.scale.setScalar(2.3);
     pitch.add(g);
-    const legL = add(new THREE.CapsuleGeometry(0.07, 0.36, 3, 6), shorts, -0.09, 0.3, 0, g);
-    const legR = add(new THREE.CapsuleGeometry(0.07, 0.36, 3, 6), shorts, 0.09, 0.3, 0, g);
-    const body = add(new THREE.CapsuleGeometry(0.17, 0.3, 3, 8), flat(shirts[i % shirts.length]), 0, 0.78, 0, g);
-    void body;
-    add(new THREE.SphereGeometry(0.15, 10, 8), flat(skins[i % skins.length]), 0, 1.2, 0, g);
-    const hair = add(new THREE.SphereGeometry(0.158, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), flat(hairs[i % hairs.length]), 0, 1.22, 0, g);
-    void hair;
-    kids.push({ g, legL, legR, x, z, phase: i * 1.3, speed, rx, rz });
+    const shorts = flat(shortsColor);
+    const legL = add(new THREE.CapsuleGeometry(0.065, 0.34, 3, 6), pants ? flat(shirt) : shorts, -0.085, 0.28, 0, g);
+    const legR = add(new THREE.CapsuleGeometry(0.065, 0.34, 3, 6), pants ? flat(shirt) : shorts, 0.085, 0.28, 0, g);
+    if (pants) {
+      // Tracksuit: navy legs with shoes; shorts colour unused.
+      add(new THREE.SphereGeometry(0.075, 8, 6), flat(0x1c1a18), -0.085, 0.05, 0.03, g);
+      add(new THREE.SphereGeometry(0.075, 8, 6), flat(0x1c1a18), 0.085, 0.05, 0.03, g);
+    } else {
+      add(new THREE.CapsuleGeometry(0.058, 0.2, 3, 6), flat(skinTones[seed % 5]), -0.085, 0.2, 0, g);
+      add(new THREE.CapsuleGeometry(0.058, 0.2, 3, 6), flat(skinTones[seed % 5]), 0.085, 0.2, 0, g);
+      add(new THREE.BoxGeometry(0.2, 0.2, 0.14), shorts, 0, 0.56, 0, g);
+    }
+    const upper = new THREE.Group();
+    g.add(upper);
+    add(new THREE.CapsuleGeometry(0.16, 0.3, 3, 8), flat(shirt), 0, 0.86, 0, upper);
+    if (bib !== undefined) {
+      const bb = add(new THREE.BoxGeometry(0.27, 0.34, 0.25), flat(bib), 0, 0.88, 0, upper);
+      void bb;
+    }
+    add(new THREE.SphereGeometry(0.145, 10, 8), flat(skinTones[seed % 5]), 0, 1.24, 0, upper);
+    add(new THREE.SphereGeometry(0.153, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), flat(hairTones[seed % 5]), 0, 1.26, 0, upper);
+    const arm = (sx: number) => {
+      const p = new THREE.Group();
+      p.position.set(sx * 0.19, 1.02, 0);
+      upper.add(p);
+      add(new THREE.CapsuleGeometry(0.05, 0.3, 3, 6), flat(shirt), 0, -0.19, 0, p);
+      if (gloves) {
+        const gl = add(new THREE.SphereGeometry(0.085, 8, 6), flat(0xf7f4ea), 0, -0.4, 0.01, p);
+        gl.scale.set(1, 1.15, 0.8);
+      } else {
+        add(new THREE.SphereGeometry(0.055, 8, 6), flat(skinTones[seed % 5]), 0, -0.39, 0, p);
+      }
+      return p;
+    };
+    const armL = arm(-1);
+    const armR = arm(1);
+    armL.rotation.z = -0.15;
+    armR.rotation.z = 0.15;
+    return { g, upper, armL, armR, legL, legR };
   };
-  kid(0, fieldX - 4, fieldZ - 2, 3.5, 2.2, 0.55);
-  kid(1, fieldX + 2, fieldZ + 3, 3.0, 2.5, 0.7);
-  kid(2, fieldX + 6, fieldZ - 3, 2.6, 2.0, 0.6);
-  kid(3, fieldX - 8, fieldZ + 2, 2.2, 2.4, 0.5);
-  kid(4, fieldX + 9, fieldZ + 1, 1.8, 2.2, 0.65);
-  // Goalkeeper by the left goal.
-  kid(5, fieldX - 11.6, fieldZ, 0.5, 1.2, 0.8);
 
-  const ball = add(new THREE.SphereGeometry(0.3, 10, 8), flat(0xfbfaf5), fieldX, 0.2, fieldZ, pitch);
+  type Group = {
+    side: 1 | -1;
+    keeper: Person; // currently in goal
+    waiting: Person[];
+    coaches: Person[];
+    ball: THREE.Mesh;
+    slots: { keeper: [number, number]; wait: [number, number][] };
+    phase: number;
+  };
+  const groups: Group[] = [];
+  const keeperShirts = [
+    [0x9be22d, 0xffd23a, 0xff7a1a],
+    [0x2fd0c4, 0xff5fa2, 0x9be22d],
+  ];
+  const cone = flat(0xf08a2a);
+  const bag = flat(0x2b2f3a);
+  const ballMat = flat(0xfbfaf5);
+  const ballSpot = flat(0x2a2a2a);
+
+  const makeGroup = (side: 1 | -1, gi: number) => {
+    // side = -1: left goal, keepers face +x (toward the middle). side = 1: right goal.
+    const gx = fieldX + side * 12.5;
+    const inward = -side; // direction from the goal toward the middle
+    const kx = gx + inward * 0.8;
+    const slots = {
+      keeper: [kx, fieldZ] as [number, number],
+      wait: [
+        [gx + inward * 0.4, fieldZ + side * 2.9],
+        [gx + inward * 1.6, fieldZ + side * 3.7],
+      ] as [number, number][],
+    };
+    const shirts = keeperShirts[gi];
+    const keeper = person(slots.keeper[0], slots.keeper[1], shirts[0], 0x23283a, false, true, gi * 3);
+    const waiting = [
+      person(slots.wait[0][0], slots.wait[0][1], shirts[1], 0x23283a, false, true, gi * 3 + 1),
+      person(slots.wait[1][0], slots.wait[1][1], shirts[2], 0x23283a, false, true, gi * 3 + 2),
+    ];
+    const coaches = [
+      person(gx + inward * 8.2, fieldZ - 1.3, 0x26324d, 0x26324d, true, false, gi * 2 + 3, 0xf28c28),
+      person(gx + inward * 9.0, fieldZ + 1.6, 0x1f2a44, 0x1f2a44, true, false, gi * 2 + 4),
+    ];
+    const face = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+    keeper.g.rotation.y = face;
+    for (const w of waiting) w.g.rotation.y = face + (inward > 0 ? -0.5 : 0.5);
+    for (const c of coaches) c.g.rotation.y = -face;
+    // Cones marking the waiting spot and a ball bag beside the coaches.
+    for (const dz of [side * 2.3, side * 4.3]) {
+      const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 0.9, 0.2, fieldZ + dz, pitch);
+      void cn;
+    }
+    add(new THREE.CylinderGeometry(0.42, 0.36, 0.5, 10), bag, gx + inward * 9.8, 0.25, fieldZ + 0.3, pitch);
+    for (const [bx, bz] of [
+      [-0.12, 0.05],
+      [0.14, -0.08],
+      [0.02, 0.16],
+    ])
+      add(new THREE.SphereGeometry(0.17, 8, 6), ballMat, gx + inward * 9.8 + bx, 0.55, fieldZ + 0.3 + bz, pitch);
+    const ball = add(new THREE.SphereGeometry(0.24, 10, 8), ballMat, gx + inward * 8, 0.24, fieldZ, pitch);
+    add(new THREE.SphereGeometry(0.08, 6, 5), ballSpot, 0, 0.2, 0.08, ball);
+    groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3 });
+  };
+  makeGroup(-1, 0);
+  makeGroup(1, 1);
+
+  const smooth = (u: number) => {
+    const v = Math.max(0, Math.min(1, u));
+    return v * v * (3 - 2 * v);
+  };
+  const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+
+  const animateGroup = (gr: Group, t: number) => {
+    const P = 5.2; // seconds per serve
+    const tt = t + gr.phase;
+    const n = Math.floor(tt / P);
+    const u = (tt / P) % 1;
+    const inward = -gr.side;
+    const gx = fieldX + gr.side * 12.5;
+    // Serving coach alternates; dive direction alternates.
+    const server = gr.coaches[n % 2];
+    const dir = n % 2 === 0 ? 1 : -1;
+    const kind = n % 3; // 0 dive low, 1 dive high, 2 step and catch
+    const rot = n % 3 === 2; // rotate keepers after every third serve
+    const face = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    // Keeper in goal: ready stance, then dive / step, recover.
+    const k = gr.keeper;
+    const dive = smooth((u - 0.36) / 0.14) * (1 - smooth((u - 0.66) / 0.2));
+    const ready = Math.abs(Math.sin(t * 3.2 + gr.phase)) * 0.05;
+    const lateral = kind === 2 ? 0.55 : 1.35;
+    k.g.position.z = gr.slots.keeper[1] + dir * lateral * dive;
+    k.g.position.x = gr.slots.keeper[0] + (kind === 2 ? inward * 0.5 * dive : 0);
+    k.g.position.y = ready * (1 - dive) + (kind === 1 ? 0.45 : 0.05) * dive;
+    // Roll about the facing axis: rotation around local z after yaw. Use rotation.z.
+    k.g.rotation.y = face;
+    k.g.rotation.z = kind === 2 ? 0 : -dir * inward * 1.25 * dive;
+    k.g.rotation.x = kind === 2 ? -0.25 * dive : 0;
+    // Arms up and out toward the ball.
+    const reach = 0.6 + 1.9 * dive;
+    k.armL.rotation.z = -reach;
+    k.armR.rotation.z = reach;
+    k.armL.rotation.x = -0.5 - 0.6 * dive;
+    k.armR.rotation.x = -0.5 - 0.6 * dive;
+
+    // Waiting keepers: gentle ready bounce; after every third serve they rotate.
+    gr.waiting.forEach((w, i) => {
+      const bounce = Math.abs(Math.sin(t * 2.6 + i * 1.1 + gr.phase)) * 0.06;
+      w.g.position.y = bounce;
+      w.armL.rotation.z = -0.7;
+      w.armR.rotation.z = 0.7;
+      w.armL.rotation.x = -0.6;
+      w.armR.rotation.x = -0.6;
+      const from = i === 0 ? gr.slots.wait[0] : gr.slots.keeper;
+      const to = i === 0 ? gr.slots.keeper : gr.slots.wait[0];
+      if (rot && i === 0) {
+        const m = smooth((u - 0.72) / 0.26);
+        w.g.position.x = lerp(gr.slots.wait[0][0], gr.slots.keeper[0], m);
+        w.g.position.z = lerp(gr.slots.wait[0][1], gr.slots.keeper[1], m);
+      } else if (rot && i === 1) {
+        const m = smooth((u - 0.72) / 0.26);
+        w.g.position.x = lerp(gr.slots.wait[1][0], gr.slots.wait[0][0], m);
+        w.g.position.z = lerp(gr.slots.wait[1][1], gr.slots.wait[0][1], m);
+      } else {
+        const home = gr.slots.wait[i];
+        w.g.position.x = home[0];
+        w.g.position.z = home[1];
+      }
+      void from;
+      void to;
+    });
+    if (rot) {
+      const m = smooth((u - 0.72) / 0.26);
+      k.g.position.x = lerp(gr.slots.keeper[0], gr.slots.wait[1][0], m);
+      k.g.position.z = lerp(k.g.position.z, gr.slots.wait[1][1], m);
+    }
+
+    // Coaches: the server winds up and throws; the other watches / shifts.
+    gr.coaches.forEach((c, i) => {
+      const serving = c === server;
+      const wind = serving ? smooth((u - 0.05) / 0.15) * (1 - smooth((u - 0.26) / 0.1)) : 0;
+      const thr = serving ? smooth((u - 0.22) / 0.1) * (1 - smooth((u - 0.4) / 0.2)) : 0;
+      c.armR.rotation.x = -0.2 - 2.4 * wind + 1.2 * thr - 2.2 * thr * 0;
+      c.armL.rotation.x = -0.2 - 1.2 * wind;
+      c.armR.rotation.x = serving ? -0.3 - 2.2 * wind - 1.0 * thr : -0.2;
+      c.g.position.y = 0;
+      if (!serving) {
+        c.armL.rotation.x = -0.1;
+        c.armR.rotation.x = -0.1;
+        c.upper.rotation.y = 0.15 * Math.sin(t * 0.8 + i);
+      }
+    });
+
+    // Ball: held by server, flies to the keeper, is caught, then rolled back.
+    const sp = server.g.position;
+    const start = new THREE.Vector3(sp.x + inward * 0.3, 1.6, sp.z);
+    const target = new THREE.Vector3(k.g.position.x * 0 + gr.slots.keeper[0] + inward * 0.3, kind === 1 ? 1.9 : 0.9, gr.slots.keeper[1] + dir * lateral * 0.9);
+    if (u < 0.26) {
+      gr.ball.position.copy(start);
+      gr.ball.position.y = 1.3 + 0.8 * smooth((u - 0.05) / 0.15);
+    } else if (u < 0.5) {
+      const m = (u - 0.26) / 0.24;
+      gr.ball.position.lerpVectors(start, target, m);
+      gr.ball.position.y += Math.sin(m * Math.PI) * (kind === 0 ? 1.0 : 1.8);
+    } else if (u < 0.66) {
+      gr.ball.position.copy(target);
+      gr.ball.position.y = lerp(target.y, 1.4, smooth((u - 0.5) / 0.16));
+      gr.ball.position.x = lerp(target.x, gr.slots.keeper[0], smooth((u - 0.5) / 0.16));
+      gr.ball.position.z = lerp(target.z, gr.slots.keeper[1], smooth((u - 0.5) / 0.16));
+    } else {
+      const m = smooth((u - 0.66) / 0.3);
+      const from = new THREE.Vector3(gr.slots.keeper[0], 0.3, gr.slots.keeper[1]);
+      const back = new THREE.Vector3(sp.x + inward * 0.4, 0.24, sp.z);
+      gr.ball.position.lerpVectors(from, back, m);
+      gr.ball.position.y = 0.24 + Math.abs(Math.sin(m * Math.PI * 3)) * 0.25 * (1 - m);
+    }
+    gr.ball.rotation.x += 0.05;
+    void gx;
+  };
 
   return (t: number) => {
-    for (const k of kids) {
-      const a = t * k.speed + k.phase;
-      const nx = k.x + Math.cos(a) * k.rx;
-      const nz = k.z + Math.sin(a * 1.3) * k.rz;
-      const dx = nx - k.g.position.x;
-      const dz = nz - k.g.position.z;
-      k.g.position.x = nx;
-      k.g.position.z = nz;
-      if (Math.hypot(dx, dz) > 1e-4) k.g.rotation.y = Math.atan2(dx, dz);
-      const swing = Math.sin(t * 9 + k.phase) * 0.6;
-      k.legL.rotation.x = swing;
-      k.legR.rotation.x = -swing;
-      k.g.position.y = Math.abs(Math.sin(t * 9 + k.phase)) * 0.04;
-    }
-    const bt = t * 0.45;
-    ball.position.set(fieldX + Math.sin(bt) * 6, 0.2 + Math.abs(Math.sin(t * 2.2)) * 0.35, fieldZ + Math.cos(bt * 1.4) * 3.5);
+    for (const gr of groups) animateGroup(gr, t);
   };
 }
 
