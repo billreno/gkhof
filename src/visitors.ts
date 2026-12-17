@@ -847,10 +847,14 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
           remaining -= left;
           a.seg += 1;
           a.t = 0;
-          const idx = a.seg;
+          let idx = a.seg;
           if (idx >= a.nodes.length - 1) {
+            // Reached the end of the route: turn around. Keep seg on the last
+            // valid segment (seg = nodes.length - 1 has no next node).
+            idx = a.nodes.length - 1;
             a.dir = -1;
-            a.t = 0;
+            a.seg = a.nodes.length - 2;
+            a.t = 1;
           }
           if (a.pauseIndex.has(idx)) {
             a.state = "pause";
@@ -871,8 +875,14 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
           remaining -= left;
           a.seg -= 1;
           a.t = 1;
-          const idx = a.seg;
-          if (idx <= 0) a.dir = 1;
+          let idx = a.seg;
+          if (idx <= 0) {
+            // Reached the start of the route: turn around. Keep seg >= 0.
+            idx = 0;
+            a.dir = 1;
+            a.seg = 0;
+            a.t = 0;
+          }
           if (a.pauseIndex.has(idx)) {
             a.state = "pause";
             a.timer = 0;

@@ -3522,7 +3522,7 @@ function placeChampionsSpread(
   // Measure the strip first to size the texture to the real aspect ratio.
   const probe = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, new THREE.MeshBasicMaterial(), trackGeo);
   const L = probe.length;
-  const TW = Math.min(6144, maxTex);
+  const TW = Math.min(4096, maxTex);
   const TH = Math.round((TW * (y1 - y0)) / L);
   const tex = canvasTexture((g, w, h) => {
     const k = h / 940;
