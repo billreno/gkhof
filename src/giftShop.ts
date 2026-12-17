@@ -565,6 +565,728 @@ function heatherCrestTexture(w = 320, h = 320): THREE.CanvasTexture {
   });
 }
 
+type TeeKind = "crest" | "cleansheet" | "stoptheshot" | "gkhof";
+
+/** T-shirt outline in metres, centred on x, hem at y = 0: sloped shoulders, angled short sleeves, curved crew neck. */
+function teeShape(): THREE.Shape {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.135, 0.0);
+  sh.quadraticCurveTo(-0.138, 0.16, -0.132, 0.335);
+  sh.lineTo(-0.212, 0.372);
+  sh.lineTo(-0.192, 0.452);
+  sh.lineTo(-0.092, 0.49);
+  sh.quadraticCurveTo(-0.07, 0.5, -0.052, 0.5);
+  sh.quadraticCurveTo(0, 0.432, 0.052, 0.5);
+  sh.quadraticCurveTo(0.07, 0.5, 0.092, 0.49);
+  sh.lineTo(0.192, 0.452);
+  sh.lineTo(0.212, 0.372);
+  sh.lineTo(0.132, 0.335);
+  sh.quadraticCurveTo(0.138, 0.16, 0.135, 0.0);
+  sh.quadraticCurveTo(0, -0.008, -0.135, 0.0);
+  return sh;
+}
+const TEE_W = 0.424;
+const TEE_X0 = -0.212;
+const TEE_Y0 = -0.008;
+const TEE_H = 0.508;
+
+/** Full-shirt front print: fabric weave/heather + soft vertical drape shading + centred graphic, no patch box. */
+function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
+  const W = 640;
+  const H = Math.round((W * TEE_H) / TEE_W);
+  return canvasTex(W, H, (g) => {
+    const base = kind === "crest" ? "#35447a" : kind === "cleansheet" ? "#2f3e5c" : kind === "stoptheshot" ? "#8f9c7a" : "#2a1e16";
+    g.fillStyle = base;
+    g.fillRect(0, 0, W, H);
+    let seed = 11 + kind.length;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const flecks = kind === "crest" ? 9000 : 5000;
+    for (let i = 0; i < flecks; i++) {
+      const light = rnd() < 0.5;
+      const a = (kind === "crest" ? 0.16 : 0.07) + rnd() * (kind === "crest" ? 0.24 : 0.1);
+      g.fillStyle = light ? "rgba(170,180,210," + a.toFixed(2) + ")" : "rgba(20,24,48," + a.toFixed(2) + ")";
+      g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.2, 1 + rnd() * 1.6);
+    }
+    const drape = g.createLinearGradient(0, 0, W, 0);
+    drape.addColorStop(0, "rgba(0,0,0,0.16)");
+    drape.addColorStop(0.18, "rgba(255,255,255,0.05)");
+    drape.addColorStop(0.38, "rgba(0,0,0,0.07)");
+    drape.addColorStop(0.55, "rgba(255,255,255,0.06)");
+    drape.addColorStop(0.76, "rgba(0,0,0,0.06)");
+    drape.addColorStop(1, "rgba(0,0,0,0.18)");
+    g.fillStyle = drape;
+    g.fillRect(0, 0, W, H);
+    const cx = W / 2;
+    const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+    if (kind === "crest") {
+      const cy = H * 0.36;
+      const sw = W * 0.15;
+      const shield = (k: number) => {
+        g.beginPath();
+        g.moveTo(cx - sw * k, cy - sw * 0.95 * k);
+        g.lineTo(cx + sw * k, cy - sw * 0.95 * k);
+        g.lineTo(cx + sw * k, cy + sw * 0.25 * k);
+        g.quadraticCurveTo(cx + sw * 0.9 * k, cy + sw * 1.15 * k, cx, cy + sw * 1.55 * k);
+        g.quadraticCurveTo(cx - sw * 0.9 * k, cy + sw * 1.15 * k, cx - sw * k, cy + sw * 0.25 * k);
+        g.closePath();
+      };
+      shield(1.12);
+      g.fillStyle = "#f4f6f9";
+      g.fill();
+      shield(1);
+      g.fillStyle = "#1d3b75";
+      g.fill();
+      g.save();
+      shield(1);
+      g.clip();
+      g.fillStyle = "rgba(255,255,255,0.07)";
+      g.beginPath();
+      g.moveTo(cx - sw, cy - sw);
+      g.lineTo(cx, cy - sw);
+      g.lineTo(cx - sw * 0.2, cy + sw * 1.6);
+      g.lineTo(cx - sw, cy + sw * 0.4);
+      g.closePath();
+      g.fill();
+      g.restore();
+      const sy = cy - sw * 0.12;
+      const R1 = sw * 0.62;
+      const R2 = R1 * 0.4;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rr = i % 2 ? R2 : R1;
+        const px = cx + Math.cos(a) * rr;
+        const py = sy + Math.sin(a) * rr;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.strokeStyle = "#f4f6f9";
+      g.lineWidth = Math.max(2, sw * 0.07);
+      g.stroke();
+      const br = sw * 0.2;
+      const by0 = sy + sw * 0.02;
+      g.beginPath();
+      g.arc(cx, by0, br, 0, Math.PI * 2);
+      g.fillStyle = "#f4f6f9";
+      g.fill();
+      g.strokeStyle = "#1d3b75";
+      g.lineWidth = Math.max(1, sw * 0.035);
+      g.stroke();
+      g.fillStyle = "#1d3b75";
+      g.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const px = cx + Math.cos(a) * br * 0.42;
+        const py = by0 + Math.sin(a) * br * 0.42;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fill();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * br * 0.42, by0 + Math.sin(a) * br * 0.42);
+        g.lineTo(cx + Math.cos(a) * br * 0.95, by0 + Math.sin(a) * br * 0.95);
+        g.stroke();
+      }
+      const by = cy + sw * 0.62;
+      const bh = sw * 0.42;
+      const bx0 = cx - sw * 1.32;
+      const bx1 = cx + sw * 1.32;
+      g.fillStyle = "#d5dae4";
+      for (const sgn of [-1, 1]) {
+        const e = sgn < 0 ? bx0 : bx1;
+        g.beginPath();
+        g.moveTo(e, by - bh * 0.25);
+        g.lineTo(e - sgn * sw * 0.22, by + bh * 0.2);
+        g.lineTo(e, by + bh * 0.75);
+        g.closePath();
+        g.fill();
+      }
+      g.fillStyle = "#f4f6f9";
+      g.strokeStyle = "#c3cad8";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(bx0 + sw * 0.12, by - bh * 0.55);
+      g.quadraticCurveTo(cx, by - bh * 0.15, bx1 - sw * 0.12, by - bh * 0.55);
+      g.lineTo(bx1 - sw * 0.12, by + bh * 0.5);
+      g.quadraticCurveTo(cx, by + bh * 0.9, bx0 + sw * 0.12, by + bh * 0.5);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.fillStyle = "#1d3b75";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      let size = Math.round(sw * 0.3);
+      g.font = "700 " + size + "px " + SIGN_FONT;
+      while (g.measureText("EVERYBODY SOCCER").width > (bx1 - bx0) * 0.8 && size > 6) {
+        size -= 1;
+        g.font = "700 " + size + "px " + SIGN_FONT;
+      }
+      g.fillText("EVERYBODY SOCCER", cx, by + bh * 0.12);
+      return;
+    }
+    const ink = "#f1e6cc";
+    const accent = "#c9a45a";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const lines = kind === "cleansheet" ? ["CLEAN", "SHEET"] : kind === "stoptheshot" ? ["STOP THE", "SHOT"] : ["GKHOF"];
+    const top = H * 0.36;
+    g.fillStyle = ink;
+    lines.forEach((t, i) => {
+      let size = kind === "gkhof" ? 92 : 78;
+      g.font = "600 " + size + "px " + SIGN_FONT;
+      ls.letterSpacing = "6px";
+      while (g.measureText(t).width > W * 0.46 && size > 10) {
+        size -= 2;
+        g.font = "600 " + size + "px " + SIGN_FONT;
+      }
+      g.fillText(t, cx, top + i * 84);
+      ls.letterSpacing = "0px";
+    });
+    const ry = top + lines.length * 84 - 30;
+    g.strokeStyle = accent;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(cx - W * 0.16, ry);
+    g.lineTo(cx + W * 0.16, ry);
+    g.stroke();
+    g.fillStyle = accent;
+    g.font = "600 30px " + SIGN_FONT;
+    ls.letterSpacing = "5px";
+    g.fillText(kind === "gkhof" ? "HALL OF FAME" : "EVERYBODY SOCCER  \u00b7  GKHOF", cx, ry + 30);
+    ls.letterSpacing = "0px";
+  });
+}
+
+/** Shape geometry for the shirt front with UVs mapped to the shirt bounding box. */
+function teeFrontGeometry(): THREE.ShapeGeometry {
+  const geo = new THREE.ShapeGeometry(teeShape(), 12);
+  const pos = geo.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) - TEE_X0) / TEE_W;
+    uv[i * 2 + 1] = (pos.getY(i) - TEE_Y0) / TEE_H;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** Top view of a neatly folded tee: fabric weave, folded collar at the back, sleeves folded in, chest print on the cloth. */
+function foldedTopTexture(kind: TeeKind): THREE.CanvasTexture {
+  const W = 680;
+  const H = 520; // 0.34 m x 0.26 m
+  return canvasTex(W, H, (g) => {
+    const base = kind === "crest" ? "#35447a" : kind === "cleansheet" ? "#2f3e5c" : kind === "stoptheshot" ? "#8f9c7a" : "#2a1e16";
+    g.fillStyle = base;
+    g.fillRect(0, 0, W, H);
+    let seed = 5 + kind.length * 3;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < (kind === "crest" ? 7000 : 3800); i++) {
+      const light = rnd() < 0.5;
+      const a = (kind === "crest" ? 0.14 : 0.06) + rnd() * (kind === "crest" ? 0.22 : 0.09);
+      g.fillStyle = light ? "rgba(170,180,210," + a.toFixed(2) + ")" : "rgba(20,24,48," + a.toFixed(2) + ")";
+      g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.2, 1 + rnd() * 1.6);
+    }
+    const shade = g.createLinearGradient(0, 0, W, 0);
+    shade.addColorStop(0, "rgba(0,0,0,0.14)");
+    shade.addColorStop(0.08, "rgba(0,0,0,0)");
+    shade.addColorStop(0.92, "rgba(0,0,0,0)");
+    shade.addColorStop(1, "rgba(0,0,0,0.14)");
+    g.fillStyle = shade;
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(0,0,0,0.13)";
+    g.lineWidth = 2;
+    for (const x of [W * 0.2, W * 0.8]) {
+      g.beginPath();
+      g.moveTo(x, H * 0.2);
+      g.lineTo(x, H * 0.97);
+      g.stroke();
+    }
+    g.strokeStyle = "rgba(255,255,255,0.07)";
+    for (const x of [W * 0.2 + 3, W * 0.8 + 3]) {
+      g.beginPath();
+      g.moveTo(x, H * 0.2);
+      g.lineTo(x, H * 0.97);
+      g.stroke();
+    }
+    const collar = kind === "crest" ? "#2c3968" : kind === "cleansheet" ? "#283554" : kind === "stoptheshot" ? "#7f8c6b" : "#1d1510";
+    g.fillStyle = "rgba(0,0,0,0.10)";
+    g.fillRect(0, H * 0.2, W, 3);
+    g.strokeStyle = collar;
+    g.lineWidth = 16;
+    g.beginPath();
+    g.moveTo(W * 0.37, H * 0.07);
+    g.quadraticCurveTo(W * 0.5, H * 0.2, W * 0.63, H * 0.07);
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.16)";
+    g.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const t = i / 13;
+      const x = W * (0.38 + 0.24 * t);
+      const y = H * 0.07 + Math.sin(Math.PI * t) * H * 0.062;
+      g.beginPath();
+      g.moveTo(x, y - 7);
+      g.lineTo(x, y + 7);
+      g.stroke();
+    }
+    // Chest print drawn directly onto the folded fabric (no patch rectangle).
+    g.save();
+    g.translate(W / 2, 0);
+    const cx = 0;
+    const CW = W;
+    const CH = H;
+    const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+    if (kind === "crest") {
+      g.scale(0.92, 0.92);
+          const cy = CH * 0.44;
+          const sw = CW * 0.15;
+          const shield = (k: number) => {
+            g.beginPath();
+            g.moveTo(cx - sw * k, cy - sw * 0.95 * k);
+            g.lineTo(cx + sw * k, cy - sw * 0.95 * k);
+            g.lineTo(cx + sw * k, cy + sw * 0.25 * k);
+            g.quadraticCurveTo(cx + sw * 0.9 * k, cy + sw * 1.15 * k, cx, cy + sw * 1.55 * k);
+            g.quadraticCurveTo(cx - sw * 0.9 * k, cy + sw * 1.15 * k, cx - sw * k, cy + sw * 0.25 * k);
+            g.closePath();
+          };
+          shield(1.12);
+          g.fillStyle = "#f4f6f9";
+          g.fill();
+          shield(1);
+          g.fillStyle = "#1d3b75";
+          g.fill();
+          g.save();
+          shield(1);
+          g.clip();
+          g.fillStyle = "rgba(255,255,255,0.07)";
+          g.beginPath();
+          g.moveTo(cx - sw, cy - sw);
+          g.lineTo(cx, cy - sw);
+          g.lineTo(cx - sw * 0.2, cy + sw * 1.6);
+          g.lineTo(cx - sw, cy + sw * 0.4);
+          g.closePath();
+          g.fill();
+          g.restore();
+          const sy = cy - sw * 0.12;
+          const R1 = sw * 0.62;
+          const R2 = R1 * 0.4;
+          g.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const a = -Math.PI / 2 + (i * Math.PI) / 5;
+            const rr = i % 2 ? R2 : R1;
+            const px = cx + Math.cos(a) * rr;
+            const py = sy + Math.sin(a) * rr;
+            if (i === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.closePath();
+          g.strokeStyle = "#f4f6f9";
+          g.lineWidth = Math.max(2, sw * 0.07);
+          g.stroke();
+          const br = sw * 0.2;
+          const by0 = sy + sw * 0.02;
+          g.beginPath();
+          g.arc(cx, by0, br, 0, Math.PI * 2);
+          g.fillStyle = "#f4f6f9";
+          g.fill();
+          g.strokeStyle = "#1d3b75";
+          g.lineWidth = Math.max(1, sw * 0.035);
+          g.stroke();
+          g.fillStyle = "#1d3b75";
+          g.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+            const px = cx + Math.cos(a) * br * 0.42;
+            const py = by0 + Math.sin(a) * br * 0.42;
+            if (i === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.closePath();
+          g.fill();
+          for (let i = 0; i < 5; i++) {
+            const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+            g.beginPath();
+            g.moveTo(cx + Math.cos(a) * br * 0.42, by0 + Math.sin(a) * br * 0.42);
+            g.lineTo(cx + Math.cos(a) * br * 0.95, by0 + Math.sin(a) * br * 0.95);
+            g.stroke();
+          }
+          const by = cy + sw * 0.62;
+          const bh = sw * 0.42;
+          const bx0 = cx - sw * 1.32;
+          const bx1 = cx + sw * 1.32;
+          g.fillStyle = "#d5dae4";
+          for (const sgn of [-1, 1]) {
+            const e = sgn < 0 ? bx0 : bx1;
+            g.beginPath();
+            g.moveTo(e, by - bh * 0.25);
+            g.lineTo(e - sgn * sw * 0.22, by + bh * 0.2);
+            g.lineTo(e, by + bh * 0.75);
+            g.closePath();
+            g.fill();
+          }
+          g.fillStyle = "#f4f6f9";
+          g.strokeStyle = "#c3cad8";
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(bx0 + sw * 0.12, by - bh * 0.55);
+          g.quadraticCurveTo(cx, by - bh * 0.15, bx1 - sw * 0.12, by - bh * 0.55);
+          g.lineTo(bx1 - sw * 0.12, by + bh * 0.5);
+          g.quadraticCurveTo(cx, by + bh * 0.9, bx0 + sw * 0.12, by + bh * 0.5);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.fillStyle = "#1d3b75";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          let size = Math.round(sw * 0.3);
+          g.font = "700 " + size + "px " + SIGN_FONT;
+          while (g.measureText("EVERYBODY SOCCER").width > (bx1 - bx0) * 0.8 && size > 6) {
+            size -= 1;
+            g.font = "700 " + size + "px " + SIGN_FONT;
+          }
+          g.fillText("EVERYBODY SOCCER", cx, by + bh * 0.12);
+    } else {
+      const ink = "#f1e6cc";
+      const accent = "#c9a45a";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      const lines = kind === "cleansheet" ? ["CLEAN", "SHEET"] : kind === "stoptheshot" ? ["STOP THE", "SHOT"] : ["GKHOF"];
+      const top = H * 0.4;
+      g.fillStyle = ink;
+      lines.forEach((t, i) => {
+        let size = kind === "gkhof" ? 96 : 78;
+        g.font = "600 " + size + "px " + SIGN_FONT;
+        ls.letterSpacing = "6px";
+        while (g.measureText(t).width > W * 0.5 && size > 10) {
+          size -= 2;
+          g.font = "600 " + size + "px " + SIGN_FONT;
+        }
+        g.fillText(t, cx, top + i * 80);
+        ls.letterSpacing = "0px";
+      });
+      const ry = top + lines.length * 80 - 28;
+      g.strokeStyle = accent;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(cx - W * 0.15, ry);
+      g.lineTo(cx + W * 0.15, ry);
+      g.stroke();
+      g.fillStyle = accent;
+      g.font = "600 28px " + SIGN_FONT;
+      ls.letterSpacing = "5px";
+      g.fillText(kind === "gkhof" ? "HALL OF FAME" : "EVERYBODY SOCCER  \u00b7  GKHOF", cx, ry + 28);
+      ls.letterSpacing = "0px";
+    }
+    g.restore();  });
+}
+
+// ---------------------------------------------------------------------------
+// Retro 90s keeper jerseys, felt pennants, ceramic mugs, mini match balls, knit scarves.
+// ---------------------------------------------------------------------------
+
+/** Long-sleeve goalkeeper jersey outline (metres), hem at y = 0, centred on x. */
+function jerseyShape(): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-0.15, 0.0);
+  s.quadraticCurveTo(-0.153, 0.25, -0.148, 0.42);
+  s.lineTo(-0.225, 0.445);
+  s.lineTo(-0.318, 0.2);
+  s.lineTo(-0.372, 0.222);
+  s.lineTo(-0.262, 0.5);
+  s.quadraticCurveTo(-0.2, 0.535, -0.07, 0.55);
+  s.quadraticCurveTo(0, 0.49, 0.07, 0.55);
+  s.quadraticCurveTo(0.2, 0.535, 0.262, 0.5);
+  s.lineTo(0.372, 0.222);
+  s.lineTo(0.318, 0.2);
+  s.lineTo(0.225, 0.445);
+  s.lineTo(0.148, 0.42);
+  s.quadraticCurveTo(0.153, 0.25, 0.15, 0.0);
+  s.quadraticCurveTo(0, -0.008, -0.15, 0.0);
+  return s;
+}
+const JR_X0 = -0.372;
+const JR_W = 0.744;
+const JR_Y0 = -0.008;
+const JR_H = 0.558;
+
+function shapeWithBoxUVs(shape: THREE.Shape, x0: number, y0: number, w: number, h: number): THREE.ShapeGeometry {
+  const geo = new THREE.ShapeGeometry(shape, 12);
+  const pos = geo.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) - x0) / w;
+    uv[i * 2 + 1] = (pos.getY(i) - y0) / h;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+type RetroKit = "geo" | "zig" | "blocks";
+
+/** Loud 90s geometric keeper-kit prints: polyester sheen, pattern, ribbed collar/cuffs, small crest. */
+function retroJerseyTexture(kit: RetroKit): THREE.CanvasTexture {
+  const W = 1024;
+  const H = Math.round((W * JR_H) / JR_W);
+  return canvasTex(W, H, (g) => {
+    const px = (mx: number) => ((mx - JR_X0) / JR_W) * W;
+    const py = (my: number) => H - ((my - JR_Y0) / JR_H) * H;
+    if (kit === "geo") {
+      g.fillStyle = "#1f8f8a";
+      g.fillRect(0, 0, W, H);
+      // Overlapping triangles and diamonds.
+      const cols = ["#6b3fa0", "#f2c230", "#e8552d", "#f4f1ea", "#173b6b"];
+      let seed = 21;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 70; i++) {
+        const x = rnd() * W;
+        const y = rnd() * H;
+        const s = 40 + rnd() * 70;
+        g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        g.beginPath();
+        const rot = rnd() * Math.PI;
+        for (let k = 0; k < 3; k++) {
+          const a = rot + (k * 2 * Math.PI) / 3;
+          if (k === 0) g.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
+          else g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
+        }
+        g.closePath();
+        g.fill();
+      }
+    } else if (kit === "zig") {
+      g.fillStyle = "#f28c1e";
+      g.fillRect(0, 0, W, H);
+      // Bold zigzag bands running across.
+      const band = 46;
+      for (let row = -1; row < H / band + 1; row++) {
+        g.fillStyle = row % 2 ? "#1d1a1c" : "#f6efe2";
+        g.beginPath();
+        const y0 = row * band;
+        for (let x = -band; x <= W + band; x += band) {
+          g.lineTo(x, y0 + ((x / band) % 2 === 0 ? 0 : band * 0.55));
+        }
+        for (let x = W + band; x >= -band; x -= band) {
+          g.lineTo(x, y0 + band * 0.42 + ((x / band) % 2 === 0 ? 0 : band * 0.55));
+        }
+        g.closePath();
+        g.fill();
+      }
+    } else {
+      g.fillStyle = "#243f8f";
+      g.fillRect(0, 0, W, H);
+      // Checker blocks fading into diagonal stripes.
+      const c = 52;
+      for (let i = 0; i < W / c + 1; i++) {
+        for (let j = 0; j < H / c + 1; j++) {
+          if ((i + j) % 2 === 0 && i < 7) {
+            g.fillStyle = j % 3 === 0 ? "#d63384" : "#b8e03a";
+            g.fillRect(i * c, j * c, c, c);
+          }
+        }
+      }
+      g.save();
+      g.beginPath();
+      g.rect(W * 0.42, 0, W, H);
+      g.clip();
+      for (let k = -H; k < W + H; k += 64) {
+        g.fillStyle = "#d63384";
+        g.beginPath();
+        g.moveTo(k, 0);
+        g.lineTo(k + 30, 0);
+        g.lineTo(k + 30 - H, H);
+        g.lineTo(k - H, H);
+        g.closePath();
+        g.fill();
+        g.fillStyle = "#b8e03a";
+        g.beginPath();
+        g.moveTo(k + 34, 0);
+        g.lineTo(k + 46, 0);
+        g.lineTo(k + 46 - H, H);
+        g.lineTo(k + 34 - H, H);
+        g.closePath();
+        g.fill();
+      }
+      g.restore();
+    }
+    // Subtle polyester sheen.
+    const sheen = g.createLinearGradient(0, 0, W, H);
+    sheen.addColorStop(0, "rgba(255,255,255,0.10)");
+    sheen.addColorStop(0.5, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(0,0,0,0.12)");
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, W, H);
+    // Ribbed cuffs at the sleeve ends and ribbed hem band.
+    const cuff = kit === "geo" ? "#173b6b" : kit === "zig" ? "#1d1a1c" : "#1b2c66";
+    const cuffLine = kit === "blocks" ? "#243f8f" : "rgba(255,255,255,0.35)";
+    const drawCuff = (ax: number, ay: number, bx: number, by: number) => {
+      g.strokeStyle = cuff;
+      g.lineWidth = 34;
+      g.lineCap = "butt";
+      g.beginPath();
+      g.moveTo(px(ax), py(ay));
+      g.lineTo(px(bx), py(by));
+      g.stroke();
+      g.strokeStyle = cuffLine;
+      g.lineWidth = 3;
+      for (let t = 0.15; t < 1; t += 0.18) {
+        const x = px(ax + (bx - ax) * t);
+        const y = py(ay + (by - ay) * t);
+        const dx = px(bx) - px(ax);
+        const dy = py(by) - py(ay);
+        const l = Math.hypot(dx, dy);
+        g.beginPath();
+        g.moveTo(x - (dy / l) * 17, y + (dx / l) * 17);
+        g.lineTo(x + (dy / l) * 17, y - (dx / l) * 17);
+        g.stroke();
+      }
+    };
+    drawCuff(-0.318, 0.2, -0.372, 0.222);
+    drawCuff(0.318, 0.2, 0.372, 0.222);
+    g.fillStyle = cuff;
+    g.fillRect(0, py(0.035), W, H - py(0.035));
+    // Small GKHOF crest on the wearer's left chest (viewer's right).
+    const cx = px(0.075);
+    const cy = py(0.41);
+    g.fillStyle = "rgba(244,241,234,0.95)";
+    g.beginPath();
+    g.moveTo(cx, cy - 22);
+    g.lineTo(cx + 18, cy - 12);
+    g.lineTo(cx + 15, cy + 10);
+    g.lineTo(cx, cy + 24);
+    g.lineTo(cx - 15, cy + 10);
+    g.lineTo(cx - 18, cy - 12);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "#1d1a1c";
+    g.font = "700 13px " + SIGN_FONT;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("GKHOF", cx, cy + 1);
+  });
+}
+
+/** Triangular wool-felt pennant, point to the right; letters run along its length. */
+function pennantTexture(bg: string, ink: string, trim: string, text: string, sub: string): THREE.CanvasTexture {
+  const W = 900;
+  const H = 420;
+  return canvasTex(W, H, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    let seed = 9;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+      g.fillRect(rnd() * W, rnd() * H, 2, 2);
+    }
+    // Contrasting felt border following the triangle edges.
+    g.strokeStyle = trim;
+    g.lineWidth = 16;
+    g.beginPath();
+    g.moveTo(34, 26);
+    g.lineTo(W - 30, H / 2);
+    g.lineTo(34, H - 26);
+    g.stroke();
+    g.fillStyle = ink;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+    let size = 120;
+    g.font = "700 " + size + "px " + SIGN_FONT;
+    ls.letterSpacing = "8px";
+    while (g.measureText(text).width > W * 0.5 && size > 20) {
+      size -= 4;
+      g.font = "700 " + size + "px " + SIGN_FONT;
+    }
+    g.fillText(text, W * 0.37, H * 0.47);
+    g.font = "600 40px " + SIGN_FONT;
+    ls.letterSpacing = "6px";
+    g.fillStyle = trim;
+    g.fillText(sub, W * 0.37, H * 0.66);
+    ls.letterSpacing = "0px";
+  });
+}
+
+function pennantShape(): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0.3);
+  s.lineTo(0.62, 0.15);
+  s.lineTo(0, 0.0);
+  s.closePath();
+  return s;
+}
+
+/** Ceramic mug side: matte glaze with centred lettering. */
+function mugSideTexture(bg: string, ink: string, accent: string, big: string, small: string): THREE.CanvasTexture {
+  const W = 512;
+  const H = 320;
+  return canvasTex(W, H, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+      g.fillRect(rnd() * W, rnd() * H, 2, 2);
+    }
+    // The visible front is the middle of the wrap.
+    g.fillStyle = ink;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+    ls.letterSpacing = "4px";
+    g.font = "700 " + (big.length > 3 ? 70 : 120) + "px " + SIGN_FONT;
+    g.fillText(big, W / 2, H * 0.46);
+    g.strokeStyle = accent;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(W / 2 - 70, H * 0.66);
+    g.lineTo(W / 2 + 70, H * 0.66);
+    g.stroke();
+    g.fillStyle = accent;
+    g.font = "600 30px " + SIGN_FONT;
+    ls.letterSpacing = "5px";
+    g.fillText(small, W / 2, H * 0.78);
+    ls.letterSpacing = "0px";
+  });
+}
+
+/** Classic truncated-icosahedron style panel layout on a ball. */
+function matchBallTexture(base: string, panel: string, accent: string, label: string): THREE.CanvasTexture {
+  const W = 512;
+  const H = 256;
+  return canvasTex(W, H, (g) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, W, H);
+    const pent = (cx: number, cy: number, r: number, rot: number, fill: string) => {
+      g.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = rot + (i * 2 * Math.PI) / 5;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.closePath();
+      g.fillStyle = fill;
+      g.fill();
+      g.strokeStyle = "rgba(30,26,23,0.55)";
+      g.lineWidth = 2;
+      g.stroke();
+    };
+    for (let i = 0; i < 6; i++) {
+      pent((W / 6) * (i + 0.5), H * 0.36, 30, -Math.PI / 2, panel);
+      pent((W / 6) * i, H * 0.78, 24, Math.PI / 2, accent);
+    }
+    g.fillStyle = "rgba(30,26,23,0.7)";
+    g.font = "600 18px " + SIGN_FONT;
+    g.textAlign = "center";
+    g.fillText(label, W * 0.25, H * 0.6);
+    g.fillText(label, W * 0.75, H * 0.6);
+  });
+}
+
 function placardTexture(title: string, sub: string): THREE.CanvasTexture {
   return textTexture(
     384,
@@ -882,33 +1604,51 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   // ===== Bay 2: folded t-shirts =====
   {
     const m = bayMid(1);
-    const teePrint = (bg: string, lines: LabelLine[], fg?: string) =>
-      track(textTexture(220, 220, bg, lines.map((l) => ({ ...l, color: l.color ?? fg }))));
-    const tees: { cloth: number; band: number; tex: THREE.CanvasTexture; name: string }[] = [
-      { cloth: 0x35447a, band: C.cream, tex: track(heatherCrestTexture()), name: "EVERYBODY SOCCER CREST" },
-      { cloth: C.navy, band: C.cream, tex: teePrint("#2f3e5c", [{ text: "CLEAN", size: 46, color: "#f4ead8" }, { text: "SHEET", size: 46, color: "#f4ead8" }]), name: "CLEAN SHEET" },
-      { cloth: C.sage, band: C.cream, tex: teePrint("#8f9c7a", [{ text: "STOP THE", size: 38, color: "#f4ead8" }, { text: "SHOT", size: 46, color: "#f4ead8" }]), name: "STOP THE SHOT" },
-      { cloth: C.espresso, band: C.brass, tex: teePrint("#2a1e16", [{ text: "GKHOF", size: 52, color: "#ead3a0", spacing: 4 }]), name: "GKHOF" },
+    const tees: { kind: TeeKind; cloth: number; band: number }[] = [
+      { kind: "crest", cloth: 0x35447a, band: C.cream },
+      { kind: "cleansheet", cloth: C.navy, band: C.cream },
+      { kind: "stoptheshot", cloth: C.sage, band: C.cream },
+      { kind: "gkhof", cloth: C.espresso, band: C.brass },
     ];
-    // A folded tee: stacked cloth layers, sleeves folded in, printed chest panel on top, paper band.
-    const foldedTee = (t: (typeof tees)[number], x: number, y: number, count: number) => {
-      for (let k = 0; k < count; k++) {
-        const yy = y + k * 0.034;
-        P.box(t.cloth, x - 0.17, yy, zS - 0.12, 0.34, 0.03, 0.24);
-        P.box(t.cloth, x - 0.2, yy + 0.004, zS - 0.08, 0.03, 0.022, 0.16);
-        P.box(t.cloth, x + 0.17, yy + 0.004, zS - 0.08, 0.03, 0.022, 0.16);
+    // Neat folded tee stack: square, even layers with soft folded edges, the folded collar
+    // and the chest print painted straight onto the top shirt's fabric (one lit canvas), and a slim paper band.
+    const foldedTex = new Map<TeeKind, THREE.CanvasTexture>();
+    const texFor = (k: TeeKind) => {
+      let t = foldedTex.get(k);
+      if (!t) {
+        t = track(foldedTopTexture(k));
+        foldedTex.set(k, t);
       }
-      const top = y + (count - 1) * 0.034;
-      if (t.name === "EVERYBODY SOCCER CREST") panel(t.tex, 0.32, 0.23, x, top + 0.0315, zS, "up");
-      else panel(t.tex, 0.17, 0.17, x + 0.03, top + 0.0315, zS - 0.01, "up");
-      P.box(t.band, x - 0.1, top + 0.03, zS - 0.125, 0.07, 0.004, 0.25);
+      return t;
     };
-    foldedTee(tees[0], m - 0.4, shelfY[2], 4);
-    foldedTee(tees[1], m + 0.4, shelfY[2], 3);
-    foldedTee(tees[2], m - 0.4, shelfY[1], 3);
-    foldedTee(tees[3], m + 0.4, shelfY[1], 4);
-    foldedTee(tees[1], m - 0.4, shelfY[0], 4);
-    foldedTee(tees[0], m + 0.4, shelfY[0], 3);
+    const foldedTee = (t: (typeof tees)[number], x: number, y: number, count: number) => {
+      const w = 0.34;
+      const d = 0.26;
+      const lh = 0.017;
+      const gap = 0.0015;
+      const edge = new THREE.Color(t.cloth).multiplyScalar(0.82).getHex();
+      for (let k = 0; k < count; k++) {
+        const yy = y + k * (lh + gap);
+        P.box(t.cloth, x - w / 2, yy, zS - d / 2, w, lh, d);
+        // Thin fold seam along the front and side edges of each layer.
+        P.box(edge, x - w / 2 + 0.004, yy + lh * 0.42, zS + d / 2 - 0.0005, w - 0.008, 0.0016, 0.0012);
+      }
+      const top = y + (count - 1) * (lh + gap) + lh;
+      const tp = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.002, d - 0.002), new THREE.MeshStandardMaterial({ map: texFor(t.kind), roughness: 0.95 }));
+      tp.rotation.x = -Math.PI / 2;
+      tp.position.set(x, top + 0.0012, zS);
+      group.add(tp);
+      // Slim paper band wrapped around the front third of the stack.
+      const bz = zS + d / 2 - 0.075;
+      const stackH = top - y;
+      P.box(t.band, x - w / 2 - 0.002, y, bz - 0.022, w + 0.004, stackH + 0.0022, 0.044);
+    };
+    foldedTee(tees[0], m - 0.4, shelfY[2], 5);
+    foldedTee(tees[1], m + 0.4, shelfY[2], 4);
+    foldedTee(tees[2], m - 0.4, shelfY[1], 4);
+    foldedTee(tees[3], m + 0.4, shelfY[1], 5);
+    foldedTee(tees[1], m - 0.4, shelfY[0], 5);
+    foldedTee(tees[0], m + 0.4, shelfY[0], 4);
     const lp = track(placardTexture("T-SHIRTS", "Everybody Soccer \u00b7 GKHOF"));
     const pl = panel(lp, 0.32, 0.107, m, shelfY[0] + 0.07, zS + SH_D / 2 + 0.004);
     pl.rotation.x = -0.22;
@@ -1176,69 +1916,53 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       P.add(new THREE.BoxGeometry(w, h, d), color, p.x, y, p.z, 0, ry, 0);
     };
     // Header.
-    const hdr = track(textTexture(768, 96, "#33231a", [{ text: "SIGNED ACTION PRINTS", size: 54, color: "#ead3a0", spacing: 5 }], "#b8914a"));
-    wallPanel(hdr, 1.5, 0.1875, 1.62, 2.56, 0.1);
-    wallBox(C.walnutDark, 1.56, 0.22, 0.02, 1.62, 2.56, 0.075);
-    // Framed signed prints of the hall's Iconic Moment action illustrations, with a script signature.
-    const signedPrint = (file: string, signature: string) => {
-      const c = document.createElement("canvas");
-      c.width = 560;
-      c.height = 728;
-      const g = c.getContext("2d")!;
-      g.fillStyle = "#f3ead8";
-      g.fillRect(0, 0, c.width, c.height);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
-      const img = new Image();
-      img.onload = () => {
-        g.drawImage(img, 0, 0, c.width, c.height);
-        // Signature scrawl across the bottom-right corner.
-        // Cream signature slip so the scrawl reads over the print's dark caption.
-        g.save();
-        g.translate(c.width - 30, c.height - 26);
-        g.rotate(-0.06);
-        g.fillStyle = "#fbf6ea";
-        g.strokeStyle = "#b8914a";
-        g.lineWidth = 3;
-        g.beginPath();
-        g.roundRect(-300, -78, 312, 92, 8);
-        g.fill();
-        g.stroke();
-        g.restore();
-        g.save();
-        g.translate(c.width - 46, c.height - 22);
-        g.rotate(-0.12);
-        g.fillStyle = "#1d2a55";
-        g.font = '70px "Alex Brush", "Rouge Script", cursive';
-        g.textAlign = "right";
-        g.textBaseline = "alphabetic";
-        g.fillText(signature, 0, 0);
-        g.restore();
-        t.needsUpdate = true;
-      };
-      img.src = import.meta.env.BASE_URL + file;
-      return t;
-    };
-    const prints: [string, string, string][] = [
-      ["art/murals/moment-1.jpg", "Briana Scurry", "BRIANA SCURRY  \u00b7  1999"],
-      ["art/murals/moment-2.jpg", "Nadine Angerer", "NADINE ANGERER  \u00b7  2007"],
-      ["art/murals/moment-3.jpg", "Hope Solo", "HOPE SOLO  \u00b7  2008"],
+    const hdr = track(textTexture(768, 96, "#33231a", [{ text: "RETRO 90s KEEPER JERSEYS", size: 52, color: "#ead3a0", spacing: 5 }], "#b8914a"));
+    wallPanel(hdr, 1.6, 0.2, 1.62, 2.62, 0.1);
+    wallBox(C.walnutDark, 1.66, 0.23, 0.02, 1.62, 2.62, 0.075);
+    // Three loud, geometric 90s long-sleeve keeper jerseys mounted flat on walnut display boards.
+    const kits: { kit: RetroKit; edge: number; collar: number; label: string }[] = [
+      { kit: "geo", edge: 0x1b6f6b, collar: 0x173b6b, label: "RETRO KEEPER  \u00b7  GEOMETRIC" },
+      { kit: "zig", edge: 0xc46d12, collar: 0x1d1a1c, label: "RETRO KEEPER  \u00b7  ZIGZAG" },
+      { kit: "blocks", edge: 0x1c3274, collar: 0xf4f1ea, label: "RETRO KEEPER  \u00b7  COLOUR BLOCK" },
     ];
-    prints.forEach(([file, sig, label], i) => {
+    // Local frame on the end wall: group's +z faces into the room.
+    const wallGroup = (u: number, y: number, o: number) => {
+      const p = at(u, o);
+      const gr = new THREE.Group();
+      gr.position.set(p.x, y, p.z);
+      gr.rotation.y = ry;
+      group.add(gr);
+      return gr;
+    };
+    kits.forEach((k, i) => {
       const u = 0.72 + i * 0.9;
-      const w = 0.5;
-      const h = 0.65;
-      const y = 1.98;
-      wallBox(C.walnut, w + 0.1, h + 0.1, 0.035, u, y, 0.086);
-      wallBox(C.cream, w + 0.04, h + 0.04, 0.038, u, y, 0.086);
-      wallPanel(signedPrint(file, sig), w - 0.02, (w - 0.02) * (728 / 560), u, y, 0.126);
-      const cap = track(textTexture(384, 64, "#f3ead8", [{ text: label, size: 34, spacing: 2 }], "#b8914a"));
-      wallBox(C.brass, 0.42, 0.07, 0.01, u, y - h / 2 - 0.1, 0.086);
-      wallPanel(cap, 0.4, 0.063, u, y - h / 2 - 0.1, 0.098);
+      const yHem = 1.66;
+      wallBox(C.walnut, 0.84, 0.7, 0.022, u, 1.94, 0.086);
+      wallBox(0xe9dfc9, 0.8, 0.66, 0.026, u, 1.94, 0.086);
+      const gr = wallGroup(u, yHem, 0.116);
+      const body = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(jerseyShape(), { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 10 }),
+        new THREE.MeshStandardMaterial({ color: k.edge, roughness: 0.8 }),
+      );
+      gr.add(body);
+      const front = new THREE.Mesh(shapeWithBoxUVs(jerseyShape(), JR_X0, JR_Y0, JR_W, JR_H), new THREE.MeshStandardMaterial({ map: track(retroJerseyTexture(k.kit)), roughness: 0.7 }));
+      front.position.z = 0.0125;
+      gr.add(front);
+      // Ribbed crew collar with a small V notch, and ribbed cuffs are painted; collar is a tube.
+      const collarPts: THREE.Vector3[] = [];
+      for (let q = 0; q <= 18; q++) {
+        const t = q / 18;
+        const lx = -0.07 + 0.14 * t;
+        const scoop = 1 - Math.pow(lx / 0.07, 2);
+        collarPts.push(new THREE.Vector3(lx, 0.55 - 0.058 * scoop + 0.004, 0.016));
+      }
+      gr.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collarPts), 28, 0.009, 6, false), new THREE.MeshStandardMaterial({ color: k.collar, roughness: 0.9 })));
+      const cap = track(textTexture(384, 64, "#f3ead8", [{ text: k.label, size: 32, spacing: 2 }], "#b8914a"));
+      wallBox(C.brass, 0.46, 0.065, 0.01, u, 1.52, 0.086);
+      wallPanel(cap, 0.44, 0.058, u, 1.52, 0.098);
     });
-    // Brass picture light rail above the frames.
-    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.4, 0.1);
+    // Brass picture rail above the mounted jerseys.
+    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
     // Enamel pin board below.
     const bu0 = 0.5;
@@ -1349,60 +2073,223 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const e0 = at(0.3, 0);
     const e1 = at(3.0, 0.2);
     itemHit(
-      "Signed Action Prints & Enamel Pins",
-      "Framed limited-edition prints of the Everybody Soccer Hall of Fame cards \u2014 Annie Hastie, Briana Scurry and Hope Solo \u2014 above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
+      "Retro 90s Keeper Jerseys & Enamel Pins",
+      "Three loud, geometric 90s long-sleeve throwback goalkeeper jerseys mounted on walnut boards, above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
       Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 0.5, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
     );
   }
 
-  // ===== Jersey & tee rack on the far side wall (clear of the open door leaf) =====
-  const TEE_Z0 = 0.5;
-  const TEE_Z1 = Math.min(IN_D - 1.35, 2.0);
+  // ===== Tee rack on the far side wall (clear of the open door leaf) =====
+  const TEE_Z0 = 0.36;
+  const TEE_Z1 = Math.min(IN_D - 1.16, 2.1); // leaves clearance to the open door leaf (~2.14)
   {
-    const rxw = L - 0.1;
-    P.box(C.walnut, L - 0.05, 1.9, TEE_Z0 - 0.05, 0.05, 0.05, 0.04);
-    P.box(C.walnut, L - 0.05, 1.9, TEE_Z1, 0.05, 0.05, 0.04);
-    P.box(C.brass, rxw - 0.012, 1.92, TEE_Z0 - 0.05, 0.024, 0.024, TEE_Z1 - TEE_Z0 + 0.09);
-    P.box(C.brass, rxw, 1.93, TEE_Z0 - 0.05, 0.05, 0.012, 0.012);
-    P.box(C.brass, rxw, 1.93, TEE_Z1 + 0.026, 0.05, 0.012, 0.012);
-    const shirts: { col: number; trim: number; lines: LabelLine[]; bg: string; crest?: boolean }[] = [
-      { col: C.orange, trim: C.espresso, lines: [{ text: "GK", size: 60, color: "#2a1e16" }, { text: "PIONEERS", size: 30, color: "#2a1e16", spacing: 3 }], bg: "" },
-      { col: 0x35447a, trim: 0x2a3766, lines: [], bg: "", crest: true },
-      { col: C.navy, trim: C.cream, lines: [{ text: "CLEAN", size: 40, color: "#f4ead8" }, { text: "SHEET", size: 40, color: "#f4ead8" }], bg: "" },
-      { col: C.sage, trim: C.cream, lines: [{ text: "STOP THE", size: 34, color: "#f4ead8" }, { text: "SHOT", size: 40, color: "#f4ead8" }], bg: "" },
-      { col: C.espresso, trim: C.brass, lines: [{ text: "GKHOF", size: 46, color: "#ead3a0", spacing: 4 }], bg: "" },
+    const railY = 1.98;
+    const railX = L - 0.2; // rail stands off the wall so face-out shirts hang freely
+    for (const bz of [TEE_Z0 - 0.04, TEE_Z1 + 0.04]) {
+      P.box(C.walnut, L - 0.2, railY - 0.012, bz - 0.012, 0.2, 0.024, 0.024);
+      P.box(C.walnut, L - 0.045, railY - 0.12, bz - 0.014, 0.04, 0.13, 0.028);
+    }
+    P.add(new THREE.CylinderGeometry(0.011, 0.011, TEE_Z1 - TEE_Z0 + 0.12, 12), C.brass, railX, railY, (TEE_Z0 + TEE_Z1) / 2, Math.PI / 2, 0, 0);
+    const shirts: { kind: TeeKind; cloth: number; collar: number }[] = [
+      { kind: "crest", cloth: 0x35447a, collar: 0x2c3968 },
+      { kind: "cleansheet", cloth: C.navy, collar: 0x283554 },
+      { kind: "stoptheshot", cloth: C.sage, collar: 0x7f8c6b },
+      { kind: "gkhof", cloth: C.espresso, collar: 0x221811 },
     ];
     const nT = shirts.length;
+    const shirtBottom = 1.2;
+    const S = 0.86; // slightly smaller shirts so neighbouring sleeves never touch
     shirts.forEach((sh, i) => {
-      const tz = TEE_Z0 + 0.26 + (i * (TEE_Z1 - TEE_Z0 - 0.52)) / (nT - 1);
-      P.box(sh.col, rxw - 0.012, 1.22, tz - 0.15, 0.024, 0.56, 0.3);
-      P.box(sh.col, rxw - 0.011, 1.6, tz - 0.22, 0.022, 0.16, 0.44);
-      P.box(sh.trim, rxw - 0.016, 1.755, tz - 0.06, 0.026, 0.02, 0.12);
-      P.box(C.brass, rxw - 0.004, 1.775, tz - 0.004, 0.008, 0.15, 0.008);
-      if (sh.crest) {
-        // Face-on display: the navy heather Everybody Soccer crest tee turned to face the shop.
-        const face = tz;
-        P.box(sh.col, rxw - 0.2, 1.18, face - 0.2, 0.022, 0.6, 0.4);
-        P.box(sh.col, rxw - 0.2, 1.6, face - 0.31, 0.022, 0.17, 0.62);
-        P.box(sh.trim, rxw - 0.222, 1.755, face - 0.075, 0.024, 0.03, 0.15);
-        const crestTex = track(heatherCrestTexture(300, 300));
-        panel(crestTex, 0.4, 0.6, rxw - 0.203, 1.48, face, "-x");
-        P.box(C.brass, rxw - 0.19, 1.78, face - 0.004, 0.1, 0.15, 0.008);
-      } else {
-      const hex = "#" + sh.col.toString(16).padStart(6, "0");
-      const tex = track(textTexture(200, 200, hex, sh.lines));
-      panel(tex, 0.24, 0.24, rxw - 0.017, 1.47, tz, "-x");
+      const tz = TEE_Z0 + 0.22 + (i * (TEE_Z1 - TEE_Z0 - 0.44)) / (nT - 1);
+      // Extruded t-shirt silhouette, face-out toward the shop (-x).
+      const body = new THREE.ExtrudeGeometry(teeShape(), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 12 });
+      const bm = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: sh.cloth, roughness: 0.92 }));
+      bm.rotation.y = -Math.PI / 2;
+      bm.scale.set(S, S, 1);
+      bm.position.set(railX + 0.009, shirtBottom, tz);
+      group.add(bm);
+      const front = new THREE.Mesh(teeFrontGeometry(), new THREE.MeshBasicMaterial({ map: track(teeFrontTexture(sh.kind)) }));
+      front.rotation.y = -Math.PI / 2;
+      front.scale.set(S, S, 1);
+      front.position.set(railX - 0.0105, shirtBottom, tz); // 4.5 mm in front of the extruded body face, no z-fighting
+      group.add(front);
+      // Ribbed collar band along the crew-neck scoop.
+      const collarPts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 16; k++) {
+        const t = k / 16;
+        const lx = -0.052 + 0.104 * t;
+        const scoop = 1 - Math.pow(lx / 0.052, 2);
+        collarPts.push(new THREE.Vector3(railX - 0.009, shirtBottom + S * (0.5 - 0.066 * scoop) + 0.004, tz + lx * S));
       }
-      if (i === 0) {
-        // Retro keeper jersey: contrast shoulder stripes.
-        P.box(C.espresso, rxw - 0.017, 1.7, tz - 0.21, 0.004, 0.025, 0.42);
-      }
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collarPts), 24, 0.007, 6, false), new THREE.MeshStandardMaterial({ color: sh.collar, roughness: 0.95 })));
+      // Curved wooden coat hanger with a lower bar.
+      const hy = shirtBottom + 0.5 * S;
+      const wood = new THREE.MeshStandardMaterial({ color: 0xa8743f, roughness: 0.6 });
+      const armPts = [
+        new THREE.Vector3(railX, hy - 0.035, tz - 0.15 * S),
+        new THREE.Vector3(railX, hy + 0.03, tz - 0.075 * S),
+        new THREE.Vector3(railX, hy + 0.075, tz),
+        new THREE.Vector3(railX, hy + 0.03, tz + 0.075 * S),
+        new THREE.Vector3(railX, hy - 0.035, tz + 0.15 * S),
+      ];
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(armPts), 24, 0.007, 6, false), wood));
+      P.add(new THREE.CylinderGeometry(0.005, 0.005, 0.3 * S, 8), 0xa8743f, railX, hy - 0.035, tz, Math.PI / 2, 0, 0);
+      // Brass hook curling over the rail.
+      const hookPts = [
+        new THREE.Vector3(railX, hy + 0.075, tz),
+        new THREE.Vector3(railX, railY - 0.012, tz),
+        new THREE.Vector3(railX - 0.004, railY + 0.02, tz + 0.004),
+        new THREE.Vector3(railX + 0.018, railY + 0.022, tz),
+        new THREE.Vector3(railX + 0.02, railY - 0.004, tz - 0.004),
+      ];
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hookPts), 24, 0.0035, 6, false), new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 })));
     });
-    obstaclesLocal.push([L - 0.2, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
+    obstaclesLocal.push([L - 0.3, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
     itemHit(
-      "Goalkeeper Jerseys & Tees",
-      "The navy heather Everybody Soccer crest tee, face-out on a brass-and-walnut rail, beside a retro-style keeper jersey and Clean Sheet, Stop the Shot and GKHOF tees.",
-      L - 0.25, L, 1.1, 2.0, TEE_Z0, TEE_Z1,
+      "Museum Shop Tees",
+      "Face-out tees on wooden hangers: the navy heather Everybody Soccer crest tee, plus Clean Sheet, Stop the Shot and GKHOF.",
+      L - 0.32, L, 1.1, 2.05, TEE_Z0, TEE_Z1,
+    );
+  }
+
+
+  // ===== Far side wall: felt pennants above the tee rail, walnut shelf of mugs, mini balls & knit scarves below the tees =====
+  {
+    const sideGroup = (x: number, y: number, z: number) => {
+      const gr = new THREE.Group();
+      gr.position.set(x, y, z);
+      gr.rotation.y = -Math.PI / 2; // local +z faces into the shop (-x)
+      group.add(gr);
+      return gr;
+    };
+    // Two Cooperstown-style triangular wool felt pennants.
+    const pennants = [
+      { bg: "#2f3e5c", ink: "#f3ead8", trim: "#c9a45a", text: "GKHOF", sub: "HALL OF FAME", z: TEE_Z0 + 0.12 },
+      { bg: "#b5694a", ink: "#fbf4e6", trim: "#f1e2c4", text: "EVERYBODY SOCCER", sub: "KEEPERS  \u00b7  GKHOF", z: TEE_Z0 + 0.98 },
+    ];
+    const pShape = pennantShape();
+    for (const pn of pennants) {
+      const gr = sideGroup(L - 0.03, 2.2, pn.z);
+      const felt = new THREE.Mesh(new THREE.ExtrudeGeometry(pShape, { depth: 0.006, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: new THREE.Color(pn.bg).multiplyScalar(0.8).getHex(), roughness: 1 }));
+      gr.add(felt);
+      const face = new THREE.Mesh(shapeWithBoxUVs(pShape, 0, 0, 0.62, 0.3), new THREE.MeshStandardMaterial({ map: track(pennantTexture(pn.bg, pn.ink, pn.trim, pn.text, pn.sub)), roughness: 1 }));
+      face.position.z = 0.0075;
+      gr.add(face);
+      // Brass pin at the hoist.
+      P.add(new THREE.SphereGeometry(0.009, 8, 6), C.brass, L - 0.02, 2.2 + 0.285, pn.z + 0.012);
+    }
+    itemHit(
+      "Felt Museum Pennants",
+      "Classic triangular wool-felt pennants: navy GKHOF Hall of Fame and terracotta Everybody Soccer, with brass pins.",
+      L - 0.08, L, 2.15, 2.55, TEE_Z0, TEE_Z0 + 1.62,
+    );
+
+    // Walnut shelf unit below the hanging tees.
+    const sz0 = TEE_Z0 - 0.02;
+    const sz1 = TEE_Z1 + 0.02;
+    const sLen = sz1 - sz0;
+    const sDep = 0.34;
+    const xBack = L - 0.01;
+    const xFront = xBack - sDep;
+    const topY = 0.9;
+    const midY = 0.46;
+    P.box(C.oakLight, xFront, topY - 0.026, sz0, sDep, 0.026, sLen);
+    P.box(C.oakLight, xFront, midY - 0.026, sz0, sDep, 0.026, sLen);
+    P.box(C.walnut, xFront, 0, sz0, sDep, 0.1, sLen); // plinth
+    for (const zz of [sz0, sz1 - 0.03]) P.box(C.walnut, xFront, 0, zz, sDep, topY - 0.026, 0.03);
+    P.box(C.walnut, xBack - 0.015, 0.1, sz0, 0.015, topY - 0.126, sLen); // back panel
+    obstaclesLocal.push([xFront - 0.02, L, sz0 - 0.02, sz1 + 0.02]);
+    const zc = (sz0 + sz1) / 2;
+    const xm = (xFront + xBack) / 2;
+
+    // Top shelf: matte ceramic "Clean Sheet" / "0 GA" mugs, with a couple stacked.
+    const mugDefs = [
+      { bg: "#efe4cf", ink: "#2f3e5c", accent: "#b5694a", big: "CLEAN SHEET", small: "GKHOF  \u00b7  MUSEUM SHOP", body: 0xefe4cf },
+      { bg: "#b5694a", ink: "#fbf4e6", accent: "#f1e2c4", big: "0 GA", small: "CLEAN SHEET", body: 0xb5694a },
+    ];
+    const mugProfile = [
+      [0.001, 0], [0.056, 0], [0.06, 0.008], [0.061, 0.04], [0.062, 0.12], [0.063, 0.135], [0.056, 0.135], [0.055, 0.12], [0.053, 0.014], [0.001, 0.012],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const mugGeo = new THREE.LatheGeometry(mugProfile, 28);
+    const mug = (d: (typeof mugDefs)[number], z: number, y: number) => {
+      const m = new THREE.Mesh(mugGeo, new THREE.MeshStandardMaterial({ color: d.body, roughness: 0.82 }));
+      m.position.set(xm, y, z);
+      group.add(m);
+      // Printed band wrapped around the mug, facing the shop.
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0638, 0.0632, 0.092, 28, 1, true, -Math.PI / 2 - 1.3, 2.6),
+        new THREE.MeshStandardMaterial({ map: track(mugSideTexture(d.bg, d.ink, d.accent, d.big, d.small)), roughness: 0.8 }),
+      );
+      band.position.set(xm, y + 0.07, z);
+      group.add(band);
+      // Handle on the right side.
+      const h = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0085, 8, 18, Math.PI * 1.15), new THREE.MeshStandardMaterial({ color: d.body, roughness: 0.82 }));
+      h.position.set(xm, y + 0.07, z + 0.062);
+      h.rotation.y = Math.PI / 2;
+      h.rotation.x = -Math.PI * 0.08;
+      group.add(h);
+    };
+    const mugZ = [sz0 + 0.22, sz0 + 0.5, sz0 + 0.8];
+    mug(mugDefs[0], mugZ[0], topY);
+    mug(mugDefs[1], mugZ[1], topY);
+    mug(mugDefs[0], mugZ[2], topY);
+    // Stack of two mugs behind? keep single row plus one inverted stack beside.
+    const stackZ = sz1 - 0.22;
+    mug(mugDefs[1], stackZ, topY);
+    mug(mugDefs[0], stackZ, topY + 0.136);
+    const mugLab = track(placardTexture("CLEAN SHEET MUGS", "Matte ceramic \u00b7 0 GA"));
+    const ml = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.087), flat(mugLab));
+    ml.rotation.y = -Math.PI / 2;
+    ml.rotation.x = -0.0;
+    ml.position.set(xFront - 0.002, topY - 0.0, zc);
+    void ml;
+    itemHit(
+      "Clean Sheet Mugs",
+      "Matte cream and terracotta ceramic coffee mugs lettered CLEAN SHEET and 0 GA \u2014 a keeper's morning cup.",
+      xFront - 0.05, L, topY, topY + 0.25, sz0, sz1,
+    );
+
+    // Lower shelf: mini replica match balls on carved walnut ring stands, plus folded knit scarves.
+    const ballDefs = [
+      { base: "#f4f1ea", panel: "#1e1a17", accent: "#b8914a", label: "1999" },
+      { base: "#f4f1ea", panel: "#2f3e5c", accent: "#c4551a", label: "2011" },
+      { base: "#f1e2c4", panel: "#b5694a", accent: "#2f3e5c", label: "2015" },
+      { base: "#f4f1ea", panel: "#6b3fa0", accent: "#1f8f8a", label: "2019" },
+    ];
+    const br = 0.082;
+    ballDefs.forEach((bd, i) => {
+      const z = sz0 + 0.17 + i * 0.25;
+      // Carved walnut ring stand: round foot and a cupped ring.
+      P.add(new THREE.CylinderGeometry(0.052, 0.058, 0.012, 20), C.walnut, xm, midY + 0.006, z);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.009, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(xm, midY + 0.02, z);
+      group.add(ring);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 28, 18), new THREE.MeshStandardMaterial({ map: track(matchBallTexture(bd.base, bd.panel, bd.accent, bd.label)), roughness: 0.5 }));
+      ball.position.set(xm, midY + 0.026 + br * 0.86, z);
+      ball.rotation.y = 0.6 + i * 0.9;
+      group.add(ball);
+    });
+    // Folded knit scarves stacked at the right end: striped terracotta/navy/cream/brass.
+    const scarfZ = sz1 - 0.2;
+    const scarfCols = [0xb5694a, 0x2f3e5c, 0xefe4cf, 0xb8914a];
+    scarfCols.forEach((c, k) => {
+      const yy = midY + k * 0.024;
+      P.box(c, xm - 0.075, yy, scarfZ - 0.14, 0.16, 0.022, 0.28);
+      // Folded-over end band in a contrasting stripe.
+      P.box(scarfCols[(k + 2) % 4], xm - 0.077, yy, scarfZ + 0.08, 0.164, 0.0225, 0.05);
+      // Knit ribbing hinted by thin darker lines on the shop-facing edge.
+      P.box(new THREE.Color(c).multiplyScalar(0.8).getHex(), xm - 0.0765, yy + 0.009, scarfZ - 0.14, 0.002, 0.003, 0.22);
+    });
+    // Twisted fringe hanging over the front edge of the shelf from the bottom scarf.
+    for (let f = 0; f < 9; f++) {
+      const zz = scarfZ - 0.13 + f * 0.032;
+      P.box(f % 2 ? 0xefe4cf : 0xb8914a, xFront - 0.004, midY - 0.07, zz, 0.006, 0.075, 0.012);
+    }
+    itemHit(
+      "Mini Match Balls & Knit Scarves",
+      "Desk-size replica match balls with classic panel patterns on carved walnut ring stands, beside neatly folded knit scarves in terracotta, navy, cream and brass.",
+      xFront - 0.05, L, midY, topY - 0.03, sz0, sz1,
     );
   }
 
