@@ -21,7 +21,7 @@ import * as THREE from "three";
 
 type Pt = { x: number; z: number };
 /** A point on the thread path: wall point, inward unit normal, arc length, base height. */
-type PathPt = { p: Pt; n: Pt; u: number; base: number };
+type PathPt = { p: Pt; n: Pt; u: number; base: number; s: number; ease: number };
 
 const RING_STEP = 0.42;
 const ROT_S = 57.6;
@@ -36,8 +36,22 @@ const START_S = 6.9;
  * 1999 plaque (s 26.9 + 0.75) at the mural's left edge, and resumes just past the
  * mural's right edge, before the "2000" letters (s ~35.7) and the 2000 plaque.
  */
-const ALCOVE_STOP_S = 27.8;
-const ALCOVE_RESUME_S = 35.5;
+/** The Golden Gloves mural (and its painted black band) spans s 27.75 .. 35.38; the portrait band now runs right up to both mural edges so the two bands join. */
+const ALCOVE_STOP_S = 27.75;
+const ALCOVE_RESUME_S = 35.38;
+
+/**
+ * Golden Gloves painted band, measured from art/gloves-backdrop.jpg (4096x1409 mapped to y 0.16..3.68):
+ * black body from image row 876 (y 1.4916) to row 1034 (y 1.0968), with brass trim just outside each edge.
+ */
+const GG_TOP = 1.4916;
+const GG_BOTTOM = 1.0968;
+const GG_CENTER = (GG_TOP + GG_BOTTOM) / 2;
+const GG_H = GG_TOP - GG_BOTTOM;
+/** Brass trim thickness on the mural band (~6 px). */
+const GG_BRASS = 0.015;
+/** Distance (in s) over which the portrait band eases from its own wave/height into the Golden Gloves band. */
+const EASE_LEN = 3.2;
 
 /** Thin slab depths (front faces), metres proud of the wall. */
 const BAND_BACK = 0.0166;
@@ -128,7 +142,7 @@ function segNormal(rings: number[], k: number): Pt {
 /** Build the full thread path (corridor left wall -> jamb -> rotunda wall). */
 function buildPath(): PathPt[][] {
   const rings = ringList();
-  const out: { p: Pt; n: Pt; base: number }[] = [];
+  const out: { p: Pt; n: Pt; base: number; s: number }[] = [];
 
   // --- Corridor left wall, on the built polyline. ---
   // Ring index range covering START_S .. ROT_S.
@@ -145,7 +159,7 @@ function buildPath(): PathPt[][] {
       const cos = (sum.x / ml) * n.x + (sum.z / ml) * n.z || 1;
       n = { x: sum.x / ml / cos, z: sum.z / ml / cos };
     }
-    out.push({ p: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, n, base: CARD_Y_HALL });
+    out.push({ p: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, n, base: CARD_Y_HALL, s: rings[k] + (rings[k + 1] - rings[k]) * t });
   };
   const pushAt = (s: number) => {
     let k = 0;
@@ -213,6 +227,7 @@ function buildPath(): PathPt[][] {
         p: { x: jambA.x + (jambB.x - jambA.x) * q, z: jambA.z + (jambB.z - jambA.z) * q },
         n,
         base: CARD_Y_HALL + (CARD_Y_ROTUNDA - CARD_Y_HALL) * q,
+        s: ROT_S + 1,
       });
     }
   }
@@ -225,7 +240,7 @@ function buildPath(): PathPt[][] {
       const th = -door + (endTh + door) * (j / m);
       const p = at(th, ROT_R);
       const n = norm({ x: C.x - p.x, z: C.z - p.z });
-      out.push({ p, n, base: CARD_Y_ROTUNDA });
+      out.push({ p, n, base: CARD_Y_ROTUNDA, s: ROT_S + 1 });
     }
   }
 
@@ -236,11 +251,19 @@ function buildPath(): PathPt[][] {
     let u = 0;
     for (let i = a; i < b; i++) {
       if (i > a) u += Math.hypot(out[i].p.x - out[i - 1].p.x, out[i].p.z - out[i - 1].p.z);
-      path.push({ ...out[i], u });
+      path.push({ ...out[i], u, ease: junctionEase(out[i].s) });
     }
     paths.push(path);
   }
   return paths;
+}
+
+/** 0 away from the Golden Gloves alcove, 1 exactly at either mural edge. */
+function junctionEase(sv: number): number {
+  if (sv > ROT_S + 0.5) return 0;
+  const d = sv <= (ALCOVE_STOP_S + ALCOVE_RESUME_S) / 2 ? ALCOVE_STOP_S - sv : sv - ALCOVE_RESUME_S;
+  if (d >= EASE_LEN) return 0;
+  return smoothstep(1 - Math.max(0, d) / EASE_LEN);
 }
 
 function wave(u: number): number {
@@ -259,8 +282,7 @@ function slab(
   path: PathPt[],
   back: number,
   front: number,
-  halfH: number,
-  shift: number,
+  profile: (q: PathPt) => { c: number; h: number },
   face: THREE.Color,
   edge: THREE.Color,
 ): THREE.BufferGeometry {
@@ -269,8 +291,7 @@ function slab(
   const idx: number[] = [];
   // per station: 0 front-top, 1 front-bottom, 2 back-top, 3 back-bottom
   path.forEach((q) => {
-    const c = q.base + wave(q.u) + shift;
-    const h = halfH;
+    const { c, h } = profile(q);
     const fx = q.p.x + q.n.x * front;
     const fz = q.p.z + q.n.z * front;
     const bx = q.p.x + q.n.x * back;
@@ -334,20 +355,57 @@ export function placePortraitThread(scene: THREE.Scene): THREE.Group {
   const paths = buildPath();
   const mat = () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  // Band centre and half-height: own gentle wave at BAND_H, easing into the Golden Gloves band at both mural edges.
+  const bandProfile = (q: PathPt) => {
+    const own = q.base + wave(q.u);
+    const c = lerp(own, GG_CENTER, q.ease);
+    const h = lerp(BAND_H, GG_H, q.ease) / 2;
+    return { c, h };
+  };
+  const bandTop = (q: PathPt) => {
+    const { c, h } = bandProfile(q);
+    return c + h;
+  };
+  const bandBottom = (q: PathPt) => {
+    const { c, h } = bandProfile(q);
+    return c - h;
+  };
+
   // Main flat charcoal / espresso-black band.
   const band = new THREE.Mesh(
-    mergeGeometries(paths.map((path) => slab(path, BAND_BACK, BAND_FRONT, BAND_H / 2, 0, new THREE.Color(CHARCOAL), new THREE.Color(CHARCOAL_EDGE)))),
+    mergeGeometries(paths.map((path) => slab(path, BAND_BACK, BAND_FRONT, bandProfile, new THREE.Color(CHARCOAL), new THREE.Color(CHARCOAL_EDGE)))),
     mat(),
   );
   band.name = "portraitThreadBand";
-  // Razor-thin brushed-brass hairline inset below the top edge.
+  // Razor-thin brushed-brass hairline inset below the top edge; near the alcove it slides up onto the
+  // top edge and thickens to match the Golden Gloves band's top brass trim.
   const brass = new THREE.Color(BRASS_HAIRLINE);
+  const topHair = (q: PathPt) => {
+    const top = bandTop(q);
+    const inset = lerp(HAIRLINE_INSET, 0, q.ease);
+    const hh = lerp(HAIRLINE_H, GG_BRASS, q.ease) / 2;
+    // at the junction the trim sits just above the black top edge, like the mural's brass
+    const c = lerp(top - inset, top + hh, q.ease);
+    return { c, h: hh };
+  };
   const hairline = new THREE.Mesh(
-    mergeGeometries(paths.map((path) => slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, HAIRLINE_H / 2, BAND_H / 2 - HAIRLINE_INSET, brass, brass))),
+    mergeGeometries(paths.map((path) => slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, topHair, brass, brass))),
     mat(),
   );
   hairline.name = "portraitThreadHairline";
-  group.add(band, hairline);
+  // Bottom brass trim that fades in toward the alcove, matching the Golden Gloves band's lower brass edge.
+  const botHair = (q: PathPt) => {
+    const hh = (GG_BRASS / 2) * q.ease;
+    return { c: bandBottom(q) - hh, h: Math.max(hh, 1e-4) };
+  };
+  const hairlineBottom = new THREE.Mesh(
+    mergeGeometries(paths.map((path) => slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, botHair, brass, brass))),
+    mat(),
+  );
+  hairlineBottom.name = "portraitThreadHairlineBottom";
+  group.add(band, hairline, hairlineBottom);
+
   scene.add(group);
   return group;
 }
