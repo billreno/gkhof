@@ -1207,14 +1207,16 @@ function placeCards(
       if (!era) continue;
       // Dimensional vertical lettering on the wall just before the first card of the era.
       // PIONEERS stands well back from Annie Hastie's card (wider breathing room), still clear of the Museum Shop.
-      const fs = frameAt(card.year === 1990 ? card.s - 1.08 : card.s - 1.2);
-      const fo = wallOutward(fs, card.side);
-      const fh = card.side === 1 ? fs.hL : fs.hR;
+      const es = card.year === 1990 ? card.s - 1.08 : card.s - 1.2;
+      // Sit flush on the wall itself: where the lobby narrows (PIONEERS) and around the
+      // statue alcove (2000) the wall runs at an angle to the path, so use the wall's own
+      // tangent / inward normal at this s instead of the path normal.
+      const wf = wallSurfaceFrame(es, card.side);
       placeEraLetters(
         scene,
         era.era === "1990s" ? "PIONEERS" : eraLabel(era.era).toUpperCase().replace(/S$/, ""),
-        { x: fs.x + fo.x * (fh - 0.05), z: fs.z + fo.z * (fh - 0.05) },
-        Math.atan2(-fo.x, -fo.z),
+        { x: wf.p.x + wf.nx * ERA_LETTER_RELIEF, z: wf.p.z + wf.nz * ERA_LETTER_RELIEF },
+        Math.atan2(wf.nx, wf.nz),
         // "2000" is only four digits, so hanging it from the same top as the tall
         // PIONEERS stack left it riding high near the ceiling. Drop it so the stack
         // centres on the portraits (about eye level).
@@ -1225,6 +1227,37 @@ function placeCards(
     }
   }
 }
+
+/**
+ * Point on the wall surface at path position s on one side, plus the wall's inward unit
+ * normal, derived from the wall line itself (neighbouring wall points) rather than the
+ * path normal. On straight stretches the two agree; where the wall width changes
+ * (lobby funnel, statue alcove) the wall is angled relative to the path.
+ */
+function wallSurfaceFrame(s: number, side: 1 | -1): { p: Pt; nx: number; nz: number } {
+  const wallAt = (q: number): Pt => {
+    const f = frameAt(q);
+    return side === 1 ? f.left : f.right;
+  };
+  const a = wallAt(s - 0.06);
+  const b = wallAt(s + 0.06);
+  let tx = b.x - a.x;
+  let tz = b.z - a.z;
+  const tl = Math.hypot(tx, tz) || 1;
+  tx /= tl;
+  tz /= tl;
+  let nx = -tz;
+  let nz = tx;
+  const p = wallAt(s);
+  const c = frameAt(s);
+  if (nx * (c.x - p.x) + nz * (c.z - p.z) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  return { p, nx, nz };
+}
+/** Gap between the wall surface and the era-letter group origin (letters sit 12 mm further out). */
+const ERA_LETTER_RELIEF = 0.004;
 
 function wallOutward(frame: Frame, side: 1 | -1): Pt {
   return { x: frame.lx * side, z: frame.lz * side };
@@ -2188,17 +2221,111 @@ function placeFoundationsScreen(
     return { x: cx + nx * 0.06, z: cz + nz * 0.06 };
   };
 
-  const foundations = mount(
-    PAIR,
+  // Foundations of the Game now opens the gallery: on the left lobby wall between the
+  // Museum Shop front and the PIONEERS lettering (see placeFoundationsLobby).
+  void PAIR;
+  const foundations = placeFoundationsLobby(
+    scene,
+    pickables,
+    garbage,
+    trackGeo,
+    trackMat,
     drawScreen(["FOUNDATIONS", "OF THE GAME"], "INTERACTIVE \u00b7 HISTORY", ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game"], "Touch the screen to explore"),
     "foundations",
   );
+  // Women's Int'l Soccer is centred on the cove wall spot the pair used to share.
   mount(
-    -PAIR,
+    0,
     drawScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"], "Touch the screen to explore"),
     "intlSoccer",
   );
   return foundations;
+}
+
+/**
+ * "Foundations of the Game" at the very beginning of the gallery walk: a wall-mounted
+ * interactive screen on the left lobby wall, between the end of the Museum Shop front
+ * (s = SHOP_S1) and the PIONEERS lettering, so visitors meet it before Pioneers.
+ * Sized to the same aspect as the cove screens and fitted to the wall stretch with
+ * clear space on both sides; aligned to the wall's own tangent / normal.
+ */
+const FOUNDATIONS_LOBBY_W = 1.16;
+const PIONEERS_S = FIRST_CARD_S - 1.08;
+function placeFoundationsLobby(
+  scene: THREE.Scene,
+  pickables: THREE.Object3D[],
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  tex: THREE.CanvasTexture,
+  exhibit: string,
+): Pt {
+  const sw = FOUNDATIONS_LOBBY_W;
+  const sh = sw * (2.25 / 1.55);
+  const cy = 1.66;
+  const outer = sw + 0.16; // dark frame back width
+  // Wall arc length along the left wall.
+  const arcTo = (s: number) => {
+    let a = 0;
+    let prev = frameAt(0).left;
+    for (let q = 0.02; q <= s + 1e-9; q += 0.02) {
+      const p = frameAt(q).left;
+      a += Math.hypot(p.x - prev.x, p.z - prev.z);
+      prev = p;
+    }
+    return a;
+  };
+  const sAtArcLen = (target: number) => {
+    let lo = 0;
+    let hi = 12;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (arcTo(mid) < target) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  // From just past the shop front's end jamb to just before the PIONEERS letters.
+  const from = arcTo(SHOP_S1) + 0.1;
+  const to = arcTo(PIONEERS_S) - 0.22;
+  const centreArc = (from + to) / 2;
+  void outer;
+  const s = sAtArcLen(centreArc);
+  const wf = wallSurfaceFrame(s, 1);
+  const nx = wf.nx;
+  const nz = wf.nz;
+  const yaw = Math.atan2(nx, nz);
+
+  const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x1f1a17 }));
+  const trim = trackMat(new THREE.MeshBasicMaterial({ color: 0xb08a3e }));
+  const shadowTex = softShadowTexture();
+  garbage.maps.add(shadowTex);
+  const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  garbage.maps.add(tex);
+  tex.anisotropy = 4;
+  const put = (mesh: THREE.Mesh, off: number, y: number) => {
+    mesh.position.set(wf.p.x + nx * off, y, wf.p.z + nz * off);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+    return mesh;
+  };
+  const sh0 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw + 0.5, sh + 0.5)), shadowMat);
+  put(sh0, 0.012, cy - 0.04);
+  sh0.raycast = () => {};
+  const frameBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.16, sh + 0.16, 0.05)), dark);
+  put(frameBack, 0.03, cy);
+  const brass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.04, sh + 0.04, 0.012)), trim);
+  put(brass, 0.058, cy);
+  brass.raycast = () => {};
+  const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.012, sh + 0.012, 0.008)), dark);
+  put(bezel, 0.064, cy);
+  const screen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw, sh)), trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+  put(screen, 0.07, cy);
+  for (const m of [screen, frameBack, bezel]) {
+    m.userData.exhibit = exhibit;
+    pickables.push(m);
+  }
+  return { x: wf.p.x + nx * 0.06, z: wf.p.z + nz * 0.06 };
 }
 
 function hangSign(

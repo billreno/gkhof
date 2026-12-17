@@ -667,11 +667,12 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     stop(at(12.5, 1.0), portraitL(12.5), 6),
     W(at(6.5, 1.4)),
   ]);
-  // Route 4: cove loop with foundations
+  // Route 4: cove loop (stars, map)
   R.push([
     W(at(38.5, -0.6)),
     W(coveMouth),
-    stop({ x: coveMidPt.x + (d.spots.foundations.x - coveMidPt.x) * 0.45, z: coveMidPt.z + (d.spots.foundations.z - coveMidPt.z) * 0.45 }, d.spots.foundations, 7),
+    // Foundations of the Game moved to the lobby entrance, so this cove stop now faces the map wall.
+    stop(coveMidPt, d.spots.map, 7),
     stop(coveDeep, d.spots.map, 6),
     stop({ x: coveMidPt.x + (d.spots.stars.x - coveMidPt.x) * 0.5, z: coveMidPt.z + (d.spots.stars.z - coveMidPt.z) * 0.5 }, d.spots.stars, 7),
     W(coveMouth),
