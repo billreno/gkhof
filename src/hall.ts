@@ -1108,14 +1108,16 @@ const CEILING_COLOR = 0xf6f1e7;
 const WALL_TONES = {
   /** Entrance & Pioneers lobby: warm sandstone / toasted linen. */
   lobby: 0xe3d5be,
-  /** Golden Gloves alcove, 2000s portraits and the rotunda: rich muted terracotta (Option 1 earth tones). */
-  gloves: 0x9e543e,
-  /** Iconic Moments / top saves wall: deep architectural slate. */
-  moments: 0x3d4a54,
-  /** Map cove (map, Foundations, Int'l Soccer, College book, Today's Stars): warm olive / sage. */
-  cove: 0x59634b,
-  /** Champions wall: warm taupe. */
-  champions: 0x8f7e6a,
+  /** Golden Gloves alcove & 2000s hallway: light sun-washed linen / travertine-ochre. */
+  gloves: 0xd6c7b0,
+  /** Rotunda (round room): its own lighter, sun-washed terracotta / warm sienna clay. */
+  rotunda: 0xbe7c65,
+  /** Iconic Moments / top saves wall: muted warm slate-stone. */
+  moments: 0x6c7a85,
+  /** Map cove (map, Int'l Soccer, College book, Today's Stars): warm sun-washed sage-olive. */
+  cove: 0x8a937b,
+  /** Champions wall: warm limestone-taupe. */
+  champions: 0xb3a492,
 } as const;
 
 /** Wall tone for a main-hall wall segment on one side at path position s. */
@@ -1513,7 +1515,7 @@ function placeRotunda(
       const b = at(t1, ROT_R, CEILING - 0.02);
       pushQuad(jw, jwIdx, a, b, { ...b, y: ROT_H }, { ...a, y: ROT_H });
     }
-    const hm = trackMat(applyWallPlaster(new THREE.MeshBasicMaterial({ color: WALL_TONES.gloves, side: THREE.DoubleSide })));
+    const hm = trackMat(applyWallPlaster(new THREE.MeshBasicMaterial({ color: WALL_TONES.rotunda, side: THREE.DoubleSide })));
     for (const [pos, idx, m] of [[jw, jwIdx, hm], [jb, jbIdx, trackMat(new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }))]] as const) {
       const g = trackGeo(new THREE.BufferGeometry());
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -1521,7 +1523,7 @@ function placeRotunda(
       scene.add(new THREE.Mesh(g, m));
     }
   }
-  addMesh(scene, wall, wallIdx, WALL_TONES.gloves, trackGeo, trackMat, []);
+  addMesh(scene, wall, wallIdx, WALL_TONES.rotunda, trackGeo, trackMat, []);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
 
   // Floor: inlaid radial museum medallion (one textured disc, no stacked coplanar layers).
@@ -1901,10 +1903,10 @@ let teko: Font | null = null;
  * soft offset shadow and a small orange accent at the foot.
  * top is the top of the stack; the wall point faces into the room.
  */
-/** Era lettering tone: warm cream on the darker earth-tone section walls, dark bronze on light sandstone/taupe. */
+/** Era lettering tone in the main hall: dark bronze on the light sandstone, linen, taupe and sage walls; warm cream on the muted slate. */
 function eraLetterTone(side: 1 | -1, s: number): "dark" | "light" {
   const c = mainWallColor(side, s);
-  return c === WALL_TONES.gloves || c === WALL_TONES.moments || c === WALL_TONES.cove ? "light" : "dark";
+  return c === WALL_TONES.moments ? "light" : "dark";
 }
 
 /** Top of the 2000, 2010 and 2020 stacks: centres the four digits on the portrait centre line (about eye level). */
