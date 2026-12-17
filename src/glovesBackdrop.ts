@@ -61,13 +61,61 @@ function wallPoint(s: number, off: number): Pt {
   return { x: p.x + l.x * h, z: p.z + l.z * h };
 }
 
+/** hall.ts builds the main wall from straight segments between rings every RING_STEP. */
+const RING_STEP = 0.42;
+
+/** Inward unit normal of the built (polyline) wall segment k (rings k..k+1). */
+function segNormal(k: number): Pt {
+  const p0 = wallPoint(k * RING_STEP, 0);
+  const p1 = wallPoint((k + 1) * RING_STEP, 0);
+  const dx = p1.x - p0.x;
+  const dz = p1.z - p0.z;
+  const len = Math.hypot(dx, dz) || 1;
+  let nx = -dz / len;
+  let nz = dx / len;
+  const c = centerPath((k + 0.5) * RING_STEP);
+  if ((c.x - p0.x) * nx + (c.z - p0.z) * nz < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  return { x: nx, z: nz };
+}
+
+/**
+ * Point on the wall as actually built (straight segments between rings), moved
+ * OFFSET into the hall. Following the smooth curve instead let the flat wall
+ * segments poke through the mural as vertical stripes where the alcove bows most.
+ */
+function builtWallPoint(s: number): Pt {
+  const k = Math.floor(s / RING_STEP + 1e-9);
+  const t = s / RING_STEP - k;
+  const p0 = wallPoint(k * RING_STEP, 0);
+  const p1 = wallPoint((k + 1) * RING_STEP, 0);
+  let n = segNormal(k);
+  if (t < 1e-6) {
+    // On a ring vertex: miter between the two neighbouring segments.
+    const m = segNormal(k - 1);
+    const mx = n.x + m.x;
+    const mz = n.z + m.z;
+    const ml = Math.hypot(mx, mz) || 1;
+    const cos = (mx / ml) * n.x + (mz / ml) * n.z || 1;
+    n = { x: mx / ml / cos, z: mz / ml / cos };
+  }
+  return { x: p0.x + (p1.x - p0.x) * t + n.x * OFFSET, z: p0.z + (p1.z - p0.z) * t + n.z * OFFSET };
+}
+
 export function buildGlovesBackdrop(): THREE.Group {
   const group = new THREE.Group();
   group.name = "glovesBackdrop";
 
+  // Uniform samples plus every ring vertex, so the strip never cuts behind a wall corner.
   const N = Math.max(8, Math.ceil((S1 - S0) / 0.1));
-  const pts: Pt[] = [];
-  for (let i = 0; i <= N; i++) pts.push(wallPoint(S0 + ((S1 - S0) * i) / N, OFFSET));
+  const ss: number[] = [];
+  for (let i = 0; i <= N; i++) ss.push(S0 + ((S1 - S0) * i) / N);
+  for (let k = Math.ceil(S0 / RING_STEP); k * RING_STEP < S1; k++) ss.push(k * RING_STEP);
+  ss.sort((x, y) => x - y);
+  const uniq = ss.filter((v, i) => i === 0 || v - ss[i - 1] > 1e-4);
+  const pts: Pt[] = uniq.map((v) => builtWallPoint(v));
   const arcs = [0];
   for (let i = 1; i < pts.length; i++) {
     arcs.push(arcs[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));

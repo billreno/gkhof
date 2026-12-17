@@ -20,7 +20,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 export type ShopPt = { x: number; z: number };
 export interface GiftShopPlacement {
-  /** Two points on the back line (just in front of the hall wall). */
+  /** Two points on the hall wall line (the storefront's outer face sits here; the room is recessed behind it). */
   a: ShopPt;
   b: ShopPt;
   /** Unit normal pointing from the wall into the hall. */
@@ -32,13 +32,18 @@ export interface GiftShopPlacement {
 export interface GiftShop {
   group: THREE.Group;
   hitMesh: THREE.Mesh;
-  obstacle: { x: number; z: number; hx: number; hz: number; yaw: number };
+  /** Fixture footprints (shelves, counter, table, bin, rack, door leaf) for hall.ts hitObstacle. */
+  obstacles: { x: number; z: number; hx: number; hz: number; yaw: number }[];
+  /** True where a visitor may stand inside the shop (room floor + doorway). */
+  walkable: (x: number, z: number) => boolean;
   /** World point just in front of the door (for look targets). */
   front: ShopPt;
 }
 
-const DEPTH = 1.6;
-const FACADE_T = 0.12;
+const DEPTH = 3.4;
+const FACADE_T = 0.14;
+/** Raised interior floor: clears the hall floor polygon under the recess (no coplanar faces). */
+const FLOOR_Y = 0.014;
 const IN_D = DEPTH - FACADE_T; // inner face of the facade
 const IN_H = 2.92; // interior ceiling
 const FASCIA_Y0 = 2.6;
@@ -374,7 +379,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const origin = da <= db ? place.a : place.b;
   const L = Math.abs(db - da);
   const H = place.ceiling;
-  group.position.set(origin.x, 0, origin.z);
+  // The storefront's outer face lies on the wall line; the room is recessed DEPTH behind it.
+  group.position.set(origin.x - n.x * DEPTH, 0, origin.z - n.z * DEPTH);
   group.rotation.y = Math.atan2(n.x, n.z);
 
   const P = new Parts();
@@ -382,7 +388,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
   // Opening layout along the facade.
   const WIN0 = 0.3;
-  const DOOR1 = L - 0.3;
+  const DOOR1 = L - 0.32;
   const DOOR0 = DOOR1 - 1.1;
   const WIN1 = DOOR0 - 0.34;
   const SILL = 0.55;
@@ -409,13 +415,13 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   shell.add(ceil);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_D), new THREE.MeshBasicMaterial({ color: 0xb88a5a }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(L / 2, 0.006, IN_D / 2);
+  floor.position.set(L / 2, FLOOR_Y, IN_D / 2);
   shell.add(floor);
   // Plank seams on the interior floor.
-  for (let i = 1; i < 8; i++) P.box(0x9c7348, 0.02, 0.007, (IN_D / 8) * i, L - 0.04, 0.002, 0.006);
+  for (let i = 1; i < 14; i++) P.box(0x9c7348, 0.02, FLOOR_Y, (IN_D / 14) * i, L - 0.04, 0.002, 0.006);
   // Warm light strips along the interior ceiling.
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff1d2 });
-  for (const lz of [0.35, IN_D - 0.3]) {
+  for (const lz of [0.35, IN_D / 2, IN_D - 0.3]) {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.4, 0.05), lightMat);
     strip.rotation.x = Math.PI / 2;
     strip.position.set(L / 2, IN_H - 0.004, lz);
@@ -435,26 +441,29 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   fb(0, L, FASCIA_Y0, FASCIA_Y1, C.walnutDark);
   fb(0, L, FASCIA_Y1, H - 0.005);
   // Side returns back to the hall wall, full height.
-  for (const sx of [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH);
+  for (const sx of [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH - T);
   // Walnut base skirting along the facade and returns.
-  P.box(C.walnut, -0.07, 0, DEPTH, WIN0 + 0.07, 0.16, 0.015);
-  P.box(C.walnut, WIN1, 0, DEPTH, DOOR0 - WIN1, 0.16, 0.015);
-  P.box(C.walnut, DOOR1, 0, DEPTH, L - DOOR1 + 0.07, 0.16, 0.015);
-  P.box(C.walnut, WIN0, 0, DEPTH, WIN1 - WIN0, 0.16, 0.015);
+  // (non-overlapping runs: no coplanar faces)
+  P.box(C.walnut, 0, 0, DEPTH, DOOR0, 0.16, 0.015);
+  P.box(C.walnut, DOOR1, 0, DEPTH, L - DOOR1, 0.16, 0.015);
   // Trim frames around the window and door openings.
   const frame = (x0: number, x1: number, y0: number, y1: number, sill: boolean) => {
     const w = 0.07;
     const d = T + 0.04;
-    P.box(C.walnut, x0 - w, y0, fz - 0.02, w, y1 - y0 + w, d);
-    P.box(C.walnut, x1, y0, fz - 0.02, w, y1 - y0 + w, d);
-    P.box(C.walnut, x0 - w, y1, fz - 0.02, x1 - x0 + 2 * w, w, d);
-    if (sill) P.box(C.walnut, x0 - w - 0.03, y0 - 0.05, fz - 0.06, x1 - x0 + 2 * w + 0.06, 0.05, d + 0.1);
+    // Each trim piece stands e proud of the plaster reveal it covers, so no trim
+    // face is ever coplanar with a plaster face (that caused the sill/jamb flicker).
+    const e = 0.006;
+    const yb = sill ? y0 + e : y0;
+    P.box(C.walnut, x0 - w, yb, fz - 0.02, w + e, y1 - yb + w, d);
+    P.box(C.walnut, x1 - e, yb, fz - 0.02, w + e, y1 - yb + w, d);
+    P.box(C.walnut, x0 - w - 0.002, y1 - e, fz - 0.024, x1 - x0 + 2 * w + 0.004, w + e, d + 0.008);
+    if (sill) P.box(C.walnut, x0 - w - 0.03, y0 - 0.05, fz - 0.06, x1 - x0 + 2 * w + 0.06, 0.05 + e - 0.001, d + 0.1);
   };
   frame(WIN0, WIN1, SILL, WIN_TOP, true);
   frame(DOOR0, DOOR1, 0, DOOR_TOP, false);
   // Window mullion and brass threshold.
   P.box(C.walnut, (WIN0 + WIN1) / 2 - 0.02, SILL, fz + T / 2 - 0.02, 0.04, WIN_TOP - SILL, 0.04);
-  P.box(C.brass, DOOR0, 0, fz - 0.02, DOOR1 - DOOR0, 0.012, T + 0.06);
+  P.box(C.brass, DOOR0 + 0.004, 0, fz - 0.03, DOOR1 - DOOR0 - 0.008, FLOOR_Y + 0.008, T + 0.06);
   // Brass sign brackets on the fascia ends.
   P.box(C.brass, 0.12, FASCIA_Y0 + 0.08, DEPTH, 0.03, FASCIA_Y1 - FASCIA_Y0 - 0.16, 0.02);
   P.box(C.brass, L - 0.15, FASCIA_Y0 + 0.08, DEPTH, 0.03, FASCIA_Y1 - FASCIA_Y0 - 0.16, 0.02);
@@ -472,8 +481,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const DW = DOOR1 - DOOR0 - 0.02;
     const DH = DOOR_TOP - 0.02;
     const door = new THREE.Group();
-    door.position.set(DOOR1 - 0.01, 0.01, fz + 0.02);
-    door.rotation.y = -1.38; // swung in toward the right side wall
+    door.position.set(DOOR1 - 0.01, FLOOR_Y + 0.01, fz + 0.02);
+    door.rotation.y = -Math.PI / 2 + 0.02; // swung fully open, square to the storefront, clear of the doorway
     const D = new Parts();
     const st = 0.09;
     D.box(C.walnut, -DW, 0, -0.045, DW, 0.26, 0.045);
@@ -491,7 +500,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     door.add(dg);
     // Doorstop wedge on the floor by the leaf.
     group.add(door);
-    P.box(C.espresso, DOOR1 - 0.18, 0, fz - 1.02, 0.08, 0.035, 0.12);
+    P.box(C.espresso, DOOR1 + 0.07, 0, fz - 1.16, 0.08, FLOOR_Y + 0.035, 0.12);
   }
 
   // ---- Fixtures: back-wall shelving (walnut uprights, oak boards) ----
@@ -570,8 +579,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
   // ---- Mini ball bin (wooden crate) on the floor behind the counter ----
   {
-    const bx0 = WIN0 + 0.08;
-    const bz0 = 0.48;
+    // Against the left side wall, mid-room, leaving a clear aisle to the table.
+    const bx0 = 0.1;
+    const bz0 = 1.32;
     const bw = 0.62;
     const bd = 0.44;
     const bh = 0.42;
@@ -595,10 +605,11 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
   // ---- Display table in the middle ----
   {
-    const tx0 = WIN0 + 1.05;
-    const tx1 = Math.min(DOOR0 - 0.05, tx0 + 0.95);
-    const tz0 = 0.6;
-    const tz1 = 1.05;
+    // Free-standing in the middle of the room with walk-around aisles on every side.
+    const tx0 = L / 2 - 0.5;
+    const tx1 = L / 2 + 0.5;
+    const tz0 = 1.28;
+    const tz1 = 1.84;
     const th = 0.74;
     P.box(C.walnut, tx0, th - 0.04, tz0, tx1 - tx0, 0.04, tz1 - tz0);
     for (const lx of [tx0 + 0.03, tx1 - 0.07]) for (const lz of [tz0 + 0.03, tz1 - 0.07]) P.box(C.walnutDark, lx, 0, lz, 0.04, th - 0.04, 0.04);
@@ -619,8 +630,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   }
 
   // ---- Postcard spinner rack, beside the doorway ----
-  const pcx = DOOR0 + 0.28;
-  const pcz = 0.62;
+  const pcx = Math.min(DOOR0 - 0.45, WIN0 + 1.42);
+  const pcz = IN_D - 0.5;
   P.add(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 16), C.walnutDark, pcx, 0.015, pcz);
   P.add(new THREE.CylinderGeometry(0.012, 0.012, 1.5, 8), C.brass, pcx, 0.78, pcz);
   P.add(new THREE.SphereGeometry(0.025, 10, 8), C.brass, pcx, 1.55, pcz);
@@ -648,6 +659,49 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const pcMesh = new THREE.Mesh(mergeGeometries(pcGeos, false)!, pcMat);
   for (const g of pcGeos) g.dispose();
   group.add(pcMesh);
+
+  // ---- Hanging tee rack on the right side wall (clear of the open door leaf) ----
+  const TEE_Z0 = 0.55;
+  const TEE_Z1 = Math.min(IN_D - 1.35, 2.0);
+  {
+    const rx = L - 0.1;
+    P.box(C.walnut, L - 0.05, 1.86, TEE_Z0 - 0.05, 0.05, 0.05, 0.04);
+    P.box(C.walnut, L - 0.05, 1.86, TEE_Z1, 0.05, 0.05, 0.04);
+    P.box(C.brass, rx - 0.012, 1.88, TEE_Z0 - 0.05, 0.024, 0.024, TEE_Z1 - TEE_Z0 + 0.09);
+    P.box(C.brass, rx - 0.012 + 0.024, 1.89, TEE_Z0 - 0.05, L - 0.05 - rx - 0.012, 0.012, 0.012);
+    P.box(C.brass, rx - 0.012 + 0.024, 1.89, TEE_Z1 + 0.026, L - 0.05 - rx - 0.012, 0.012, 0.012);
+    const teeCols = [C.orange, C.cream, C.navy, C.sage, C.espresso, C.mustard, C.plum];
+    const nT = Math.max(2, Math.floor((TEE_Z1 - TEE_Z0) / 0.5));
+    for (let i = 0; i < nT; i++) {
+      const tz = TEE_Z0 + 0.3 + (i * (TEE_Z1 - TEE_Z0 - 0.6)) / Math.max(1, nT - 1);
+      const col = teeCols[i % teeCols.length];
+      // Tee hung face-out toward the aisle: body, sleeves, collar trim, hanger hook.
+      P.box(col, rx - 0.012, 1.2, tz - 0.22, 0.024, 0.56, 0.44);
+      P.box(col, rx - 0.011, 1.58, tz - 0.3, 0.022, 0.16, 0.6);
+      P.box(col === C.cream ? C.orange : C.cream, rx - 0.016, 1.735, tz - 0.07, 0.026, 0.02, 0.14);
+      P.box(C.brass, rx - 0.004, 1.755, tz - 0.004, 0.008, 0.13, 0.008);
+    }
+  }
+
+  // ---- Enamel pin board on the left side wall, above the ball bin ----
+  {
+    const pz0 = 1.25;
+    const pz1 = 2.15;
+    const py0 = 1.18;
+    const py1 = 1.84;
+    P.box(C.walnut, 0.01, py0 - 0.04, pz0 - 0.04, 0.035, py1 - py0 + 0.08, pz1 - pz0 + 0.08);
+    P.box(0xb08a62, 0.045, py0, pz0, 0.012, py1 - py0, pz1 - pz0);
+    const pinCols = [C.orange, C.navy, C.sage, C.cream, C.plum, C.mustard, C.espresso, C.brass];
+    let k = 0;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 6; col++) {
+        const zz = pz0 + 0.09 + col * ((pz1 - pz0 - 0.18) / 5) + (row % 2 ? 0.035 : 0);
+        const yy = py0 + 0.1 + row * ((py1 - py0 - 0.2) / 3);
+        P.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 14), pinCols[k++ % pinCols.length], 0.063, yy, zz, 0, 0, Math.PI / 2);
+        P.add(new THREE.CylinderGeometry(0.017, 0.017, 0.004, 12), C.brass, 0.0705, yy, zz, 0, 0, Math.PI / 2);
+      }
+    }
+  }
 
   // ---- Mugs (textured bodies merged into one mesh; handles in the solid mesh) ----
   const mugTex = mugTexture();
@@ -689,7 +743,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   // Warm light spilling from the open door onto the hall floor.
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.5), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false }));
   glow.rotation.x = -Math.PI / 2;
-  glow.position.set((DOOR0 + DOOR1) / 2, 0.012, DEPTH + 0.55);
+  glow.position.set((DOOR0 + DOOR1) / 2, 0.012, DEPTH + 0.8);
   group.add(glow);
 
   group.add(P.build(solid));
@@ -701,14 +755,43 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   group.add(hitMesh);
 
   group.updateMatrixWorld(true);
-  const centre = new THREE.Vector3(L / 2, 0, DEPTH / 2).applyMatrix4(group.matrixWorld);
   const frontV = new THREE.Vector3((DOOR0 + DOOR1) / 2, 0, DEPTH + 0.8).applyMatrix4(group.matrixWorld);
   // hall.ts hitObstacle: local x = dx*cos(yaw) - dz*sin(yaw) must run along the facade (rx, rz).
   const yaw = Math.atan2(-rz, rx);
+  const ox = group.position.x;
+  const oz = group.position.z;
+  const toWorld = (lx: number, lz: number) => ({ x: ox + rx * lx + n.x * lz, z: oz + rz * lx + n.z * lz });
+  const box = (x0: number, x1: number, z0: number, z1: number) => {
+    const c = toWorld((x0 + x1) / 2, (z0 + z1) / 2);
+    return { x: c.x, z: c.z, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, yaw };
+  };
+  const obstacles = [
+    box(SH0 - 0.02, SH1 + 0.02, 0, SH_D + 0.04), // back-wall shelving
+    box(cx0 - 0.03, cx1 + 0.03, cz0 - 0.03, cz1 + 0.03), // glass counter
+    box(L / 2 - 0.52, L / 2 + 0.52, 1.26, 1.86), // display table
+    box(0.08, 0.74, 1.3, 1.78), // ball bin
+    box(pcx - 0.17, pcx + 0.17, pcz - 0.17, pcz + 0.17), // postcard spinner
+    box(L - 0.2, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06), // tee rack
+    box(DOOR1 - 0.04, DOOR1 + 0.08, IN_D - (DOOR1 - DOOR0) - 0.02, IN_D), // open door leaf
+  ];
+  const R = 0.32;
+  const DOOR_IN0 = DOOR0 + 0.22;
+  const DOOR_IN1 = DOOR1 - 0.22;
+  const walkable = (x: number, z: number) => {
+    const dx = x - ox;
+    const dz = z - oz;
+    const lx = dx * rx + dz * rz;
+    const lz = dx * n.x + dz * n.z;
+    // Room floor, kept a body-width off every wall.
+    if (lx > R && lx < L - R && lz > R && lz < IN_D - R) return true;
+    // The doorway, joining the room to the lobby walkway.
+    return lx > DOOR_IN0 && lx < DOOR_IN1 && lz > IN_D - R - 0.12 && lz < DEPTH + 1.2;
+  };
   return {
     group,
     hitMesh,
-    obstacle: { x: centre.x, z: centre.z, hx: L / 2 + 0.03, hz: DEPTH / 2, yaw },
+    obstacles,
+    walkable,
     front: { x: frontV.x, z: frontV.z },
   };
 
@@ -737,7 +820,7 @@ export function showGiftShopToast(host: HTMLElement): void {
     el = document.createElement("div");
     el.className = "shop-toast";
     el.setAttribute("role", "status");
-    el.innerHTML = "<b>Museum Shop</b><span>Souvenir gloves, scarves, mugs and keeper history books \u2014 opening soon!</span>";
+    el.innerHTML = "<b>Museum Shop</b><span>Souvenir gloves, scarves, mugs and keeper history books \u2014 step inside and browse!</span>";
     host.append(el);
   }
   const node = el;

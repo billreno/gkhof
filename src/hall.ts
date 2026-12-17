@@ -526,7 +526,7 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => insideAny(corridors, x, z) && !hitObstacle(obstacles, x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z)) && !hitObstacle(obstacles, x, z);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1085,7 +1085,7 @@ function addRibbon(
     pushQuad(floor, floorIdx, at(a.left, 0), at(a.right, 0), at(b.right, 0), at(b.left, 0));
     pushQuad(ceil, ceilIdx, at(a.left, CEILING), at(b.left, CEILING), at(b.right, CEILING), at(a.right, CEILING));
     const mid = (a.s + b.s) / 2;
-    const openL = capEnds && mouthOpen(1, mid);
+    const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid));
     const openR = capEnds && mouthOpen(-1, mid);
     if (!openL) {
       band(wall, wallIdx, base, baseIdx, a.left, b.left);
@@ -1193,7 +1193,8 @@ function placeCards(
       const era = ERAS.find((item) => item.year === card.year);
       if (!era) continue;
       // Dimensional vertical lettering on the wall just before the first card of the era.
-      const fs = frameAt(card.year === 1990 ? card.s - 0.75 : card.s - 1.2);
+      // PIONEERS stands well back from Annie Hastie's card (wider breathing room), still clear of the Museum Shop.
+      const fs = frameAt(card.year === 1990 ? card.s - 1.08 : card.s - 1.2);
       const fo = wallOutward(fs, card.side);
       const fh = card.side === 1 ? fs.hL : fs.hR;
       placeEraLetters(
@@ -1361,10 +1362,12 @@ function placeRotunda(
   addMesh(scene, wall, wallIdx, WALL_TONES.gloves, trackGeo, trackMat);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
 
-  // Floor disc.
+  // Floor: inlaid radial museum medallion (one textured disc, no stacked coplanar layers).
+  const floorTex = rotundaFloorTexture(ROT_R + 0.05);
+  floorTex.anisotropy = 8;
   const floor = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(ROT_R + 0.05, 96)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xd2ae72 })),
+    trackGeo(new THREE.CircleGeometry(ROT_R + 0.05, 128)),
+    trackMat(new THREE.MeshBasicMaterial({ map: floorTex })),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(C.x, 0.001, C.z);
@@ -1384,19 +1387,55 @@ function placeRotunda(
     const n = i * 2;
     ceilIdx.push(n, n + 1, n + 3, n, n + 3, n + 2);
   }
+  const RM = ROT_R + 0.05;
+  const ceilUv: number[] = [];
+  for (let i = 0; i < ceilPos.length; i += 3) ceilUv.push(0.5 + (ceilPos[i] - C.x) / (2 * RM), 0.5 + (ceilPos[i + 2] - C.z) / (2 * RM));
   const cg = trackGeo(new THREE.BufferGeometry());
   cg.setAttribute("position", new THREE.Float32BufferAttribute(ceilPos, 3));
+  cg.setAttribute("uv", new THREE.Float32BufferAttribute(ceilUv, 2));
   cg.setIndex(ceilIdx);
-  scene.add(new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ color: CEILING_COLOR, side: THREE.DoubleSide }))));
+  const ceilTex = rotundaCeilingTexture(RM, OC);
+  ceilTex.anisotropy = 8;
+  scene.add(new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ map: ceilTex, side: THREE.DoubleSide }))));
+  // Radial coffer ribs (matte espresso) and recessed perimeter / oculus ring mouldings.
+  {
+    const RIBS = 16;
+    const r0 = OC + 0.62;
+    const r1 = ROT_R - 0.12;
+    const ribGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.14, r1 - r0));
+    const ribMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x5b4332 }));
+    for (let i = 0; i < RIBS; i++) {
+      // Ribs sit on the gaps between the coffers painted in rotundaCeilingTexture:
+      // canvas angle a maps to world direction (cos a, -sin a) through the planar UVs.
+      const a = (i / RIBS) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dz = -Math.sin(a);
+      const rm = (r0 + r1) / 2;
+      const rib = new THREE.Mesh(ribGeo, ribMat);
+      rib.position.set(C.x + dx * rm, ROT_H - 0.075, C.z + dz * rm);
+      rib.rotation.y = Math.atan2(dx, dz);
+      scene.add(rib);
+    }
+    const moulding = (r: number, tube: number, y: number, color: number) => {
+      const t = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(r, tube, 8, 128)), trackMat(new THREE.MeshBasicMaterial({ color })));
+      t.rotation.x = Math.PI / 2;
+      t.position.set(C.x, y, C.z);
+      scene.add(t);
+    };
+    moulding(r0 - 0.02, 0.07, ROT_H - 0.08, 0x5b4332);
+    moulding(r0 - 0.02, 0.03, ROT_H - 0.17, 0x9a7a48);
+    moulding(ROT_R - 0.2, 0.09, ROT_H - 0.1, 0x5b4332);
+    moulding(ROT_R - 0.2, 0.03, ROT_H - 0.21, 0x9a7a48);
+  }
   // Oculus: bright sky disc above, with a slim dark rim and a soft light ring.
-  const sky = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(OC + 0.9, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xd9ebf2 })));
+  const sky = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(OC + 0.9, 64)), trackMat(new THREE.MeshBasicMaterial({ map: oculusTexture() })));
   sky.rotation.x = Math.PI / 2;
   sky.position.set(C.x, ROT_H + 0.7, C.z);
   scene.add(sky);
   const rim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(OC + 0.06, OC + 0.06, 0.72, 64, 1, true)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe6dcc8, side: THREE.BackSide })));
   rim.position.set(C.x, ROT_H + 0.36, C.z);
   scene.add(rim);
-  const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(OC + 0.08, 0.05, 8, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })));
+  const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(OC + 0.08, 0.05, 8, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0x8a6a3e })));
   ring.rotation.x = Math.PI / 2;
   ring.position.set(C.x, ROT_H - 0.01, C.z);
   scene.add(ring);
@@ -1410,24 +1449,12 @@ function placeRotunda(
   cornice.position.set(C.x, ROT_H - 0.12, C.z);
   scene.add(cornice);
 
-  // Floor: the path ends in a circle in the middle.
-  const disc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2.6, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xcba76b })));
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.set(C.x, 0.004, C.z);
-  scene.add(disc);
-  const discEdge = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.6, 2.66, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8935a })));
-  discEdge.rotation.x = -Math.PI / 2;
-  discEdge.position.set(C.x, 0.005, C.z);
-  scene.add(discEdge);
-  const discIn = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.25, 2.29, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xc19c60 })));
-  discIn.rotation.x = -Math.PI / 2;
-  discIn.position.set(C.x, 0.005, C.z);
-  scene.add(discIn);
+  // (The old flat path disc + rings are replaced by the inlaid medallion floor above.)
 
   // Portraits around the curved wall, clockwise from the entrance.
   const years = [...rotundaCards].sort((a, b) => a - b);
-  // One intentional empty card-width slot after the newest inductee (Hedvig Lindahl,
-  // 2025) for the next card. No placeholder is hung there.
+  // One card-width slot after the newest inductee (Hedvig Lindahl, 2025) holds an
+  // empty frame for the upcoming 2026 inductee (no portrait, no name).
   const RESERVED_SLOTS = 1;
   const n = years.length + RESERVED_SLOTS;
   const start = door + 0.2;
@@ -1448,6 +1475,29 @@ function placeRotunda(
     pickables.push(mesh);
     spots.push({ year, x: p.x, z: p.z });
   });
+  {
+    const th = -(start + step * (years.length + 0.5));
+    const p = at(th, ROT_R - 0.06, 1.8);
+    const yaw = Math.atan2(C.x - p.x, C.z - p.z);
+    const frame = new THREE.Mesh(cardGeo, trackMat(new THREE.MeshBasicMaterial({ map: emptyFrameTexture() })));
+    frame.position.set(p.x, p.y, p.z);
+    frame.rotation.y = yaw;
+    frame.name = "emptyInducteeFrame2026";
+    scene.add(frame);
+    const ps = at(th, ROT_R - 0.035, 1.8 - 0.03);
+    const shadow = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(CARD_W + 0.08, CARD_H + 0.08)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16, transparent: true, opacity: 0.16, depthWrite: false })),
+    );
+    shadow.position.set(ps.x + 0.0, ps.y, ps.z);
+    shadow.rotation.y = yaw;
+    scene.add(shadow);
+    const pp = at(th, ROT_R - 0.062, 1.8 - CARD_H / 2 - 0.13);
+    const plate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.3, 0.084)), trackMat(new THREE.MeshBasicMaterial({ map: yearPlateTexture("2026") })));
+    plate.position.set(pp.x, pp.y, pp.z);
+    plate.rotation.y = yaw;
+    scene.add(plate);
+  }
 
   // Vertical decade numerals on the curved wall above the first card of each decade.
   const marks: [string, number][] = [["2010S", -(start + step * 0.05)]];
@@ -1459,6 +1509,235 @@ function placeRotunda(
     placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ERA_LOWER_TOP, trackGeo, trackMat, 2.35);
   }
   void marks;
+}
+
+
+/** Seeded PRNG so the terrazzo speckle is identical on every load. */
+function rng(seed: number): () => number {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(t ^ (t >>> 15), 1 | t);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Rotunda floor: inlaid radial museum medallion (warm sandstone + terrazzo rings,
+ * dark walnut inlay bands, antique-brass compass lines, 8-point compass star and
+ * a walnut/brass centre medallion). Radius RM metres maps to the canvas edge.
+ */
+function rotundaFloorTexture(RM: number): THREE.CanvasTexture {
+  const S = 2048;
+  return canvasTexture((g) => {
+    const c = S / 2;
+    const k = c / RM;
+    const R = (m: number) => m * k;
+    const disc = (r: number, col: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(c, c, R(r), 0, Math.PI * 2);
+      g.fill();
+    };
+    const ring = (r0: number, r1: number, col: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(c, c, R(r1), 0, Math.PI * 2);
+      g.arc(c, c, R(r0), 0, Math.PI * 2, true);
+      g.fill("evenodd");
+    };
+    const speckle = (r0: number, r1: number, n: number, seed: number) => {
+      const rnd = rng(seed);
+      const cols = ["#c9b48e", "#a88a5e", "#f6eedf", "#9aa58a", "#7c6248", "#d9c49c"];
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * Math.PI * 2;
+        const rr = Math.sqrt(r0 * r0 + rnd() * (r1 * r1 - r0 * r0));
+        g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        g.globalAlpha = 0.55 + rnd() * 0.4;
+        g.beginPath();
+        g.arc(c + Math.cos(a) * R(rr), c + Math.sin(a) * R(rr), 1 + rnd() * 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    };
+    const BRASS = "#a8874f";
+    const WALNUT = "#5b4030";
+    disc(RM, "#d4b483");
+    // Outer walnut border with antique-brass hairlines.
+    ring(7.86, 8.28, WALNUT);
+    ring(7.8, 7.86, BRASS);
+    ring(8.28, 8.33, BRASS);
+    // Terrazzo ring.
+    ring(6.32, 7.8, "#e6d6b6");
+    speckle(6.34, 7.78, 9000, 7);
+    ring(6.04, 6.32, WALNUT);
+    // Two-tone sandstone compass ring with brass radial dividers.
+    const SEG = 32;
+    for (let i = 0; i < SEG; i++) {
+      const a0 = (i / SEG) * Math.PI * 2;
+      const a1 = ((i + 1) / SEG) * Math.PI * 2;
+      g.fillStyle = i % 2 ? "#d8bc8a" : "#caa874";
+      g.beginPath();
+      g.arc(c, c, R(6.04), a0, a1);
+      g.arc(c, c, R(3.3), a1, a0, true);
+      g.closePath();
+      g.fill();
+    }
+    g.strokeStyle = BRASS;
+    g.lineWidth = R(0.025);
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * R(3.3), c + Math.sin(a) * R(3.3));
+      g.lineTo(c + Math.cos(a) * R(6.04), c + Math.sin(a) * R(6.04));
+      g.stroke();
+    }
+    ring(4.66, 4.72, "#8f9c7a");
+    ring(3.28, 3.34, BRASS);
+    ring(2.98, 3.28, WALNUT);
+    ring(2.94, 2.98, BRASS);
+    // Inner terrazzo field.
+    disc(2.94, "#ebdfc4");
+    speckle(0.6, 2.92, 4200, 11);
+    // 8-point compass star, faceted (light / dark halves).
+    const star = (len: number, w: number, a: number, light: string, dark: string) => {
+      const tip = { x: c + Math.cos(a) * R(len), y: c + Math.sin(a) * R(len) };
+      const l = { x: c + Math.cos(a - Math.PI / 2) * R(w), y: c + Math.sin(a - Math.PI / 2) * R(w) };
+      const r2 = { x: c + Math.cos(a + Math.PI / 2) * R(w), y: c + Math.sin(a + Math.PI / 2) * R(w) };
+      g.fillStyle = light;
+      g.beginPath();
+      g.moveTo(c, c);
+      g.lineTo(l.x, l.y);
+      g.lineTo(tip.x, tip.y);
+      g.closePath();
+      g.fill();
+      g.fillStyle = dark;
+      g.beginPath();
+      g.moveTo(c, c);
+      g.lineTo(r2.x, r2.y);
+      g.lineTo(tip.x, tip.y);
+      g.closePath();
+      g.fill();
+    };
+    for (let i = 0; i < 4; i++) star(1.95, 0.42, Math.PI / 4 + (i * Math.PI) / 2, "#d9bf8f", "#8a6a48");
+    for (let i = 0; i < 4; i++) star(2.85, 0.5, (i * Math.PI) / 2, "#c9a46a", WALNUT);
+    // Centre medallion.
+    disc(0.62, BRASS);
+    disc(0.57, "#4a3324");
+    disc(0.4, BRASS);
+    disc(0.37, "#d9bf8f");
+    disc(0.09, BRASS);
+  }, S, S);
+}
+
+/** Rotunda ceiling: radial coffers in matte cream with soft recess shading and brass rosettes. */
+function rotundaCeilingTexture(RM: number, oc: number): THREE.CanvasTexture {
+  const S = 2048;
+  return canvasTexture((g) => {
+    const c = S / 2;
+    const k = c / RM;
+    g.fillStyle = "#efe6d4";
+    g.fillRect(0, 0, S, S);
+    const SEG = 16;
+    const tiers = [oc + 0.55, 4.35, 5.75, 7.15, RM - 0.25];
+    const gapA = 0.1; // rib half-gap (m) around each coffer
+    for (let t = 0; t < tiers.length - 1; t++) {
+      const r0 = tiers[t] + 0.12;
+      const r1 = tiers[t + 1] - 0.12;
+      for (let i = 0; i < SEG; i++) {
+        const mid = ((i + 0.5) / SEG) * Math.PI * 2;
+        const half = Math.PI / SEG;
+        const layer = (inset: number, col: string) => {
+          const a0 = mid - half + (gapA + inset) / ((r0 + r1) / 2);
+          const a1 = mid + half - (gapA + inset) / ((r0 + r1) / 2);
+          g.fillStyle = col;
+          g.beginPath();
+          g.arc(c, c, (r1 - inset) * k, a0, a1);
+          g.arc(c, c, (r0 + inset) * k, a1, a0, true);
+          g.closePath();
+          g.fill();
+        };
+        layer(0, "#cdbd9f"); // stepped frame (shadowed)
+        layer(0.07, "#e3d6bd");
+        layer(0.16, "#f7f0e2"); // lit recessed panel
+        const rr = ((r0 + r1) / 2) * k;
+        g.fillStyle = "#a8874f";
+        g.beginPath();
+        g.arc(c + Math.cos(mid) * rr, c + Math.sin(mid) * rr, 0.07 * k, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }, S, S);
+}
+
+/** Warm sky-lit oculus glass: soft warm white centre fading to a pale sky edge. */
+function oculusTexture(): THREE.CanvasTexture {
+  return canvasTexture((g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, "#fffaf0");
+    gr.addColorStop(0.55, "#f6eedd");
+    gr.addColorStop(1, "#dfe9ec");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  }, 256, 256);
+}
+
+/** Empty frame for the next (2026) inductee: walnut molding, brass fillet, recessed matte backing. */
+function emptyFrameTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = Math.round(W * (CARD_H / CARD_W));
+  return canvasTexture((g) => {
+    const m = Math.round(W * 0.075);
+    g.fillStyle = "#4a3324";
+    g.fillRect(0, 0, W, H);
+    // Bevel: lit top/left, shadowed bottom/right.
+    g.fillStyle = "#6b4c36";
+    g.fillRect(0, 0, W, 6);
+    g.fillRect(0, 0, 6, H);
+    g.fillStyle = "#2e2018";
+    g.fillRect(0, H - 6, W, 6);
+    g.fillRect(W - 6, 0, 6, H);
+    g.strokeStyle = "#5e4331";
+    g.lineWidth = 3;
+    g.strokeRect(m * 0.45, m * 0.45, W - m * 0.9, H - m * 0.9);
+    // Antique-brass fillet.
+    g.fillStyle = "#a8874f";
+    g.fillRect(m - 5, m - 5, W - 2 * m + 10, H - 2 * m + 10);
+    // Recessed matte backing with soft inner shadow.
+    g.fillStyle = "#c6cdbd";
+    g.fillRect(m, m, W - 2 * m, H - 2 * m);
+    const sh = g.createLinearGradient(0, m, 0, m + 40);
+    sh.addColorStop(0, "rgba(40,30,20,0.32)");
+    sh.addColorStop(1, "rgba(40,30,20,0)");
+    g.fillStyle = sh;
+    g.fillRect(m, m, W - 2 * m, 40);
+    const sl = g.createLinearGradient(m, 0, m + 28, 0);
+    sl.addColorStop(0, "rgba(40,30,20,0.22)");
+    sl.addColorStop(1, "rgba(40,30,20,0)");
+    g.fillStyle = sl;
+    g.fillRect(m, m, 28, H - 2 * m);
+  }, W, H);
+}
+
+/** Tiny brass "2026" plate under the empty frame. */
+function yearPlateTexture(text: string): THREE.CanvasTexture {
+  const tex = canvasTexture((g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, "#c2a266");
+    gr.addColorStop(1, "#9c7c45");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#6e5430";
+    g.lineWidth = 4;
+    g.strokeRect(5, 5, w - 10, h - 10);
+    g.fillStyle = "#2a1e16";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = "600 " + Math.round(h * 0.62) + "px Teko, sans-serif";
+    g.fillText(text, w / 2, h / 2 + 4);
+  }, 256, 72);
+  return tex;
 }
 
 let teko: Font | null = null;
@@ -1903,7 +2182,7 @@ function placeFoundationsScreen(
   );
   mount(
     -PAIR,
-    drawScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments", "Interactive"], "Touch the screen to explore"),
+    drawScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"], "Touch the screen to explore"),
     "intlSoccer",
   );
   return foundations;
@@ -3048,11 +3327,21 @@ function placeGlassWall(
   const S0 = 0.02;
   const S1 = GLASS_END_S;
 
-  // Sample the right wall line.
+  // The solid right wall resumes on the first main ring segment whose midpoint is
+  // past GLASS_END_S (rings every 0.42 m), i.e. at GS1 = 26.88. End the glass, rails
+  // and closing post exactly there; ending at the last 0.35 m sample (26.62) left
+  // the final pane short of the wall with an open sliver.
+  const RING = 0.42;
+  const GS1 = Math.ceil(GLASS_END_S / RING - 0.5) * RING;
+  // Sample the right wall line, always including the exact end point.
   const pts: { s: number; x: number; z: number; ox: number; oz: number }[] = [];
-  for (let s = S0; s <= S1 + 1e-6; s += 0.35) {
-    const f = frameAt(Math.min(s, S1));
+  for (let s = S0; s < GS1 - 0.05; s += 0.35) {
+    const f = frameAt(s);
     pts.push({ s, x: f.right.x, z: f.right.z, ox: -f.lx, oz: -f.lz });
+  }
+  {
+    const f = frameAt(GS1);
+    pts.push({ s: GS1, x: f.right.x, z: f.right.z, ox: -f.lx, oz: -f.lz });
   }
 
   // Glass panes: slightly tinted, a little transparent, with soft reflection streaks.
@@ -3124,8 +3413,8 @@ function placeGlassWall(
     scene.add(m);
   };
   mull(S0 + 0.03);
-  for (let s = 2.0; s < S1 - 0.6; s += 1.9) mull(s);
-  mull(S1 - 0.03);
+  for (let s = 2.0; s < GS1 - 0.6; s += 1.9) mull(s);
+  mull(GS1 - 0.03);
   void bar;
 
   // ---- Outside scene, built in a local frame at the middle of the glass. ----
@@ -3223,7 +3512,7 @@ function placeGlassWall(
   let fieldX = 0;
   let fieldZ = 0;
   // Grass runs past both goal lines so the full-depth regulation goals stand on turf.
-  const field = add(new THREE.PlaneGeometry(31, 16), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
+  const field = add(new THREE.PlaneGeometry(35, 17), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
   field.rotation.x = -Math.PI / 2;
   const stripe = flat(0x97bf80);
   for (let i = 0; i < 6; i += 2) {
@@ -3249,19 +3538,21 @@ function placeGlassWall(
   const circle = add(new THREE.RingGeometry(2.2, 2.32, 32), line, fieldX, -0.003, fieldZ, pitch);
   circle.rotation.x = -Math.PI / 2;
   // Penalty area and goal area, sized around the regulation goal mouth.
-  lineRect(fieldX - 12.5 + 3.4, fieldZ, 6.8, 13.6);
-  lineRect(fieldX + 12.5 - 3.4, fieldZ, 6.8, 13.6);
-  lineRect(fieldX - 12.5 + 1.15, fieldZ, 2.3, 9.0);
-  lineRect(fieldX + 12.5 - 1.15, fieldZ, 2.3, 9.0);
-  // Regulation goals at each end: 7.32 m wide x 2.44 m tall x 2.0 m deep in world
-  // units (the pitch group is scaled 1.15), white posts and a soft net.
+  lineRect(fieldX - 12.5 + 3.8, fieldZ, 7.6, 14.4);
+  lineRect(fieldX + 12.5 - 3.8, fieldZ, 7.6, 14.4);
+  lineRect(fieldX - 12.5 + 1.5, fieldZ, 3.0, 13.2);
+  lineRect(fieldX + 12.5 - 1.5, fieldZ, 3.0, 13.2);
+  // Goals at each end, twice regulation size (14.64 m wide x 4.88 m tall x 4.0 m
+  // deep in world units; the pitch group is scaled 1.15) so they read in proportion
+  // with the enlarged training keepers seen through the glass. White posts, soft net.
   const goalMat = flat(0xfbfaf5);
   const PS = pitch.scale.x;
-  const GW = 7.32 / PS;
-  const GH = 2.44 / PS;
-  const GD = 2.0 / PS;
-  const GTOP = 0.85 / PS; // top bars run back level, then the back bar slopes to the ground
-  const POST_R = 0.06 / PS;
+  const GOAL_SCALE = 2;
+  const GW = (7.32 * GOAL_SCALE) / PS;
+  const GH = (2.44 * GOAL_SCALE) / PS;
+  const GD = (2.0 * GOAL_SCALE) / PS;
+  const GTOP = (0.85 * GOAL_SCALE) / PS; // top bars run back level, then the back bar slopes to the ground
+  const POST_R = (0.06 * 1.6) / PS;
   const netTex = canvasTexture((g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = "rgba(255, 255, 255, 0.85)";
@@ -3356,44 +3647,144 @@ function placeGlassWall(
     g.position.set(x, 0, z);
     g.scale.setScalar(2.3);
     pitch.add(g);
+    const skin = flat(skinTones[seed % 5]);
+    const shirtM = flat(shirt);
     const shorts = flat(shortsColor);
-    const legL = add(new THREE.CapsuleGeometry(0.065, 0.34, 3, 6), pants ? flat(shirt) : shorts, -0.085, 0.28, 0, g);
-    const legR = add(new THREE.CapsuleGeometry(0.065, 0.34, 3, 6), pants ? flat(shirt) : shorts, 0.085, 0.28, 0, g);
-    if (pants) {
-      // Tracksuit: navy legs with shoes; shorts colour unused.
-      add(new THREE.SphereGeometry(0.075, 8, 6), flat(0x1c1a18), -0.085, 0.05, 0.03, g);
-      add(new THREE.SphereGeometry(0.075, 8, 6), flat(0x1c1a18), 0.085, 0.05, 0.03, g);
-    } else {
-      add(new THREE.CapsuleGeometry(0.058, 0.2, 3, 6), flat(skinTones[seed % 5]), -0.085, 0.2, 0, g);
-      add(new THREE.CapsuleGeometry(0.058, 0.2, 3, 6), flat(skinTones[seed % 5]), 0.085, 0.2, 0, g);
-      add(new THREE.BoxGeometry(0.2, 0.2, 0.14), shorts, 0, 0.56, 0, g);
+    const sockM = flat(0xe9e6dc);
+    const shoeM = flat(0x1c1a18);
+    const hairM = flat(hairTones[seed % 5]);
+    // Smooth tapered limb (lathe) with rounded ends, like the indoor visitors: no
+    // capsule seams or bulbous joints. Pivot at the top; the top dome rises `up`.
+    const limbGeo = (r0: number, r1: number, len: number, up: number) => {
+      const pts: THREE.Vector2[] = [];
+      const N = 6;
+      for (let i = N; i >= 0; i--) {
+        const a = (i / N) * Math.PI * 0.5;
+        pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r1), -len - Math.sin(a) * r1));
+      }
+      for (let i = 1; i <= 5; i++) {
+        const q = i / 5;
+        pts.push(new THREE.Vector2(r1 + (r0 - r1) * q, -len + (len + up) * q));
+      }
+      for (let i = 1; i <= N; i++) {
+        const a = (i / N) * Math.PI * 0.5;
+        pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r0), up + Math.sin(a) * r0));
+      }
+      return trackGeo(new THREE.LatheGeometry(pts, 14));
+    };
+    const lathe = (prof: [number, number][]) =>
+      trackGeo(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(0.0005, r), y)), 18));
+
+    // Neutral athletic stance: straight torso, modest hips, goalkeeper shorts + socks.
+    const hipY = 0.56;
+    const pelvis = add(new THREE.SphereGeometry(1, 14, 10), pants ? shirtM : shorts, 0, hipY - 0.01, 0, g);
+    pelvis.scale.set(0.135, 0.08, 0.095);
+    const leg = (sx: number): THREE.Mesh => {
+      const hp = new THREE.Group();
+      hp.position.set(sx * 0.07, hipY, 0);
+      g.add(hp);
+      // One continuous leg from hip to ankle: shorts/pants colour on top, sock below for keepers.
+      const top = add(limbGeo(0.062, 0.05, pants ? 0.5 : 0.22, 0.04), pants ? shirtM : shorts, 0, 0, 0, hp);
+      if (!pants) {
+        add(limbGeo(0.05, 0.042, 0.27, 0.02), sockM, 0, -0.22, 0, hp);
+      }
+      const shoe = add(new THREE.SphereGeometry(1, 10, 8), shoeM, 0, -0.52, 0.025, hp);
+      shoe.scale.set(0.055, 0.035, 0.085);
+      return top;
+    };
+    const legL = leg(-1);
+    const legR = leg(1);
+    if (!pants) {
+      // Shorts: slightly flared athletic cut over the hips and upper thighs.
+      const sh = add(
+        lathe([
+          [0, -0.2],
+          [0.15, -0.2],
+          [0.152, -0.17],
+          [0.145, -0.06],
+          [0.138, 0.04],
+          [0.1, 0.07],
+          [0, 0.07],
+        ]),
+        shorts,
+        0,
+        hipY,
+        0,
+        g,
+      );
+      sh.scale.z = 0.72;
     }
+
     const upper = new THREE.Group();
+    upper.position.y = hipY;
     g.add(upper);
-    add(new THREE.CapsuleGeometry(0.16, 0.3, 3, 8), flat(shirt), 0, 0.86, 0, upper);
+    // Straight athletic jersey: even shoulders, no waist pinch.
+    const torso = add(
+      lathe([
+        [0, -0.03],
+        [0.13, -0.03],
+        [0.135, 0.02],
+        [0.138, 0.18],
+        [0.145, 0.34],
+        [0.14, 0.42],
+        [0.1, 0.47],
+        [0.05, 0.49],
+        [0, 0.49],
+      ]),
+      shirtM,
+      0,
+      0,
+      0,
+      upper,
+    );
+    torso.scale.z = 0.68;
     if (bib !== undefined) {
-      const bb = add(new THREE.BoxGeometry(0.27, 0.34, 0.25), flat(bib), 0, 0.88, 0, upper);
+      const bb = add(new THREE.BoxGeometry(0.22, 0.3, 0.2), flat(bib), 0, 0.2, 0, upper);
       void bb;
     }
-    add(new THREE.SphereGeometry(0.145, 10, 8), flat(skinTones[seed % 5]), 0, 1.24, 0, upper);
-    add(new THREE.SphereGeometry(0.153, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), flat(hairTones[seed % 5]), 0, 1.26, 0, upper);
+    add(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 10), skin, 0, 0.5, 0, upper);
+    const headY = 0.64;
+    const head = add(new THREE.SphereGeometry(0.13, 16, 12), skin, 0, headY, 0, upper);
+    head.scale.set(0.95, 1.08, 1.0);
+    // Understated athletic hairstyles, varied by seed: buzz, short crop, low tie, messy bun.
+    const style = seed % 4;
+    const shellGeo = (phi: number) => trackGeo(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * phi));
+    if (style === 0) {
+      const h = add(shellGeo(0.46), hairM, 0, headY + 0.012, -0.004, upper);
+      h.scale.set(0.127, 0.142, 0.133);
+    } else if (style === 1) {
+      const h = add(shellGeo(0.55), hairM, 0, headY + 0.008, -0.008, upper);
+      h.scale.set(0.131, 0.15, 0.138);
+    } else if (style === 2) {
+      const h = add(shellGeo(0.56), hairM, 0, headY + 0.01, -0.008, upper);
+      h.scale.set(0.13, 0.15, 0.138);
+      const tie = add(new THREE.SphereGeometry(1, 10, 8), hairM, 0, headY - 0.05, -0.125, upper);
+      tie.scale.set(0.035, 0.06, 0.035);
+    } else {
+      const h = add(shellGeo(0.56), hairM, 0, headY + 0.01, -0.008, upper);
+      h.scale.set(0.13, 0.15, 0.138);
+      const bun = add(new THREE.SphereGeometry(1, 10, 8), hairM, 0, headY + 0.06, -0.115, upper);
+      bun.scale.set(0.05, 0.048, 0.05);
+    }
     const arm = (sx: number) => {
       const p = new THREE.Group();
-      p.position.set(sx * 0.19, 1.02, 0);
+      p.position.set(sx * 0.15, 0.4, 0);
       upper.add(p);
-      add(new THREE.CapsuleGeometry(0.05, 0.3, 3, 6), flat(shirt), 0, -0.19, 0, p);
+      // Sleeve top tucked into the shoulder, one piece down to the cuff.
+      add(limbGeo(0.05, 0.04, 0.34, 0.03), shirtM, 0, 0, 0, p);
       if (gloves) {
-        const gl = add(new THREE.SphereGeometry(0.085, 8, 6), flat(0xf7f4ea), 0, -0.4, 0.01, p);
-        gl.scale.set(1, 1.15, 0.8);
+        const gl = add(new THREE.SphereGeometry(1, 10, 8), flat(0xf7f4ea), 0, -0.4, 0.01, p);
+        gl.scale.set(0.06, 0.085, 0.045);
       } else {
-        add(new THREE.SphereGeometry(0.055, 8, 6), flat(skinTones[seed % 5]), 0, -0.39, 0, p);
+        const hd = add(new THREE.SphereGeometry(1, 10, 8), skin, 0, -0.39, 0, p);
+        hd.scale.set(0.042, 0.055, 0.035);
       }
       return p;
     };
     const armL = arm(-1);
     const armR = arm(1);
-    armL.rotation.z = -0.15;
-    armR.rotation.z = 0.15;
+    armL.rotation.z = -0.12;
+    armR.rotation.z = 0.12;
     return { g, upper, armL, armR, legL, legR };
   };
 
@@ -3405,6 +3796,7 @@ function placeGlassWall(
     ball: THREE.Mesh;
     slots: { keeper: [number, number]; wait: [number, number][] };
     phase: number;
+    lastN: number;
   };
   const groups: Group[] = [];
   const keeperShirts = [
@@ -3423,9 +3815,10 @@ function placeGlassWall(
     const kx = gx + inward * 0.8;
     const slots = {
       keeper: [kx, fieldZ] as [number, number],
+      // Waiting keepers stand off to the side of the (double-size) goal mouth.
       wait: [
-        [gx + inward * 0.5, fieldZ + side * 4.3],
-        [gx + inward * 1.7, fieldZ + side * 5.1],
+        [gx + inward * 1.7, fieldZ + side * 5.9],
+        [gx + inward * 2.9, fieldZ + side * 6.6],
       ] as [number, number][],
     };
     const shirts = keeperShirts[gi];
@@ -3443,8 +3836,8 @@ function placeGlassWall(
     for (const w of waiting) w.g.rotation.y = face + (inward > 0 ? -0.5 : 0.5);
     for (const c of coaches) c.g.rotation.y = -face;
     // Cones marking the waiting spot and a ball bag beside the coaches.
-    for (const dz of [side * 3.75, side * 5.8]) {
-      const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 0.9, 0.2, fieldZ + dz, pitch);
+    for (const dz of [side * 5.2, side * 7.3]) {
+      const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 2.3, 0.2, fieldZ + dz, pitch);
       void cn;
     }
     add(new THREE.CylinderGeometry(0.42, 0.36, 0.5, 10), bag, gx + inward * 9.8, 0.25, fieldZ + 0.3, pitch);
@@ -3456,7 +3849,7 @@ function placeGlassWall(
       add(new THREE.SphereGeometry(0.17, 8, 6), ballMat, gx + inward * 9.8 + bx, 0.55, fieldZ + 0.3 + bz, pitch);
     const ball = add(new THREE.SphereGeometry(0.24, 10, 8), ballMat, gx + inward * 8, 0.24, fieldZ, pitch);
     add(new THREE.SphereGeometry(0.08, 6, 5), ballSpot, 0, 0.2, 0.08, ball);
-    groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3 });
+    groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3, lastN: -1 });
   };
   makeGroup(-1, 0);
   makeGroup(1, 1);
@@ -3471,6 +3864,18 @@ function placeGlassWall(
     const P = 5.2; // seconds per serve
     const tt = t + gr.phase;
     const n = Math.floor(tt / P);
+    // Commit finished keeper rotations: after every third serve the keepers walk to
+    // new spots, and when that serve ends the roles follow them, so each keeper keeps
+    // their own jersey / look instead of snapping back (which read as colours swapping).
+    if (gr.lastN < 0) gr.lastN = n;
+    while (gr.lastN < n) {
+      if (gr.lastN % 3 === 2) {
+        const oldK = gr.keeper;
+        gr.keeper = gr.waiting[0];
+        gr.waiting = [gr.waiting[1], oldK];
+      }
+      gr.lastN++;
+    }
     const u = (tt / P) % 1;
     const inward = -gr.side;
     const gx = fieldX + gr.side * 12.5;
@@ -3485,7 +3890,7 @@ function placeGlassWall(
     const k = gr.keeper;
     const dive = smooth((u - 0.36) / 0.14) * (1 - smooth((u - 0.66) / 0.2));
     const ready = Math.abs(Math.sin(t * 3.2 + gr.phase)) * 0.05;
-    const lateral = kind === 2 ? 0.55 : 1.35;
+    const lateral = kind === 2 ? 0.7 : 1.8; // wider dives inside the double-size frame
     k.g.position.z = gr.slots.keeper[1] + dir * lateral * dive;
     k.g.position.x = gr.slots.keeper[0] + (kind === 2 ? inward * 0.5 * dive : 0);
     k.g.position.y = ready * (1 - dive) + (kind === 1 ? 0.45 : 0.05) * dive;
@@ -3551,7 +3956,7 @@ function placeGlassWall(
     // Ball: held by server, flies to the keeper, is caught, then rolled back.
     const sp = server.g.position;
     const start = new THREE.Vector3(sp.x + inward * 0.3, 1.6, sp.z);
-    const target = new THREE.Vector3(k.g.position.x * 0 + gr.slots.keeper[0] + inward * 0.3, kind === 1 ? 1.9 : 0.9, gr.slots.keeper[1] + dir * lateral * 0.9);
+    const target = new THREE.Vector3(k.g.position.x * 0 + gr.slots.keeper[0] + inward * 0.3, kind === 1 ? 2.2 : 0.9, gr.slots.keeper[1] + dir * lateral * 0.9);
     if (u < 0.26) {
       gr.ball.position.copy(start);
       gr.ball.position.y = 1.3 + 0.8 * smooth((u - 0.05) / 0.15);
@@ -3733,7 +4138,7 @@ function placeChampionsSpread(
       }
       blurb.forEach((t, i) => g.fillText(t, 56 * k, 580 * k + i * bs * 1.4));
     }
-    g.fillStyle = "#d2601c";
+    g.fillStyle = "#b8914a";
     g.beginPath();
     g.arc(70 * k, 812 * k, 12 * k, 0, Math.PI * 2);
     g.fill();
@@ -3778,14 +4183,14 @@ function placeChampionsSpread(
       rows.forEach((e, i) => {
         const y = top + i * rh + rh * 0.7;
         if (typeof e === "string") {
-          g.fillStyle = "#c4551a";
+          g.fillStyle = "#6d5c4e";
           g.font = "600 " + Math.round(fs * 1.2) + "px Teko, sans-serif";
           g.fillText(e, x, y);
           g.fillStyle = "#e3d5bd";
           g.fillRect(x + g.measureText(e).width + 14 * k, y - fs * 0.32, cw * 0.62, 2 * k);
           return;
         }
-        g.fillStyle = e.inHall ? "#d2601c" : "#2a1e16";
+        g.fillStyle = "#2a1e16";
         g.font = "600 " + Math.round(fs * 1.25) + "px Teko, sans-serif";
         g.fillText(String(e.year), x, y);
         g.fillStyle = "#2a1e16";
@@ -3794,14 +4199,17 @@ function placeChampionsSpread(
         while (g.measureText(team).width > cw * 0.4 && team.length > 3) team = team.slice(0, -2) + "…";
         g.fillText(team, x + 74 * k, y);
         g.font = (e.inHall ? "700 " : "500 ") + fs + "px Montserrat, sans-serif";
-        g.fillStyle = e.inHall ? "#c4551a" : "#4a3a2e";
+        // No orange names: inductees read in bold espresso with an antique-brass dot.
+        g.fillStyle = e.inHall ? "#2a1e16" : "#4a3a2e";
         let gk = e.goalkeeper;
         while (g.measureText(gk).width > cw * 0.44 && gk.length > 3) gk = gk.slice(0, -2) + "…";
         const gx2 = x + 74 * k + cw * 0.42;
         if (e.inHall) {
+          g.fillStyle = "#b8914a";
           g.beginPath();
           g.arc(gx2 - 14 * k, y - fs * 0.35, 6 * k, 0, Math.PI * 2);
           g.fill();
+          g.fillStyle = "#2a1e16";
         }
         g.fillText(gk, gx2, y);
       });
@@ -4125,9 +4533,19 @@ function placeHost3D(scene: THREE.Scene, obstacles: Obstacle[], camera: THREE.Ca
   };
 }
 
-/** Open-door Museum Shop on the immediate left lobby wall (s ≈ 1.7..5.6), clear of the burst ball on the entrance wall. */
-const SHOP_S0 = 1.7;
-const SHOP_S1 = 5.6;
+/**
+ * Walk-in Museum Shop recessed behind the immediate left lobby wall. The span is
+ * aligned to main-ring boundaries (rings every 0.42 m: 1.68 = 4 x 0.42, 5.46 = 13 x 0.42)
+ * so the hall wall opening (shopOpen) ends exactly where the storefront begins.
+ */
+const SHOP_S0 = 1.68;
+const SHOP_S1 = 5.46;
+/** Left lobby wall segments removed for the Museum Shop doorway/storefront. */
+function shopOpen(side: 1 | -1, mid: number): boolean {
+  return side === 1 && mid > SHOP_S0 && mid < SHOP_S1;
+}
+/** Walkable floor inside the Museum Shop (set by placeGiftShop). */
+let shopWalkable: (x: number, z: number) => boolean = () => false;
 function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): void {
   const fa = frameAt(SHOP_S0);
   const fb = frameAt(SHOP_S1);
@@ -4144,18 +4562,16 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
     nx = -nx;
     nz = -nz;
   }
-  // Push the back line in front of any part of the curved hall wall between the ends.
-  let intrude = 0;
-  for (let i = 0; i <= 40; i++) {
-    const w = frameAt(SHOP_S0 + ((SHOP_S1 - SHOP_S0) * i) / 40).left;
-    intrude = Math.max(intrude, (w.x - a.x) * nx + (w.z - a.z) * nz);
-  }
-  const off = intrude + 0.03;
+  // The hall wall between SHOP_S0 and SHOP_S1 is removed (shopOpen), so the
+  // storefront sits on the chord between the two wall ends, a hair proud of it
+  // (no face coplanar with the neighbouring wall), and the room is recessed behind.
+  const off = 0.015;
   a = { x: a.x + nx * off, z: a.z + nz * off };
   b = { x: b.x + nx * off, z: b.z + nz * off };
   const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004 });
   scene.add(adopt(shop.group, garbage));
-  obstacles.push(shop.obstacle);
+  obstacles.push(...shop.obstacles);
+  shopWalkable = shop.walkable;
   pickables.push(shop.hitMesh);
 }
 

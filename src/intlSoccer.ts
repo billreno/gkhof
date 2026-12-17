@@ -18,7 +18,7 @@ function ensureRoot(): void {
   root.setAttribute("aria-labelledby", "intl-title");
   root.innerHTML =
     '<div class="intl-bar">' +
-    '<div><h2 id="intl-title">WOMEN\'S INT\'L SOCCER (1968\u20132004)</h2><small>All-Time Elo &amp; Match Archive \u00b7 Interactive</small></div>' +
+    '<div><h2 id="intl-title">WOMEN\'S INT\'L SOCCER (1968\u20132004)</h2><small>All-Time Elo &amp; Match Archive</small></div>' +
     '<a class="intl-newtab" href="' + URL_ELO + '" target="_blank" rel="noopener">Open in new tab \u2197</a>' +
     '<button type="button" class="intl-back" data-close>\u2190 Back to Hall</button>' +
     "</div>";

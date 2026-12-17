@@ -191,9 +191,10 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
   const headR = H * 0.072;
   const headC = neckTop + headR * 0.92;
   const wide = 0.97;
-  const hipW = H * 0.082 * wide;
+  // Androgynous build: straight torso (waist close to chest), narrow hips, square shoulders.
+  const hipW = H * 0.077 * wide;
   const th = torsoTop - hipY;
-  const waist = H * 0.082 * wide;
+  const waist = H * 0.093 * wide;
   const chest = H * 0.1 * wide;
 
   const body = new THREE.Group();
@@ -225,20 +226,20 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     const hem = -H * 0.055;
     const prof: [number, number][] = [
       [0.0, hem],
-      [waist * 1.06, hem],
-      [waist * 1.08, hem + H * 0.02],
-      [waist * 1.03, th * 0.3],
+      [waist * 1.03, hem],
+      [waist * 1.04, hem + H * 0.02],
+      [waist * 1.02, th * 0.3],
       [chest * 0.99, th * 0.62],
       [chest, th * 0.82],
-      [chest * 0.93, th * 0.94],
-      [chest * 0.62, th * 1.0],
+      [chest * 0.98, th * 0.94],
+      [chest * 0.7, th * 1.0],
       [H * 0.034, th * 1.025],
       [0, th * 1.03],
     ];
     const parts: Part[] = [];
     parts.push({ geo: latheGeo("blazer", prof), color: BLAZER, s: [1, 1, 0.72] });
     // Hem band, a touch darker, reads as the blazer edge.
-    parts.push({ geo: latheGeo("blazerHem", [[0, hem], [waist * 1.07, hem], [waist * 1.08, hem + H * 0.012], [0, hem + H * 0.012]]), color: BLAZER_DARK, s: [1, 1, 0.72] });
+    parts.push({ geo: latheGeo("blazerHem", [[0, hem], [waist * 1.04, hem], [waist * 1.05, hem + H * 0.012], [0, hem + H * 0.012]]), color: BLAZER_DARK, s: [1, 1, 0.72] });
     // Cream blouse front in a narrow V.
     parts.push({ geo: sphere(), color: BLOUSE, p: [0, th * 0.74, chest * 0.66], s: [H * 0.026, th * 0.32, H * 0.012] });
     parts.push({ geo: sphere(), color: BLOUSE, p: [0, th * 0.975, H * 0.012], s: [H * 0.036, H * 0.02, H * 0.03] });
@@ -274,7 +275,7 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     torso.add(new THREE.Mesh(bake(parts), mat));
   }
 
-  // Head: skull, ears, nose, subtle eyes, sculpted dark shoulder-length bob.
+  // Head: skull, ears, nose, subtle eyes, neutral cropped haircut.
   const head = new THREE.Group();
   head.position.y = headC - hipY;
   torso.add(head);
@@ -285,16 +286,16 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     for (const sx of [-1, 1]) {
       parts.push({ geo: S, color: SKIN, p: [sx * headR * 0.9, -headR * 0.05, 0], s: [headR * 0.16, headR * 0.26, headR * 0.14] });
     }
-    // Bob shell and side curtains, as in the visitors' "bob".
-    parts.push({ geo: S, color: HAIR, p: [0, headR * 0.1, -headR * 0.05], s: [headR * 1.0, headR * 1.12, headR * 1.02] });
+    // Neutral cropped cut: close shell over the crown, tidy tapered sides and nape.
+    parts.push({ geo: S, color: HAIR, p: [0, headR * 0.18, -headR * 0.06], s: [headR * 0.98, headR * 1.0, headR * 1.0] });
     for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: HAIR, p: [sx * headR * 0.86, -headR * 0.42, -headR * 0.1], s: [headR * 0.22, headR * 1.05, headR * 0.8] });
+      parts.push({ geo: S, color: HAIR, p: [sx * headR * 0.84, headR * 0.06, -headR * 0.1], s: [headR * 0.17, headR * 0.44, headR * 0.56] });
     }
-    parts.push({ geo: S, color: HAIR, p: [0, -headR * 0.38, -headR * 0.72], s: [headR * 0.92, headR * 1.05, headR * 0.36] });
+    parts.push({ geo: S, color: HAIR, p: [0, -headR * 0.22, -headR * 0.6], s: [headR * 0.82, headR * 0.6, headR * 0.4] });
     // Face opening in front of the hair shell.
     parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.2, headR * 0.5], s: [headR * 0.8, headR * 0.92, headR * 0.5] });
-    // Soft side-swept fringe over the forehead.
-    parts.push({ geo: S, color: HAIR, p: [-headR * 0.18, headR * 0.62, headR * 0.62], s: [headR * 0.78, headR * 0.26, headR * 0.36], r: [0, 0, 0.22] });
+    // Short textured top swept slightly to one side.
+    parts.push({ geo: S, color: HAIR, p: [-headR * 0.08, headR * 0.72, headR * 0.5], s: [headR * 0.82, headR * 0.22, headR * 0.42], r: [0, 0, 0.12] });
     parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.08, headR * 0.98], s: [headR * 0.13, headR * 0.16, headR * 0.16] });
     // Subtle warm expression: small soft eyes.
     for (const sx of [-1, 1]) {

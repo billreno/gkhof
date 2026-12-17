@@ -887,6 +887,7 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
   letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 8px 2px; margin-left: 8px; vertical-align: 2px;
 }
 .hof-badge { background: #d2601c; color: #fff8ee; border: 1.5px solid var(--ink); }
+.champions-overlay .hof-badge { background: #b8914a; color: #2a1e16; }
 .rep-badge { background: #a9b496; color: #26301f; border: 1.5px dashed #4f5a44; margin-left: 0; }
 .map-panel .hof-badge { margin-left: 0; }
 
@@ -900,10 +901,10 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .champ-year { font-family: Teko, sans-serif; font-size: 24px; line-height: 1; width: 64px; }
 .champ-team { font-weight: 600; }
 .champ-note { color: var(--muted); font-size: 14px; }
-.champ-table tr.is-hall { background: #fbe6cf; }
-.champ-table tr.is-hall .champ-year { color: #b5501a; }
+.champ-table tr.is-hall { background: #f3eadb; }
+.champ-table tr.is-hall .champ-year { color: #2a1e16; }
 .champ-gk-link {
-  font: inherit; font-weight: 600; color: #b5501a; background: none; border: 0; padding: 0; cursor: pointer;
+  font: inherit; font-weight: 700; color: #2a1e16; background: none; border: 0; padding: 0; cursor: pointer;
   text-decoration: underline; text-underline-offset: 3px;
 }
 .champ-legend { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
