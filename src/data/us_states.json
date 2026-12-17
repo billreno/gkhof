@@ -1,0 +1,510 @@
+{
+  "description": "One verified women's soccer goalkeeper for each of the 50 U.S. states. Hall of Fame inductees are used for their home states (Minnesota, Washington); all others are state representatives.",
+  "hallNote": "inductees.json has two USA inductees: Briana Scurry (born Minneapolis, Minnesota) and Hope Solo (Washington native, born Richland). No other state has a U.S. Hall inductee.",
+  "states": [
+    {
+      "state": "Alabama",
+      "abbr": "AL",
+      "goalkeeper": "Allison Whitworth",
+      "hometown": "Birmingham, Alabama",
+      "inHall": false,
+      "note": "Birmingham-born former professional goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Allison_Whitworth",
+      "role": "State Representative"
+    },
+    {
+      "state": "Alaska",
+      "abbr": "AK",
+      "goalkeeper": "Brooklyn Reid",
+      "hometown": "Anchorage, Alaska",
+      "inHall": false,
+      "note": "Anchorage goalkeeper for the Michigan Wolverines (NCAA D1)",
+      "sourceUrl": "https://mgoblue.com/sports/womens-soccer/roster/brooklyn-reid/28352",
+      "role": "State Representative"
+    },
+    {
+      "state": "Arizona",
+      "abbr": "AZ",
+      "goalkeeper": "Cassie Miller",
+      "hometown": "Cave Creek, Arizona",
+      "inHall": false,
+      "note": "NWSL goalkeeper born in Cave Creek, Arizona",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Cassie_Miller",
+      "role": "State Representative"
+    },
+    {
+      "state": "Arkansas",
+      "abbr": "AR",
+      "goalkeeper": "Payton Woodward",
+      "hometown": "Fayetteville, Arkansas",
+      "inHall": false,
+      "note": "Fayetteville native and NCAA D1 goalkeeper (Kentucky, Portland, Arkansas)",
+      "sourceUrl": "https://arkansasrazorbacks.com/roster/payton-woodward/",
+      "role": "State Representative"
+    },
+    {
+      "state": "California",
+      "abbr": "CA",
+      "goalkeeper": "Karen Bardsley",
+      "hometown": "Santa Monica, California",
+      "inHall": false,
+      "note": "American-born England goalkeeper from Santa Monica; Manchester City and England",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Karen_Bardsley",
+      "role": "State Representative"
+    },
+    {
+      "state": "Colorado",
+      "abbr": "CO",
+      "goalkeeper": "Siri Mullinix",
+      "hometown": "Denver, Colorado",
+      "inHall": false,
+      "note": "Denver-born USWNT goalkeeper; 2000 Olympic starter",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Siri_Mullinix",
+      "role": "State Representative"
+    },
+    {
+      "state": "Connecticut",
+      "abbr": "CT",
+      "goalkeeper": "Alyssa Naeher",
+      "hometown": "Bridgeport, Connecticut",
+      "inHall": false,
+      "note": "USWNT goalkeeper from Connecticut; 2019 World Cup winner",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Alyssa_Naeher",
+      "role": "State Representative"
+    },
+    {
+      "state": "Delaware",
+      "abbr": "DE",
+      "goalkeeper": "Emily Dolan",
+      "hometown": "Wilmington, Delaware",
+      "inHall": false,
+      "note": "Wilmington-born professional goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Emily_Dolan",
+      "role": "State Representative"
+    },
+    {
+      "state": "Florida",
+      "abbr": "FL",
+      "goalkeeper": "McKinley Crone",
+      "hometown": "Maitland, Florida",
+      "inHall": false,
+      "note": "Orlando Pride (NWSL) goalkeeper born in Maitland",
+      "sourceUrl": "https://en.wikipedia.org/wiki/McKinley_Crone",
+      "role": "State Representative"
+    },
+    {
+      "state": "Georgia",
+      "abbr": "GA",
+      "goalkeeper": "Jane Campbell",
+      "hometown": "Kennesaw, Georgia",
+      "inHall": false,
+      "note": "Houston Dash and USWNT goalkeeper from Kennesaw",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Jane_Campbell_%28soccer%29",
+      "role": "State Representative"
+    },
+    {
+      "state": "Hawaii",
+      "abbr": "HI",
+      "goalkeeper": "Taiana Tolleson",
+      "hometown": "Kailua-Kona, Hawaii",
+      "inHall": false,
+      "note": "Professional goalkeeper from Kailua-Kona; played at Vanderbilt",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Taiana_Tolleson",
+      "role": "State Representative"
+    },
+    {
+      "state": "Idaho",
+      "abbr": "ID",
+      "goalkeeper": "Maite Zabala",
+      "hometown": "Boise, Idaho",
+      "inHall": false,
+      "note": "Boise-born goalkeeper in the WUSA (Atlanta Beat, Philadelphia Charge)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Maite_Zabala",
+      "role": "State Representative"
+    },
+    {
+      "state": "Illinois",
+      "abbr": "IL",
+      "goalkeeper": "Michele Dalton",
+      "hometown": "Chicago, Illinois",
+      "inHall": false,
+      "note": "Retired NWSL goalkeeper born in Chicago",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Michele_Dalton",
+      "role": "State Representative"
+    },
+    {
+      "state": "Indiana",
+      "abbr": "IN",
+      "goalkeeper": "Mackenzie Wood",
+      "hometown": "Granger, Indiana",
+      "inHall": false,
+      "note": "NWSL goalkeeper raised in Granger, Indiana",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mackenzie_Wood",
+      "role": "State Representative"
+    },
+    {
+      "state": "Iowa",
+      "abbr": "IA",
+      "goalkeeper": "Andrea Swanson",
+      "hometown": "Clive, Iowa",
+      "inHall": false,
+      "note": "Clive native and goalkeeper for the Des Moines Menace women's team",
+      "sourceUrl": "https://www.menacesoccer.com/news_article/show/1084632",
+      "role": "State Representative"
+    },
+    {
+      "state": "Kansas",
+      "abbr": "KS",
+      "goalkeeper": "Adrianna Franch",
+      "hometown": "Salina, Kansas",
+      "inHall": false,
+      "note": "USWNT and NWSL goalkeeper who grew up in Salina",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Adrianna_Franch",
+      "role": "State Representative"
+    },
+    {
+      "state": "Kentucky",
+      "abbr": "KY",
+      "goalkeeper": "Libby Stout",
+      "hometown": "Louisville, Kentucky",
+      "inHall": false,
+      "note": "Louisville-born NWSL goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Libby_Stout",
+      "role": "State Representative"
+    },
+    {
+      "state": "Louisiana",
+      "abbr": "LA",
+      "goalkeeper": "Rylie Kuyper",
+      "hometown": "Madisonville, Louisiana",
+      "inHall": false,
+      "note": "Louisiana native and LSU goalkeeper (NCAA D1); four-time All-State in high school",
+      "sourceUrl": "https://lsusports.net/news/2026/01/13/lsu-soccer-adds-goalkeeper-rylie-kuyper-for-2026-spring-season",
+      "role": "State Representative"
+    },
+    {
+      "state": "Maine",
+      "abbr": "ME",
+      "goalkeeper": "Paige Gonya",
+      "hometown": "Sabattus, Maine",
+      "inHall": false,
+      "note": "Sabattus native; starting goalkeeper at Maine-Farmington and Maine Footy (UWS)",
+      "sourceUrl": "https://goumfbeavers.com/news/2025/6/4/womens-soccer-gonya-receives-invite-to-join-maine-footy-soccer-club-for-2025-summer-season.aspx",
+      "role": "State Representative"
+    },
+    {
+      "state": "Maryland",
+      "abbr": "MD",
+      "goalkeeper": "Britt Eckerstrom",
+      "hometown": "Rockville, Maryland",
+      "inHall": false,
+      "note": "Rockville-born Portland Thorns (NWSL) goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Britt_Eckerstrom",
+      "role": "State Representative"
+    },
+    {
+      "state": "Massachusetts",
+      "abbr": "MA",
+      "goalkeeper": "Tracy Ducar",
+      "hometown": "Lawrence, Massachusetts",
+      "inHall": false,
+      "note": "Lawrence-born goalkeeper on the 1999 World Cup-winning US team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Tracy_Ducar",
+      "role": "State Representative"
+    },
+    {
+      "state": "Michigan",
+      "abbr": "MI",
+      "goalkeeper": "Haley Kopmeyer",
+      "hometown": "Troy, Michigan",
+      "inHall": false,
+      "note": "Troy-born NWSL goalkeeper (Seattle Reign, Orlando Pride)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Haley_Kopmeyer",
+      "role": "State Representative"
+    },
+    {
+      "state": "Minnesota",
+      "abbr": "MN",
+      "goalkeeper": "Briana Scurry",
+      "hometown": "Minneapolis, Minnesota",
+      "inHall": true,
+      "note": "Hall of Fame inductee (2011); 1999 World Cup and two-time Olympic champion",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Briana_Scurry",
+      "role": "Hall of Fame Inductee",
+      "inducteeYear": 2011,
+      "inducteeId": "ES-HOF-22"
+    },
+    {
+      "state": "Mississippi",
+      "abbr": "MS",
+      "goalkeeper": "Angel Hailey",
+      "hometown": "Southaven, Mississippi",
+      "inHall": false,
+      "note": "Southaven native; goalkeeper for the Memphis Americans (National Indoor Soccer League)",
+      "sourceUrl": "https://www.desototimes.com/sports/hometown-talent-making-history-with-the-memphis-americans/article_efd6368a-a6f2-11ec-aadf-b310482487b9.html",
+      "role": "State Representative"
+    },
+    {
+      "state": "Missouri",
+      "abbr": "MO",
+      "goalkeeper": "Caroline Means",
+      "hometown": "Lee's Summit, Missouri",
+      "inHall": false,
+      "note": "NWSL goalkeeper raised in Lee's Summit, Missouri",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Caroline_Means",
+      "role": "State Representative"
+    },
+    {
+      "state": "Montana",
+      "abbr": "MT",
+      "goalkeeper": "Ashlyn Dvorak",
+      "hometown": "Billings, Montana",
+      "inHall": false,
+      "note": "Billings native; University of Montana goalkeeper, Big Sky Goalkeeper of the Year",
+      "sourceUrl": "https://gogriz.com/sports/womens-soccer/roster/ashlyn-dvorak/7888",
+      "role": "State Representative"
+    },
+    {
+      "state": "Nebraska",
+      "abbr": "NE",
+      "goalkeeper": "Rebecca Hornbacher",
+      "hometown": "Ralston, Nebraska",
+      "inHall": false,
+      "note": "Ralston native; Nebraska goalkeeper who played for the New York Power (WUSA)",
+      "sourceUrl": "https://huskers.com/sports/soccer/roster/player/rebecca-hornbacher",
+      "role": "State Representative"
+    },
+    {
+      "state": "Nevada",
+      "abbr": "NV",
+      "goalkeeper": "Lainey Burdett",
+      "hometown": "Las Vegas, Nevada",
+      "inHall": false,
+      "note": "Professional goalkeeper born and raised in Las Vegas",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lainey_Burdett",
+      "role": "State Representative"
+    },
+    {
+      "state": "New Hampshire",
+      "abbr": "NH",
+      "goalkeeper": "Sally Rainey",
+      "hometown": "West Lebanon, New Hampshire",
+      "inHall": false,
+      "note": "Professional goalkeeper (AC Milan) who grew up in West Lebanon",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sally_Rainey",
+      "role": "State Representative"
+    },
+    {
+      "state": "New Jersey",
+      "abbr": "NJ",
+      "goalkeeper": "Jillian Loyden",
+      "hometown": "Vineland, New Jersey",
+      "inHall": false,
+      "note": "Vineland native; USWNT and NWSL goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Jillian_Loyden",
+      "role": "State Representative"
+    },
+    {
+      "state": "New Mexico",
+      "abbr": "NM",
+      "goalkeeper": "Cassie Ulrich",
+      "hometown": "Rio Rancho, New Mexico",
+      "inHall": false,
+      "note": "Rio Rancho native; New Mexico Lobos goalkeeper who played in England",
+      "sourceUrl": "https://golobos.com/news/2017/09/07/wsocurlichengland/",
+      "role": "State Representative"
+    },
+    {
+      "state": "New York",
+      "abbr": "NY",
+      "goalkeeper": "Michelle Betos",
+      "hometown": "Queens, New York",
+      "inHall": false,
+      "note": "Queens-born NWSL goalkeeper; first NWSL keeper to score a league goal",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Michelle_Betos",
+      "role": "State Representative"
+    },
+    {
+      "state": "North Carolina",
+      "abbr": "NC",
+      "goalkeeper": "Claudia Dickey",
+      "hometown": "Charlotte, North Carolina",
+      "inHall": false,
+      "note": "Seattle Reign and USWNT goalkeeper raised in Charlotte",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Claudia_Dickey",
+      "role": "State Representative"
+    },
+    {
+      "state": "North Dakota",
+      "abbr": "ND",
+      "goalkeeper": "Erin Pederson",
+      "hometown": "Grand Forks, North Dakota",
+      "inHall": false,
+      "note": "Grand Forks (Red River HS) goalkeeper for the University of North Dakota",
+      "sourceUrl": "https://fightinghawks.com/sports/womens-soccer/roster/erin-pederson/2926",
+      "role": "State Representative"
+    },
+    {
+      "state": "Ohio",
+      "abbr": "OH",
+      "goalkeeper": "Mia Justus",
+      "hometown": "Bay Village, Ohio",
+      "inHall": false,
+      "note": "Utah Royals (NWSL) goalkeeper born and raised near Cleveland",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mia_Justus",
+      "role": "State Representative"
+    },
+    {
+      "state": "Oklahoma",
+      "abbr": "OK",
+      "goalkeeper": "Hensley Hancuff",
+      "hometown": "Edmond, Oklahoma",
+      "inHall": false,
+      "note": "Professional goalkeeper born and raised in Edmond",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Hensley_Hancuff",
+      "role": "State Representative"
+    },
+    {
+      "state": "Oregon",
+      "abbr": "OR",
+      "goalkeeper": "Bella Bixby",
+      "hometown": "Milwaukie, Oregon",
+      "inHall": false,
+      "note": "Portland Thorns (NWSL) goalkeeper born in Milwaukie",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Bella_Bixby",
+      "role": "State Representative"
+    },
+    {
+      "state": "Pennsylvania",
+      "abbr": "PA",
+      "goalkeeper": "Nicole Barnhart",
+      "hometown": "Pottstown, Pennsylvania",
+      "inHall": false,
+      "note": "USWNT goalkeeper born in Pottstown",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nicole_Barnhart",
+      "role": "State Representative"
+    },
+    {
+      "state": "Rhode Island",
+      "abbr": "RI",
+      "goalkeeper": "Faith Hutchins",
+      "hometown": "South Kingstown, Rhode Island",
+      "inHall": false,
+      "note": "South Kingstown native; D1 goalkeeper at Rhode Island and Rice, later signed with FC Zürich",
+      "sourceUrl": "https://riceowls.com/sports/womens-soccer/roster/faith-hutchins/9961",
+      "role": "State Representative"
+    },
+    {
+      "state": "South Carolina",
+      "abbr": "SC",
+      "goalkeeper": "LaKeysia Beene",
+      "hometown": "Sumter, South Carolina",
+      "inHall": false,
+      "note": "Sumter-born USWNT goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/LaKeysia_Beene",
+      "role": "State Representative"
+    },
+    {
+      "state": "South Dakota",
+      "abbr": "SD",
+      "goalkeeper": "Mackenzie Rath",
+      "hometown": "Pierre, South Dakota",
+      "inHall": false,
+      "note": "Pierre native; signed with San Diego Wave FC (NWSL) in 2024",
+      "sourceUrl": "https://sandiegowavefc.com/san-diego-wave-fc-sign-goalkeeper-mackenzie-rath-as-injury-replacement-player/",
+      "role": "State Representative"
+    },
+    {
+      "state": "Tennessee",
+      "abbr": "TN",
+      "goalkeeper": "Sophie Dawe",
+      "hometown": "Memphis, Tennessee",
+      "inHall": false,
+      "note": "NCAA D1 goalkeeper (Kansas) who grew up in Memphis",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sophie_Dawe",
+      "role": "State Representative"
+    },
+    {
+      "state": "Texas",
+      "abbr": "TX",
+      "goalkeeper": "Katie Atkinson",
+      "hometown": "Plano, Texas",
+      "inHall": false,
+      "note": "NWSL goalkeeper born in Plano (formerly Katie Lund)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Katie_Atkinson_%28soccer%29",
+      "role": "State Representative"
+    },
+    {
+      "state": "Utah",
+      "abbr": "UT",
+      "goalkeeper": "Carly Nelson",
+      "hometown": "Lindon, Utah",
+      "inHall": false,
+      "note": "Utah Royals (NWSL) goalkeeper born in Lindon",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Carly_Nelson",
+      "role": "State Representative"
+    },
+    {
+      "state": "Vermont",
+      "abbr": "VT",
+      "goalkeeper": "Jen Starr",
+      "hometown": "Shelburne, Vermont",
+      "inHall": false,
+      "note": "Shelburne native; 1989 National Goalkeeper of the Year at Vermont, UVM Hall of Fame",
+      "sourceUrl": "https://uvmathletics.com/honors/university-of-vermont-athletic-hall-of-fame/jenn-starr/299",
+      "role": "State Representative"
+    },
+    {
+      "state": "Virginia",
+      "abbr": "VA",
+      "goalkeeper": "Jordan Silkowitz",
+      "hometown": "Fairfax, Virginia",
+      "inHall": false,
+      "note": "Bay FC (NWSL) goalkeeper raised in Fairfax",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Jordan_Silkowitz",
+      "role": "State Representative"
+    },
+    {
+      "state": "Washington",
+      "abbr": "WA",
+      "goalkeeper": "Hope Solo",
+      "hometown": "Richland, Washington",
+      "inHall": true,
+      "note": "Hall of Fame inductee (2017); 2015 World Cup and two-time Olympic champion",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Hope_Solo",
+      "role": "Hall of Fame Inductee",
+      "inducteeYear": 2017,
+      "inducteeId": "ES-HOF-28"
+    },
+    {
+      "state": "West Virginia",
+      "abbr": "WV",
+      "goalkeeper": "Michelle Newhouse",
+      "hometown": "Pinch, West Virginia",
+      "inHall": false,
+      "note": "Pinch native; goalkeeper for West Virginia (NCAA D1)",
+      "sourceUrl": "https://wvusports.com/sports/womens-soccer/roster/michelle-newhouse/3534",
+      "role": "State Representative"
+    },
+    {
+      "state": "Wisconsin",
+      "abbr": "WI",
+      "goalkeeper": "Marisa Jordan",
+      "hometown": "Hartland, Wisconsin",
+      "inHall": false,
+      "note": "Kansas City Current (NWSL) goalkeeper who grew up in Hartland",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Marisa_Jordan",
+      "role": "State Representative"
+    },
+    {
+      "state": "Wyoming",
+      "abbr": "WY",
+      "goalkeeper": "Jessica Salvi",
+      "hometown": "Jackson, Wyoming",
+      "inHall": false,
+      "note": "Jackson native; UTEP goalkeeper and Seattle Sounders Women (W-League, 2008)",
+      "sourceUrl": "https://www.wyomingnews.com/wyosports/other_sports/lccc/lccc-honoring-hall-of-fame-class-this-weekend/article_863d119c-42e3-11ee-87e6-7fc483ea940d.html",
+      "role": "State Representative"
+    }
+  ]
+}

@@ -1,0 +1,500 @@
+{
+  "title": "Champions & Their Keepers — winners of major women's tournaments and the goalkeeper in the final",
+  "asOf": "2026-12-16",
+  "notes": [
+    "goalkeeper = the goalkeeper who started the final (or gold medal match) for the winning side. No winning goalkeeper was substituted in any listed final.",
+    "finalNote gives the score from the winner's perspective.",
+    "inHall is true when the goalkeeper is in /workspace/gkhof/gkhof/src/data/inductees.json (read-only).",
+    "Copa América Femenina was not included: line-ups for its older finals could not be verified cleanly in the time available."
+  ],
+  "tournaments": [
+    {
+      "id": "wwc",
+      "name": "FIFA Women's World Cup",
+      "entries": [
+        {
+          "year": 1991,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Mary Harvey",
+          "finalNote": "2–1 vs Norway",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/1991_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 1995,
+          "winner": "Norway",
+          "winnerCode": "NOR",
+          "goalkeeper": "Bente Nordby",
+          "finalNote": "2–0 vs Germany",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/1995_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 1999,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Briana Scurry",
+          "finalNote": "0–0 (5–4 pens) vs China PR",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/1999_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2003,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Silke Rottenberg",
+          "finalNote": "2–1 (a.e.t., golden goal) vs Sweden",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/2003_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2007,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Nadine Angerer",
+          "finalNote": "2–0 vs Brazil",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/2007_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2011,
+          "winner": "Japan",
+          "winnerCode": "JPN",
+          "goalkeeper": "Ayumi Kaihori",
+          "finalNote": "2–2 (3–1 pens) vs USA",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2011_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2015,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Hope Solo",
+          "finalNote": "5–2 vs Japan",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/2015_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2019,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Alyssa Naeher",
+          "finalNote": "2–0 vs Netherlands",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2019_FIFA_Women%27s_World_Cup_final"
+        },
+        {
+          "year": 2023,
+          "winner": "Spain",
+          "winnerCode": "ESP",
+          "goalkeeper": "Cata Coll",
+          "finalNote": "1–0 vs England",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2023_FIFA_Women%27s_World_Cup_final"
+        }
+      ]
+    },
+    {
+      "id": "oly",
+      "name": "Olympic Women's Football Tournament",
+      "entries": [
+        {
+          "year": 1996,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Briana Scurry",
+          "finalNote": "2–1 vs China PR",
+          "inHall": true,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_1996_Summer_Olympics_%E2%80%93_Women%27s_tournament"
+        },
+        {
+          "year": 2000,
+          "winner": "Norway",
+          "winnerCode": "NOR",
+          "goalkeeper": "Bente Nordby",
+          "finalNote": "3–2 (a.e.t., golden goal) vs USA",
+          "inHall": true,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2000_Summer_Olympics_%E2%80%93_Women%27s_tournament"
+        },
+        {
+          "year": 2004,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Briana Scurry",
+          "finalNote": "2–1 (a.e.t.) vs Brazil",
+          "inHall": true,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2004_Summer_Olympics_%E2%80%93_Women%27s_tournament"
+        },
+        {
+          "year": 2008,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Hope Solo",
+          "finalNote": "1–0 (a.e.t.) vs Brazil",
+          "inHall": true,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2008_Summer_Olympics_%E2%80%93_Women%27s_tournament"
+        },
+        {
+          "year": 2012,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Hope Solo",
+          "finalNote": "2–1 vs Japan",
+          "inHall": true,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2012_Summer_Olympics_%E2%80%93_Women%27s_tournament_%E2%80%93_Knockout_stage"
+        },
+        {
+          "year": 2016,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Almuth Schult",
+          "finalNote": "2–1 vs Sweden",
+          "inHall": false,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2016_Summer_Olympics_%E2%80%93_Women%27s_tournament_%E2%80%93_Knockout_stage"
+        },
+        {
+          "year": 2020,
+          "winner": "Canada",
+          "winnerCode": "CAN",
+          "goalkeeper": "Stephanie Labbé",
+          "finalNote": "1–1 (3–2 pens) vs Sweden",
+          "inHall": true,
+          "note": "Gold medal match; Games held in 2021",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2020_Summer_Olympics_%E2%80%93_Women%27s_tournament_final"
+        },
+        {
+          "year": 2024,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Alyssa Naeher",
+          "finalNote": "1–0 vs Brazil",
+          "inHall": false,
+          "note": "Gold medal match",
+          "source": "https://en.wikipedia.org/wiki/Football_at_the_2024_Summer_Olympics_%E2%80%93_Women%27s_tournament_final"
+        }
+      ]
+    },
+    {
+      "id": "euro",
+      "name": "UEFA Women's Euro (incl. European Competition for Women's Football)",
+      "entries": [
+        {
+          "year": 1984,
+          "winner": "Sweden",
+          "winnerCode": "SWE",
+          "goalkeeper": "Elisabeth Leidinge",
+          "finalNote": "1–0 vs England (1st leg), 0–1 vs England (2nd leg); 1–1 agg., Sweden won 4–3 on pens",
+          "inHall": true,
+          "note": "Two-legged final; Leidinge started and played both legs; no extra time",
+          "source": "https://en.wikipedia.org/wiki/1984_European_Competition_for_Women%27s_Football_final"
+        },
+        {
+          "year": 1987,
+          "winner": "Norway",
+          "winnerCode": "NOR",
+          "goalkeeper": "Janne Andreassen",
+          "finalNote": "2–1 vs Sweden",
+          "inHall": false,
+          "source": "https://www.soccerdonna.de/en/norway-sweden/aufstellung/spielbericht_26603.html"
+        },
+        {
+          "year": 1989,
+          "winner": "West Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Marion Isbert",
+          "finalNote": "4–1 vs Norway",
+          "inHall": true,
+          "source": "https://www.soccerdonna.de/en/deutschland-norway/aufstellung/spielbericht_20427.html"
+        },
+        {
+          "year": 1991,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Marion Isbert",
+          "finalNote": "3–1 (a.e.t.) vs Norway",
+          "inHall": true,
+          "source": "https://www.soccerdonna.de/en/deutschland-norway/aufstellung/spielbericht_20439.html"
+        },
+        {
+          "year": 1993,
+          "winner": "Norway",
+          "winnerCode": "NOR",
+          "goalkeeper": "Reidun Seth",
+          "finalNote": "1–0 vs Italy",
+          "inHall": false,
+          "source": "https://www.soccerdonna.de/en/italien-norway/aufstellung/spielbericht_21871.html"
+        },
+        {
+          "year": 1995,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Manuela Goller",
+          "finalNote": "3–2 vs Sweden",
+          "inHall": true,
+          "source": "https://www.soccerdonna.de/en/deutschland-sweden/aufstellung/spielbericht_21884.html"
+        },
+        {
+          "year": 1997,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Silke Rottenberg",
+          "finalNote": "2–0 vs Italy",
+          "inHall": true,
+          "source": "https://www.soccerdonna.de/en/deutschland-italien/aufstellung/spielbericht_20494.html"
+        },
+        {
+          "year": 2001,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Silke Rottenberg",
+          "finalNote": "1–0 (a.e.t., golden goal) vs Sweden",
+          "inHall": true,
+          "source": "https://www.soccerdonna.de/en/deutschland-sweden/aufstellung/spielbericht_20555.html"
+        },
+        {
+          "year": 2005,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Silke Rottenberg",
+          "finalNote": "3–1 vs Norway",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2005_final"
+        },
+        {
+          "year": 2009,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Nadine Angerer",
+          "finalNote": "6–2 vs England",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2009_final"
+        },
+        {
+          "year": 2013,
+          "winner": "Germany",
+          "winnerCode": "GER",
+          "goalkeeper": "Nadine Angerer",
+          "finalNote": "1–0 vs Norway",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2013_final"
+        },
+        {
+          "year": 2017,
+          "winner": "Netherlands",
+          "winnerCode": "NED",
+          "goalkeeper": "Sari van Veenendaal",
+          "finalNote": "4–2 vs Denmark",
+          "inHall": true,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2017_final"
+        },
+        {
+          "year": 2022,
+          "winner": "England",
+          "winnerCode": "ENG",
+          "goalkeeper": "Mary Earps",
+          "finalNote": "2–1 (a.e.t.) vs Germany",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2022_final"
+        },
+        {
+          "year": 2025,
+          "winner": "England",
+          "winnerCode": "ENG",
+          "goalkeeper": "Hannah Hampton",
+          "finalNote": "1–1 (3–1 pens) vs Spain",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/UEFA_Women%27s_Euro_2025_final"
+        }
+      ]
+    },
+    {
+      "id": "uwcl",
+      "name": "UEFA Women's Champions League (2011–2026)",
+      "entries": [
+        {
+          "year": 2011,
+          "season": "2010–11",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "2–0 vs Turbine Potsdam",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2011_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2012,
+          "season": "2011–12",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "2–0 vs 1. FFC Frankfurt",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2012_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2013,
+          "season": "2012–13",
+          "winner": "Wolfsburg",
+          "winnerCode": "WOB",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Alisa Vetterlein",
+          "finalNote": "1–0 vs Lyon",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2013_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2014,
+          "season": "2013–14",
+          "winner": "Wolfsburg",
+          "winnerCode": "WOB",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Almuth Schult",
+          "finalNote": "4–3 vs Tyresö FF",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2014_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2015,
+          "season": "2014–15",
+          "winner": "1. FFC Frankfurt",
+          "winnerCode": "FFM",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Desirée Schumann",
+          "finalNote": "2–1 vs Paris Saint-Germain",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2015_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2016,
+          "season": "2015–16",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "1–1 (4–3 pens) vs Wolfsburg",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2016_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2017,
+          "season": "2016–17",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "0–0 (7–6 pens) vs Paris Saint-Germain",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2017_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2018,
+          "season": "2017–18",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "4–1 (a.e.t.) vs Wolfsburg",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2018_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2019,
+          "season": "2018–19",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "4–1 vs Barcelona",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2019_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2020,
+          "season": "2019–20",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Sarah Bouhaddi",
+          "finalNote": "3–1 vs Wolfsburg",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2020_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2021,
+          "season": "2020–21",
+          "winner": "Barcelona",
+          "winnerCode": "BAR",
+          "clubCountryCode": "ESP",
+          "goalkeeper": "Sandra Paños",
+          "finalNote": "4–0 vs Chelsea",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2021_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2022,
+          "season": "2021–22",
+          "winner": "Lyon",
+          "winnerCode": "LYON",
+          "clubCountryCode": "FRA",
+          "goalkeeper": "Christiane Endler",
+          "finalNote": "3–1 vs Barcelona",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2023,
+          "season": "2022–23",
+          "winner": "Barcelona",
+          "winnerCode": "BAR",
+          "clubCountryCode": "ESP",
+          "goalkeeper": "Sandra Paños",
+          "finalNote": "3–2 vs Wolfsburg",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2023_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2024,
+          "season": "2023–24",
+          "winner": "Barcelona",
+          "winnerCode": "BAR",
+          "clubCountryCode": "ESP",
+          "goalkeeper": "Cata Coll",
+          "finalNote": "2–0 vs Lyon",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2024_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2025,
+          "season": "2024–25",
+          "winner": "Arsenal",
+          "winnerCode": "ARS",
+          "clubCountryCode": "ENG",
+          "goalkeeper": "Daphne van Domselaar",
+          "finalNote": "1–0 vs Barcelona",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2025_UEFA_Women%27s_Champions_League_final"
+        },
+        {
+          "year": 2026,
+          "season": "2025–26",
+          "winner": "Barcelona",
+          "winnerCode": "BAR",
+          "clubCountryCode": "ESP",
+          "goalkeeper": "Cata Coll",
+          "finalNote": "4–0 vs OL Lyonnes",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2026_UEFA_Women%27s_Champions_League_final"
+        }
+      ]
+    }
+  ]
+}

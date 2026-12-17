@@ -1,23 +1,44 @@
-import { geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
+import { geoAlbersUsa, geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import world from "world-atlas/countries-110m.json";
+import usAtlas from "us-atlas/states-10m.json";
+import repsJson from "./data/country_reps.json";
+import statesJson from "./data/us_states.json";
 import { data, inductees, stat } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
+import { inducteeYear } from "./champions";
 
 const topology = world as unknown as Topology;
 const collection = feature(topology, topology.objects.countries as GeometryCollection);
+const usTopo = usAtlas as unknown as Topology;
+const usStates = feature(usTopo, usTopo.objects.states as GeometryCollection);
+
+type Rep = { mapId: number; mapKey: string; country: string; goalkeeper: string; note: string; role: string };
+type StateRep = { state: string; abbr: string; goalkeeper: string; hometown: string; inHall: boolean; note: string; role: string };
+const REPS = new Map<string, Rep>((repsJson as { representatives: Rep[] }).representatives.map((r) => [r.mapKey, r]));
+const STATES = new Map<string, StateRep>((statesJson as { states: StateRep[] }).states.map((s) => [s.state, s]));
 
 const MAP_W = 960;
 const MAP_H = 520;
 
-function counts(): { counts: Map<number, number>; max: number } {
-  const counts = new Map<number, number>();
+/** Two unmistakable styles: Hall of Fame countries in burnt orange, representatives in sage. */
+export const HALL_FILL = "#d2601c";
+export const HALL_STROKE = "#2a1e16";
+export const REP_FILL = "#a9b496";
+export const REP_STROKE = "#6c785e";
+const EMPTY_FILL = "#e6dcc8";
+
+type Feat = { id?: string | number; properties?: { name?: string } };
+const featKey = (f: Feat) => String(f.id ?? f.properties?.name ?? "");
+
+function counts(): Map<number, number> {
+  const c = new Map<number, number>();
   for (const keeper of inductees) {
     const id = data.countries[keeper.country].mapId;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+    c.set(id, (c.get(id) ?? 0) + 1);
   }
-  return { counts, max: Math.max(...counts.values()) };
+  return c;
 }
 
 function projection() {
@@ -30,10 +51,14 @@ function projection() {
   );
 }
 
-function shade(n: number, max: number): string {
-  const t = n / max;
-  const lerp = (a: number, b: number) => Math.round(a + (b - a) * t);
-  return `rgb(${lerp(246, 168)}, ${lerp(186, 58)}, ${lerp(122, 22)})`;
+function usProjection() {
+  return geoAlbersUsa().fitExtent(
+    [
+      [14, 14],
+      [MAP_W - 14, MAP_H - 14],
+    ],
+    usStates as unknown as GeoPermissibleObjects,
+  );
 }
 
 function countryLabel(mapId: number): string {
@@ -43,9 +68,16 @@ function countryLabel(mapId: number): string {
   return names.join(", ") || "Country";
 }
 
+type Kind = "hall" | "rep" | "none";
+function worldKind(f: Feat, c: Map<number, number>): Kind {
+  if (c.get(Number(f.id))) return "hall";
+  if (REPS.has(featKey(f))) return "rep";
+  return "none";
+}
+
 /**
- * Texture for the framed world map on the wall of the map room: the same
- * projection and shading as the interactive map, with a small legend.
+ * Texture for the framed world map on the wall of the map room: Hall of Fame
+ * countries in burnt orange, Country Representatives in sage, with a legend.
  */
 export function mapTextureCanvas(): HTMLCanvasElement {
   const scale = 2;
@@ -56,38 +88,42 @@ export function mapTextureCanvas(): HTMLCanvasElement {
   g.scale(scale, scale);
   g.fillStyle = "#efe4cf";
   g.fillRect(0, 0, MAP_W, MAP_H);
-  const { counts: c, max } = counts();
+  const c = counts();
   const path = geoPath(projection());
   for (const feat of collection.features) {
     const d = path(feat as unknown as GeoPermissibleObjects);
     if (!d) continue;
-    const n = c.get(Number(feat.id)) ?? 0;
+    const kind = worldKind(feat as Feat, c);
     const p = new Path2D(d);
-    g.fillStyle = n ? shade(n, max) : "#e6dcc8";
+    g.fillStyle = kind === "hall" ? HALL_FILL : kind === "rep" ? REP_FILL : EMPTY_FILL;
     g.fill(p);
-    g.strokeStyle = n ? "#2a1e16" : "#cfc4b2";
-    g.lineWidth = n ? 0.7 : 0.4;
+    g.strokeStyle = kind === "hall" ? HALL_STROKE : kind === "rep" ? REP_STROKE : "#cfc4b2";
+    g.lineWidth = kind === "hall" ? 0.8 : 0.45;
     g.stroke(p);
   }
   // Legend, lower left.
-  const x0 = 26;
-  const y0 = MAP_H - 58;
-  g.fillStyle = "#2a1e16";
-  g.font = "600 22px Teko, sans-serif";
-  g.textAlign = "left";
-  g.textBaseline = "alphabetic";
-  g.fillText("INDUCTEES", x0, y0 - 8);
-  for (let n = 1; n <= max; n++) {
-    const x = x0 + (n - 1) * 30;
-    g.fillStyle = shade(n, max);
-    g.fillRect(x, y0, 26, 26);
-    g.strokeStyle = "#2a1e16";
+  const x0 = 22;
+  let y0 = MAP_H - 70;
+  g.fillStyle = "rgba(247, 241, 230, 0.92)";
+  g.fillRect(x0 - 10, y0 - 14, 268, 70);
+  g.strokeStyle = "#2a1e16";
+  g.lineWidth = 1;
+  g.strokeRect(x0 - 10, y0 - 14, 268, 70);
+  for (const [fill, stroke, label] of [
+    [HALL_FILL, HALL_STROKE, "HALL OF FAME INDUCTEES"],
+    [REP_FILL, REP_STROKE, "COUNTRY REPRESENTATIVES"],
+  ]) {
+    g.fillStyle = fill;
+    g.fillRect(x0, y0, 22, 18);
+    g.strokeStyle = stroke;
     g.lineWidth = 1.5;
-    g.strokeRect(x, y0, 26, 26);
-    g.fillStyle = n / max > 0.45 ? "#f7f1e6" : "#2a1e16";
-    g.font = "600 18px Teko, sans-serif";
-    g.textAlign = "center";
-    g.fillText(String(n), x + 13, y0 + 19);
+    g.strokeRect(x0, y0, 22, 18);
+    g.fillStyle = "#2a1e16";
+    g.font = "600 21px Teko, sans-serif";
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillText(label, x0 + 32, y0 + 10);
+    y0 += 28;
   }
   return canvas;
 }
@@ -96,9 +132,50 @@ let root: HTMLElement | null = null;
 let open = false;
 let lastFocus: HTMLElement | null = null;
 let onClose: (() => void) | null = null;
+let setView: (v: "world" | "us") => void = () => {};
 
 export function isMapOpen(): boolean {
   return open;
+}
+
+function svgEl(viewLabel: string): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 " + MAP_W + " " + MAP_H);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", viewLabel);
+  return svg;
+}
+
+function addShape(svg: SVGSVGElement, d: string, kind: Kind, label: string, pick: (() => void) | null): void {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  el.setAttribute("d", d);
+  el.setAttribute("fill", kind === "hall" ? HALL_FILL : kind === "rep" ? REP_FILL : EMPTY_FILL);
+  el.setAttribute("stroke", kind === "hall" ? HALL_STROKE : kind === "rep" ? REP_STROKE : "#d9d0c2");
+  el.setAttribute("stroke-width", kind === "hall" ? "0.8" : kind === "rep" ? "0.45" : "0.3");
+  el.classList.add("land-" + kind);
+  if (pick) {
+    el.classList.add("land-on");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", label);
+    const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = label;
+    el.append(title);
+    el.addEventListener("click", () => {
+      svg.querySelectorAll(".is-picked").forEach((n) => n.classList.remove("is-picked"));
+      el.classList.add("is-picked");
+      // Bring the picked shape to the top so its outline is not hidden by neighbours.
+      svg.append(el);
+      pick();
+    });
+    el.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        el.dispatchEvent(new MouseEvent("click"));
+      }
+    });
+  }
+  svg.append(el);
 }
 
 /** Builds the interactive map overlay once. It opens from the map exhibit in the hall. */
@@ -115,68 +192,93 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
 
   const head = document.createElement("div");
   head.className = "map-sheet-head";
-  head.innerHTML = `<div><h2 id="map-title">Map</h2><p>Shaded by how many inductees come from that country. Choose a shaded country. England is drawn on the United Kingdom. Ireland is its own country.</p></div>`;
+  const titleBox = document.createElement("div");
+  titleBox.innerHTML = '<h2 id="map-title">Where the keepers come from</h2><p class="map-sub"></p>';
+  const toggle = document.createElement("div");
+  toggle.className = "map-toggle";
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Map view");
+  const bWorld = document.createElement("button");
+  bWorld.type = "button";
+  bWorld.textContent = "World";
+  const bUs = document.createElement("button");
+  bUs.type = "button";
+  bUs.textContent = "U.S. 50 States";
+  toggle.append(bWorld, bUs);
   const close = document.createElement("button");
   close.type = "button";
   close.className = "close";
   close.textContent = "Close";
   close.addEventListener("click", () => closeMap());
-  head.append(close);
+  head.append(titleBox, toggle, close);
 
-  const { counts: c, max } = counts();
+  const c = counts();
   const layout = document.createElement("div");
   layout.className = "map-layout";
   const wrap = document.createElement("div");
   wrap.className = "map-svg-wrap";
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute(`viewBox`, `0 0 ${MAP_W} ${MAP_H}`);
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "World map shaded by Hall of Fame inductees");
-  const path = geoPath(projection());
-
   const side = document.createElement("aside");
   side.className = "map-side";
   const legend = document.createElement("div");
-  legend.className = "legend";
-  for (let n = 1; n <= max; n++) {
-    const swatch = document.createElement("span");
-    swatch.className = "swatch";
-    swatch.style.background = shade(n, max);
-    swatch.textContent = String(n);
-    legend.append(swatch);
-  }
+  legend.className = "map-legend";
   const panel = document.createElement("div");
   panel.className = "map-panel";
-  panel.innerHTML = `<h2>Country</h2><p class="fine">Choose a shaded country.</p>`;
 
+  // World.
+  const worldSvg = svgEl("World map: Hall of Fame countries and Country Representatives");
+  const wpath = geoPath(projection());
   for (const feat of collection.features) {
-    const d = path(feat as unknown as GeoPermissibleObjects);
+    const d = wpath(feat as unknown as GeoPermissibleObjects);
     if (!d) continue;
-    const id = Number(feat.id);
-    const n = c.get(id) ?? 0;
-    const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    el.setAttribute("d", d);
-    el.setAttribute("fill", n ? shade(n, max) : "#e6dcc8");
-    el.setAttribute("stroke", n ? "#2a1e16" : "#d9d0c2");
-    el.setAttribute("stroke-width", n ? "0.6" : "0.3");
-    if (n) {
-      el.classList.add("land-on");
-      const names = countryLabel(id);
-      el.setAttribute("tabindex", "0");
-      el.setAttribute("role", "button");
-      el.setAttribute("aria-label", `${names}, ${n} inductee${n === 1 ? "" : "s"}`);
-      const pick = () => showCountry(panel, id);
-      el.addEventListener("click", pick);
-      el.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          pick();
-        }
-      });
-    }
-    svg.append(el);
+    const f = feat as Feat;
+    const kind = worldKind(f, c);
+    if (kind === "hall") {
+      const id = Number(f.id);
+      const n = c.get(id) ?? 0;
+      addShape(worldSvg, d, kind, countryLabel(id) + ", Hall of Fame, " + n + " inductee" + (n === 1 ? "" : "s"), () => showCountry(panel, id));
+    } else if (kind === "rep") {
+      const r = REPS.get(featKey(f))!;
+      addShape(worldSvg, d, kind, r.country + ", Country Representative " + r.goalkeeper, () => showRep(panel, r.country, r.goalkeeper, "Country Representative", null, r.note));
+    } else addShape(worldSvg, d, kind, "", null);
   }
-  wrap.append(svg);
+  // U.S. states.
+  const usSvg = svgEl("Map of the 50 U.S. states: Hall of Fame states and State Representatives");
+  const upath = geoPath(usProjection());
+  for (const feat of usStates.features) {
+    const name = (feat as Feat).properties?.name ?? "";
+    const s = STATES.get(name);
+    if (!s) continue;
+    const d = upath(feat as unknown as GeoPermissibleObjects);
+    if (!d) continue;
+    const kind: Kind = s.inHall ? "hall" : "rep";
+    addShape(usSvg, d, kind, s.state + (s.inHall ? ", Hall of Fame inductee " : ", State Representative ") + s.goalkeeper, () =>
+      s.inHall ? showHallState(panel, s) : showRep(panel, s.state, s.goalkeeper, "State Representative", s.hometown, s.note),
+    );
+  }
+  wrap.append(worldSvg, usSvg);
+
+  const sub = titleBox.querySelector(".map-sub") as HTMLElement;
+  setView = (v) => {
+    const isWorld = v === "world";
+    worldSvg.style.display = isWorld ? "" : "none";
+    usSvg.style.display = isWorld ? "none" : "";
+    bWorld.classList.toggle("is-active", isWorld);
+    bUs.classList.toggle("is-active", !isWorld);
+    bWorld.setAttribute("aria-pressed", String(isWorld));
+    bUs.setAttribute("aria-pressed", String(!isWorld));
+    sub.textContent = isWorld
+      ? "Every country with a Hall of Fame inductee, plus one goalkeeper representing each other country."
+      : "One goalkeeper from each of the 50 states. Alaska and Hawaii are shown inset.";
+    const repLabel = isWorld ? "Country Representative" : "State Representative";
+    legend.innerHTML =
+      '<p class="map-legend-row"><span class="map-key map-key-hall"></span><span><b>Hall of Fame Inductee</b><small>Select to open her card</small></span></p>' +
+      '<p class="map-legend-row"><span class="map-key map-key-rep"></span><span><b>' + repLabel + '</b><small>Represents her ' + (isWorld ? "country" : "state") + ' on the map; not a Hall inductee</small></span></p>';
+    panel.innerHTML = '<h2>' + (isWorld ? "Country" : "State") + '</h2><p class="fine">Choose a shaded ' + (isWorld ? "country" : "state") + '.</p>';
+  };
+  bWorld.addEventListener("click", () => setView("world"));
+  bUs.addEventListener("click", () => setView("us"));
+  setView("world");
+
   side.append(legend, panel);
   layout.append(wrap, side);
   sheet.append(head, layout);
@@ -199,9 +301,10 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
   );
 }
 
-export function openMap(): void {
+export function openMap(view: "world" | "us" = "world"): void {
   if (!root || open) return;
   open = true;
+  setView(view);
   lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (document.pointerLockElement) document.exitPointerLock();
   root.hidden = false;
@@ -218,30 +321,84 @@ export function closeMap(): void {
   onClose?.();
 }
 
+function badge(text: string, kind: "hall" | "rep"): HTMLElement {
+  const b = document.createElement("span");
+  b.className = kind === "hall" ? "hof-badge" : "rep-badge";
+  b.textContent = text;
+  return b;
+}
+
+function showRep(panel: HTMLElement, place: string, keeper: string, role: string, hometown: string | null, note: string): void {
+  panel.textContent = "";
+  const h = document.createElement("h2");
+  h.textContent = place;
+  const card = document.createElement("div");
+  card.className = "rep-card";
+  const name = document.createElement("p");
+  name.className = "rep-name";
+  name.textContent = keeper;
+  card.append(badge(role, "rep"), name);
+  if (hometown) {
+    const ht = document.createElement("p");
+    ht.className = "rep-home";
+    ht.textContent = hometown;
+    card.append(ht);
+  }
+  const n = document.createElement("p");
+  n.className = "rep-note";
+  n.textContent = note;
+  const fine = document.createElement("p");
+  fine.className = "fine";
+  fine.textContent = "Representatives show the game's reach. They are not Hall of Fame inductees.";
+  card.append(n);
+  panel.append(h, card, fine);
+}
+
+function keeperButton(year: number, extra: string): HTMLLIElement {
+  const keeper = inductees.find((k) => k.year === year)!;
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = keeper.year + "  " + keeper.name;
+  const small = document.createElement("span");
+  small.textContent = extra || "Caps " + stat(keeper.caps, keeper.estimate) + " · WCT " + stat(keeper.wct, keeper.estimate);
+  btn.append(document.createElement("br"), small);
+  btn.addEventListener("click", () => openKeeper(keeper.year));
+  li.append(btn);
+  return li;
+}
+
+function showHallState(panel: HTMLElement, s: StateRep): void {
+  panel.textContent = "";
+  const h = document.createElement("h2");
+  h.textContent = s.state;
+  const count = document.createElement("p");
+  count.append(badge("Hall of Fame Inductee", "hall"));
+  const list = document.createElement("ul");
+  list.className = "map-list";
+  const y = inducteeYear(s.goalkeeper);
+  if (y) list.append(keeperButton(y, s.hometown + " · Select to open her card"));
+  const n = document.createElement("p");
+  n.className = "rep-note";
+  n.textContent = s.note;
+  panel.append(h, count, list, n);
+}
+
 function showCountry(panel: HTMLElement, mapId: number): void {
   const keepers = inductees.filter((k) => data.countries[k.country].mapId === mapId);
   panel.textContent = "";
   const h = document.createElement("h2");
   h.textContent = countryLabel(mapId);
+  const tag = document.createElement("p");
+  tag.append(badge("Hall of Fame Inductee" + (keepers.length === 1 ? "" : "s"), "hall"));
   const count = document.createElement("p");
   count.className = "fine";
   count.textContent =
     mapId === 826
-      ? `${keepers.length} inductees, shown on the United Kingdom.`
-      : `${keepers.length} inductee${keepers.length === 1 ? "" : "s"}.`;
+      ? keepers.length + " inductees, shown on the United Kingdom."
+      : keepers.length + " inductee" + (keepers.length === 1 ? "" : "s") + ". Select a name to open her card.";
   const list = document.createElement("ul");
   list.className = "map-list";
-  for (const keeper of keepers) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = `${keeper.year}  ${keeper.name}`;
-    const small = document.createElement("span");
-    small.textContent = `Caps ${stat(keeper.caps, keeper.estimate)} · WCT ${stat(keeper.wct, keeper.estimate)}`;
-    btn.append(document.createElement("br"), small);
-    btn.addEventListener("click", () => openKeeper(keeper.year));
-    li.append(btn);
-    list.append(li);
-  }
-  panel.append(h, count, list);
+  for (const keeper of keepers) list.append(keeperButton(keeper.year, ""));
+  panel.append(h, tag, count, list);
 }

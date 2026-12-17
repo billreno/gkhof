@@ -1,0 +1,1500 @@
+{
+  "description": "One verified women's goalkeeper for each country/polygon on the GKHOF world map (world-atlas countries-110m) that has no Hall of Fame inductee. Hall inductee countries are listed separately.",
+  "mapSource": "world-atlas/countries-110m.json (feature id = ISO 3166-1 numeric; mapKey falls back to the name when a feature has no id)",
+  "totalMapFeatures": 177,
+  "hallCountries": [
+    {
+      "mapId": 124,
+      "country": "Canada"
+    },
+    {
+      "mapId": 840,
+      "country": "United States of America"
+    },
+    {
+      "mapId": 643,
+      "country": "Russia"
+    },
+    {
+      "mapId": 578,
+      "country": "Norway"
+    },
+    {
+      "mapId": 76,
+      "country": "Brazil"
+    },
+    {
+      "mapId": 250,
+      "country": "France"
+    },
+    {
+      "mapId": 566,
+      "country": "Nigeria"
+    },
+    {
+      "mapId": 752,
+      "country": "Sweden"
+    },
+    {
+      "mapId": 276,
+      "country": "Germany"
+    },
+    {
+      "mapId": 528,
+      "country": "Netherlands"
+    },
+    {
+      "mapId": 372,
+      "country": "Ireland"
+    },
+    {
+      "mapId": 554,
+      "country": "New Zealand"
+    },
+    {
+      "mapId": 156,
+      "country": "China"
+    },
+    {
+      "mapId": 380,
+      "country": "Italy"
+    },
+    {
+      "mapId": 208,
+      "country": "Denmark"
+    },
+    {
+      "mapId": 826,
+      "country": "United Kingdom"
+    }
+  ],
+  "representatives": [
+    {
+      "mapId": 242,
+      "mapKey": "242",
+      "country": "Fiji",
+      "goalkeeper": "Aliana Vakaloloma",
+      "note": "Fiji national team goalkeeper; youngest player at the 2024 FIFA U-20 Women's World Cup",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Aliana_Vakaloloma",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 834,
+      "mapKey": "834",
+      "country": "Tanzania",
+      "goalkeeper": "Janeth Shija",
+      "note": "Goalkeeper for Simba Queens and the Tanzania women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Janeth_Shija",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 398,
+      "mapKey": "398",
+      "country": "Kazakhstan",
+      "goalkeeper": "Angelina Portnova",
+      "note": "Kazakhstan women's national team goalkeeper, playing in Turkey",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Angelina_Portnova",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 860,
+      "mapKey": "860",
+      "country": "Uzbekistan",
+      "goalkeeper": "Laylo Tilovova",
+      "note": "Goalkeeper for Sevinch and the Uzbekistan women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Laylo_Tilovova",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 598,
+      "mapKey": "598",
+      "country": "Papua New Guinea",
+      "goalkeeper": "Fidelma Watpore",
+      "note": "Golden Glove winner at the 2014 OFC Women's Nations Cup",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fidelma_Watpore",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 360,
+      "mapKey": "360",
+      "country": "Indonesia",
+      "goalkeeper": "Fani Supriyanto",
+      "note": "Goalkeeper for the Indonesia women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fani_Supriyanto",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 32,
+      "mapKey": "032",
+      "country": "Argentina",
+      "goalkeeper": "Vanina Correa",
+      "note": "Argentina goalkeeper at four Women's World Cups (2003, 2007, 2019, 2023)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Vanina_Correa",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 152,
+      "mapKey": "152",
+      "country": "Chile",
+      "goalkeeper": "Christiane Endler",
+      "note": "Chile captain; 2021 FIFA Best Women's Goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Christiane_Endler",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 180,
+      "mapKey": "180",
+      "country": "Dem. Rep. Congo",
+      "goalkeeper": "Fideline Ngoy",
+      "note": "Goalkeeper and captain of the DR Congo women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fideline_Ngoy",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 706,
+      "mapKey": "706",
+      "country": "Somalia",
+      "goalkeeper": "Hani Abdi",
+      "note": "Goalkeeper for the Somalia women's national under-17 team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Somalia_women%27s_national_under-17_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 404,
+      "mapKey": "404",
+      "country": "Kenya",
+      "goalkeeper": "Samantha Akinyi",
+      "note": "Goalkeeper for Makolander Ladies and the Kenya women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Samantha_Akinyi",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 729,
+      "mapKey": "729",
+      "country": "Sudan",
+      "goalkeeper": "Amina Omar Liwaa",
+      "note": "Goalkeeper in the Sudan women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sudan_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 148,
+      "mapKey": "148",
+      "country": "Chad",
+      "goalkeeper": "Kaltouma Djamen",
+      "note": "Goalkeeper in the Chad women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Chad_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 332,
+      "mapKey": "332",
+      "country": "Haiti",
+      "goalkeeper": "Kerly Théus",
+      "note": "Goalkeeper for Miami AC and the Haiti women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kerly_Th%C3%A9us",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 214,
+      "mapKey": "214",
+      "country": "Dominican Rep.",
+      "goalkeeper": "Isairis Minaya",
+      "note": "Former Dominican Republic women's national team goalkeeper, now a coach",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Isairis_Minaya",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 44,
+      "mapKey": "044",
+      "country": "Bahamas",
+      "goalkeeper": "Kendi Outten",
+      "note": "Goalkeeper in the Bahamas women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Bahamas_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 304,
+      "mapKey": "304",
+      "country": "Greenland",
+      "goalkeeper": "Mikkala Tobiassen",
+      "note": "Goalkeeper (målmand) for the Greenland women's national team",
+      "sourceUrl": "https://www.sermitsiaq.ag/sport/kvindelandsholdet-kaemper-for-pigernes-plads-pa-banen/2274059",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 626,
+      "mapKey": "626",
+      "country": "Timor-Leste",
+      "goalkeeper": "Madalena Soares",
+      "note": "Goalkeeper in the Timor-Leste women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Timor-Leste_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 710,
+      "mapKey": "710",
+      "country": "South Africa",
+      "goalkeeper": "Andile Dlamini",
+      "note": "Goalkeeper for Mamelodi Sundowns and the South Africa women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Andile_Dlamini",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 426,
+      "mapKey": "426",
+      "country": "Lesotho",
+      "goalkeeper": "Nthabiseng Hlao",
+      "note": "Goalkeeper in the Lesotho women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lesotho_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 484,
+      "mapKey": "484",
+      "country": "Mexico",
+      "goalkeeper": "Pamela Tajonar",
+      "note": "Mexico women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Pamela_Tajonar",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 858,
+      "mapKey": "858",
+      "country": "Uruguay",
+      "goalkeeper": "Luciana Gómez",
+      "note": "Uruguay women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Luciana_G%C3%B3mez_%28footballer%2C_born_1984%29",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 68,
+      "mapKey": "068",
+      "country": "Bolivia",
+      "goalkeeper": "Paola Álvarez",
+      "note": "Bolivia women's national team goalkeeper, playing in Spain",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Paola_%C3%81lvarez",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 604,
+      "mapKey": "604",
+      "country": "Peru",
+      "goalkeeper": "Fiorella Pacheco",
+      "note": "Former Peru women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fiorella_Pacheco",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 170,
+      "mapKey": "170",
+      "country": "Colombia",
+      "goalkeeper": "Catalina Pérez",
+      "note": "Colombia national team goalkeeper; 2017 college All-American",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Catalina_P%C3%A9rez_%28footballer%2C_born_1994%29",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 591,
+      "mapKey": "591",
+      "country": "Panama",
+      "goalkeeper": "Yenith Bailey",
+      "note": "Panama women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Yenith_Bailey",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 188,
+      "mapKey": "188",
+      "country": "Costa Rica",
+      "goalkeeper": "Noelia Bermúdez",
+      "note": "Goalkeeper for Alajuelense and the Costa Rica women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Noelia_Berm%C3%BAdez",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 558,
+      "mapKey": "558",
+      "country": "Nicaragua",
+      "goalkeeper": "Lorena Gutiérrez",
+      "note": "Captain and goalkeeper of the Nicaragua women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nicaragua_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 340,
+      "mapKey": "340",
+      "country": "Honduras",
+      "goalkeeper": "Sherrie Arzú",
+      "note": "Goalkeeper for Xelajú and the Honduras women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sherrie_Arz%C3%BA",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 222,
+      "mapKey": "222",
+      "country": "El Salvador",
+      "goalkeeper": "Idalia Serrano",
+      "note": "El Salvador national team goalkeeper, playing in Greece",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Idalia_Serrano",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 320,
+      "mapKey": "320",
+      "country": "Guatemala",
+      "goalkeeper": "Noemy Franco",
+      "note": "Guatemala women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Noemy_Franco",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 84,
+      "mapKey": "084",
+      "country": "Belize",
+      "goalkeeper": "Jasmin Armstrong",
+      "note": "Goalkeeper in the Belize women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Belize_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 862,
+      "mapKey": "862",
+      "country": "Venezuela",
+      "goalkeeper": "Lisbeth Castro",
+      "note": "Venezuela women's national team goalkeeper, playing in Spain",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lisbeth_Castro",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 328,
+      "mapKey": "328",
+      "country": "Guyana",
+      "goalkeeper": "Chanté Sandiford",
+      "note": "Captain and goalkeeper of the Guyana women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Chant%C3%A9_Sandiford",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 740,
+      "mapKey": "740",
+      "country": "Suriname",
+      "goalkeeper": "Selena Babb",
+      "note": "Suriname women's national team goalkeeper, playing for AC Milan",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Suriname_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 218,
+      "mapKey": "218",
+      "country": "Ecuador",
+      "goalkeeper": "Patricia Pincay",
+      "note": "Former Ecuador women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Patricia_Pincay",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 630,
+      "mapKey": "630",
+      "country": "Puerto Rico",
+      "goalkeeper": "Cristina Roque",
+      "note": "Puerto Rico national team goalkeeper; two-time NCAA champion with Florida State",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Cristina_Roque",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 388,
+      "mapKey": "388",
+      "country": "Jamaica",
+      "goalkeeper": "Sydney Schneider",
+      "note": "Jamaica international goalkeeper; NWSL draftee",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sydney_Schneider",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 192,
+      "mapKey": "192",
+      "country": "Cuba",
+      "goalkeeper": "Alianne Matamoros",
+      "note": "Goalkeeper for Municipal and the Cuba women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Alianne_Matamoros",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 716,
+      "mapKey": "716",
+      "country": "Zimbabwe",
+      "goalkeeper": "Chido Dzingirai",
+      "note": "Zimbabwe women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Chido_Dzingirai",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 72,
+      "mapKey": "072",
+      "country": "Botswana",
+      "goalkeeper": "Sedilame Boseja",
+      "note": "Goalkeeper for Mamelodi Sundowns and the Botswana women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sedilame_Boseja",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 516,
+      "mapKey": "516",
+      "country": "Namibia",
+      "goalkeeper": "Susanna Eises",
+      "note": "Namibia goalkeeper at the 2014 African Women's Championship",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Susanna_Eises",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 686,
+      "mapKey": "686",
+      "country": "Senegal",
+      "goalkeeper": "Mickaëla Bottega",
+      "note": "Senegal national team goalkeeper, playing for Servette",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Micka%C3%ABla_Bottega",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 466,
+      "mapKey": "466",
+      "country": "Mali",
+      "goalkeeper": "Adoudou Konaté",
+      "note": "Mali goalkeeper at the 2018 Africa Women Cup of Nations",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Adoudou_Konat%C3%A9",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 478,
+      "mapKey": "478",
+      "country": "Mauritania",
+      "goalkeeper": "Salimata Samba",
+      "note": "Goalkeeper in the Mauritania women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mauritania_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 204,
+      "mapKey": "204",
+      "country": "Benin",
+      "goalkeeper": "Diane Ogoun",
+      "note": "Goalkeeper in the Benin women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Benin_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 562,
+      "mapKey": "562",
+      "country": "Niger",
+      "goalkeeper": "Khadidja Ousmane",
+      "note": "Goalkeeper in the Niger women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Niger_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 120,
+      "mapKey": "120",
+      "country": "Cameroon",
+      "goalkeeper": "Annette Ngo Ndom",
+      "note": "Cameroon women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Annette_Ngo_Ndom",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 768,
+      "mapKey": "768",
+      "country": "Togo",
+      "goalkeeper": "Abla Amenyenu",
+      "note": "Goalkeeper in the Togo women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Togo_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 288,
+      "mapKey": "288",
+      "country": "Ghana",
+      "goalkeeper": "Memunatu Sulemana",
+      "note": "Former Ghana women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Memunatu_Sulemana",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 384,
+      "mapKey": "384",
+      "country": "Côte d'Ivoire",
+      "goalkeeper": "Cynthia Djohore",
+      "note": "Ivory Coast goalkeeper at the 2015 FIFA Women's World Cup",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Cynthia_Djohore",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 324,
+      "mapKey": "324",
+      "country": "Guinea",
+      "goalkeeper": "Sona Camara",
+      "note": "Goalkeeper in the Guinea women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Guinea_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 624,
+      "mapKey": "624",
+      "country": "Guinea-Bissau",
+      "goalkeeper": "Adji Saco",
+      "note": "Goalkeeper in the Guinea-Bissau women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Guinea-Bissau_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 430,
+      "mapKey": "430",
+      "country": "Liberia",
+      "goalkeeper": "Anita Davis",
+      "note": "Goalkeeper in the Liberia women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Liberia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 694,
+      "mapKey": "694",
+      "country": "Sierra Leone",
+      "goalkeeper": "Kumba Conteh",
+      "note": "Goalkeeper in the Sierra Leone women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sierra_Leone_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 854,
+      "mapKey": "854",
+      "country": "Burkina Faso",
+      "goalkeeper": "Faoziatou Ouédraogo",
+      "note": "Goalkeeper in the Burkina Faso women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Burkina_Faso_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 140,
+      "mapKey": "140",
+      "country": "Central African Rep.",
+      "goalkeeper": "Fidélia Wabangue",
+      "note": "Goalkeeper in the Central African Republic women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Central_African_Republic_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 178,
+      "mapKey": "178",
+      "country": "Congo",
+      "goalkeeper": "Jessica Mpika",
+      "note": "Goalkeeper in the Congo women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Congo_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 266,
+      "mapKey": "266",
+      "country": "Gabon",
+      "goalkeeper": "Elycia Mazei",
+      "note": "Goalkeeper in the Gabon women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Gabon_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 226,
+      "mapKey": "226",
+      "country": "Eq. Guinea",
+      "goalkeeper": "Dida",
+      "note": "Equatorial Guinea women's international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Dida_%28footballer%2C_born_1991%29",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 894,
+      "mapKey": "894",
+      "country": "Zambia",
+      "goalkeeper": "Catherine Musonda",
+      "note": "Goalkeeper for ZESCO United and the Zambia women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Catherine_Musonda",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 454,
+      "mapKey": "454",
+      "country": "Malawi",
+      "goalkeeper": "Mercy Sikelo",
+      "note": "Goalkeeper for Malawi (the Scorchers), 2022 WAFCON runners-up",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mercy_Sikelo",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 508,
+      "mapKey": "508",
+      "country": "Mozambique",
+      "goalkeeper": "Neima Nhamirre",
+      "note": "Goalkeeper in the Mozambique women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mozambique_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 748,
+      "mapKey": "748",
+      "country": "eSwatini",
+      "goalkeeper": "Nonduduzo Mhlanga",
+      "note": "Goalkeeper in the Eswatini women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Eswatini_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 24,
+      "mapKey": "024",
+      "country": "Angola",
+      "goalkeeper": "Sandrinha",
+      "note": "Goalkeeper for GD Sagrada Esperança and the Angola women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sandrinha",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 108,
+      "mapKey": "108",
+      "country": "Burundi",
+      "goalkeeper": "Adidja Nzeyimana",
+      "note": "Goalkeeper for PVP Buyenzi and the Burundi women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Adidja_Nzeyimana",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 376,
+      "mapKey": "376",
+      "country": "Israel",
+      "goalkeeper": "Iris Antman",
+      "note": "Former Israel women's national team goalkeeper, now a coach",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Iris_Antman",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 422,
+      "mapKey": "422",
+      "country": "Lebanon",
+      "goalkeeper": "Nathaline Gilinguirian",
+      "note": "Former Lebanon international goalkeeper in football and futsal",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nathaline_Gilinguirian",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 450,
+      "mapKey": "450",
+      "country": "Madagascar",
+      "goalkeeper": "Verasantatra Andrianandrasana",
+      "note": "Goalkeeper in the Madagascar women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Madagascar_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 275,
+      "mapKey": "275",
+      "country": "Palestine",
+      "goalkeeper": "Charlotte Phillips",
+      "note": "Palestine women's international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Charlotte_Phillips",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 270,
+      "mapKey": "270",
+      "country": "Gambia",
+      "goalkeeper": "Fatim Jawara",
+      "note": "Gambia goalkeeper at the 2012 FIFA U-17 Women's World Cup",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fatim_Jawara",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 788,
+      "mapKey": "788",
+      "country": "Tunisia",
+      "goalkeeper": "Soumaya Ouerghi",
+      "note": "Former Tunisia women's national team goalkeeper, now its goalkeeping coach",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Soumaya_Ouerghi",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 12,
+      "mapKey": "012",
+      "country": "Algeria",
+      "goalkeeper": "Nadjet Fedoul",
+      "note": "Former Algeria women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nadjet_Fedoul",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 400,
+      "mapKey": "400",
+      "country": "Jordan",
+      "goalkeeper": "Salma Ghazal",
+      "note": "Jordan women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Salma_Ghazal",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 784,
+      "mapKey": "784",
+      "country": "United Arab Emirates",
+      "goalkeeper": "Maha Al Boloushi",
+      "note": "Goalkeeper in the UAE women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/United_Arab_Emirates_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 634,
+      "mapKey": "634",
+      "country": "Qatar",
+      "goalkeeper": "Latifa Al-Abdulla",
+      "note": "Goalkeeper in the Qatar women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Qatar_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 414,
+      "mapKey": "414",
+      "country": "Kuwait",
+      "goalkeeper": "Aishah Alsabri",
+      "note": "Kuwait women's national team goalkeeper in AFC matches",
+      "sourceUrl": "https://www.the-afc.com/en/more/content/3064881",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 368,
+      "mapKey": "368",
+      "country": "Iraq",
+      "goalkeeper": "Khalat Al-Zebari",
+      "note": "Iraqi goalkeeper for Al-Zawraa in football and futsal",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Khalat_Al-Zebari",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 548,
+      "mapKey": "548",
+      "country": "Vanuatu",
+      "goalkeeper": "Vanissa Wilson",
+      "note": "Goalkeeper in the Vanuatu women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Vanuatu_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 116,
+      "mapKey": "116",
+      "country": "Cambodia",
+      "goalkeeper": "Chen Sovet",
+      "note": "Goalkeeper in the Cambodia women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Cambodia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 764,
+      "mapKey": "764",
+      "country": "Thailand",
+      "goalkeeper": "Waraporn Boonsing",
+      "note": "Thailand women's international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Waraporn_Boonsing",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 418,
+      "mapKey": "418",
+      "country": "Laos",
+      "goalkeeper": "Phatthavany Sisoksila",
+      "note": "Goalkeeper in the Laos women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Laos_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 104,
+      "mapKey": "104",
+      "country": "Myanmar",
+      "goalkeeper": "Zar Zar Myint",
+      "note": "Myanmar women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Zar_Zar_Myint",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 704,
+      "mapKey": "704",
+      "country": "Vietnam",
+      "goalkeeper": "Khổng Thị Hằng",
+      "note": "Goalkeeper for Thái Nguyên T&T and the Vietnam women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kh%E1%BB%95ng_Th%E1%BB%8B_H%E1%BA%B1ng",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 408,
+      "mapKey": "408",
+      "country": "North Korea",
+      "goalkeeper": "Ri Jong-hui",
+      "note": "North Korea goalkeeper at the 1999 and 2003 Women's World Cups",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ri_Jong-hui",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 410,
+      "mapKey": "410",
+      "country": "South Korea",
+      "goalkeeper": "Kim Jung-mi (footballer)",
+      "note": "South Korea women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kim_Jung-mi_%28footballer%29",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 496,
+      "mapKey": "496",
+      "country": "Mongolia",
+      "goalkeeper": "Erdenebileg Tsendjav",
+      "note": "Mongolia women's national team goalkeeper (13 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mongolia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 356,
+      "mapKey": "356",
+      "country": "India",
+      "goalkeeper": "Chitra Gangadharan",
+      "note": "Goalkeeper and captain of India, 1975–1981",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Chitra_Gangadharan",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 50,
+      "mapKey": "050",
+      "country": "Bangladesh",
+      "goalkeeper": "Rupna Chakma",
+      "note": "Bangladesh women's national team goalkeeper (39 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Bangladesh_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 64,
+      "mapKey": "064",
+      "country": "Bhutan",
+      "goalkeeper": "Sangita Monger",
+      "note": "Bhutan women's national team goalkeeper (20 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Bhutan_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 524,
+      "mapKey": "524",
+      "country": "Nepal",
+      "goalkeeper": "Anjila Tumbapo Subba",
+      "note": "Goalkeeper for the Nepal women's national football team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Anjila_Tumbapo_Subba",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 586,
+      "mapKey": "586",
+      "country": "Pakistan",
+      "goalkeeper": "Syeda Mahpara",
+      "note": "Goalkeeper of the Pakistan women's national football team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Syeda_Mahpara",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 4,
+      "mapKey": "004",
+      "country": "Afghanistan",
+      "goalkeeper": "Dorranai Hassan",
+      "note": "Afghanistan women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Dorranai_Hassan",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 762,
+      "mapKey": "762",
+      "country": "Tajikistan",
+      "goalkeeper": "Saiyora Saidova",
+      "note": "Captain and goalkeeper of the Tajikistan women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Tajikistan_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 417,
+      "mapKey": "417",
+      "country": "Kyrgyzstan",
+      "goalkeeper": "Dilnaz Zhenishbek Kyzy",
+      "note": "Goalkeeper in the Kyrgyzstan women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kyrgyzstan_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 795,
+      "mapKey": "795",
+      "country": "Turkmenistan",
+      "goalkeeper": "Aysha Amanberdiýewa",
+      "note": "Goalkeeper in the Turkmenistan women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Turkmenistan_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 364,
+      "mapKey": "364",
+      "country": "Iran",
+      "goalkeeper": "Zahra Khajavi",
+      "note": "Iran women's national team goalkeeper; held a 953-minute clean-sheet record",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Zahra_Khajavi",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 760,
+      "mapKey": "760",
+      "country": "Syria",
+      "goalkeeper": "Khozama al-Melhem",
+      "note": "Goalkeeper in the Syria women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Syria_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 51,
+      "mapKey": "051",
+      "country": "Armenia",
+      "goalkeeper": "Anastasia Klimova",
+      "note": "Armenia women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Anastasia_Klimova",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 112,
+      "mapKey": "112",
+      "country": "Belarus",
+      "goalkeeper": "Ekaterina Miklashevich",
+      "note": "Belarus women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ekaterina_Miklashevich",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 804,
+      "mapKey": "804",
+      "country": "Ukraine",
+      "goalkeeper": "Kateryna Samson",
+      "note": "Ukraine women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kateryna_Samson",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 616,
+      "mapKey": "616",
+      "country": "Poland",
+      "goalkeeper": "Kinga Szemik",
+      "note": "Poland national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kinga_Szemik",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 40,
+      "mapKey": "040",
+      "country": "Austria",
+      "goalkeeper": "Manuela Zinsberger",
+      "note": "Austria national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Manuela_Zinsberger",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 348,
+      "mapKey": "348",
+      "country": "Hungary",
+      "goalkeeper": "Lauren Brzykcy",
+      "note": "Hungary international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lauren_Brzykcy",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 498,
+      "mapKey": "498",
+      "country": "Moldova",
+      "goalkeeper": "Ina Budestean",
+      "note": "Former Moldova women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ina_Budestean",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 642,
+      "mapKey": "642",
+      "country": "Romania",
+      "goalkeeper": "Mirela Ganea",
+      "note": "Romania women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Mirela_Ganea",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 440,
+      "mapKey": "440",
+      "country": "Lithuania",
+      "goalkeeper": "Klaudija Savickaitė",
+      "note": "Lithuania women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Klaudija_Savickait%C4%97",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 428,
+      "mapKey": "428",
+      "country": "Latvia",
+      "goalkeeper": "Enija Anna Vaivode",
+      "note": "Latvia national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Enija_Anna_Vaivode",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 233,
+      "mapKey": "233",
+      "country": "Estonia",
+      "goalkeeper": "Elis Meetua",
+      "note": "Estonia national team goalkeeper, 1995–2011",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Elis_Meetua",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 100,
+      "mapKey": "100",
+      "country": "Bulgaria",
+      "goalkeeper": "Milena Karakoleva",
+      "note": "Bulgaria women's national team goalkeeper (6 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Bulgaria_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 300,
+      "mapKey": "300",
+      "country": "Greece",
+      "goalkeeper": "Ileana Moschos",
+      "note": "Greece goalkeeper at the 2004 Summer Olympics",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ileana_Moschos",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 792,
+      "mapKey": "792",
+      "country": "Turkey",
+      "goalkeeper": "Nurcan Çelik",
+      "note": "Former Turkey senior national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nurcan_%C3%87elik",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 8,
+      "mapKey": "008",
+      "country": "Albania",
+      "goalkeeper": "Viona Rexhepi",
+      "note": "Albania women's national team goalkeeper (31 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Albania_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 191,
+      "mapKey": "191",
+      "country": "Croatia",
+      "goalkeeper": "Doris Bačić",
+      "note": "Croatia national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Doris_Ba%C4%8Di%C4%87",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 756,
+      "mapKey": "756",
+      "country": "Switzerland",
+      "goalkeeper": "Gaëlle Thalmann",
+      "note": "Switzerland goalkeeper at the 2015 and 2023 Women's World Cups",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ga%C3%ABlle_Thalmann",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 442,
+      "mapKey": "442",
+      "country": "Luxembourg",
+      "goalkeeper": "Emma Goetz",
+      "note": "Luxembourg national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Emma_Goetz",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 56,
+      "mapKey": "056",
+      "country": "Belgium",
+      "goalkeeper": "Nicky Evrard",
+      "note": "Belgium women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nicky_Evrard",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 620,
+      "mapKey": "620",
+      "country": "Portugal",
+      "goalkeeper": "Patrícia Morais",
+      "note": "Portugal national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Patr%C3%ADcia_Morais",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 724,
+      "mapKey": "724",
+      "country": "Spain",
+      "goalkeeper": "Sandra Paños",
+      "note": "Spain goalkeeper and former Barcelona captain; now in the NWSL",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sandra_Pa%C3%B1os",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 540,
+      "mapKey": "540",
+      "country": "New Caledonia",
+      "goalkeeper": "Elisabeth Aben",
+      "note": "Goalkeeper in the New Caledonia women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/New_Caledonia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 90,
+      "mapKey": "090",
+      "country": "Solomon Is.",
+      "goalkeeper": "Zainab Donga",
+      "note": "Goalkeeper in the Solomon Islands women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Solomon_Islands_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 36,
+      "mapKey": "036",
+      "country": "Australia",
+      "goalkeeper": "Lydia Williams",
+      "note": "Australia women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lydia_Williams",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 144,
+      "mapKey": "144",
+      "country": "Sri Lanka",
+      "goalkeeper": "Ashni Anuradhini",
+      "note": "Goalkeeper in the Sri Lanka women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sri_Lanka_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 158,
+      "mapKey": "158",
+      "country": "Taiwan",
+      "goalkeeper": "Hong Li-chyn",
+      "note": "Chinese Taipei goalkeeper at the 1991 FIFA Women's World Cup",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Hong_Li-chyn",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 352,
+      "mapKey": "352",
+      "country": "Iceland",
+      "goalkeeper": "Sandra Sigurðardóttir",
+      "note": "Iceland squad goalkeeper at UEFA Women's Euro 2009 and 2013",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sandra_Sigur%C3%B0ard%C3%B3ttir",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 31,
+      "mapKey": "031",
+      "country": "Azerbaijan",
+      "goalkeeper": "Aytaj Sharifova",
+      "note": "Captain and goalkeeper of the Azerbaijan women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Aytaj_Sharifova",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 268,
+      "mapKey": "268",
+      "country": "Georgia",
+      "goalkeeper": "Tatia Gabunia",
+      "note": "Georgia women's national team goalkeeper (41 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Georgia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 608,
+      "mapKey": "608",
+      "country": "Philippines",
+      "goalkeeper": "Kearra Bastes-Jones",
+      "note": "Philippines international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kearra_Bastes-Jones",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 458,
+      "mapKey": "458",
+      "country": "Malaysia",
+      "goalkeeper": "Nurul Azurin Mazlan",
+      "note": "Malaysia women's international goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Nurul_Azurin_Mazlan",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 705,
+      "mapKey": "705",
+      "country": "Slovenia",
+      "goalkeeper": "Lucija Mori",
+      "note": "Slovenia's first-choice goalkeeper since 2011 World Cup qualifying",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lucija_Mori",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 246,
+      "mapKey": "246",
+      "country": "Finland",
+      "goalkeeper": "Tinja-Riikka Korpela",
+      "note": "Finland women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Tinja-Riikka_Korpela",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 703,
+      "mapKey": "703",
+      "country": "Slovakia",
+      "goalkeeper": "Lucia El-Dahaibiová",
+      "note": "Slovak national team goalkeeper since 2011",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Lucia_El-Dahaibiov%C3%A1",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 203,
+      "mapKey": "203",
+      "country": "Czechia",
+      "goalkeeper": "Zuzana Pincová",
+      "note": "Czech goalkeeper with 63 caps (1993–2007)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Zuzana_Pincov%C3%A1",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 232,
+      "mapKey": "232",
+      "country": "Eritrea",
+      "goalkeeper": "Rim Redie",
+      "note": "Goalkeeper in the Eritrea women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Eritrea_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 392,
+      "mapKey": "392",
+      "country": "Japan",
+      "goalkeeper": "Miho Fukumoto",
+      "note": "Japan goalkeeper with 81 caps (2002–2016)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Miho_Fukumoto",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 600,
+      "mapKey": "600",
+      "country": "Paraguay",
+      "goalkeeper": "Gloria Saleb",
+      "note": "Paraguay women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Gloria_Saleb",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 682,
+      "mapKey": "682",
+      "country": "Saudi Arabia",
+      "goalkeeper": "Sara Khalid",
+      "note": "Saudi Arabia national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sara_Khalid",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": null,
+      "mapKey": "N. Cyprus",
+      "country": "N. Cyprus",
+      "goalkeeper": "İlayda Küçük",
+      "note": "Goalkeeper in the Northern Cyprus (TRNC) women's national team candidate squad, Jan 2024",
+      "sourceUrl": "https://www.olimpikkibris.com/en/trnc-football-womens-national-team-candidate-squad-announced/",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 196,
+      "mapKey": "196",
+      "country": "Cyprus",
+      "goalkeeper": "Maria Matthaiou",
+      "note": "Cyprus women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Maria_Matthaiou",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 504,
+      "mapKey": "504",
+      "country": "Morocco",
+      "goalkeeper": "Khadija Er-Rmichi",
+      "note": "Morocco women's national team goalkeeper; multiple-time Moroccan champion",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Khadija_Er-Rmichi",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 818,
+      "mapKey": "818",
+      "country": "Egypt",
+      "goalkeeper": "Maha Shehata",
+      "note": "Goalkeeper for Al Ahly and the Egypt women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Maha_Shehata",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 434,
+      "mapKey": "434",
+      "country": "Libya",
+      "goalkeeper": "Naama Barka",
+      "note": "Goalkeeper in the Libya women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Libya_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 231,
+      "mapKey": "231",
+      "country": "Ethiopia",
+      "goalkeeper": "Tarikua Bergena",
+      "note": "Goalkeeper in the Ethiopia women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ethiopia_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 262,
+      "mapKey": "262",
+      "country": "Djibouti",
+      "goalkeeper": "Soubane Ahmed Omar",
+      "note": "Djibouti women's national team goalkeeper (14 caps)",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Djibouti_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 800,
+      "mapKey": "800",
+      "country": "Uganda",
+      "goalkeeper": "Daisy Nakaziro",
+      "note": "Goalkeeper for Kampala Queens and the Uganda women's national team",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Daisy_Nakaziro",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 646,
+      "mapKey": "646",
+      "country": "Rwanda",
+      "goalkeeper": "Elisabeth Mutuyimana",
+      "note": "Goalkeeper in the Rwanda women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Rwanda_women%27s_national_football_team",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 70,
+      "mapKey": "070",
+      "country": "Bosnia and Herz.",
+      "goalkeeper": "DiDi Haračić",
+      "note": "Bosnia and Herzegovina international goalkeeper; NWSL veteran",
+      "sourceUrl": "https://en.wikipedia.org/wiki/DiDi_Hara%C4%8Di%C4%87",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 807,
+      "mapKey": "807",
+      "country": "Macedonia",
+      "goalkeeper": "Viktorija Doneva",
+      "note": "North Macedonia women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Viktorija_Doneva",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 688,
+      "mapKey": "688",
+      "country": "Serbia",
+      "goalkeeper": "Milena Vuković",
+      "note": "Serbia women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Milena_Vukovi%C4%87",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 499,
+      "mapKey": "499",
+      "country": "Montenegro",
+      "goalkeeper": "Ines Obradović",
+      "note": "Montenegro women's national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ines_Obradovi%C4%87",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": null,
+      "mapKey": "Kosovo",
+      "country": "Kosovo",
+      "goalkeeper": "Florentina Kolgeci",
+      "note": "Kosovo national team goalkeeper",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Florentina_Kolgeci",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 780,
+      "mapKey": "780",
+      "country": "Trinidad and Tobago",
+      "goalkeeper": "Kimika Forbes",
+      "note": "Trinidad and Tobago women's national team goalkeeper since 2006",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kimika_Forbes",
+      "role": "Country Representative"
+    },
+    {
+      "mapId": 728,
+      "mapKey": "728",
+      "country": "S. Sudan",
+      "goalkeeper": "Khalda Hassan",
+      "note": "Goalkeeper in the South Sudan women's national team squad",
+      "sourceUrl": "https://en.wikipedia.org/wiki/South_Sudan_women%27s_national_football_team",
+      "role": "Country Representative"
+    }
+  ],
+  "unmatched": [
+    {
+      "mapId": 732,
+      "mapKey": "732",
+      "country": "W. Sahara",
+      "reason": "Sahrawi women's team played its first match in 2024, but no goalkeeper is named in available sources."
+    },
+    {
+      "mapId": 238,
+      "mapKey": "238",
+      "country": "Falkland Is.",
+      "reason": "Girls' football exists (U-16 tour, 2025) but no goalkeeper is named in available sources."
+    },
+    {
+      "mapId": 260,
+      "mapKey": "260",
+      "country": "Fr. S. Antarctic Lands",
+      "reason": "Uninhabited/research-station territory with no women's football team."
+    },
+    {
+      "mapId": 512,
+      "mapKey": "512",
+      "country": "Oman",
+      "reason": "Only a women's futsal team is documented (2022); its goalkeeper Husna al Musawi is a futsal keeper, and no 11-a-side keeper was found."
+    },
+    {
+      "mapId": 96,
+      "mapKey": "096",
+      "country": "Brunei",
+      "reason": "No active women's national team (FIFA); women's football has historically been restricted."
+    },
+    {
+      "mapId": 887,
+      "mapKey": "887",
+      "country": "Yemen",
+      "reason": "No active senior women's national team and no Yemeni women's goalkeeper named in available sources."
+    },
+    {
+      "mapId": 10,
+      "mapKey": "010",
+      "country": "Antarctica",
+      "reason": "No permanent population and no women's football team."
+    },
+    {
+      "mapId": null,
+      "mapKey": "Somaliland",
+      "country": "Somaliland",
+      "reason": "Women's clubs and a regional cup exist, but no goalkeeper is named in available sources."
+    }
+  ]
+}

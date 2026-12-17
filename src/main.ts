@@ -7,6 +7,8 @@ import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
 import { mountHonorOverlay } from "./honors";
 import { mountFoundationsOverlay } from "./foundations";
+import { mountChampionsOverlay } from "./champions";
+import { mountStarsOverlay } from "./stars";
 import { mountCards } from "./cards";
 import { mountOverlay } from "./overlay";
 
@@ -85,6 +87,8 @@ let unmount: (() => void) | null = null;
 mountMapOverlay(app);
 mountHonorOverlay(app);
 mountFoundationsOverlay(app);
+mountChampionsOverlay(app);
+mountStarsOverlay(app);
 
 function parse(): View {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0];

@@ -11,6 +11,8 @@ import { isMapOpen, mapTextureCanvas, openMap } from "./map";
 import { isFoundationsOpen, openFoundations } from "./foundations";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
+import { isChampionsOpen, openChampions, TOURNAMENTS, TAB_NAMES } from "./champions";
+import { isStarsOpen, openStars, STARS } from "./stars";
 
 const EYE = 1.62;
 const RADIUS = 0.32;
@@ -207,8 +209,20 @@ async function boot(
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   const desk = placeDesk(scene, obstacles, trackGeo, trackMat);
-  const hostVariant = Math.max(0, Math.min(4, Number(new URLSearchParams(location.search).get("host")) || 0));
-  const host = hostVariant ? placeHostVariant(hostVariant, scene, obstacles, trackGeo, trackMat, desk, camera) : placeHost(scene, obstacles, trackGeo, trackMat, desk);
+  const w2loader = new THREE.TextureLoader();
+  const hostParam = new URLSearchParams(location.search).get("host");
+  const hostVariant = Math.max(0, Math.min(4, Number(hostParam) || 0));
+  // Default host is the B4 illustration; ?host=classic keeps the old 3D figure, ?host=1..4 the options.
+  const host = hostVariant
+    ? placeHostVariant(hostVariant, scene, obstacles, trackGeo, trackMat, desk, camera)
+    : hostParam === "classic"
+      ? placeHost(scene, obstacles, trackGeo, trackMat, desk)
+      : placeB4Host(scene, obstacles, trackGeo, trackMat, w2loader, garbage, camera);
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
+  const muralSpots = placeMurals(scene, garbage, trackGeo, trackMat, w2loader, maxAniso);
+  const starsSpot = placeTodaysStars(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
+  const guestUpdate = placeGuests(scene, guestSpecs(starsSpot, foundationsSpot, muralSpots), garbage, trackGeo, trackMat, w2loader);
   pickables.push(host.hit);
 
   const bubble = document.createElement("div");
@@ -275,7 +289,7 @@ async function boot(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen()) || !list.hidden) return;
+      if (isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) || !list.hidden) return;
       const key = event.key.toLowerCase();
       if (!moveKeys.has(key)) return;
       keys.add(key);
@@ -299,7 +313,7 @@ async function boot(
   });
   controls.addEventListener("lock", () => enter.classList.add("is-hidden"));
   controls.addEventListener("unlock", () => {
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && !coarse) enter.classList.remove("is-hidden");
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && !coarse) enter.classList.remove("is-hidden");
   });
 
   let lookId = -1;
@@ -353,6 +367,14 @@ async function boot(
       openHonors();
       return;
     }
+    if (hit.object.userData.exhibit === "champions") {
+      openChampions();
+      return;
+    }
+    if (hit.object.userData.exhibit === "stars") {
+      openStars();
+      return;
+    }
     if (hit.object.userData.exhibit === "foundations") {
       openFoundations();
       return;
@@ -363,7 +385,7 @@ async function boot(
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
     lookId = -1;
-    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen())) return;
+    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen())) return;
     if (!coarse) {
       if (!controls.isLocked) {
         controls.lock();
@@ -454,7 +476,7 @@ async function boot(
     if (hostD > 6.5) hostPinned = false;
     const hostNear = hostD < 5.6;
     host.update(now / 1000, hostNear || hostPinned, dt);
-    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && list.hidden;
+    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && list.hidden;
     if (showBubble) {
       bubblePos.set(host.x, 2.05, host.z).project(camera);
       const inFront = bubblePos.z < 1 && Math.abs(bubblePos.x) < 1.3;
@@ -469,13 +491,16 @@ async function boot(
         bubble.style.top = `${((1 - bubblePos.y) / 2) * bh}px`;
       }
     } else bubble.hidden = true;
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen()) && list.hidden) move(dt);
+    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && list.hidden) move(dt);
     const year = nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
+    else if (Math.hypot(champSpot.x - camera.position.x, champSpot.z - camera.position.z) < 3.6) prompt.textContent = "Champions & Their Keepers";
+    else if (Math.hypot(starsSpot.x - camera.position.x, starsSpot.z - camera.position.z) < 3.0) prompt.textContent = "Today's Stars";
     else if (Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6) prompt.textContent = "Map";
     else prompt.textContent = "";
     outsideUpdate(now / 1000);
+    guestUpdate(now / 1000, camera);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
@@ -492,6 +517,8 @@ async function boot(
       pitch: (pt: number, y: number) => { applyLook(mobileYaw, pt); camera.position.y = y; },
       scene,
       cam: camera,
+      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
+      click: () => openAt(0, 0),
     };
   }
 
@@ -3482,4 +3509,702 @@ function cardScreenRect(obj: THREE.Object3D, camera: THREE.Camera): DOMRect | nu
     }
   }
   return new DOMRect(minX, minY, maxX - minX, maxY - minY);
+}
+
+
+// ---------------------------------------------------------------------------
+// Wave 2 exhibits: Champions spread, moment murals, Today's Stars wall,
+// illustrated museum guests, and the B4 illustrated host.
+// ---------------------------------------------------------------------------
+
+const ART = import.meta.env.BASE_URL + "art/";
+
+/** A strip that follows a hall wall between two path positions, slightly off the wall. */
+function wallRibbon(
+  side: 1 | -1,
+  s0: number,
+  s1: number,
+  y0: number,
+  y1: number,
+  off: number,
+  mat: THREE.Material,
+  trackGeo: TrackGeo,
+): { mesh: THREE.Mesh; length: number } {
+  const pts: { x: number; z: number }[] = [];
+  const N = Math.max(8, Math.ceil((s1 - s0) / 0.2));
+  for (let i = 0; i <= N; i++) {
+    const f = frameAt(s0 + ((s1 - s0) * i) / N);
+    const w = side === 1 ? f.left : f.right;
+    // Inward is toward the path centre.
+    pts.push({ x: w.x - f.lx * side * off, z: w.z - f.lz * side * off });
+  }
+  const arcs = [0];
+  for (let i = 1; i < pts.length; i++) arcs.push(arcs[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const L = arcs[arcs.length - 1];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  pts.forEach((p, i) => {
+    // Texture reads left to right as the visitor faces the wall.
+    const u = side === -1 ? 1 - arcs[i] / L : arcs[i] / L;
+    pos.push(p.x, y0, p.z, p.x, y1, p.z);
+    uv.push(u, 0, u, 1);
+    if (i > 0) {
+      const n = i * 2;
+      idx.push(n - 2, n, n + 1, n - 2, n + 1, n - 1);
+    }
+  });
+  const g = trackGeo(new THREE.BufferGeometry());
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return { mesh: new THREE.Mesh(g, mat), length: L };
+}
+
+/** Soft rectangular shadow texture, used behind murals and panels. */
+function softShadowTexture(): THREE.CanvasTexture {
+  return canvasTexture((g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.filter = "blur(18px)";
+    g.fillStyle = "rgba(60, 40, 20, 0.55)";
+    g.fillRect(40, 40, w - 80, h - 80);
+  }, 256, 256);
+}
+
+const CHAMP_S0 = 27.75;
+const CHAMP_S1 = 36.85;
+
+function placeChampionsSpread(
+  scene: THREE.Scene,
+  pickables: THREE.Object3D[],
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  maxTex: number,
+): Pt {
+  const y0 = 0.86;
+  const y1 = 3.0;
+  // Measure the strip first to size the texture to the real aspect ratio.
+  const probe = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, new THREE.MeshBasicMaterial(), trackGeo);
+  const L = probe.length;
+  const TW = Math.min(4096, maxTex);
+  const TH = Math.round((TW * (y1 - y0)) / L);
+  const tex = canvasTexture((g, w, h) => {
+    const k = h / 940;
+    g.fillStyle = "#f7f1e6";
+    g.fillRect(0, 0, w, h);
+    // Espresso title block on the left.
+    const tb = Math.round(w * 0.2);
+    g.fillStyle = "#2a1e16";
+    g.fillRect(0, 0, tb, h);
+    g.fillStyle = "#e07a28";
+    g.fillRect(56 * k, 96 * k, 110 * k, 11 * k);
+    g.fillStyle = "#f7f1e6";
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    g.font = "600 " + Math.round(150 * k) + "px Teko, sans-serif";
+    g.fillText("CHAMPIONS", 52 * k, 250 * k);
+    g.fillText("& THEIR", 52 * k, 375 * k);
+    g.fillText("KEEPERS", 52 * k, 500 * k);
+    g.font = "500 " + Math.round(31 * k) + "px Montserrat, sans-serif";
+    g.fillStyle = "#e8dcc8";
+    ["The winners of the major", "women's tournaments, and", "the goalkeeper in net", "in every final."].forEach((t, i) => g.fillText(t, 56 * k, (590 + i * 44) * k));
+    g.fillStyle = "#d2601c";
+    g.beginPath();
+    g.arc(70 * k, 812 * k, 12 * k, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#e8dcc8";
+    g.font = "500 " + Math.round(27 * k) + "px Montserrat, sans-serif";
+    g.fillText("Hall of Fame inductee", 94 * k, 822 * k);
+    g.fillStyle = "#f0c08a";
+    g.fillText("Select the wall to explore", 56 * k, 885 * k);
+    // Four tournament columns.
+    const cols = TOURNAMENTS;
+    const gx = tb + 50 * k;
+    const cw = (w - gx - 30 * k) / cols.length;
+    cols.forEach((t, ci) => {
+      const x = gx + ci * cw;
+      if (ci > 0) {
+        g.fillStyle = "#d9cbb2";
+        g.fillRect(x - 22 * k, 70 * k, 2 * k, h - 140 * k);
+      }
+      g.fillStyle = "#2a1e16";
+      g.font = "600 " + Math.round(70 * k) + "px Teko, sans-serif";
+      g.fillText((TAB_NAMES[t.id] ?? t.name).toUpperCase(), x, 120 * k);
+      const ys = t.entries.map((e) => e.year);
+      g.fillStyle = "#e07a28";
+      g.fillRect(x, 138 * k, 70 * k, 7 * k);
+      g.fillStyle = "#6d5c4e";
+      g.font = "500 " + Math.round(24 * k) + "px Montserrat, sans-serif";
+      g.fillText(Math.min(...ys) + "–" + Math.max(...ys), x + 86 * k, 147 * k);
+      const rows = [...t.entries].sort((a, b) => a.year - b.year);
+      const top = 205 * k;
+      const rh = Math.min(46 * k, (h - top - 40 * k) / rows.length);
+      const fs = Math.round(Math.min(28 * k, rh * 0.62));
+      rows.forEach((e, i) => {
+        const y = top + i * rh + rh * 0.7;
+        g.fillStyle = e.inHall ? "#d2601c" : "#2a1e16";
+        g.font = "600 " + Math.round(fs * 1.25) + "px Teko, sans-serif";
+        g.fillText(String(e.year), x, y);
+        g.fillStyle = "#2a1e16";
+        g.font = "600 " + fs + "px Montserrat, sans-serif";
+        let team = e.winner;
+        while (g.measureText(team).width > cw * 0.34 && team.length > 3) team = team.slice(0, -2) + "…";
+        g.fillText(team, x + 74 * k, y);
+        g.font = (e.inHall ? "700 " : "500 ") + fs + "px Montserrat, sans-serif";
+        g.fillStyle = e.inHall ? "#c4551a" : "#4a3a2e";
+        let gk = e.goalkeeper;
+        while (g.measureText(gk).width > cw * 0.5 && gk.length > 3) gk = gk.slice(0, -2) + "…";
+        const gx2 = x + 74 * k + cw * 0.36;
+        if (e.inHall) {
+          g.beginPath();
+          g.arc(gx2 - 14 * k, y - fs * 0.35, 6 * k, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillText(gk, gx2, y);
+      });
+    });
+    g.strokeStyle = "#2a1e16";
+    g.lineWidth = 6 * k;
+    g.strokeRect(3 * k, 3 * k, w - 6 * k, h - 6 * k);
+  }, TW, TH);
+  tex.anisotropy = 8;
+  garbage.maps.add(tex);
+  const { mesh } = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })), trackGeo);
+  mesh.userData.exhibit = "champions";
+  scene.add(mesh);
+  pickables.push(mesh);
+  // Soft shadow strip behind, a little larger and lower.
+  const shadowTex = softShadowTexture();
+  garbage.maps.add(shadowTex);
+  const shadow = wallRibbon(-1, CHAMP_S0 - 0.12, CHAMP_S1 + 0.12, y0 - 0.1, y1 + 0.06, 0.03, trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })), trackGeo);
+  scene.add(shadow.mesh);
+  const f = frameAt((CHAMP_S0 + CHAMP_S1) / 2);
+  return { x: f.right.x + f.lx * 0.1, z: f.right.z + f.lz * 0.1 };
+}
+
+/** Six iconic save murals on the right wall facing the 2000s portraits. */
+const MURAL_S0 = 45.0;
+const MURAL_S1 = 56.4;
+
+function placeMurals(
+  scene: THREE.Scene,
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  loader: THREE.TextureLoader,
+  aniso: number,
+): Pt[] {
+  const rows = arcTable(80);
+  const a0 = arcAtS(rows, MURAL_S0);
+  const a1 = arcAtS(rows, MURAL_S1);
+  const MW = 1.36;
+  const MH = MW * 1.25;
+  const cy = 1.78;
+  const shadowTex = softShadowTexture();
+  garbage.maps.add(shadowTex);
+  const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  const frameMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 }));
+  const spots: Pt[] = [];
+  for (let i = 0; i < 6; i++) {
+    const s = sAtArc(rows, a0 + ((a1 - a0) * i) / 5);
+    const f = frameAt(s);
+    const inx = f.lx;
+    const inz = f.lz;
+    const yaw = Math.atan2(inx, inz);
+    const at = (off: number) => ({ x: f.right.x + inx * off, z: f.right.z + inz * off });
+    const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(MW + 0.5, MH + 0.5)), shadowMat);
+    const p0 = at(0.015);
+    sh.position.set(p0.x + f.tx * 0.03, cy - 0.06, p0.z + f.tz * 0.03);
+    sh.rotation.y = yaw;
+    scene.add(sh);
+    const fr = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(MW + 0.07, MH + 0.07, 0.04)), frameMat);
+    const p1 = at(0.04);
+    fr.position.set(p1.x, cy, p1.z);
+    fr.rotation.y = yaw;
+    scene.add(fr);
+    const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xe9dcc6 }));
+    const art = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(MW, MH)), mat);
+    const p2 = at(0.062);
+    art.position.set(p2.x, cy, p2.z);
+    art.rotation.y = yaw;
+    scene.add(art);
+    loader.load(ART + "murals/moment-" + (i + 1) + ".jpg", (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = aniso;
+      mat.map = tex;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+      garbage.maps.add(tex);
+    });
+    spots.push({ x: p2.x, z: p2.z });
+  }
+  return spots;
+}
+
+/** Wall point and inward normal on one side wall of the map cove, at a fraction along it. */
+function coveWall(rings: Ring[], side: "left" | "right", t: number): { x: number; z: number; nx: number; nz: number; len: number; room: number } {
+  const n = rings.length;
+  const k = Math.max(2, Math.min(n - 3, Math.round((n - 1) * t)));
+  const p = rings[k][side];
+  const a = rings[k - 1][side];
+  const b = rings[k + 1][side];
+  // Inward normal: perpendicular to the local wall line, toward the corridor centre.
+  let dx = b.x - a.x;
+  let dz = b.z - a.z;
+  const dl = Math.hypot(dx, dz) || 1;
+  dx /= dl;
+  dz /= dl;
+  let nx = -dz;
+  let nz = dx;
+  if (nx * (rings[k].x - p.x) + nz * (rings[k].z - p.z) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  // Free straight wall either side of the centre, measured to the jamb ring and the end ring.
+  const first = rings[1][side];
+  const last = rings[n - 1][side];
+  const room = Math.min(Math.hypot(first.x - p.x, first.z - p.z), Math.hypot(last.x - p.x, last.z - p.z));
+  return { x: p.x, z: p.z, nx, nz, len: Math.hypot(last.x - first.x, last.z - first.z), room };
+}
+
+function initials(name: string): string {
+  const parts = name.replace(/-/g, " ").split(/\s+/).filter(Boolean);
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function placeTodaysStars(
+  scene: THREE.Scene,
+  rings: Ring[],
+  pickables: THREE.Object3D[],
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+): { x: number; z: number; nx: number; nz: number } {
+  const w = coveWall(rings, "left", 0.55);
+  const PW = Math.min(3.6, (w.room - 0.3) * 2);
+  const PH = PW * (2.05 / 3.6);
+  const cy = 1.78;
+  const yaw = Math.atan2(w.nx, w.nz);
+  const put = (mesh: THREE.Object3D, off: number, y: number) => {
+    mesh.position.set(w.x + w.nx * off, y, w.z + w.nz * off);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+  };
+  const TW = 2400;
+  const TH = Math.round(TW * (PH / PW));
+  const tex = canvasTexture((g, cw, ch) => {
+    g.fillStyle = "#f7f1e6";
+    g.fillRect(0, 0, cw, ch);
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    g.fillStyle = "#e07a28";
+    g.fillRect(70, 62, 110, 11);
+    g.fillStyle = "#2a1e16";
+    g.font = "600 150px Teko, sans-serif";
+    g.fillText("TODAY'S STARS", 64, 196);
+    g.font = "500 32px Montserrat, sans-serif";
+    g.fillStyle = "#6d5c4e";
+    g.fillText("Keepers of today and the recent past who could one day join the Hall.", 70, 250);
+    g.textAlign = "right";
+    g.fillStyle = "#c4551a";
+    g.font = "600 34px Montserrat, sans-serif";
+    g.fillText("Select the wall to meet them", cw - 70, 196);
+    // Grid: 7 x 3 frames, 18 keepers then 3 open frames.
+    const cols = 7;
+    const gx = 64;
+    const gy = 290;
+    const gap = 22;
+    const tw = (cw - gx * 2 - gap * (cols - 1)) / cols;
+    const th = (ch - gy - 50 - gap * 2) / 3;
+    for (let i = 0; i < 21; i++) {
+      const x = gx + (i % cols) * (tw + gap);
+      const y = gy + Math.floor(i / cols) * (th + gap);
+      const s = STARS[i];
+      if (!s) {
+        g.setLineDash([18, 12]);
+        g.strokeStyle = "#a8957a";
+        g.lineWidth = 5;
+        g.strokeRect(x + 4, y + 4, tw - 8, th - 8);
+        g.setLineDash([]);
+        g.textAlign = "center";
+        g.fillStyle = "#a8957a";
+        g.font = "600 64px Teko, sans-serif";
+        g.fillText("WHO'S", x + tw / 2, y + th / 2 - 4);
+        g.fillText("NEXT?", x + tw / 2, y + th / 2 + 58);
+        continue;
+      }
+      g.fillStyle = "#2a1e16";
+      g.fillRect(x, y, tw, th);
+      g.fillStyle = "#fbf6ec";
+      g.fillRect(x + 8, y + 8, tw - 16, th - 16);
+      // Monogram disc.
+      const r = th * 0.22;
+      const mx = x + tw / 2;
+      const my = y + 22 + r;
+      g.fillStyle = i % 3 === 0 ? "#e07a28" : i % 3 === 1 ? "#c4551a" : "#3a3129";
+      g.beginPath();
+      g.arc(mx, my, r, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#f7f1e6";
+      g.textAlign = "center";
+      g.font = "600 " + Math.round(r * 1.15) + "px Teko, sans-serif";
+      g.fillText(initials(s.name), mx, my + r * 0.4);
+      // Name, up to two lines.
+      g.fillStyle = "#2a1e16";
+      g.font = "600 46px Teko, sans-serif";
+      const words = s.name.split(" ");
+      let l1 = s.name;
+      let l2 = "";
+      if (g.measureText(s.name).width > tw - 28) {
+        l1 = words[0];
+        l2 = words.slice(1).join(" ");
+      }
+      const ny = my + r + 52;
+      g.fillText(l1.toUpperCase(), mx, ny);
+      if (l2) g.fillText(l2.toUpperCase(), mx, ny + 42);
+      g.fillStyle = "#c4551a";
+      g.font = "600 24px Montserrat, sans-serif";
+      g.fillText(s.country.toUpperCase(), mx, y + th - 26);
+    }
+    g.strokeStyle = "#2a1e16";
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, cw - 8, ch - 8);
+  }, TW, TH);
+  tex.anisotropy = 8;
+  garbage.maps.add(tex);
+  const shadowTex = softShadowTexture();
+  garbage.maps.add(shadowTex);
+  const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW + 0.4, PH + 0.4)), trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })));
+  put(sh, 0.015, cy - 0.05);
+  const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(PW + 0.06, PH + 0.06, 0.04)), trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 })));
+  put(back, 0.035, cy);
+  const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW, PH)), trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+  put(panel, 0.058, cy);
+  panel.userData.exhibit = "stars";
+  back.userData.exhibit = "stars";
+  pickables.push(panel, back);
+  return { x: w.x + w.nx * 0.06, z: w.z + w.nz * 0.06, nx: w.nx, nz: w.nz };
+}
+
+/** Floor contact shadow texture for the guests. */
+function contactShadowTexture(): THREE.CanvasTexture {
+  return canvasTexture((g, w, h) => {
+    const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    grad.addColorStop(0, "rgba(70, 48, 22, 0.55)");
+    grad.addColorStop(0.55, "rgba(70, 48, 22, 0.28)");
+    grad.addColorStop(1, "rgba(70, 48, 22, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  }, 128, 128);
+}
+
+const GUEST_SIZE: Record<number, [number, number]> = {
+  1: [253, 608], 2: [239, 584], 3: [236, 597], 4: [243, 586], 5: [188, 636], 6: [221, 616], 7: [184, 620], 8: [185, 601],
+  9: [229, 615], 10: [222, 616], 11: [192, 609], 12: [231, 616], 13: [300, 589], 14: [254, 582], 15: [226, 595], 16: [265, 608],
+};
+
+type GuestSpec = {
+  sprite: number;
+  x: number;
+  z: number;
+  /** Height in metres of the sprite. */
+  h: number;
+  /** For back views: the direction the guest faces (toward the exhibit). Front views billboard to the camera. */
+  face?: { x: number; z: number };
+  /** Gentle stroll: amplitude along this direction. */
+  stroll?: { x: number; z: number; amp: number };
+  mirror?: boolean;
+};
+
+function placeGuests(
+  scene: THREE.Scene,
+  specs: GuestSpec[],
+  garbage: { maps: Set<THREE.Texture> },
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  loader: THREE.TextureLoader,
+): (t: number, camera: THREE.Camera) => void {
+  const shadowTex = contactShadowTexture();
+  garbage.maps.add(shadowTex);
+  const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  const mats = new Map<number, THREE.MeshBasicMaterial>();
+  const matFor = (n: number) => {
+    let m = mats.get(n);
+    if (!m) {
+      const mm = trackMat(new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, opacity: 0 }));
+      loader.load(ART + "guests/guest-" + n + ".png", (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        mm.map = tex;
+        mm.opacity = 1;
+        mm.needsUpdate = true;
+        garbage.maps.add(tex);
+      });
+      mats.set(n, mm);
+      m = mm;
+    }
+    return m;
+  };
+  const noRay = () => {};
+  const movers: { g: THREE.Group; spec: GuestSpec; phase: number; fig: THREE.Mesh }[] = [];
+  specs.forEach((spec, i) => {
+    const [pw, ph] = GUEST_SIZE[spec.sprite];
+    const H = spec.h;
+    const Wd = (H * pw) / ph;
+    const g = new THREE.Group();
+    g.position.set(spec.x, 0, spec.z);
+    scene.add(g);
+    const fig = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(Wd, H)), matFor(spec.sprite));
+    fig.position.y = H / 2;
+    if (spec.mirror) fig.scale.x = -1;
+    fig.raycast = noRay;
+    g.add(fig);
+    const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(Wd * 1.35, Wd * 0.62)), shadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.012;
+    sh.raycast = noRay;
+    g.add(sh);
+    if (spec.face) {
+      // Back view: the image plane faces away from the exhibit so the visitor sees the guest's back.
+      g.rotation.y = Math.atan2(-spec.face.x, -spec.face.z);
+    }
+    movers.push({ g, spec, phase: i * 1.37, fig });
+  });
+  return (t: number, camera: THREE.Camera) => {
+    for (const m of movers) {
+      const { spec, g } = m;
+      if (spec.stroll) {
+        const d = Math.sin(t * 0.22 + m.phase) * spec.stroll.amp;
+        g.position.x = spec.x + spec.stroll.x * d;
+        g.position.z = spec.z + spec.stroll.z * d;
+        m.fig.position.y = spec.h / 2 + Math.abs(Math.sin(t * 2.4 + m.phase)) * 0.012;
+      } else {
+        m.fig.position.y = spec.h / 2 + Math.sin(t * 1.4 + m.phase) * 0.004;
+      }
+      const toCam = Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z);
+      if (!spec.face) g.rotation.y = toCam;
+      else {
+        // Back views turn a little toward the visitor (never more than ~35 degrees), so
+        // they never go paper-thin when seen from the side.
+        const base = Math.atan2(-spec.face.x, -spec.face.z);
+        let d = toCam - base;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        g.rotation.y = base + Math.max(-0.62, Math.min(0.62, d));
+      }
+    }
+  };
+}
+
+/** Builds the guest list from the hall layout. */
+function guestSpecs(
+  stars: { x: number; z: number; nx: number; nz: number },
+  foundations: Pt,
+  murals: Pt[],
+): GuestSpec[] {
+  const out: GuestSpec[] = [];
+  // Standing at lateral offset lat (left +), facing the wall on that side.
+  const atWall = (sprite: number, s: number, fromWall: number, side: 1 | -1, h: number, mirror = false) => {
+    const f = frameAt(s);
+    const reach = (side === 1 ? f.hL : f.hR) - fromWall;
+    out.push({ sprite, x: f.x + f.lx * side * reach, z: f.z + f.lz * side * reach, h, face: { x: f.lx * side, z: f.lz * side }, mirror });
+  };
+  const stroll = (sprite: number, s: number, lat: number, h: number, amp = 0.5) => {
+    const f = frameAt(s);
+    out.push({ sprite, x: f.x + f.lx * lat, z: f.z + f.lz * lat, h, stroll: { x: f.tx, z: f.tz, amp } });
+  };
+  // Lobby and glass section.
+  stroll(9, 7.6, 1.55, 1.79, 0.35);
+  atWall(6, 14.8, 1.0, -1, 1.7);
+  atWall(5, 18.9, 1.0, 1, 1.75);
+  // Family at the Pioneers wall: a parent and a child admiring a portrait together.
+  atWall(8, 23.3, 1.05, 1, 1.68);
+  atWall(15, 22.5, 0.95, 1, 1.16);
+  stroll(14, 20.7, -1.25, 1.14, 0.3);
+  stroll(3, 21.4, -1.6, 1.77, 0.3);
+  // Honor Roll statue (left bay): a man and a child looking at it.
+  {
+    const f = frameAt(STATUE_S - 1.15);
+    const face = { x: f.lx, z: f.lz };
+    out.push({ sprite: 12, x: f.x + f.lx * 2.25, z: f.z + f.lz * 2.25, h: 1.8, face });
+    const f2 = frameAt(STATUE_S + 1.05);
+    out.push({ sprite: 16, x: f2.x + f2.lx * 2.35, z: f2.z + f2.lz * 2.35, h: 1.24, face: { x: f2.lx, z: f2.lz } });
+  }
+  // Champions spread (right wall after the glass).
+  atWall(11, 34.4, 1.05, -1, 1.78);
+  atWall(7, 29.6, 1.0, -1, 1.71);
+  stroll(2, 32.2, -0.95, 1.69, 0.35);
+  // Map cove: one at Today's Stars, one at the Foundations screen, a grandparent and child.
+  out.push({ sprite: 5, x: stars.x + stars.nx * 1.15 - stars.nz * 0.6, z: stars.z + stars.nz * 1.15 + stars.nx * 0.6, h: 1.74, face: { x: -stars.nx, z: -stars.nz } });
+  {
+    const fx = foundations.x + stars.nx * -1.2;
+    const fz = foundations.z + stars.nz * -1.2;
+    out.push({ sprite: 6, x: fx, z: fz, h: 1.7, face: { x: stars.nx, z: stars.nz }, mirror: true });
+  }
+  {
+    const mx = (stars.x + foundations.x) / 2;
+    const mz = (stars.z + foundations.z) / 2;
+    out.push({ sprite: 10, x: mx + (stars.x - mx) * 0.15 + stars.nz * 1.6, z: mz + (stars.z - mz) * 0.15 - stars.nx * 1.6, h: 1.74 });
+    out.push({ sprite: 13, x: mx + stars.nz * 1.0 + (stars.x - mx) * -0.2, z: mz - stars.nx * 1.0 + (stars.z - mz) * -0.2, h: 1.15 });
+  }
+  // Murals (right wall), and a parent with child strolling past.
+  if (murals.length >= 6) {
+    const near = (p: Pt, d: number) => {
+      // Find the path position nearest the mural.
+      let best = 45;
+      let bd = 1e9;
+      for (let s = 43; s < 58; s += 0.1) {
+        const f = frameAt(s);
+        const dd = Math.hypot(f.right.x - p.x, f.right.z - p.z);
+        if (dd < bd) {
+          bd = dd;
+          best = s;
+        }
+      }
+      return best + d;
+    };
+    atWall(7, near(murals[1], -0.35), 1.15, -1, 1.72);
+    atWall(11, near(murals[4], -0.3), 1.1, -1, 1.77, true);
+    stroll(1, near(murals[2], 0), -0.75, 1.72, 0.35);
+    stroll(14, near(murals[2], 1.1), -1.6, 1.13, 0.35);
+  }
+  // Rotunda.
+  {
+    const f = frameAt(ROT_S);
+    const C = rotundaCenter();
+    const bx = -f.tx;
+    const bz = -f.tz;
+    const at = (th: number, r: number) => ({ x: C.x + (bx * Math.cos(th) + bz * Math.sin(th)) * r, z: C.z + (bz * Math.cos(th) - bx * Math.sin(th)) * r });
+    const backAt = (sprite: number, th: number, h: number, mirror = false) => {
+      const p = at(th, ROT_R - 1.25);
+      const o = at(th, ROT_R);
+      const dx = o.x - p.x;
+      const dz = o.z - p.z;
+      const l = Math.hypot(dx, dz);
+      out.push({ sprite, x: p.x, z: p.z, h, face: { x: dx / l, z: dz / l }, mirror });
+    };
+    backAt(8, -1.55, 1.69);
+    backAt(16, -1.75, 1.22);
+    backAt(12, 2.2, 1.79, true);
+    backAt(6, -3.0, 1.7);
+    const p = at(1.2, 4.1);
+    out.push({ sprite: 4, x: p.x, z: p.z, h: 1.7 });
+    const q = at(-2.4, 4.4);
+    out.push({ sprite: 9, x: q.x, z: q.z, h: 1.8 });
+    const k = at(-2.15, 4.2);
+    out.push({ sprite: 13, x: k.x, z: k.z, h: 1.14 });
+  }
+  return out;
+}
+
+/**
+ * Default host: the B4 illustration, a flat cutout behind the reception desk. It
+ * waves when the visitor is near and reads through papers when the visitor walks
+ * away. The torso is cut off where it meets the desk, so the cut row of the art
+ * sits just below the desk top, right behind its back edge.
+ */
+function placeB4Host(
+  scene: THREE.Scene,
+  obstacles: Obstacle[],
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  loader: THREE.TextureLoader,
+  garbage: { maps: Set<THREE.Texture> },
+  camera: THREE.Camera,
+): Host {
+  const f = frameAt(HOST_S);
+  const hx = f.x + f.lx * HOST_LAT;
+  const hz = f.z + f.lz * HOST_LAT;
+  const sp = frameAt(1.05);
+  const yaw = Math.atan2(sp.x - hx, sp.z - hz);
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  // Desk: centre 0.78 in front of the host point, 0.66 deep, top at 1.013. The host
+  // stands in a small counter enclosure: the front desk, two short side returns and a
+  // back cabinet at desk height, with a dark recess filled to just under the rim. The
+  // cut row of the art sits below the recess top, so no gap shows from any angle.
+  const deskBack = 0.78 - 0.33;
+  const SOFF = 0.2;
+  const x = hx + fx * SOFF;
+  const z = hz + fz * SOFF;
+  const DESK_TOP = 1.013;
+  const PX_PER_M = 1040;
+  const IW = 864 / PX_PER_M;
+  const IH = 1152 / PX_PER_M;
+  const CUT = 872;
+  const cy = DESK_TOP - 0.12 + (CUT - 576) / PX_PER_M;
+  {
+    const enc = new THREE.Group();
+    enc.position.set(x, 0, z);
+    enc.rotation.y = yaw;
+    scene.add(enc);
+    const stone = trackMat(new THREE.MeshBasicMaterial({ color: 0xefe7d8 }));
+    const wood = trackMat(new THREE.MeshBasicMaterial({ color: 0xb98a55 }));
+    const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
+    const recess = trackMat(new THREE.MeshBasicMaterial({ color: 0x4a3d31 }));
+    const box = (w: number, h: number, d: number, m: THREE.Material, px: number, py: number, pz: number) => {
+      const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), m);
+      mesh.position.set(px, py, pz);
+      enc.add(mesh);
+    };
+    const front = deskBack - SOFF; // local +z toward the visitor
+    const backZ = -0.27;
+    const halfW = 0.62;
+    // Back cabinet.
+    box(halfW * 2 + 0.1, DESK_TOP - 0.04, 0.38, stone, 0, (DESK_TOP - 0.04) / 2, backZ - 0.19);
+    box(halfW * 2 + 0.14, 0.035, 0.42, wood, 0, DESK_TOP - 0.02, backZ - 0.19);
+    box(halfW * 2 + 0.02, 0.06, 0.3, dark, 0, 0.03, backZ - 0.19);
+    // Side returns.
+    for (const sx of [-1, 1]) {
+      box(0.09, DESK_TOP - 0.04, front - backZ, stone, sx * halfW, (DESK_TOP - 0.04) / 2, (front + backZ) / 2);
+      box(0.12, 0.035, front - backZ + 0.02, wood, sx * halfW, DESK_TOP - 0.02, (front + backZ) / 2);
+    }
+    // Dark recess filled to 7 cm under the rim.
+    box(halfW * 2 - 0.08, DESK_TOP - 0.07, front - backZ, recess, 0, (DESK_TOP - 0.07) / 2, (front + backZ) / 2);
+    obstacles.push({ x: hx + fx * 0.36, z: hz + fz * 0.36, hx: 1.05, hz: 0.78, yaw });
+  }
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  root.rotation.y = yaw;
+  scene.add(root);
+  const mk = (name: string, order: number) => {
+    const m = trackMat(new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, opacity: 0, depthWrite: true }));
+    loader.load(ART + "host/host-b4-" + name + ".png", (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      m.map = tex;
+      m.needsUpdate = true;
+      garbage.maps.add(tex);
+    });
+    const mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(IW, IH)), m);
+    mesh.position.set(0, cy, 0.001 * order);
+    mesh.renderOrder = 2 + order;
+    root.add(mesh);
+    return { mesh, m };
+  };
+  const wave = mk("wave", 1);
+  const papers = mk("papers", 0);
+  const hit = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 1.95, 10)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+  hit.position.set(hx, 0.97, hz);
+  hit.userData.host = true;
+  scene.add(hit);
+  obstacles.push({ x: hx, z: hz, hx: 0.42, hz: 0.42, yaw: 0 });
+  let mix = 1;
+  let loaded = false;
+  const update = (t: number, near: boolean, dt: number) => {
+    if (!loaded && wave.m.map && papers.m.map) loaded = true;
+    mix += ((near ? 1 : 0) - mix) * Math.min(1, dt * 5);
+    const a = loaded ? mix : 0;
+    wave.m.opacity = a;
+    papers.m.opacity = loaded ? 1 - mix : 0;
+    wave.mesh.visible = a > 0.02;
+    papers.mesh.visible = loaded && 1 - mix > 0.02;
+    // Gentle breathing.
+    const b = Math.sin(t * 1.8) * 0.004;
+    // Always turn toward the visitor; the counter hides the cut from every side.
+    root.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
+    wave.mesh.position.y = cy + b;
+    papers.mesh.position.y = cy + b;
+  };
+  return { x: hx, z: hz, hit, update };
 }
