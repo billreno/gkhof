@@ -575,20 +575,6 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     placeLocal(transom, width / 2, TRANSOM_Y, 0);
     transom.raycast = () => {};
 
-    // Understated refined museum wall sign: "RESEARCH LIBRARY" facing the cove (-v)
-    const signW = 2.85;
-    const signH = 0.56;
-    const signTex = makeSignTexture("Research Library", null, garbage, "entrance");
-    const signBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(signW + 0.04, signH + 0.04, 0.03)), bronzeMat);
-    placeLocal(signBack, (DOOR_U0 + DOOR_U1) / 2, TRANSOM_Y + HEADER_H * 0.52, -0.105);
-    signBack.raycast = () => {};
-
-    const signFace = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(signW, signH)),
-      trackMat(new THREE.MeshBasicMaterial({ map: signTex })),
-    );
-    placeLocal(signFace, (DOOR_U0 + DOOR_U1) / 2, TRANSOM_Y + HEADER_H * 0.52, -0.122, Math.PI);
-    signFace.raycast = () => {};
 
     // Clear low-iron architectural museum glass material
     const glassMat = trackMat(
@@ -1114,6 +1100,54 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       placeLocal(pil, pu, (CEILING - 0.2) / 2 + 0.05, depth - 0.022);
       pil.raycast = () => {};
     }
+  }
+
+  // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
+  // between the World Map (cove left wall) and the glass entrance (cove right wall).
+  {
+    const last = coveRings[coveRings.length - 1];
+    const eL = toLocal(last.left.x, last.left.z);
+    const eR = toLocal(last.right.x, last.right.z);
+    // Direction along the back wall from its library-side end toward the map side, and the
+    // inward normal pointing back down the cove toward the mouth.
+    let ax = eL.u - eR.u;
+    let av = eL.v - eR.v;
+    const al = Math.hypot(ax, av) || 1;
+    ax /= al;
+    av /= al;
+    let nu = av;
+    let nv = -ax;
+    const mid = { u: (eL.u + eR.u) / 2, v: (eL.v + eR.v) / 2 };
+    if (nu * (width / 2 - mid.u) + nv * (-2 - mid.v) < 0) {
+      nu = -nu;
+      nv = -nv;
+    }
+    // Extra yaw so local +Z points along the inward normal (nu, nv).
+    const signYaw = Math.atan2(nu, nv);
+    const signW = 2.3;
+    const signH = 0.46;
+    const signY = 2.12;
+    const signTex = makeSignTexture("Research Library", null, garbage, "entrance");
+    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(signW + 0.04, signH + 0.04, 0.03)), bronzeMat);
+    {
+      const w = toWorld(mid.u + nu * 0.016, mid.v + nv * 0.016);
+      back.position.set(w.x, signY, w.z);
+      back.rotation.y = roomYaw + signYaw;
+      back.raycast = () => {};
+      group.add(back);
+    }
+    const face = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(signW, signH)),
+      trackMat(new THREE.MeshBasicMaterial({ map: signTex })),
+    );
+    {
+      const w = toWorld(mid.u + nu * 0.033, mid.v + nv * 0.033);
+      face.position.set(w.x, signY, w.z);
+      face.rotation.y = roomYaw + signYaw;
+      face.raycast = () => {};
+      group.add(face);
+    }
+    console.debug("research library sign", { eL, eR, mid, nu, nv, len: al });
   }
 
   // ---- 8. Walkable bounds check for player collision ----
