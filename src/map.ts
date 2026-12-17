@@ -270,16 +270,20 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
       ? "Every country with a Hall of Fame inductee, plus one goalkeeper representing each other country."
       : "One goalkeeper from each of the 50 states. Alaska and Hawaii are shown inset.";
     const repLabel = isWorld ? "Country Representative" : "State Representative";
+    // Compact corner key: a slim two-item strip in the lower-left of the map itself,
+    // so the map keeps its full width (the old legend took half the side column).
+    legend.setAttribute("aria-label", "Map key");
     legend.innerHTML =
-      '<p class="map-legend-row"><span class="map-key map-key-hall"></span><span><b>Hall of Fame Inductee</b><small>Select to open her card</small></span></p>' +
-      '<p class="map-legend-row"><span class="map-key map-key-rep"></span><span><b>' + repLabel + '</b><small>Represents her ' + (isWorld ? "country" : "state") + ' on the map; not a Hall inductee</small></span></p>';
+      '<span class="map-legend-row" title="Select to open her card"><span class="map-key map-key-hall"></span><b>Hall of Fame</b></span>' +
+      '<span class="map-legend-row" title="Represents her ' + (isWorld ? "country" : "state") + ' on the map; not a Hall inductee"><span class="map-key map-key-rep"></span><b>' + repLabel + '</b></span>';
     panel.innerHTML = '<h2>' + (isWorld ? "Country" : "State") + '</h2><p class="fine">Choose a shaded ' + (isWorld ? "country" : "state") + '.</p>';
   };
   bWorld.addEventListener("click", () => setView("world"));
   bUs.addEventListener("click", () => setView("us"));
   setView("world");
 
-  side.append(legend, panel);
+  wrap.append(legend);
+  side.append(panel);
   layout.append(wrap, side);
   sheet.append(head, layout);
   root.append(sheet);

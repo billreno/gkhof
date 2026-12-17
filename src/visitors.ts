@@ -88,26 +88,28 @@ const sphere = (g: Geo) => g.get("sphere", () => new THREE.SphereGeometry(1, 20,
 const cap = (g: Geo, r: number, len: number) =>
   g.get("cap:" + r.toFixed(3) + ":" + len.toFixed(3), () => new THREE.CapsuleGeometry(r, len, 5, 14));
 
-function limb(parent: THREE.Object3D, geo: Geo, mat: THREE.Material, r0: number, r1: number, len: number): THREE.Mesh {
-  // Tapered rounded limb hanging down from the pivot at the origin.
-  const key = "limb:" + r0.toFixed(3) + ":" + r1.toFixed(3) + ":" + len.toFixed(3);
+function limb(parent: THREE.Object3D, geo: Geo, mat: THREE.Material, r0: number, r1: number, len: number, up = 0): THREE.Mesh {
+  // Clean tapered limb with rounded ends: a top dome rising `up` above the pivot
+  // (tucked inside the torso / pelvis), a straight taper down to y = -len, and a
+  // rounded bottom. Profile runs bottom -> top so the lathe faces outward.
+  const key = "limb2:" + [r0, r1, len, up].map((v) => v.toFixed(3)).join(":");
   const g = geo.get(key, () => {
     const pts: THREE.Vector2[] = [];
     const N = 8;
-    for (let i = 0; i <= N; i++) {
-      const a = (i / N) * Math.PI;
-      pts.push(new THREE.Vector2(Math.max(0.0001, Math.sin(a) * r1), -Math.cos(a) * r1 - len));
+    for (let i = N; i >= 0; i--) {
+      const a = (i / N) * Math.PI * 0.5;
+      pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r1), -len - Math.sin(a) * r1));
     }
     const M = 6;
     for (let i = 1; i <= M; i++) {
       const t = i / M;
-      pts.push(new THREE.Vector2(r1 + (r0 - r1) * t, -len + len * t));
+      pts.push(new THREE.Vector2(r1 + (r0 - r1) * t, -len + (len + up) * t));
     }
     for (let i = 1; i <= N; i++) {
-      const a = (i / N) * Math.PI;
-      pts.push(new THREE.Vector2(Math.max(0.0001, Math.sin(a) * r0), Math.cos(a) * r0));
+      const a = (i / N) * Math.PI * 0.5;
+      pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r0), up + Math.sin(a) * r0));
     }
-    return new THREE.LatheGeometry(pts.reverse(), 16);
+    return new THREE.LatheGeometry(pts, 16);
   });
   const m = new THREE.Mesh(g, mat);
   parent.add(m);
@@ -378,35 +380,29 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
     torso.add(tailS);
   }
 
-  // Arms: shoulder + elbow pivots.
+  // Arms: one smooth tapered sleeve per arm, pivoting at the shoulder. The sleeve's
+  // rounded top rises above the pivot and sits inside the torso, so no shoulder seam
+  // or ball ever shows while the arm swings. No elbow joint: the sleeve is one piece.
   const shoulders: THREE.Group[] = [];
   const elbows: THREE.Group[] = [];
   const upperArm = H * 0.16;
   const foreArm = H * 0.145;
-  const armR = H * 0.026 * wide;
-  const sleeveEnd = look.top === "sweater" || look.top === "hoodie" || look.top === "coat" || look.top === "jacket" || look.top === "cardigan";
-  void sleeveEnd;
+  const armR = H * 0.03 * wide;
+  const armLen = upperArm + foreArm * 0.8;
   for (const sx of [-1, 1]) {
     const sh = new THREE.Group();
-    sh.position.set(sx * (chest * 0.8 + armR * 0.1), shoulderY - hipY - H * 0.012, 0);
+    sh.position.set(sx * chest * 0.56, shoulderY - hipY - H * 0.045, 0);
     torso.add(sh);
-    // Shoulder: the sleeve's own rounded cap at the pivot, flush with the limb radius.
-    limb(sh, geo, topM, armR, armR * 0.94, upperArm);
+    limb(sh, geo, topM, armR * 1.05, armR * 0.8, armLen + H * 0.025, armR * 0.5);
     const el = new THREE.Group();
     el.position.y = -upperArm;
     sh.add(el);
-    // Elbow: the forearm sleeve starts at exactly the upper sleeve's end radius,
-    // so the two rounded caps overlap flush with no protruding ball.
-    limb(el, geo, topM, armR * 0.94, armR * 0.8, foreArm * 0.78);
-    const wrist = new THREE.Mesh(geo.get("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 10)), skinM);
-    wrist.scale.set(armR * 0.7, foreArm * 0.25, armR * 0.7);
-    wrist.position.y = -foreArm * 0.86;
-    el.add(wrist);
+    // Hand: soft oval that overlaps the sleeve cuff.
     const hand = new THREE.Mesh(sphere(geo), skinM);
-    hand.scale.set(armR * 0.82, armR * 1.25, armR * 0.62);
-    hand.position.y = -foreArm - armR * 0.7;
-    el.add(hand);
-    sh.rotation.z = sx * 0.08;
+    hand.scale.set(armR * 0.8, armR * 1.3, armR * 0.62);
+    hand.position.y = -(armLen - upperArm) - armR * 0.55;
+    sh.add(hand);
+    sh.rotation.z = sx * 0.07;
     shoulders.push(sh);
     elbows.push(el);
 
@@ -419,16 +415,18 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
       band.scale.set(H * 0.11, H * 0.03, H * 0.009);
       band.position.y = H * 0.045;
       bk.add(band);
-      bk.position.set(0, -foreArm - armR * 0.4, armR * 1.0);
-      bk.rotation.x = -0.5;
-      el.add(bk);
+      bk.position.set(0, -(armLen - upperArm) - armR * 0.3, armR * 1.0);
+      bk.rotation.x = -0.35;
+      sh.add(bk);
     }
   }
 
-  // Legs: hip + knee pivots, rounded shoes.
+  // Legs: one continuous tapered trouser leg (or bare leg under a skirt) per side,
+  // pivoting at the hip with its rounded top tucked up inside the pelvis / skirt.
+  // The knee pivot stays (shoes and socks ride on it) but carries no joint mesh.
   const hips: THREE.Group[] = [];
   const knees: THREE.Group[] = [];
-  const legR = H * 0.044 * wide;
+  const legR = H * 0.046 * wide;
   const skirt = look.bottom === "skirt";
   if (skirt) {
     const sk = new THREE.Mesh(
@@ -447,25 +445,25 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
   }
   for (const sx of [-1, 1]) {
     const hp = new THREE.Group();
-    hp.position.set(sx * hipW * 0.52, hipY - H * 0.01, 0);
+    hp.position.set(sx * hipW * 0.5, hipY - H * 0.01, 0);
     body.add(hp);
     const legMat = skirt ? skinM : botM;
-    limb(hp, geo, legMat, legR * 1.02, legR * 0.85, thigh);
+    const lr = skirt ? legR * 0.82 : legR;
+    limb(hp, geo, legMat, lr * 1.04, lr * 0.68, legLen - H * 0.012, H * 0.05);
     const kn = new THREE.Group();
     kn.position.y = -thigh;
     hp.add(kn);
-    limb(kn, geo, legMat, legR * 0.85, legR * 0.66, shin - H * 0.01);
     if (skirt) {
       // socks
       const sock = new THREE.Mesh(geo.get("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 10)), mat(0xefe4cf));
-      sock.scale.set(legR * 0.72, shin * 0.3, legR * 0.72);
-      sock.position.y = -shin + shin * 0.15 + H * 0.02;
-      kn.add(sock);
+      sock.scale.set(lr * 0.74, shin * 0.3, lr * 0.74);
+      sock.position.y = -thigh - shin + shin * 0.15 + H * 0.02;
+      hp.add(sock);
     }
     const shoe = new THREE.Mesh(sphere(geo), shoeM);
-    shoe.scale.set(legR * 0.95, H * 0.026, H * 0.062);
-    shoe.position.set(0, -shin + H * 0.004, H * 0.02);
-    kn.add(shoe);
+    shoe.scale.set(lr * 0.98, H * 0.026, H * 0.064);
+    shoe.position.set(0, -legLen + H * 0.004, H * 0.02);
+    hp.add(shoe);
     hips.push(hp);
     knees.push(kn);
   }
@@ -993,7 +991,7 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
       r.root.rotation.y = a.yaw;
       const w = Math.max(0, Math.min(1, a.walkAmt));
       const ph = a.phase;
-      const swing = 0.52 * w;
+      const swing = 0.4 * w;
       const s0 = Math.sin(ph);
       const s1 = Math.sin(ph + Math.PI);
       // Legs. Forward swing is negative rotation.x (figure faces +z).
@@ -1002,17 +1000,19 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
       // Knee bends while the leg swings forward and just after toe-off.
       const k0 = Math.max(0, Math.sin(ph - 2.2)) * 0.95 * w + 0.06 * w;
       const k1 = Math.max(0, Math.sin(ph + Math.PI - 2.2)) * 0.95 * w + 0.06 * w;
-      r.knees[0].rotation.x = k0;
-      r.knees[1].rotation.x = k1;
+      // Straight, continuous trouser legs: the knee bend only lets the shoe pitch a little.
+      r.knees[0].rotation.x = k0 * 0.18;
+      r.knees[1].rotation.x = k1 * 0.18;
       // Arms swing opposite to the leg on the same side, elbows slightly bent.
-      r.shoulders[0].rotation.x = -s1 * 0.42 * w;
-      r.shoulders[1].rotation.x = -s0 * 0.42 * w;
-      r.elbows[0].rotation.x = -(0.18 + 0.22 * Math.max(0, -s1) * w + 0.12 * (1 - w));
-      r.elbows[1].rotation.x = -(0.18 + 0.22 * Math.max(0, -s0) * w + 0.12 * (1 - w));
+      r.shoulders[0].rotation.x = -s1 * 0.32 * w;
+      r.shoulders[1].rotation.x = -s0 * 0.32 * w;
+      // One-piece sleeves: hands stay fixed on the sleeve; no elbow hinge.
+      r.elbows[0].rotation.x = 0;
+      r.elbows[1].rotation.x = 0;
       // Holding a booklet: left arm bent up in front while walking and standing.
       if (r.look.acc === "booklet") {
-        r.shoulders[0].rotation.x = -0.55;
-        r.elbows[0].rotation.x = -1.25;
+        r.shoulders[0].rotation.x = -0.8;
+        r.elbows[0].rotation.x = 0;
       }
       // Bob twice per stride, torso twist.
       const bob = (1 - Math.cos(ph * 2)) * 0.012 * w * (r.look.height / 1.75);

@@ -26,6 +26,12 @@ export interface GoldenGlovePairOptions {
   risers?: boolean;
   /** GLB url. Default BASE_URL + "art/golden-glove.glb". */
   url?: string;
+  /**
+   * Horizontal (palm / finger width) scale relative to the sculpt. Default 0.78:
+   * the raw sculpt read too wide and chunky, so the gloves are about 22% slimmer
+   * side to side while keeping their full height and depth.
+   */
+  widthScale?: number;
 }
 
 export interface GoldenGlovePair {
@@ -81,6 +87,7 @@ export function createGoldenGlovePair(opts: GoldenGlovePairOptions = {}): Golden
   const spacing = opts.spacing ?? 0.62;
   const toeIn = opts.toeIn ?? 0.19;
   const risers = opts.risers ?? true;
+  const widthScale = opts.widthScale ?? 0.78;
   const url = opts.url ?? import.meta.env.BASE_URL + "art/golden-glove.glb";
 
   const group = new THREE.Group();
@@ -116,9 +123,10 @@ export function createGoldenGlovePair(opts: GoldenGlovePairOptions = {}): Golden
     h.rotation.y = -side * toeIn;
     group.add(h);
     if (risers) {
-      const g1 = new RoundedBoxGeometry(0.3, 0.035, 0.24, 2, 0.008);
-      const g2 = new RoundedBoxGeometry(0.25, 0.05, 0.195, 2, 0.01);
-      const g3 = new THREE.BoxGeometry(0.13, 0.026, 0.003);
+      // Risers narrowed with the gloves so the slimmer silhouette still sits centred.
+      const g1 = new RoundedBoxGeometry(0.3 * (0.4 + 0.6 * widthScale), 0.035, 0.24, 2, 0.008);
+      const g2 = new RoundedBoxGeometry(0.25 * (0.4 + 0.6 * widthScale), 0.05, 0.195, 2, 0.01);
+      const g3 = new THREE.BoxGeometry(0.13 * (0.4 + 0.6 * widthScale), 0.026, 0.003);
       geos.push(g1, g2, g3);
       const a = new THREE.Mesh(g1, espresso);
       a.position.y = 0.0175;
@@ -131,7 +139,7 @@ export function createGoldenGlovePair(opts: GoldenGlovePairOptions = {}): Golden
     return h;
   });
 
-  const footprint = { width: spacing + 0.46, depth: 0.3, height: gloveHeight + lift };
+  const footprint = { width: spacing + 0.46 * widthScale, depth: 0.3, height: gloveHeight + lift };
 
   const ready = new GLTFLoader().loadAsync(url).then((gltf) => {
     let src: THREE.Mesh | null = null;
@@ -151,8 +159,10 @@ export function createGoldenGlovePair(opts: GoldenGlovePairOptions = {}): Golden
       const m = new THREE.Mesh(geo, gold);
       m.name = sides[i].name + "Mesh";
       // Model is a right glove with the thumb toward -X; mirror for the left glove.
-      m.scale.set(s * side, s, s);
+      m.scale.set(s * side * widthScale, s, s);
       m.position.y = lift - bb.min.y * s;
+      // Keep the slimmed glove centred on its riser.
+      m.position.x = -((bb.min.x + bb.max.x) / 2) * s * side * widthScale;
       m.castShadow = true;
       m.receiveShadow = true;
       h.add(m);

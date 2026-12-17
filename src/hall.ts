@@ -15,6 +15,22 @@ import { isChampionsOpen, TOURNAMENTS } from "./champions";
 import { isStarsOpen } from "./stars";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
+import { buildScenicLandscape } from "./landscape";
+import { buildHost3D, type Host3D } from "./host3d";
+import { buildEntranceBurstBall } from "./burstBall";
+import { buildCollegeBookPedestal } from "./collegeBookPedestal";
+import { isCollegeBookOpen, openCollegeBook } from "./collegeBook";
+import { buildGuestBookProp } from "./guestBookProp";
+import { isGuestBookOpen, openGuestBook } from "./guestBook";
+import { isIntlSoccerOpen, openIntlSoccer } from "./intlSoccer";
+import { buildEntranceGiftShop, showGiftShopToast } from "./giftShop";
+import { buildGlovesBackdrop } from "./glovesBackdrop";
+import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
+
+/** True while any full-screen exhibit (not the card reader) is open. */
+function exhibitOpen(): boolean {
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen();
+}
 
 const EYE = 1.62;
 const RADIUS = 0.32;
@@ -198,31 +214,39 @@ async function boot(
   const spots: { year: number; x: number; z: number }[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
-  placeSigns(scene, obstacles, trackGeo, trackMat);
   placeDoors(scene, trackGeo, trackMat, garbage);
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
   const foundationsSpot = placeFoundationsScreen(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat, "right");
+  const lectern = placeCollegeLectern(scene, layout.branches[0], pickables, obstacles, garbage);
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
     obstacles.push({ x: fb.x, z: fb.z, hx: 12, hz: 0.1, yaw: Math.atan2(-fb.lz, fb.lx) });
   }
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
+  scene.add(adopt(buildScenicLandscape(), garbage));
+  scene.add(adopt(buildEntranceBurstBall(), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
+  scene.add(adopt(buildGlovesBackdrop(), garbage));
+  placeGiftShop(scene, obstacles, pickables, garbage);
   const desk = placeDesk(scene, obstacles, trackGeo, trackMat);
   const w2loader = new THREE.TextureLoader();
   const hostParam = new URLSearchParams(location.search).get("host");
   const hostVariant = Math.max(0, Math.min(4, Number(hostParam) || 0));
-  // Default host is the B4 illustration; ?host=classic keeps the old 3D figure, ?host=1..4 the options.
-  const host = hostVariant
+  // Default host is the 3D reception-desk host (./host3d); ?host=b4 keeps the B4 illustration,
+  // ?host=classic the old 3D figure, ?host=1..4 the options.
+  const host: Host = hostVariant
     ? placeHostVariant(hostVariant, scene, obstacles, trackGeo, trackMat, desk, camera)
     : hostParam === "classic"
       ? placeHost(scene, obstacles, trackGeo, trackMat, desk)
-      : placeB4Host(scene, obstacles, trackGeo, trackMat, w2loader, garbage, camera);
+      : hostParam === "b4"
+        ? placeB4Host(scene, obstacles, trackGeo, trackMat, w2loader, garbage, camera)
+        : placeHost3D(scene, obstacles, camera, garbage);
+  const guestBook = placeGuestBook(scene, pickables, garbage);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
-  const muralSpots = placeMurals(scene, garbage, trackGeo, trackMat, w2loader, maxAniso);
+  const muralSpots = placeMurals(scene, pickables, garbage, trackGeo, trackMat, w2loader, maxAniso);
   const starsSpot = placeTodaysStars(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
   const visitors = placeVisitors({
     scene,
@@ -243,16 +267,44 @@ async function boot(
   bubble.className = "host-bubble";
   bubble.hidden = true;
   bubble.setAttribute("role", "status");
-  bubble.innerHTML = coarse
-    ? `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Drag to look around, use the arrows to walk and turn, and tap a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`
-    : `<p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Click to look around, use W A S D to walk, Q and E to turn, and click a card to open it.</p><button type="button" class="btn" data-list>Inductees</button>`;
+  const welcomeHtml = coarse
+    ? `<button type="button" class="host-x" data-ok aria-label="Close the welcome message" title="Close (Esc)">&times;</button><p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Drag to look around, use the arrows to walk and turn, and tap a card to open it.</p><div class="host-actions"><button type="button" class="btn" data-ok>Okay</button><button type="button" class="btn btn-ghost" data-list>Inductees</button></div>`
+    : `<button type="button" class="host-x" data-ok aria-label="Close the welcome message" title="Close (Esc)">&times;</button><p>Welcome to the Women's Goalkeeper Hall of Fame! Walk up to any card to read her story, and visit the map to see where our keepers come from.</p><p class="host-hint">Click to look around, use W A S D to walk, Q and E to turn, and click a card to open it.</p><div class="host-actions"><button type="button" class="btn" data-ok>Okay</button><button type="button" class="btn btn-ghost" data-list>Inductees</button><span class="host-enter"><kbd>Enter</kbd> / <kbd>Esc</kbd></span></div>`;
+  bubble.innerHTML = welcomeHtml;
   hall.append(bubble);
-  bubble.querySelector("[data-list]")!.addEventListener("click", (event) => {
-    event.stopPropagation();
-    list.hidden = !list.hidden;
-  });
   const bubblePos = new THREE.Vector3();
   let hostPinned = false;
+  /** Okay, the x button, Enter or Esc closes the welcome for good, until the visitor clicks the host again. */
+  let hostDismissed = false;
+  /** Brief thank-you bubble after signing the guest book (performance.now() deadline). */
+  let thanksUntil = 0;
+  const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const dismissBubble = () => {
+    hostDismissed = true;
+    hostPinned = false;
+    thanksUntil = 0;
+    bubble.hidden = true;
+    bubble.classList.remove("is-thanks");
+    bubble.innerHTML = welcomeHtml;
+  };
+  bubble.addEventListener("click", (event) => {
+    const t = event.target as HTMLElement;
+    if (t.closest("[data-ok]")) {
+      event.stopPropagation();
+      dismissBubble();
+    } else if (t.closest("[data-list]")) {
+      event.stopPropagation();
+      list.hidden = !list.hidden;
+    }
+  });
+  const showThanks = (name: string) => {
+    const first = name.trim().split(/\s+/)[0] ?? "";
+    bubble.classList.add("is-thanks");
+    bubble.innerHTML = `<button type="button" class="host-x" data-ok aria-label="Close the welcome message" title="Close (Esc)">&times;</button><p>Thank you${first ? ", " + escapeHtml(first) : ""}! Your note is in the guest book. It will appear once our staff has read it. Enjoy the hall!</p><div class="host-actions"><button type="button" class="btn" data-ok>Okay</button></div>`;
+    hostDismissed = false;
+    hostPinned = true;
+    thanksUntil = performance.now() + 6500;
+  };
 
   const controls = new PointerLockControls(camera, canvas);
   controls.minPolarAngle = 0.85;
@@ -299,11 +351,24 @@ async function boot(
   resize();
   window.addEventListener("resize", resize, opt);
 
+  // Enter or Esc dismisses the host's speech bubble. Capture phase + stopImmediatePropagation so
+  // the same key press never also activates a focused button or another handler.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if ((event.key !== "Enter" && event.key !== "Escape") || event.repeat) return;
+      if (bubble.hidden || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dismissBubble();
+    },
+    { signal: ac.signal, capture: true },
+  );
   const moveKeys = new Set(["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   window.addEventListener(
     "keydown",
     (event) => {
-      if (isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) || !list.hidden) return;
+      if (isOverlayOpen() || exhibitOpen() || !list.hidden) return;
       const key = event.key.toLowerCase();
       if (!moveKeys.has(key)) return;
       keys.add(key);
@@ -327,7 +392,7 @@ async function boot(
   });
   controls.addEventListener("lock", () => enter.classList.add("is-hidden"));
   controls.addEventListener("unlock", () => {
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && !coarse) enter.classList.remove("is-hidden");
+    if (!isOverlayOpen() && !exhibitOpen() && !coarse) enter.classList.remove("is-hidden");
   });
 
   let lookId = -1;
@@ -371,6 +436,33 @@ async function boot(
     if (!hit) return;
     if (hit.object.userData.host) {
       hostPinned = true;
+      hostDismissed = false;
+      return;
+    }
+    if (hit.object.userData.giftShop) {
+      showGiftShopToast(hall);
+      return;
+    }
+    const moment = hit.object.userData.moment as number | undefined;
+    if (moment) {
+      openMomentVideo(moment);
+      return;
+    }
+    if (hit.object.userData.guestBook) {
+      openGuestBook({
+        onSigned: (name: string) => {
+          host.thankYou?.();
+          showThanks(name);
+        },
+      });
+      return;
+    }
+    if (hit.object.userData.exhibit === "collegeBook") {
+      openCollegeBook();
+      return;
+    }
+    if (hit.object.userData.exhibit === "intlSoccer") {
+      openIntlSoccer();
       return;
     }
     if (hit.object.userData.exhibit === "map") {
@@ -391,7 +483,7 @@ async function boot(
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
     lookId = -1;
-    if (dragged || isOverlayOpen() || (isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen())) return;
+    if (dragged || isOverlayOpen() || exhibitOpen()) return;
     if (!coarse) {
       if (!controls.isLocked) {
         controls.lock();
@@ -479,10 +571,12 @@ async function boot(
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const hostD = Math.hypot(host.x - camera.position.x, host.z - camera.position.z);
+    // Once dismissed, the welcome stays closed (no auto-reopen); clicking the host shows it again.
     if (hostD > 6.5) hostPinned = false;
     const hostNear = hostD < 5.6;
     host.update(now / 1000, hostNear || hostPinned, dt);
-    const showBubble = (hostNear || hostPinned) && !isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && list.hidden;
+    if (thanksUntil && now > thanksUntil && !exhibitOpen()) dismissBubble();
+    const showBubble = (hostNear || hostPinned) && !hostDismissed && !isOverlayOpen() && !exhibitOpen() && list.hidden;
     if (showBubble) {
       bubblePos.set(host.x, 2.05, host.z).project(camera);
       const inFront = bubblePos.z < 1 && Math.abs(bubblePos.x) < 1.3;
@@ -497,11 +591,13 @@ async function boot(
         bubble.style.top = `${((1 - bubblePos.y) / 2) * bh}px`;
       }
     } else bubble.hidden = true;
-    if (!isOverlayOpen() && !(isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen()) && list.hidden) move(dt);
-    const year = nearest(camera, spots);
+    if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
+    const blocked = isOverlayOpen() || exhibitOpen();
+    const year = blocked ? null : nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
-    else if (Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6) prompt.textContent = "Map";
+    else if (!blocked && Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6 && facing(camera, mapSpot)) prompt.textContent = "Map";
+    else if (!blocked && Math.hypot(lectern.x - camera.position.x, lectern.z - camera.position.z) < 2.6 && facing(camera, lectern)) prompt.textContent = "Women's College Goalkeepers";
     else prompt.textContent = "";
     outsideUpdate(now / 1000);
     visitors.update(now / 1000, dt);
@@ -523,6 +619,9 @@ async function boot(
       cam: camera,
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
+      cove: layout.branches[0],
+      lectern,
+      guestBook,
       visitors: () => visitors.positions(),
     };
   }
@@ -856,18 +955,53 @@ function buildShell(
   const wallIdx: number[] = [];
   const base: number[] = [];
   const baseIdx: number[] = [];
-  addRibbon(main, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx, true);
+  // Per-vertex wall colours: each section of the hall gets its own matte tone.
+  const cols: number[] = [];
+  const tmp = new THREE.Color();
+  const fill = (hex: number) => {
+    tmp.setHex(hex);
+    while (cols.length < wall.length) cols.push(tmp.r, tmp.g, tmp.b);
+  };
+  addRibbon(main, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx, true, (side, mid) => fill(mainWallColor(side, mid)));
+  fill(WALL_TONES.lobby); // entrance (door) wall
   for (const branch of branches) {
     addRibbon(branch, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx, false);
+    fill(WALL_TONES.cove);
   }
   // Seal the corners where each branch (map cove) meets the main hall: the main
   // wall opening is cut on ring boundaries, which do not fall exactly on the
   // branch jambs, leaving a slit in the wall and a notch in the floor.
   for (const branch of branches) sealBranchCorners(branch, main, floor, floorIdx, ceil, ceilIdx, wall, wallIdx, base, baseIdx);
+  fill(WALL_TONES.cove);
   addMesh(scene, floor, floorIdx, 0xd2ae72, trackGeo, trackMat);
-  addMesh(scene, ceil, ceilIdx, 0xefe6d4, trackGeo, trackMat);
-  addMesh(scene, wall, wallIdx, 0xf6f1e6, trackGeo, trackMat);
+  addMesh(scene, ceil, ceilIdx, CEILING_COLOR, trackGeo, trackMat);
+  addMesh(scene, wall, wallIdx, 0xffffff, trackGeo, trackMat, cols);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
+}
+
+/** Bright warm alabaster ceiling, kept lighter than every wall tone. */
+const CEILING_COLOR = 0xf6f1e7;
+/** Matte section wall tones (museum wayfinding): each wing reads as its own room. */
+const WALL_TONES = {
+  /** Entrance & Pioneers lobby: warm sandstone / toasted linen. */
+  lobby: 0xe3d5be,
+  /** Golden Gloves alcove, 2000s portraits and the rotunda: muted sage-stone. */
+  gloves: 0xcfd6c8,
+  /** Iconic Moments / top saves wall: soft terracotta-clay putty. */
+  moments: 0xdfc5b0,
+  /** Map cove (map, Foundations, Int'l Soccer, College book, Today's Stars): warm slate-eucalyptus. */
+  cove: 0xc9d2d4,
+  /** Champions wall: warm taupe-limestone. */
+  champions: 0xd8cec0,
+} as const;
+
+/** Wall tone for a main-hall wall segment on one side at path position s. */
+function mainWallColor(side: 1 | -1, s: number): number {
+  if (side === 1) return s < 27.7 ? WALL_TONES.lobby : WALL_TONES.gloves;
+  if (s < GLASS_END_S) return WALL_TONES.lobby;
+  const cove = FUTURE_BRANCHES[0];
+  if (s < cove.s) return WALL_TONES.champions;
+  return WALL_TONES.moments;
 }
 
 function sealBranchCorners(
@@ -942,6 +1076,7 @@ function addRibbon(
   base: number[],
   baseIdx: number[],
   capEnds: boolean,
+  paint?: (side: 1 | -1, mid: number) => void,
 ): void {
   const visualFrom = capEnds ? 0 : 1;
   for (let i = visualFrom; i < rings.length - 1; i++) {
@@ -952,8 +1087,14 @@ function addRibbon(
     const mid = (a.s + b.s) / 2;
     const openL = capEnds && mouthOpen(1, mid);
     const openR = capEnds && mouthOpen(-1, mid);
-    if (!openL) band(wall, wallIdx, base, baseIdx, a.left, b.left);
-    if (!openR && !(capEnds && mid < GLASS_END_S)) band(wall, wallIdx, base, baseIdx, a.right, b.right);
+    if (!openL) {
+      band(wall, wallIdx, base, baseIdx, a.left, b.left);
+      paint?.(1, mid);
+    }
+    if (!openR && !(capEnds && mid < GLASS_END_S)) {
+      band(wall, wallIdx, base, baseIdx, a.right, b.right);
+      paint?.(-1, mid);
+    }
   }
   const first = rings[0];
   const last = rings[rings.length - 1];
@@ -990,13 +1131,16 @@ function addMesh(
   color: number,
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
+  colors?: number[],
 ): void {
   if (!idx.length) return;
   const geo = trackGeo(new THREE.BufferGeometry());
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  if (colors && colors.length === pos.length) geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, trackMat(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })));
+  const vc = !!colors && colors.length === pos.length;
+  const mesh = new THREE.Mesh(geo, trackMat(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: vc })));
   scene.add(mesh);
 }
 
@@ -1012,11 +1156,30 @@ function placeCards(
   const cardGeo = trackGeo(new THREE.PlaneGeometry(CARD_W, CARD_H));
   for (const card of cards) {
     const frame = frameAt(card.s);
-    const outward = wallOutward(frame, card.side);
-    const h = card.side === 1 ? frame.hL : frame.hR;
-    const x = frame.x + outward.x * (h - 0.06);
-    const z = frame.z + outward.z * (h - 0.06);
-    const yaw = Math.atan2(-outward.x, -outward.z);
+    // Align the card with the wall itself (not the path): where the lobby narrows
+    // (s ~ 4.5-9.2) the wall runs at an angle to the path, and a card set along the
+    // path tangent cuts into the wall at one end.
+    const wallAt = (q: number): Pt => {
+      const f = frameAt(q);
+      return card.side === 1 ? f.left : f.right;
+    };
+    const wa = wallAt(card.s - CARD_W / 2);
+    const wb = wallAt(card.s + CARD_W / 2);
+    let wx = wb.x - wa.x;
+    let wz = wb.z - wa.z;
+    const wl = Math.hypot(wx, wz) || 1;
+    wx /= wl;
+    wz /= wl;
+    const wm = wallAt(card.s);
+    let nx = -wz;
+    let nz = wx;
+    if (nx * (frame.x - wm.x) + nz * (frame.z - wm.z) < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    const x = wm.x + nx * 0.06;
+    const z = wm.z + nz * 0.06;
+    const yaw = Math.atan2(nx, nz);
     const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf69b48, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(cardGeo, mat);
     mesh.position.set(x, 1.7, z);
@@ -1038,7 +1201,10 @@ function placeCards(
         era.era === "1990s" ? "PIONEERS" : eraLabel(era.era).toUpperCase().replace(/S$/, ""),
         { x: fs.x + fo.x * (fh - 0.05), z: fs.z + fo.z * (fh - 0.05) },
         Math.atan2(-fo.x, -fo.z),
-        CEILING - 0.42,
+        // "2000" is only four digits, so hanging it from the same top as the tall
+        // PIONEERS stack left it riding high near the ceiling. Drop it so the stack
+        // centres on the portraits (about eye level).
+        era.year === 2000 ? ERA_LOWER_TOP : CEILING - 0.42,
         trackGeo,
         trackMat,
       );
@@ -1050,98 +1216,6 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
   return { x: frame.lx * side, z: frame.lz * side };
 }
 
-function placeSigns(
-  scene: THREE.Scene,
-  obstacles: Obstacle[],
-  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
-  trackMat: TrackMat,
-): void {
-  placeTitle(scene, trackGeo, trackMat);
-}
-
-/**
- * Title on the back wall of the lobby, above the entrance doors, facing the way
- * the visitor walks. Flat lettering on the wall in the card faces, with a thin
- * dark rule and one short orange rule. No panel, no border box.
- */
-/**
- * Title on the left wall of the lobby, before the first portraits, facing the
- * visitor at the start. Flat lettering on the wall in the card faces, with a thin
- * dark rule and one short orange rule. No panel, no border box.
- */
-const TITLE_S = 5.35;
-const TITLE_S0 = 4.55;
-const TITLE_S1 = 6.55;
-
-function placeTitle(
-  scene: THREE.Scene,
-  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
-  trackMat: <T extends THREE.Material>(mat: T) => T,
-): void {
-  // Curved panel that follows the left wall as the lobby narrows, so the title is
-  // fully visible (and faces the visitor) from the default start view.
-  const segs = 48;
-  const rows = 1;
-  const arcLen = (() => {
-    let L = 0;
-    let prev = frameAt(TITLE_S0);
-    let pd = prev.hL - 0.07;
-    let px = prev.x + prev.lx * pd;
-    let pz = prev.z + prev.lz * pd;
-    for (let i = 1; i <= segs; i++) {
-      const f = frameAt(TITLE_S0 + ((TITLE_S1 - TITLE_S0) * i) / segs);
-      const d = f.hL - 0.07;
-      const x = f.x + f.lx * d;
-      const z = f.z + f.lz * d;
-      L += Math.hypot(x - px, z - pz);
-      px = x;
-      pz = z;
-    }
-    return L;
-  })();
-  const h = arcLen * (TITLE_TEX_H / TITLE_TEX_W);
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  let run = 0;
-  let prev: [number, number] | null = null;
-  for (let i = 0; i <= segs; i++) {
-    const f = frameAt(TITLE_S0 + ((TITLE_S1 - TITLE_S0) * i) / segs);
-    const d = f.hL - 0.07;
-    const x = f.x + f.lx * d;
-    const z = f.z + f.lz * d;
-    if (prev) run += Math.hypot(x - prev[0], z - prev[1]);
-    prev = [x, z];
-    const u = run / arcLen;
-    for (let r = 0; r <= rows; r++) {
-      const v = r / rows;
-      pos.push(x, 2.42 - h / 2 + h * v, z);
-      uv.push(u, v);
-    }
-  }
-  for (let i = 0; i < segs; i++) {
-    const a = i * (rows + 1);
-    const b = (i + 1) * (rows + 1);
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(
-    trackGeo(geo),
-    trackMat(new THREE.MeshBasicMaterial({ map: titleTexture(), transparent: true, side: THREE.DoubleSide })),
-  );
-  scene.add(mesh);
-  void rows;
-}
-
-/**
- * Subtle floor path: an inlaid runner in a slightly deeper tone with thin darker
- * edge strips, following the route from the entrance, set toward the portrait
- * wall and widening a little at the title, the statue and the map exhibit.
- */
 function placeFloorPath(
   scene: THREE.Scene,
   endS: number,
@@ -1164,7 +1238,7 @@ function placeFloorPath(
     const hR = f.hR;
     // Offset toward the left (portrait) wall, gently.
     const center = Math.min(0.55, (hL + hR) * 0.14) * Math.min(1, (s - S0) / 4);
-    let half = 0.95 + 0.28 * bump(s, TITLE_S0 + 1, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
+    let half = 0.95 + 0.28 * bump(s, 5.55, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
     if (mapS !== null) half += 0.35 * bump(s, mapS, 2.0);
     half = Math.min(half, (hL + hR) / 2 - 0.5);
     const pt = (lat: number): Pt => ({ x: f.x + f.lx * lat, z: f.z + f.lz * lat });
@@ -1276,7 +1350,7 @@ function placeRotunda(
       const b = at(t1, ROT_R, CEILING - 0.02);
       pushQuad(jw, jwIdx, a, b, { ...b, y: ROT_H }, { ...a, y: ROT_H });
     }
-    const hm = trackMat(new THREE.MeshBasicMaterial({ color: 0xf6f1e6, side: THREE.DoubleSide }));
+    const hm = trackMat(new THREE.MeshBasicMaterial({ color: WALL_TONES.gloves, side: THREE.DoubleSide }));
     for (const [pos, idx, m] of [[jw, jwIdx, hm], [jb, jbIdx, trackMat(new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }))]] as const) {
       const g = trackGeo(new THREE.BufferGeometry());
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -1284,7 +1358,7 @@ function placeRotunda(
       scene.add(new THREE.Mesh(g, m));
     }
   }
-  addMesh(scene, wall, wallIdx, 0xf6f1e6, trackGeo, trackMat);
+  addMesh(scene, wall, wallIdx, WALL_TONES.gloves, trackGeo, trackMat);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
 
   // Floor disc.
@@ -1313,7 +1387,7 @@ function placeRotunda(
   const cg = trackGeo(new THREE.BufferGeometry());
   cg.setAttribute("position", new THREE.Float32BufferAttribute(ceilPos, 3));
   cg.setIndex(ceilIdx);
-  scene.add(new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ color: 0xefe6d4, side: THREE.DoubleSide }))));
+  scene.add(new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ color: CEILING_COLOR, side: THREE.DoubleSide }))));
   // Oculus: bright sky disc above, with a slim dark rim and a soft light ring.
   const sky = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(OC + 0.9, 64)), trackMat(new THREE.MeshBasicMaterial({ color: 0xd9ebf2 })));
   sky.rotation.x = Math.PI / 2;
@@ -1352,7 +1426,10 @@ function placeRotunda(
 
   // Portraits around the curved wall, clockwise from the entrance.
   const years = [...rotundaCards].sort((a, b) => a - b);
-  const n = years.length;
+  // One intentional empty card-width slot after the newest inductee (Hedvig Lindahl,
+  // 2025) for the next card. No placeholder is hung there.
+  const RESERVED_SLOTS = 1;
+  const n = years.length + RESERVED_SLOTS;
   const start = door + 0.2;
   const span = Math.PI * 2 - 2 * door - 0.4;
   const step = span / n;
@@ -1378,8 +1455,8 @@ function placeRotunda(
   if (i2020 > 0) marks.push(["2020S", -(start + step * i2020)]);
   for (const [text, th] of marks) {
     const p = at(th, ROT_R - 0.06, 0);
-    // Same top height as the Pioneers / 2000 markers in the corridor, at portrait height.
-    placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), CEILING - 0.42, trackGeo, trackMat, 2.35);
+    // Same lowered top as the 2000 marker in the corridor, so 2010 and 2020 sit at portrait height.
+    placeEraLetters(scene, text.replace(/S$/, ""), { x: p.x, z: p.z }, Math.atan2(C.x - p.x, C.z - p.z), ERA_LOWER_TOP, trackGeo, trackMat, 2.35);
   }
   void marks;
 }
@@ -1392,6 +1469,9 @@ let teko: Font | null = null;
  * soft offset shadow and a small orange accent at the foot.
  * top is the top of the stack; the wall point faces into the room.
  */
+/** Top of the 2000, 2010 and 2020 stacks: centres the four digits on the portrait centre line (about eye level). */
+const ERA_LOWER_TOP = 2.84;
+
 function placeEraLetters(
   scene: THREE.Scene,
   text: string,
@@ -1435,8 +1515,6 @@ function placeEraLetters(
 /** Entrance wall at s = 0, with a doorway left open for the glass doors. */
 const DOOR_W = 3.3;
 const DOOR_H = 2.5;
-const TITLE_TEX_W = 2048;
-const TITLE_TEX_H = 470;
 const TITLE_Y = 3.1;
 
 function entranceWall(
@@ -1697,102 +1775,138 @@ function placeFoundationsScreen(
   nx /= nl;
   nz /= nl;
   const yaw = Math.atan2(nx, nz);
-  const put = (mesh: THREE.Mesh, off: number, y: number) => {
-    mesh.position.set(mid.x + nx * off, y, mid.z + nz * off);
-    mesh.rotation.y = yaw;
-    scene.add(mesh);
-    return mesh;
+  // Along-wall unit vector (toward the map end of the cove).
+  let ux = p1.x - p0.x;
+  let uz = p1.z - p0.z;
+  const ul = Math.hypot(ux, uz) || 1;
+  ux /= ul;
+  uz /= ul;
+
+  // Two matching portrait screens side by side in museum framing: Women's Int'l Soccer
+  // (1968-2004) nearer the cove mouth, Foundations of the Game beside it (deeper), so the
+  // College Goalkeepers lectern can stand just past Foundations, clear of the visitors' routes.
+  const sw = 1.55;
+  const sh = 2.25;
+  const cy = 1.66; // bottom edge ~0.54 m, top ~2.79 m (cove ceiling 3.68)
+  const PAIR = 0.98; // centre offset of each screen from the wall midpoint (0.29 m gap)
+  const CW = 868;
+  const CH = Math.round(CW * (sh / sw));
+  const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x1f1a17 }));
+  const trim = trackMat(new THREE.MeshBasicMaterial({ color: 0xb08a3e }));
+  const shadowTex = softShadowTexture();
+  garbage.maps.add(shadowTex);
+  const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+
+  const decorate = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    g.fillStyle = "#3a3129";
+    g.fillRect(0, 0, w, h);
+    const glow = g.createRadialGradient(w * 0.5, h * 0.18, 10, w * 0.5, h * 0.18, w * 0.9);
+    glow.addColorStop(0, "rgba(224, 122, 40, 0.16)");
+    glow.addColorStop(1, "rgba(224, 122, 40, 0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(224, 122, 40, 0.55)";
+    g.lineWidth = 5;
+    for (const r of [230, 150]) {
+      g.beginPath();
+      g.arc(w * 0.9, h * 0.93, r, Math.PI, Math.PI * 1.5);
+      g.stroke();
+    }
+    g.strokeStyle = "rgba(247, 241, 230, 0.18)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(70, h - 150);
+    g.lineTo(w - 70, h - 150);
+    g.stroke();
+  };
+  const fitFont = (g: CanvasRenderingContext2D, text: string, weight: string, size: number, family: string, maxW: number) => {
+    let s = size;
+    g.font = weight + " " + s + "px " + family;
+    while (s > 18 && g.measureText(text).width > maxW) {
+      s -= 2;
+      g.font = weight + " " + s + "px " + family;
+    }
+    return s;
+  };
+  const drawScreen = (title: string[], kicker: string, items: string[], foot: string) =>
+    canvasTexture(
+      (g, w, h) => {
+        decorate(g, w, h);
+        const L = 78;
+        const maxW = w - L * 2;
+        g.textAlign = "left";
+        g.textBaseline = "alphabetic";
+        g.fillStyle = "#f0c08a";
+        fitFont(g, kicker, "600", 30, "Montserrat, sans-serif", maxW);
+        g.fillText(kicker, L, 128);
+        g.fillStyle = "#e07a28";
+        g.fillRect(L, 156, 96, 9);
+        g.fillStyle = "#f7f1e6";
+        let y = 290;
+        for (const line of title) {
+          const fs = fitFont(g, line, "600", 132, "Teko, sans-serif", maxW);
+          g.fillText(line, L - 4, y);
+          y += Math.round(fs * 0.9);
+        }
+        y += 40;
+        g.font = "500 40px Montserrat, sans-serif";
+        for (const t of items) {
+          fitFont(g, t, "500", 40, "Montserrat, sans-serif", maxW - 40);
+          g.fillStyle = "#e07a28";
+          g.fillRect(L + 2, y - 26, 16, 16);
+          g.fillStyle = "#e8dcc8";
+          g.fillText(t, L + 38, y);
+          y += 70;
+        }
+        g.fillStyle = "#f0c08a";
+        fitFont(g, foot, "500", 34, "Montserrat, sans-serif", maxW);
+        g.fillText(foot, L, h - 82);
+      },
+      CW,
+      CH,
+    );
+
+  const mount = (along: number, tex: THREE.CanvasTexture, exhibit: string) => {
+    garbage.maps.add(tex);
+    tex.anisotropy = 4;
+    const cx = mid.x + ux * along;
+    const cz = mid.z + uz * along;
+    const put = (mesh: THREE.Mesh, off: number, y: number) => {
+      mesh.position.set(cx + nx * off, y, cz + nz * off);
+      mesh.rotation.y = yaw;
+      scene.add(mesh);
+      return mesh;
+    };
+    const sh0 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw + 0.5, sh + 0.5)), shadowMat);
+    put(sh0, 0.012, cy - 0.04);
+    sh0.raycast = () => {};
+    const frameBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.16, sh + 0.16, 0.05)), dark);
+    put(frameBack, 0.03, cy);
+    const brass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.04, sh + 0.04, 0.012)), trim);
+    put(brass, 0.058, cy);
+    brass.raycast = () => {};
+    const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.012, sh + 0.012, 0.008)), dark);
+    put(bezel, 0.064, cy);
+    const screen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw, sh)), trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+    put(screen, 0.07, cy);
+    for (const m of [screen, frameBack, bezel]) {
+      m.userData.exhibit = exhibit;
+      pickables.push(m);
+    }
+    return { x: cx + nx * 0.06, z: cz + nz * 0.06 };
   };
 
-  const sw = 2.5;
-  const sh = sw * (9 / 16);
-  const cy = 1.95;
-  const screenTex = canvasTexture(
-    (g, w, h) => {
-      g.fillStyle = "#3a3129";
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = "rgba(224, 122, 40, 0.55)";
-      g.lineWidth = 5;
-      g.beginPath();
-      g.arc(w * 0.86, h * 0.86, 200, Math.PI, Math.PI * 1.5);
-      g.stroke();
-      g.beginPath();
-      g.arc(w * 0.86, h * 0.86, 125, Math.PI, Math.PI * 1.5);
-      g.stroke();
-      g.strokeStyle = "rgba(247, 241, 230, 0.18)";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(0, h * 0.84);
-      g.lineTo(w, h * 0.84);
-      g.stroke();
-      g.textAlign = "left";
-      g.textBaseline = "alphabetic";
-      g.fillStyle = "#e07a28";
-      g.fillRect(90, 80, 90, 8);
-      g.fillStyle = "#f7f1e6";
-      g.font = "600 118px Teko, sans-serif";
-      g.fillText("FOUNDATIONS", 88, 214);
-      g.fillText("OF THE GAME", 88, 324);
-      g.font = "500 38px Montserrat, sans-serif";
-      const items = ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game"];
-      items.forEach((t, i) => {
-        const y = 412 + i * 56;
-        g.fillStyle = "#e07a28";
-        g.fillRect(92, y - 24, 14, 14);
-        g.fillStyle = "#e8dcc8";
-        g.fillText(t, 124, y);
-      });
-      g.fillStyle = "#f0c08a";
-      g.font = "500 32px Montserrat, sans-serif";
-      g.fillText("Touch the screen to explore", 90, h - 40);
-    },
-    1280,
-    720,
+  const foundations = mount(
+    PAIR,
+    drawScreen(["FOUNDATIONS", "OF THE GAME"], "INTERACTIVE \u00b7 HISTORY", ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game"], "Touch the screen to explore"),
+    "foundations",
   );
-  garbage.maps.add(screenTex);
-  const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x1f1a17 }));
-  const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.12, sh + 0.12, 0.05)), dark);
-  put(bezel, 0.03, cy);
-  const screen = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(sw, sh)),
-    trackMat(new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide })),
+  mount(
+    -PAIR,
+    drawScreen(["WOMEN'S", "INT'L SOCCER", "(1968\u20132004)"], "ALL-TIME ELO & MATCH ARCHIVE", ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments", "Interactive"], "Touch the screen to explore"),
+    "intlSoccer",
   );
-  put(screen, 0.058, cy);
-  screen.userData.exhibit = "foundations";
-  pickables.push(screen);
-  bezel.userData.exhibit = "foundations";
-  pickables.push(bezel);
-
-  const plaqueTex = canvasTexture(
-    (g, w, h) => {
-      g.fillStyle = "#f7f1e6";
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = "#2a1e16";
-      g.lineWidth = 6;
-      g.strokeRect(4, 4, w - 8, h - 8);
-      g.fillStyle = "#2a1e16";
-      g.textAlign = "left";
-      g.textBaseline = "middle";
-      g.font = "600 80px Teko, sans-serif";
-      g.fillText("FOUNDATIONS OF THE GAME", 40, 78);
-      g.fillStyle = "#e07a28";
-      g.fillRect(40, 118, 70, 7);
-      g.fillStyle = "#2a1e16";
-      g.font = "500 34px Montserrat, sans-serif";
-      g.fillText("Dick, Kerr Ladies \u00b7 Copa 71 \u00b7 Title IX", 40, 172);
-      g.fillText("The Women's College Game. Select the screen.", 40, 222);
-    },
-    900,
-    270,
-  );
-  garbage.maps.add(plaqueTex);
-  const plaque = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.95, 0.285)),
-    trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })),
-  );
-  put(plaque, 0.03, cy - sh / 2 - 0.3);
-
-  return { x: mid.x + nx * 0.06, z: mid.z + nz * 0.06 };
+  return foundations;
 }
 
 function hangSign(
@@ -1885,12 +1999,28 @@ function hitObstacle(obstacles: Obstacle[], x: number, z: number): boolean {
   return false;
 }
 
+const _fwd = new THREE.Vector3();
+/**
+ * True when the point is in front of the camera: the horizontal camera forward and
+ * the direction to the point agree (dot > 0.45, about 63 degrees either side). Keeps
+ * card labels from popping up when the visitor's back is turned to the wall.
+ */
+function facing(camera: THREE.Camera, p: Pt, minDot = 0.45): boolean {
+  camera.getWorldDirection(_fwd);
+  const fl = Math.hypot(_fwd.x, _fwd.z);
+  const dx = p.x - camera.position.x;
+  const dz = p.z - camera.position.z;
+  const dl = Math.hypot(dx, dz);
+  if (fl < 1e-4 || dl < 1e-4) return true;
+  return (_fwd.x * dx + _fwd.z * dz) / (fl * dl) > minDot;
+}
+
 function nearest(camera: THREE.Camera, spots: { year: number; x: number; z: number }[]): number | null {
   let best: number | null = null;
   let bestD = 3.1;
   for (const spot of spots) {
     const d = Math.hypot(spot.x - camera.position.x, spot.z - camera.position.z);
-    if (d < bestD) {
+    if (d < bestD && facing(camera, spot)) {
       bestD = d;
       best = spot.year;
     }
@@ -1934,31 +2064,6 @@ function eraTexture(title: string, sub: string): THREE.CanvasTexture {
   }, 1024, 320);
 }
 
-function titleTexture(): THREE.CanvasTexture {
-  return canvasTexture((g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const ink = "#2a1e16";
-    const setFont = (weight: number, size: number, spacing: number) => {
-      g.font = String(weight) + " " + String(size) + "px Teko, sans-serif";
-      g.letterSpacing = String(spacing) + "px";
-    };
-    g.fillStyle = ink;
-    setFont(600, 112, 18);
-    g.fillText("WOMEN'S GOALKEEPER", w / 2, 100);
-    setFont(700, 270, 24);
-    g.fillText("HALL OF FAME", w / 2, 290);
-    g.letterSpacing = "0px";
-    // Thin dark rule, broken by one short orange rule.
-    const y = 432;
-    g.fillStyle = ink;
-    g.fillRect(w / 2 - 560, y, 470, 4);
-    g.fillRect(w / 2 + 90, y, 470, 4);
-    g.fillStyle = "#e07a28";
-    g.fillRect(w / 2 - 62, y - 2, 124, 8);
-  }, TITLE_TEX_W, TITLE_TEX_H);
-}
 
 function buildList(list: HTMLElement, onPick: () => void): void {
   const head = document.createElement("div");
@@ -2001,7 +2106,7 @@ function buildList(list: HTMLElement, onPick: () => void): void {
 const HOST_S = 4.3;
 const HOST_LAT = -2.0;
 
-type Host = { x: number; z: number; hit: THREE.Object3D; update: (t: number, near: boolean, dt: number) => void };
+type Host = { x: number; z: number; hit: THREE.Object3D; update: (t: number, near: boolean, dt: number) => void; thankYou?: () => void };
 
 function placeHost(
   scene: THREE.Scene,
@@ -3117,7 +3222,8 @@ function placeGlassWall(
   out.add(pitch);
   let fieldX = 0;
   let fieldZ = 0;
-  const field = add(new THREE.PlaneGeometry(26, 16), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
+  // Grass runs past both goal lines so the full-depth regulation goals stand on turf.
+  const field = add(new THREE.PlaneGeometry(31, 16), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
   field.rotation.x = -Math.PI / 2;
   const stripe = flat(0x97bf80);
   for (let i = 0; i < 6; i += 2) {
@@ -3142,15 +3248,84 @@ function placeGlassWall(
   halfway.rotation.x = -Math.PI / 2;
   const circle = add(new THREE.RingGeometry(2.2, 2.32, 32), line, fieldX, -0.003, fieldZ, pitch);
   circle.rotation.x = -Math.PI / 2;
-  lineRect(fieldX - 12.5 + 2, fieldZ, 4, 7);
-  lineRect(fieldX + 12.5 - 2, fieldZ, 4, 7);
-  // Goals at each end.
+  // Penalty area and goal area, sized around the regulation goal mouth.
+  lineRect(fieldX - 12.5 + 3.4, fieldZ, 6.8, 13.6);
+  lineRect(fieldX + 12.5 - 3.4, fieldZ, 6.8, 13.6);
+  lineRect(fieldX - 12.5 + 1.15, fieldZ, 2.3, 9.0);
+  lineRect(fieldX + 12.5 - 1.15, fieldZ, 2.3, 9.0);
+  // Regulation goals at each end: 7.32 m wide x 2.44 m tall x 2.0 m deep in world
+  // units (the pitch group is scaled 1.15), white posts and a soft net.
   const goalMat = flat(0xfbfaf5);
+  const PS = pitch.scale.x;
+  const GW = 7.32 / PS;
+  const GH = 2.44 / PS;
+  const GD = 2.0 / PS;
+  const GTOP = 0.85 / PS; // top bars run back level, then the back bar slopes to the ground
+  const POST_R = 0.06 / PS;
+  const netTex = canvasTexture((g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    g.lineWidth = 2;
+    for (let i = 0; i <= w; i += 16) {
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i, h);
+      g.stroke();
+    }
+    for (let j = 0; j <= h; j += 16) {
+      g.beginPath();
+      g.moveTo(0, j);
+      g.lineTo(w, j);
+      g.stroke();
+    }
+  }, 64, 64);
+  netTex.wrapS = THREE.RepeatWrapping;
+  netTex.wrapT = THREE.RepeatWrapping;
+  garbage.maps.add(netTex);
+  const goalBar = (a: THREE.Vector3, b: THREE.Vector3, parent: THREE.Object3D, r = POST_R) => {
+    const len = a.distanceTo(b);
+    const m = add(new THREE.CylinderGeometry(r, r, len, 8), goalMat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, parent);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    return m;
+  };
+  const netPanel = (pts: THREE.Vector3[], parent: THREE.Object3D) => {
+    // Quad a-b-c-d with UVs in metres so the mesh squares stay even.
+    const [a, b, , d] = pts;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts.flatMap((p) => [p.x, p.y, p.z]), 3));
+    const u = a.distanceTo(b) * PS * 3;
+    const v = a.distanceTo(d) * PS * 3;
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, u, 0, u, v, 0, v], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const m = new THREE.Mesh(trackGeo(geo), trackMat(new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })));
+    parent.add(m);
+  };
   for (const sx of [-1, 1]) {
-    const gx = fieldX + sx * 12.5;
-    for (const sz of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), goalMat, gx, 0.8, fieldZ + sz * 1.8, pitch);
-    const cross = add(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 6), goalMat, gx, 1.6, fieldZ, pitch);
-    cross.rotation.x = Math.PI / 2;
+    const goal = new THREE.Group();
+    goal.position.set(fieldX + sx * 12.5, 0, fieldZ);
+    pitch.add(goal);
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x * sx, y, z);
+    const hw = GW / 2;
+    for (const sz of [-1, 1]) {
+      goalBar(V(0, 0, sz * hw), V(0, GH, sz * hw), goal); // post
+      goalBar(V(0, GH, sz * hw), V(GTOP, GH, sz * hw), goal, POST_R * 0.6); // top support
+      goalBar(V(GTOP, GH, sz * hw), V(GD, 0, sz * hw), goal, POST_R * 0.6); // sloping back stanchion
+      goalBar(V(0, 0.02, sz * hw), V(GD, 0.02, sz * hw), goal, POST_R * 0.5); // ground side bar
+    }
+    goalBar(V(0, GH, -hw), V(0, GH, hw), goal); // crossbar
+    goalBar(V(GD, 0.02, -hw), V(GD, 0.02, hw), goal, POST_R * 0.5); // ground back bar
+    // Net: roof, sloped back, and the two side panels.
+    netPanel([V(0, GH, -hw), V(0, GH, hw), V(GTOP, GH, hw), V(GTOP, GH, -hw)], goal);
+    netPanel([V(GD, 0, -hw), V(GD, 0, hw), V(GTOP, GH, hw), V(GTOP, GH, -hw)], goal);
+    for (const sz of [-1, 1]) {
+      const geo = new THREE.BufferGeometry();
+      const pts = [V(0, 0, sz * hw), V(GD, 0, sz * hw), V(GTOP, GH, sz * hw), V(0, GH, sz * hw)];
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pts.flatMap((p) => [p.x, p.y, p.z]), 3));
+      const s3 = PS * 3;
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, GD * s3, 0, GTOP * s3, GH * s3, 0, GH * s3], 2));
+      geo.setIndex([0, 1, 2, 0, 2, 3]);
+      goal.add(new THREE.Mesh(trackGeo(geo), trackMat(new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }))));
+    }
   }
 
   // Goalkeeper training: one group at each goal. Each group is 3 keepers in bright
@@ -3249,8 +3424,8 @@ function placeGlassWall(
     const slots = {
       keeper: [kx, fieldZ] as [number, number],
       wait: [
-        [gx + inward * 0.4, fieldZ + side * 2.9],
-        [gx + inward * 1.6, fieldZ + side * 3.7],
+        [gx + inward * 0.5, fieldZ + side * 4.3],
+        [gx + inward * 1.7, fieldZ + side * 5.1],
       ] as [number, number][],
     };
     const shirts = keeperShirts[gi];
@@ -3268,7 +3443,7 @@ function placeGlassWall(
     for (const w of waiting) w.g.rotation.y = face + (inward > 0 ? -0.5 : 0.5);
     for (const c of coaches) c.g.rotation.y = -face;
     // Cones marking the waiting spot and a ball bag beside the coaches.
-    for (const dz of [side * 2.3, side * 4.3]) {
+    for (const dz of [side * 3.75, side * 5.8]) {
       const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 0.9, 0.2, fieldZ + dz, pitch);
       void cn;
     }
@@ -3651,12 +3826,14 @@ function placeChampionsSpread(
   return { x: f.right.x + f.lx * 0.1, z: f.right.z + f.lz * 0.1 };
 }
 
-/** Six iconic save murals on the right wall facing the 2000s portraits. */
-const MURAL_S0 = 45.0;
+/** Seven iconic save murals on the right wall facing the 2000s portraits (7 = Naeher v England, 2019). Each opens its YouTube clip. */
+const MURAL_S0 = 44.75;
+const MURAL_COUNT = 7;
 const MURAL_S1 = 56.4;
 
 function placeMurals(
   scene: THREE.Scene,
+  pickables: THREE.Object3D[],
   garbage: { maps: Set<THREE.Texture> },
   trackGeo: TrackGeo,
   trackMat: TrackMat,
@@ -3674,8 +3851,8 @@ function placeMurals(
   const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
   const frameMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 }));
   const spots: Pt[] = [];
-  for (let i = 0; i < 6; i++) {
-    const s = sAtArc(rows, a0 + ((a1 - a0) * i) / 5);
+  for (let i = 0; i < MURAL_COUNT; i++) {
+    const s = sAtArc(rows, a0 + ((a1 - a0) * i) / (MURAL_COUNT - 1));
     const f = frameAt(s);
     const inx = f.lx;
     const inz = f.lz;
@@ -3696,7 +3873,9 @@ function placeMurals(
     const p2 = at(0.062);
     art.position.set(p2.x, cy, p2.z);
     art.rotation.y = yaw;
+    art.userData.moment = i + 1;
     scene.add(art);
+    pickables.push(art);
     loader.load(ART + "murals/moment-" + (i + 1) + ".jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = aniso;
@@ -3901,4 +4080,129 @@ function placeB4Host(
     papers.mesh.position.y = cy + b;
   };
   return { x: hx, z: hz, hit, update };
+}
+
+// ---------------------------------------------------------------- Hall Integration Pass
+
+type Garbage = { geos: Set<THREE.BufferGeometry>; mats: Set<THREE.Material>; maps: Set<THREE.Texture> };
+
+/** Registers a self-contained module's geometries, materials and textures for disposal with the hall. */
+function adopt<T extends THREE.Object3D>(obj: T, garbage: Garbage): T {
+  obj.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    garbage.geos.add(mesh.geometry);
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      garbage.mats.add(m);
+      const mapped = m as THREE.Material & { map?: THREE.Texture | null };
+      if (mapped.map) garbage.maps.add(mapped.map);
+    }
+  });
+  return obj;
+}
+
+/** Host standing point and the yaw toward the spawn (desk local +z faces the visitor). */
+function hostPlacement(): { hx: number; hz: number; yaw: number } {
+  const f = frameAt(HOST_S);
+  const hx = f.x + f.lx * HOST_LAT;
+  const hz = f.z + f.lz * HOST_LAT;
+  const sp = frameAt(1.05);
+  return { hx, hz, yaw: Math.atan2(sp.x - hx, sp.z - hz) };
+}
+
+/** The 3D reception-desk host (./host3d), standing behind placeDesk's counter. */
+function placeHost3D(scene: THREE.Scene, obstacles: Obstacle[], camera: THREE.Camera, garbage: Garbage): Host {
+  const { hx, hz, yaw } = hostPlacement();
+  const h3: Host3D = buildHost3D(new THREE.Vector3(hx, 0, hz), yaw, { anchor: "hostPoint" });
+  scene.add(adopt(h3.group, garbage));
+  obstacles.push({ x: hx, z: hz, hx: 0.42, hz: 0.42, yaw: 0 });
+  return {
+    x: h3.position.x,
+    z: h3.position.z,
+    hit: h3.hitMesh,
+    update: (t, _near, dt) => h3.update(dt, camera.position, t),
+    thankYou: () => h3.triggerThankYou(),
+  };
+}
+
+/** Open-door Museum Shop on the immediate left lobby wall (s ≈ 1.7..5.6), clear of the burst ball on the entrance wall. */
+const SHOP_S0 = 1.7;
+const SHOP_S1 = 5.6;
+function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): void {
+  const fa = frameAt(SHOP_S0);
+  const fb = frameAt(SHOP_S1);
+  let a: Pt = fa.left;
+  let b: Pt = fb.left;
+  const ux = b.x - a.x;
+  const uz = b.z - a.z;
+  const ul = Math.hypot(ux, uz) || 1;
+  // Inward normal: perpendicular to the back line, toward the path centre.
+  let nx = -uz / ul;
+  let nz = ux / ul;
+  const mid = frameAt((SHOP_S0 + SHOP_S1) / 2);
+  if (nx * (mid.x - a.x) + nz * (mid.z - a.z) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  // Push the back line in front of any part of the curved hall wall between the ends.
+  let intrude = 0;
+  for (let i = 0; i <= 40; i++) {
+    const w = frameAt(SHOP_S0 + ((SHOP_S1 - SHOP_S0) * i) / 40).left;
+    intrude = Math.max(intrude, (w.x - a.x) * nx + (w.z - a.z) * nz);
+  }
+  const off = intrude + 0.03;
+  a = { x: a.x + nx * off, z: a.z + nz * off };
+  b = { x: b.x + nx * off, z: b.z + nz * off };
+  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004 });
+  scene.add(adopt(shop.group, garbage));
+  obstacles.push(shop.obstacle);
+  pickables.push(shop.hitMesh);
+}
+
+/** Guest book on the visitor's right-hand front corner of the reception desk. */
+function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage: Garbage): { x: number; z: number } {
+  const { hx, hz, yaw } = hostPlacement();
+  const desk = new THREE.Vector3(hx + Math.sin(yaw) * 0.78, 0, hz + Math.cos(yaw) * 0.78);
+  const gb = buildGuestBookProp(desk, yaw);
+  scene.add(adopt(gb.group, garbage));
+  pickables.push(gb.hitMesh);
+  return { x: desk.x, z: desk.z };
+}
+
+/**
+ * Women's College Goalkeepers book on its walnut lectern, freestanding in the map
+ * cove on the Foundations (right) side just past the Foundations screen, reading
+ * face turned back toward visitors arriving from the main hall. About 1 m of floor
+ * stays clear to the side wall and the screen (~0.6 m to the map end wall), and the
+ * walking visitors' cove routes (visitors.ts) pass at least ~0.4 m from its footprint.
+ */
+const LECTERN_DIST = 6.2; // metres into the cove from the jamb line (map end wall at ~7.2)
+const LECTERN_WALL_CLEAR = 0.9;
+
+function placeCollegeLectern(scene: THREE.Scene, rings: Ring[], pickables: THREE.Object3D[], obstacles: Obstacle[], garbage: Garbage): Pt {
+  let ring = rings[1];
+  for (const r of rings) if (Math.abs(r.s - LECTERN_DIST) < Math.abs(ring.s - LECTERN_DIST)) ring = r;
+  const wall = ring.right;
+  let lx = wall.x - ring.x;
+  let lz = wall.z - ring.z;
+  const half = Math.hypot(lx, lz) || 1;
+  lx /= half;
+  lz /= half;
+  const ped = buildCollegeBookPedestal();
+  const off = Math.max(0.5, half - LECTERN_WALL_CLEAR - ped.footprint.halfWidth);
+  const x = ring.x + lx * off;
+  const z = ring.z + lz * off;
+  // Face back toward the cove mouth, turned a little toward the cove centre line.
+  let fx = -ring.tx - lx * 0.18;
+  let fz = -ring.tz - lz * 0.18;
+  const fl = Math.hypot(fx, fz) || 1;
+  fx /= fl;
+  fz /= fl;
+  const yaw = Math.atan2(fx, fz);
+  ped.group.position.set(x, 0, z);
+  ped.group.rotation.y = yaw;
+  scene.add(adopt(ped.group, garbage));
+  pickables.push(ped.hitMesh);
+  obstacles.push({ x, z, hx: ped.footprint.halfWidth + 0.05, hz: ped.footprint.halfDepth + 0.05, yaw });
+  return { x, z };
 }

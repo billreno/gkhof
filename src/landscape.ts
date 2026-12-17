@@ -1,0 +1,459 @@
+import * as THREE from "three";
+
+/**
+ * Scenic landscape seen through the curved glass wall of the first hall section.
+ *
+ * Self-contained: builds its geometry in the same local outdoor frame that
+ * placeGlassWall() in hall.ts uses for the garden, pitch and sky, and returns a
+ * group already positioned/rotated into hall world coordinates, so it can be
+ * added straight to the scene:
+ *
+ *   import { buildScenicLandscape } from "./landscape";
+ *   scene.add(buildScenicLandscape());
+ *
+ * Local frame (identical to placeGlassWall): origin = right-wall point at the
+ * middle of the glass (s = 13.46), local +z points outward through the glass,
+ * local +x runs along the wall toward increasing s.
+ *
+ * Limits respected:
+ *  - the outdoor sky is an opaque cylinder of radius 150 centred on that origin,
+ *    so everything here stays within radius ~146;
+ *  - the training pitch spans local x -30..0, z 24..42 (radius <= ~52), garden
+ *    trees sit at radius <= ~45, so the landscape starts at radius >= 66.
+ *
+ * Draw calls: 1 hills + 3 ridges + 2 trees (trunks, canopies) + 1 clouds = 7.
+ */
+
+export type ScenicLandscapeOptions = {
+  /** World position of the outdoor frame origin. Default: glass midpoint in hall.ts. */
+  origin?: { x: number; z: number };
+  /** World yaw of the outdoor frame (local +z direction). Default: glass midpoint in hall.ts. */
+  yaw?: number;
+  /** Azimuth range (degrees, 0 = straight out through the glass, + toward increasing s). */
+  azimuthDeg?: [number, number];
+  seed?: number;
+};
+
+// ---- Hall path, copied from hall.ts so the defaults match exactly. ----
+const GLASS_END_S = 26.9;
+function centerPath(s: number): { x: number; z: number } {
+  return { x: 8.4 * Math.sin(s / 15.5) + 2.6 * Math.sin(s / 7.4), z: -s };
+}
+function frameAt(s: number) {
+  const p = centerPath(s);
+  const dx = (8.4 / 15.5) * Math.cos(s / 15.5) + (2.6 / 7.4) * Math.cos(s / 7.4);
+  const len = Math.hypot(dx, 1) || 1;
+  const tx = dx / len;
+  const tz = -1 / len;
+  const lx = tz;
+  const lz = -tx;
+  let hR = 2.38;
+  if (s <= 4.5) hR = 4.55;
+  else if (s < 9.2) {
+    const t = (s - 4.5) / 4.7;
+    hR = 4.55 + (2.38 - 4.55) * t * t * (3 - 2 * t);
+  }
+  return { right: { x: p.x - lx * hR, z: p.z - lz * hR }, lx, lz };
+}
+
+function defaultFrame(): { origin: { x: number; z: number }; yaw: number } {
+  const mid = frameAt((0.02 + GLASS_END_S) / 2);
+  return { origin: { x: mid.right.x, z: mid.right.z }, yaw: Math.atan2(-mid.lx, -mid.lz) };
+}
+
+// ---- Palette (warm, matte, mid-century illustrated). ----
+const LAWN = 0xa9c48a; // existing outdoor lawn colour, for seamless blending
+const HILL_SUN = 0xbccb86;
+const HILL_MEADOW = 0xa6bf7c;
+const HILL_SAGE = 0x8fae7a;
+const HILL_SHADE = 0x7f9f70;
+const RIDGE_NEAR = 0x8da98a; // soft sage
+const RIDGE_MID = 0x82a3a6; // dusty teal
+const RIDGE_FAR = 0xa3b6c6; // pale slate blue
+const TRUNK = 0x8a6a4a;
+const CANOPY = [0x7f9f6a, 0x8fb079, 0x6f9264, 0x9cb584];
+const CLOUD = 0xfbf5e8;
+const CLOUD_SHADE = 0xefe3cf;
+
+const DEG = Math.PI / 180;
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const smooth = (v: number) => {
+  const t = clamp01(v);
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Gentle fade to 0 at both ends of the azimuth span so strips sink into the lawn at their ends. */
+function endFade(a: number, a0: number, a1: number, width = 14 * DEG): number {
+  return smooth((a - a0) / width) * smooth((a1 - a) / width);
+}
+
+type Grid = { pos: number[]; col: number[]; idx: number[] };
+const newGrid = (): Grid => ({ pos: [], col: [], idx: [] });
+
+function gridMesh(g: Grid, mat: THREE.Material, name: string): THREE.Mesh {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(g.pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(g.col, 3));
+  geo.setIndex(g.idx);
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat);
+  m.name = name;
+  return m;
+}
+
+/** Adds a polar strip (rows of radius x columns of azimuth) to a grid. fn returns [radius, y] and colour. */
+function polarStrip(
+  g: Grid,
+  a0: number,
+  a1: number,
+  cols: number,
+  rows: number,
+  fn: (a: number, v: number, out: { r: number; y: number; c: THREE.Color }) => void,
+): void {
+  const base = g.pos.length / 3;
+  const tmp = { r: 0, y: 0, c: new THREE.Color() };
+  for (let j = 0; j <= rows; j++) {
+    const v = j / rows;
+    for (let i = 0; i <= cols; i++) {
+      const a = a0 + ((a1 - a0) * i) / cols;
+      fn(a, v, tmp);
+      g.pos.push(Math.sin(a) * tmp.r, tmp.y, Math.cos(a) * tmp.r);
+      g.col.push(tmp.c.r, tmp.c.g, tmp.c.b);
+    }
+  }
+  const stride = cols + 1;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const p = base + j * stride + i;
+      g.idx.push(p, p + stride, p + 1, p + 1, p + stride, p + stride + 1);
+    }
+  }
+}
+
+// ---------- Hills ----------
+function hillHeight(a: number, r: number, a0: number, a1: number): number {
+  const crest =
+    7.2 +
+    2.6 * Math.sin(a * 3.1 + 0.7) +
+    1.7 * Math.sin(a * 6.7 + 2.1) +
+    1.0 * Math.sin(a * 11.3 + 0.3);
+  const rCrest = 87 + 5 * Math.sin(a * 2.3 + 1.2) + 2.5 * Math.sin(a * 5.1);
+  let h: number;
+  if (r <= rCrest) {
+    h = crest * smooth((r - 67) / (rCrest - 67));
+  } else {
+    const back = crest * (0.62 + 0.1 * Math.sin(a * 4.3));
+    h = lerp(crest, back, smooth((r - rCrest) / (108 - rCrest)));
+  }
+  // gentle cross undulation on the slopes
+  h += 0.9 * Math.sin(a * 8.0 + r * 0.11) * smooth((r - 70) / 12) * smooth((108 - r) / 10);
+  return Math.max(0, h) * endFade(a, a0, a1);
+}
+
+function buildHills(a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
+  const g = newGrid();
+  const lawn = new THREE.Color(LAWN);
+  const sun = new THREE.Color(HILL_SUN);
+  const meadow = new THREE.Color(HILL_MEADOW);
+  const sage = new THREE.Color(HILL_SAGE);
+  const shade = new THREE.Color(HILL_SHADE);
+  const c = new THREE.Color();
+  polarStrip(g, a0, a1, 220, 26, (a, v, out) => {
+    const r = lerp(64, 108, v);
+    const y = hillHeight(a, r, a0, a1);
+    // patchy meadow tones
+    const patch = 0.5 + 0.5 * Math.sin(a * 9.0 + r * 0.07) * Math.cos(a * 4.0 - r * 0.05);
+    c.copy(meadow).lerp(sun, patch * 0.8);
+    // sunlit crests, sage in the dips
+    const crestness = clamp01(y / 9);
+    c.lerp(sun, crestness * 0.45);
+    const dip = clamp01(0.5 + 0.5 * Math.sin(a * 3.1 + 0.7 + Math.PI)) * (1 - crestness);
+    c.lerp(sage, dip * 0.5);
+    // far slope falls into soft shade toward the ridges
+    c.lerp(shade, smooth((r - 94) / 14) * 0.55);
+    // blend into the lawn at the near edge
+    c.lerp(lawn, 1 - smooth((r - 64) / 9));
+    out.r = r;
+    out.y = y - 0.03;
+    out.c.copy(c);
+  });
+  return gridMesh(g, mat, "scenic-hills");
+}
+
+// ---------- Mountain ridges ----------
+type RidgeSpec = {
+  name: string;
+  rFront: number;
+  rBack: number;
+  base: number;
+  amp: number;
+  color: number;
+  haze: number;
+  phase: number;
+  sink: number;
+};
+
+function ridgeProfile(a: number, s: RidgeSpec): number {
+  const p = s.phase;
+  const rolling = 0.55 + 0.25 * Math.sin(a * 2.2 + p) + 0.15 * Math.sin(a * 4.7 + p * 1.7) + 0.08 * Math.sin(a * 9.1 + p * 0.5);
+  // a few soft peaks
+  let peaks = 0;
+  for (let k = 0; k < 5; k++) {
+    const centre = -2.2 + k * 1.05 + 0.25 * Math.sin(p + k);
+    const w = 0.22 + 0.06 * ((k + Math.round(p)) % 3);
+    const d = (a - centre) / w;
+    peaks += (0.35 + 0.12 * ((k * 7 + Math.round(p * 3)) % 4)) * Math.exp(-d * d);
+  }
+  return s.base + s.amp * (rolling * 0.7 + peaks * 0.6);
+}
+
+function buildRidge(s: RidgeSpec, a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
+  const g = newGrid();
+  const top = new THREE.Color(s.color);
+  const foot = top.clone().lerp(new THREE.Color(0xe6ece9), s.haze);
+  const c = new THREE.Color();
+  polarStrip(g, a0, a1, 240, 6, (a, v, out) => {
+    const h = ridgeProfile(a, s) * endFade(a, a0, a1, 18 * DEG);
+    const r = lerp(s.rFront, s.rBack, v);
+    // rounded crest: front foot -> crest near the middle -> back foot
+    const shape = Math.sin(Math.PI * clamp01(v));
+    const y = -s.sink + (h + s.sink) * Math.pow(shape, 0.8);
+    c.copy(foot).lerp(top, smooth(v * 1.6));
+    out.r = r;
+    out.y = y;
+    out.c.copy(c);
+  });
+  return gridMesh(g, mat, s.name);
+}
+
+// ---------- Trees ----------
+type TreeSpot = { x: number; y: number; z: number; s: number; kind: "oak" | "cypress" | "round"; tint: number; rot: number };
+
+function buildTrees(a0: number, a1: number, rand: () => number, trunkMat: THREE.Material, canopyMat: THREE.Material) {
+  const spots: TreeSpot[] = [];
+  const placed: { x: number; z: number }[] = [];
+  const tryPlace = (a: number, r: number, s: number, kind: TreeSpot["kind"]) => {
+    const x = Math.sin(a) * r;
+    const z = Math.cos(a) * r;
+    if (r < 66 || r > 106) return;
+    for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < 3.2) return;
+    placed.push({ x, z });
+    spots.push({ x, y: hillHeight(a, r, a0, a1) - 0.1, z, s, kind, tint: Math.floor(rand() * CANOPY.length), rot: rand() * Math.PI * 2 });
+  };
+  const span0 = a0 + 10 * DEG;
+  const span1 = a1 - 10 * DEG;
+
+  // Clusters along the hill crests and slopes.
+  const clusters = 17;
+  for (let k = 0; k < clusters; k++) {
+    const ac = lerp(span0, span1, (k + 0.5) / clusters) + (rand() - 0.5) * 0.08;
+    const rc = 80 + rand() * 16;
+    const n = 3 + Math.floor(rand() * 4);
+    for (let i = 0; i < n; i++) {
+      const a = ac + (rand() - 0.5) * 0.12;
+      const r = rc + (rand() - 0.5) * 12;
+      const kind: TreeSpot["kind"] = rand() < 0.22 ? "cypress" : rand() < 0.5 ? "oak" : "round";
+      tryPlace(a, r, 1.5 + rand() * 1.1, kind);
+    }
+  }
+  // Loose tree line further back along the hill tops, filling gaps.
+  for (let k = 0; k < 40; k++) {
+    const a = lerp(span0, span1, rand());
+    const r = 92 + rand() * 12;
+    tryPlace(a, r, 1.3 + rand() * 0.9, rand() < 0.3 ? "cypress" : "round");
+  }
+
+  // Canopy geometry: one blob oak canopy (main crown + side lobe) with vertex colours;
+  // cypress/round looks come from instance scaling.
+  const parts: THREE.BufferGeometry[] = [];
+  const main = new THREE.IcosahedronGeometry(1.25, 1);
+  main.scale(1, 1.12, 1);
+  main.translate(0, 2.15, 0);
+  const lobe = new THREE.IcosahedronGeometry(0.85, 1);
+  lobe.translate(0.72, 1.7, 0.1);
+  parts.push(main, lobe);
+  const canopyGeo = mergeSimple(parts);
+  // slight vertical gradient: lighter tops
+  {
+    const p = canopyGeo.getAttribute("position");
+    const cols: number[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const t = clamp01((p.getY(i) - 0.8) / 2.8);
+      const v = lerp(0.86, 1.06, t);
+      cols.push(v, v, v);
+    }
+    canopyGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  }
+  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.17, 1.5, 6);
+  trunkGeo.translate(0, 0.75, 0);
+
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
+  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, spots.length);
+  trunks.name = "scenic-tree-trunks";
+  canopies.name = "scenic-tree-canopies";
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const col = new THREE.Color();
+  spots.forEach((t, i) => {
+    q.setFromAxisAngle(up, t.rot);
+    const sy = t.kind === "cypress" ? t.s * 1.55 : t.s;
+    const sxz = t.kind === "cypress" ? t.s * 0.48 : t.kind === "oak" ? t.s * 1.12 : t.s;
+    m.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(sxz, sy, sxz));
+    canopies.setMatrixAt(i, m);
+    m.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.s, t.s * (t.kind === "cypress" ? 1.2 : 1), t.s));
+    trunks.setMatrixAt(i, m);
+    col.setHex(CANOPY[t.tint]);
+    if (t.kind === "cypress") col.multiplyScalar(0.9);
+    canopies.setColorAt(i, col);
+  });
+  trunks.instanceMatrix.needsUpdate = true;
+  canopies.instanceMatrix.needsUpdate = true;
+  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  trunks.computeBoundingSphere();
+  canopies.computeBoundingSphere();
+  return { trunks, canopies, count: spots.length };
+}
+
+/** Minimal merge for non-indexed or indexed geometries sharing attributes position/normal/uv. */
+function mergeSimple(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const idx: number[] = [];
+  let off = 0;
+  for (const g of list) {
+    const p = g.getAttribute("position");
+    const n = g.getAttribute("normal");
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.getX(i), n.getY(i), n.getZ(i));
+    }
+    const ix = g.getIndex();
+    if (ix) for (let i = 0; i < ix.count; i++) idx.push(ix.getX(i) + off);
+    else for (let i = 0; i < p.count; i++) idx.push(i + off);
+    off += p.count;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setIndex(idx);
+  return out;
+}
+
+// ---------- Clouds ----------
+function buildClouds(a0: number, a1: number, rand: () => number, mat: THREE.Material): THREE.InstancedMesh {
+  // One flat-bottomed cumulus: a row of squashed lobes sitting on a flat slab.
+  const lobes: THREE.BufferGeometry[] = [];
+  const layout: [number, number, number, number][] = [
+    // x, y, radius, yScale
+    [-4.0, 1.1, 1.7, 0.95],
+    [-1.9, 1.9, 2.5, 1.0],
+    [0.5, 2.7, 3.0, 1.05],
+    [2.9, 1.8, 2.4, 1.0],
+    [5.0, 1.0, 1.6, 0.9],
+    [-0.6, 1.25, 2.2, 0.9],
+    [1.8, 1.2, 2.3, 0.9],
+  ];
+  // Flat base slab: the classic flat-bottomed cumulus silhouette.
+  const slab = new THREE.CylinderGeometry(1, 1, 0.7, 18);
+  slab.scale(6.0, 1, 2.3);
+  slab.translate(0.4, 0.35, 0);
+  lobes.push(slab);
+  for (const [x, y, r, ys] of layout) {
+    const s = new THREE.IcosahedronGeometry(r, 1);
+    s.scale(1, ys, 0.8);
+    s.translate(x, y, 0);
+    lobes.push(s);
+  }
+  const geo = mergeSimple(lobes);
+  {
+    const p = geo.getAttribute("position");
+    const cols: number[] = [];
+    const top = new THREE.Color(CLOUD);
+    const bot = new THREE.Color(CLOUD_SHADE);
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      c.copy(bot).lerp(top, smooth((p.getY(i) - 0.3) / 3.2));
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  }
+  const n = 11;
+  const clouds = new THREE.InstancedMesh(geo, mat, n);
+  clouds.name = "scenic-clouds";
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const span0 = a0 + 12 * DEG;
+  const span1 = a1 - 12 * DEG;
+  for (let i = 0; i < n; i++) {
+    const a = lerp(span0, span1, (i + 0.5) / n) + (rand() - 0.5) * 0.12;
+    const r = 124 + rand() * 16;
+    const y = 28 + rand() * 11;
+    const s = 1.15 + rand() * 0.75;
+    // face the outdoor origin, where the viewers are
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a + Math.PI);
+    m.compose(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r), q, new THREE.Vector3(s * (0.95 + rand() * 0.35), s * 0.95, s));
+    clouds.setMatrixAt(i, m);
+  }
+  clouds.instanceMatrix.needsUpdate = true;
+  clouds.computeBoundingSphere();
+  return clouds;
+}
+
+/**
+ * Builds the scenic landscape outside the curved glass wall.
+ * Returned group is in hall world coordinates; add it directly to the scene.
+ */
+export function buildScenicLandscape(opts: ScenicLandscapeOptions = {}): THREE.Group {
+  const def = defaultFrame();
+  const origin = opts.origin ?? def.origin;
+  const yaw = opts.yaw ?? def.yaw;
+  const [az0, az1] = opts.azimuthDeg ?? [-125, 135];
+  const a0 = az0 * DEG;
+  const a1 = az1 * DEG;
+  const rand = mulberry32(opts.seed ?? 20261216);
+
+  const root = new THREE.Group();
+  root.name = "scenic-landscape";
+  root.position.set(origin.x, 0, origin.z);
+  root.rotation.y = yaw;
+
+  // Lambert keeps the shapes softly rounded; the hall's unlit garden stays flat beside it.
+  const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: TRUNK });
+  const canopyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Clouds hang high and face the viewer, so their visible faces get mostly the
+  // lights' dim undersides and turn muddy khaki under Lambert alone. A warm
+  // self-glow keeps them cream while the lobes still shade gently.
+  const cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xf3ead8, emissiveIntensity: 0.7 });
+
+  root.add(buildHills(a0, a1, terrainMat));
+
+  const ridges: RidgeSpec[] = [
+    { name: "scenic-ridge-near", rFront: 106, rBack: 118, base: 8, amp: 8, color: RIDGE_NEAR, haze: 0.12, phase: 0.4, sink: 1 },
+    { name: "scenic-ridge-mid", rFront: 117, rBack: 130, base: 13, amp: 11, color: RIDGE_MID, haze: 0.2, phase: 2.3, sink: 1 },
+    { name: "scenic-ridge-far", rFront: 129, rBack: 144, base: 19, amp: 13, color: RIDGE_FAR, haze: 0.3, phase: 4.1, sink: 1 },
+  ];
+  for (const s of ridges) root.add(buildRidge(s, a0 - 4 * DEG, a1 + 4 * DEG, terrainMat));
+
+  const trees = buildTrees(a0, a1, rand, trunkMat, canopyMat);
+  root.add(trees.trunks, trees.canopies);
+  root.userData.treeCount = trees.count;
+
+  root.add(buildClouds(a0, a1, rand, cloudMat));
+  return root;
+}

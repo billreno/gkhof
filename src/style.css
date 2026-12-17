@@ -945,13 +945,20 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .map-toggle button + button { border-left: 2px solid var(--ink); }
 .map-toggle button.is-active { background: #d2601c; color: #fff8ee; }
 .map-toggle button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
-.map-legend { border: 2px solid var(--ink); background: var(--paper); padding: 10px 12px 4px; margin-bottom: 14px; }
-.map-legend-row { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 8px; }
-.map-legend-row b { display: block; font-family: Teko, sans-serif; font-weight: 600; font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.05; }
-.map-legend-row small { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; }
-.map-key { width: 26px; height: 20px; flex: none; margin-top: 2px; }
-.map-key-hall { background: #d2601c; border: 2px solid var(--ink); }
-.map-key-rep { background: #a9b496; border: 2px solid #6c785e; }
+/* Compact map key: one slim pill tucked in the lower-left corner of the map. */
+.map-svg-wrap { position: relative; }
+.map-legend {
+  position: absolute; left: 10px; bottom: 10px; z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  max-width: calc(100% - 20px); box-sizing: border-box;
+  border: 1.5px solid var(--ink); background: rgba(251, 247, 238, 0.92);
+  padding: 3px 10px 2px; border-radius: 999px; pointer-events: auto;
+}
+.map-legend-row { display: inline-flex; gap: 6px; align-items: center; margin: 0; white-space: nowrap; }
+.map-legend-row b { font-family: Teko, sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1; padding-top: 2px; }
+.map-key { width: 11px; height: 11px; flex: none; margin: 0; border-radius: 50%; box-sizing: border-box; }
+.map-key-hall { background: #d2601c; border: 1.5px solid var(--ink); }
+.map-key-rep { background: #a9b496; border: 1.5px solid #6c785e; }
 .land-rep.land-on:hover { fill: #93a17e; }
 .land-hall.land-on:hover { fill: #b84f12; }
 .land-on.is-picked { stroke: #1d140e; stroke-width: 2.2px; }
@@ -999,3 +1006,89 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
   .map-overlay .map-svg-wrap { height: 62vw; min-height: 240px; }
 }
 
+
+/* ---- Hall Integration Pass ---- */
+/* Host welcome bubble: Okay (or Enter) dismisses it. */
+.host-bubble .host-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.host-bubble .host-actions .btn { margin-top: 0; }
+.host-bubble .btn-ghost { background: transparent; }
+.host-bubble .host-enter { margin-left: auto; font-size: 12px; color: var(--muted); }
+.host-bubble .host-enter kbd { font: 600 11px Montserrat, sans-serif; border: 1px solid #b9a78c; border-radius: 3px; padding: 0 4px; }
+.host-bubble.is-thanks p { font-size: 16px; }
+.host-bubble .host-x {
+  position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; padding: 0;
+  border: 0; background: transparent; color: var(--ink); font-size: 24px; line-height: 26px; cursor: pointer; border-radius: 50%;
+}
+.host-bubble .host-x:hover { background: #efe3cf; }
+.host-bubble .host-x:focus-visible { outline: 2px solid #d2601c; outline-offset: 1px; }
+.host-bubble > p:first-of-type { padding-right: 22px; }
+
+/* Women's Int'l Soccer (1968-2004) full-screen museum overlay. */
+.intl-overlay { position: fixed; inset: 0; z-index: 110; background: #241a14; display: flex; flex-direction: column; }
+.intl-overlay[hidden] { display: none; }
+.intl-bar {
+  display: flex; align-items: center; gap: 14px; flex: none;
+  padding: 10px 18px; background: #2a1e16; color: #f7f1e6; border-bottom: 3px solid #d2601c;
+}
+.intl-bar h2 { margin: 0; font-family: Teko, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: 0.04em; line-height: 1; padding-top: 4px; }
+.intl-bar small { display: block; font-family: Montserrat, sans-serif; font-size: 12px; letter-spacing: 0.04em; color: #e8c9a2; margin-top: 2px; }
+.intl-bar .intl-newtab { margin-left: auto; color: #f0c08a; font-size: 13px; text-decoration: none; border-bottom: 1px solid rgba(240, 192, 138, 0.5); white-space: nowrap; }
+.intl-bar .intl-newtab:hover { color: #fff8ee; }
+.intl-bar .intl-back {
+  font-family: Teko, sans-serif; font-weight: 600; font-size: 20px; letter-spacing: 0.05em; text-transform: uppercase;
+  background: #d2601c; color: #fff8ee; border: 2px solid #f7f1e6; padding: 3px 14px 0; cursor: pointer; white-space: nowrap;
+}
+.intl-bar .intl-back:focus-visible { outline: 3px solid #f0c08a; outline-offset: 2px; }
+.intl-frame { flex: 1; width: 100%; border: 0; background: #f7f1e6; display: block; }
+@media (max-width: 700px) {
+  .intl-bar { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .intl-bar h2 { font-size: 23px; }
+  .intl-bar .intl-newtab { margin-left: 0; }
+}
+
+/* Mobile: "Outside the Glass Doors" entrance landing + rotate prompt. */
+.gate {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 28px 22px calc(28px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center;
+  background: radial-gradient(ellipse at 50% 30%, #4a3424 0%, #2a1e16 58%, #160f0b 100%); color: #f7f1e6;
+  transition: opacity 0.45s ease;
+}
+.gate.is-leaving { opacity: 0; pointer-events: none; }
+.gate-kicker { font: 600 12px Montserrat, sans-serif; letter-spacing: 0.22em; text-transform: uppercase; color: #f0c08a; margin: 0 0 14px; }
+.gate-doors {
+  position: relative; width: min(78vw, 340px); aspect-ratio: 3 / 3.4; margin: 0 auto 22px;
+  border: 10px solid #1d140e; border-bottom-width: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 2px #6b4a2e;
+  background: #f3ecdf center / cover no-repeat; overflow: hidden;
+}
+.gate-doors::before { /* the warm-lit hall seen through the glass */
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 246, 228, 0.35), rgba(210, 96, 28, 0.12) 70%, rgba(42, 30, 22, 0.35));
+}
+.gate-pane { position: absolute; top: 0; bottom: 0; width: 50%; box-sizing: border-box; border: 5px solid #1d140e;
+  background: linear-gradient(115deg, rgba(207, 224, 228, 0.28) 0%, rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.06) 54%, rgba(207, 224, 228, 0.22) 100%); }
+.gate-pane.l { left: 0; border-right-width: 3px; }
+.gate-pane.r { right: 0; border-left-width: 3px; }
+.gate-pane::after { content: ""; position: absolute; top: 44%; width: 5px; height: 22%; background: #c9a05a; border-radius: 3px; }
+.gate-pane.l::after { right: 9px; }
+.gate-pane.r::after { left: 9px; }
+.gate-sign { position: absolute; left: 0; right: 0; top: 0; background: #2a1e16; color: #f7f1e6; padding: 6px 4px 3px;
+  font: 600 15px/1 Teko, sans-serif; letter-spacing: 0.12em; z-index: 1; }
+.gate h1 { font-family: Teko, sans-serif; font-weight: 700; font-size: clamp(34px, 10vw, 52px); line-height: 0.92; letter-spacing: 0.02em; margin: 0 0 8px; text-transform: uppercase; }
+.gate-rule { width: 64px; height: 5px; background: #d2601c; margin: 4px auto 14px; }
+.gate-sub { font: 500 14px/1.45 Montserrat, sans-serif; color: #e8dcc8; margin: 0 0 22px; max-width: 30ch; }
+.gate-enter {
+  font-family: Teko, sans-serif; font-weight: 600; font-size: 26px; letter-spacing: 0.08em; text-transform: uppercase;
+  background: #d2601c; color: #fff8ee; border: 2px solid #f7f1e6; padding: 10px 34px 6px; cursor: pointer;
+  box-shadow: 0 8px 22px rgba(210, 96, 28, 0.35);
+}
+.gate-enter:active { transform: translateY(1px); }
+.rotate-bar {
+  position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 190;
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px;
+  background: rgba(42, 30, 22, 0.94); color: #f7f1e6; border: 1.5px solid #d2601c; border-radius: 10px;
+  font: 500 13px/1.35 Montserrat, sans-serif; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.rotate-bar[hidden] { display: none; }
+.rotate-bar svg { flex: none; width: 26px; height: 26px; color: #f0c08a; }
+.rotate-bar span { flex: 1; }
+.rotate-bar button { flex: none; background: transparent; color: #f7f1e6; border: 1px solid rgba(247, 241, 230, 0.4); border-radius: 6px; font: 600 12px Montserrat, sans-serif; padding: 5px 10px; cursor: pointer; }
