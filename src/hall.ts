@@ -27,6 +27,7 @@ import { buildEntranceGiftShop, showGiftShopToast } from "./giftShop";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
+import { placeHallCeiling } from "./hallCeiling";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
@@ -216,6 +217,7 @@ async function boot(
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
+  placeHallCeiling(scene, frameAt);
   placeDoors(scene, trackGeo, trackMat, garbage);
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
