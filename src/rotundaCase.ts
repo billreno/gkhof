@@ -431,58 +431,63 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     grp.position.set(x, DECK, z);
     grp.rotation.y = ry;
     root.add(grp);
-    const stand = box(0.27, 0.012, 0.06, brass, 0, 0.006, 0, grp);
+    const stand = box(0.17, 0.005, 0.036, brass, 0, 0.0025, 0, grp);
     void stand;
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.084, 0.006), [
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.048, 0.003), [
       brass, brass, brass, brass,
       new THREE.MeshStandardMaterial({ map: placardTexture(lines), roughness: 0.7 }),
       brass,
     ]);
-    face.position.set(0, 0.052, 0.004);
-    face.rotation.x = -0.32;
+    face.position.set(0, 0.029, 0.003);
+    face.rotation.x = -0.42;
     grp.add(face);
   };
 
-  // ---- 1. Classic match goalkeeper gloves on an angled walnut & brass display stand (back left).
+  // ---- 1. Classic match goalkeeper gloves on a delicate thin brass display stand (back left).
   {
     const g = new THREE.Group();
     g.position.set(-0.64, DECK, -0.2);
+    g.scale.setScalar(0.64);
     root.add(g);
-    box(0.44, 0.025, 0.22, walnut, 0, 0.0125, 0, g);
-    box(0.45, 0.006, 0.23, brass, 0, 0.004, 0, g);
-    const lean = -0.2;
-    const back = box(0.4, 0.36, 0.018, walnut, 0, 0.2, -0.075, g);
-    back.rotation.x = lean;
-    box(0.4, 0.012, 0.02, brass, 0, 0.03, 0.1, g);
+    box(0.4, 0.01, 0.16, walnut, 0, 0.005, 0, g);
+    box(0.41, 0.003, 0.17, brass, 0, 0.0015, 0, g);
+    const lean = -0.18;
+    for (const sd of [-1, 1]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.3, 8), brass);
+      rod.position.set(sd * 0.15, 0.16, -0.05);
+      rod.rotation.x = lean;
+      g.add(rod);
+    }
+    const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.32, 8), brass);
+    cross.rotation.z = Math.PI / 2;
+    cross.position.set(0, 0.27, -0.077);
+    g.add(cross);
     const gloveMat = new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.72 });
     const strap = new THREE.MeshStandardMaterial({ color: 0x2f5a46, roughness: 0.75 });
     const accent = new THREE.MeshStandardMaterial({ color: 0xb4532f, roughness: 0.6 });
     for (const sd of [-1, 1]) {
       const gl = new THREE.Group();
-      gl.position.set(sd * 0.125, 0.05, -0.035);
+      gl.position.set(sd * 0.105, 0.035, -0.03);
       gl.rotation.x = lean;
-      gl.rotation.z = sd * 0.06;
+      gl.rotation.z = sd * 0.05;
+      gl.scale.set(0.86, 1, 1); // slimmer palms
       g.add(gl);
-      const body = new THREE.Mesh(gloveGeometry(0.33, 0.028), gloveMat);
+      const body = new THREE.Mesh(gloveGeometry(0.29, 0.012), gloveMat);
       gl.add(body);
-      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.075, 0.05), strap);
-      cuff.position.set(0, 0.035, 0.004);
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.026), strap);
+      cuff.position.set(0, 0.024, 0.002);
       gl.add(cuff);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.204, 0.014, 0.053), accent);
-      band.position.set(0, 0.066, 0.004);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.009, 0.028), accent);
+      band.position.set(0, 0.046, 0.002);
       gl.add(band);
     }
-    placard(["CLASSIC LATEX", "MATCH GLOVES"], -0.64, 0.05 - 0.0 + 0.0 + 0.0 + 0.0, 0);
-    root.children[root.children.length - 1].position.z = -0.0;
-    // move placard in front of the stand
-    const last = root.children[root.children.length - 1];
-    last.position.set(-0.64, DECK, 0.0);
   }
 
   // ---- 2. Vintage paneled match ball on a brass ring cradle (back centre).
   {
     const g = new THREE.Group();
     g.position.set(0, DECK, -0.24);
+    g.scale.setScalar(0.64);
     root.add(g);
     cyl(0.1, 0.115, 0.02, walnut, 0, 0.01, 0, 40, g);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.009, 10, 40), brass);
@@ -500,13 +505,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     ball.position.y = 0.045 + Math.sqrt(R * R - 0.075 * 0.075) + 0.004;
     ball.rotation.set(0.3, 0.6, 0.1);
     g.add(ball);
-    placard(["MATCH BALL"], 0, -0.02);
   }
 
   // ---- 3. Golden Glove sculpture in antique brass on a stepped espresso pedestal (back right).
   {
     const g = new THREE.Group();
     g.position.set(0.64, DECK, -0.2);
+    g.scale.setScalar(0.64);
     root.add(g);
     box(0.32, 0.035, 0.24, espresso, 0, 0.0175, 0, g);
     box(0.25, 0.06, 0.18, espresso, 0, 0.065, 0, g);
@@ -520,13 +525,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     gl.position.set(0, 0.14, 0);
     gl.rotation.y = -0.12;
     g.add(gl);
-    placard(["GOLDEN GLOVE", "AWARD"], 0.64, 0.0);
   }
 
   // ---- 4. Matchday program on an angled acrylic easel (front left).
   {
     const g = new THREE.Group();
     g.position.set(-0.64, DECK, 0.2);
+    g.scale.setScalar(0.64);
     root.add(g);
     const acrylic = new THREE.MeshPhysicalMaterial({ color: 0xe6f0f2, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
     const tilt = -0.95;
@@ -547,13 +552,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     lip.rotation.x = -0.2;
     g.add(lip);
     box(0.37, 0.012, 0.12, walnut, 0, 0.006, 0.0, g);
-    placard(["MATCHDAY", "PROGRAM"], -0.64, 0.43);
   }
 
   // ---- 5. Classic goalkeeper cleats on a low velvet riser (front centre).
   {
     const g = new THREE.Group();
     g.position.set(0, DECK, 0.2);
+    g.scale.setScalar(0.64);
     root.add(g);
     box(0.5, 0.03, 0.28, velvet, 0, 0.015, 0, g);
     box(0.51, 0.008, 0.29, brassDark, 0, 0.004, 0, g);
@@ -569,11 +574,12 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
       // Side profile lies in XY; rotate so the boot length runs along X, pair side by side.
       b2.rotation.y = sd * 0.08;
       g.add(b2);
-      const so = new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.016, 0.088), sole);
+      const so = new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.01, 0.078), sole);
       so.position.set(0.005 * L, 0.02, 0);
       b2.add(so);
-      const body = new THREE.Mesh(bootGeometry(L, 0.07), leather);
-      body.position.y = 0.024;
+      const body = new THREE.Mesh(bootGeometry(L, 0.062), leather);
+      body.position.y = 0.02;
+      body.scale.y = 0.8;
       b2.add(body);
       // White side stripes.
       for (const zs of [-1, 1]) {
@@ -595,13 +601,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
         b2.add(st);
       }
     }
-    placard(["MATCH CLEATS"], 0, 0.42);
   }
 
   // ---- 6. HOF medallion & captain's armband on a dark velvet cushion (front right).
   {
     const g = new THREE.Group();
     g.position.set(0.64, DECK, 0.2);
+    g.scale.setScalar(0.64);
     root.add(g);
     const cush = new THREE.Mesh(new THREE.SphereGeometry(0.17, 28, 16), velvet);
     cush.scale.set(1.05, 0.2, 0.72);
@@ -640,8 +646,15 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     const cPlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.006), brass);
     cPlate.position.set(0.08, 0.066, 0.039);
     g.add(cPlate);
-    placard(["HALL OF FAME", "MEDALLION"], 0.64, 0.43);
   }
+
+  // Delicate low-profile placards, one in front of each artifact.
+  placard(["CLASSIC LATEX", "MATCH GLOVES"], -0.64, -0.02);
+  placard(["MATCH BALL"], 0, -0.03);
+  placard(["GOLDEN GLOVE", "AWARD"], 0.64, -0.02);
+  placard(["MATCHDAY", "PROGRAM"], -0.64, 0.41);
+  placard(["MATCH CLEATS"], 0, 0.41);
+  placard(["HALL OF FAME", "MEDALLION"], 0.64, 0.41);
 
   // Collision: oriented box matching the table footprint plus a small margin.
   d.obstacles.push({ x: C.x, z: C.z, hx: W / 2 + 0.08, hz: D / 2 + 0.08, yaw });
