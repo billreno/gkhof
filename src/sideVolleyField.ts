@@ -73,6 +73,8 @@ type Keeper = {
   shinL: THREE.Group;
   shinR: THREE.Group;
   foot: 1 | -1; // +1 right-footed, -1 left-footed
+  gloveL: THREE.Object3D;
+  gloveR: THREE.Object3D;
   home: THREE.Vector3; // standing spot
   dir: THREE.Vector3; // unit vector toward the partner
   side: THREE.Vector3; // unit vector to the keeper's right
@@ -251,7 +253,7 @@ export function buildSideVolleyField(): THREE.Group {
     const goal = new THREE.Group();
     goal.position.set(gx, 0, FCZ);
     root.add(goal);
-    const V = (x: number, y: number, z: number) => new THREE.Vector3(-x * s, y, z); // back of the goal points away from the field
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x * s, y, z); // +x local = behind the goal line, away from the centre
     const hw = GW / 2;
     for (const sz of [-1, 1]) {
       goalBar(V(0, 0, sz * hw), V(0, GH, sz * hw), goal);
@@ -267,9 +269,6 @@ export function buildSideVolleyField(): THREE.Group {
       netPanel([V(0, 0, sz * hw), V(GD, 0, sz * hw), V(GTOP, GH, sz * hw), V(0, GH, sz * hw)], goal, [GD * 3, GH * 3]);
     }
   }
-  // Corner cones, a small goalkeeper-training touch.
-  const coneM = flat(0xf08a2a);
-  for (const x of [FX0 + 5.0, FX1 - 5.0]) for (const z of [FZ0 + 1, FZ1 - 1]) add(new THREE.ConeGeometry(0.16, 0.42, 8), coneM, x, 0.21, z);
 
   // ---- Keepers ----
   const skinTones = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xe8b48c, 0xa8714e, 0xf3d2b5, 0x6f4630, 0xd9a077];
@@ -382,6 +381,7 @@ export function buildSideVolleyField(): THREE.Group {
       body.add(bun);
     }
 
+    const glovesOut: THREE.Object3D[] = [];
     const mkArm = (sx: number) => {
       const arm = new THREE.Group();
       arm.position.set(sx * 0.15, 0.4, 0);
@@ -399,6 +399,7 @@ export function buildSideVolleyField(): THREE.Group {
       gl.scale.set(0.06, 0.085, 0.045);
       gl.position.set(0, -0.2, 0.01);
       fore.add(gl);
+      glovesOut.push(gl);
       return { arm, fore };
     };
     const AL = mkArm(-1);
@@ -420,6 +421,8 @@ export function buildSideVolleyField(): THREE.Group {
       shinL: L.shin,
       shinR: R.shin,
       foot,
+      gloveL: glovesOut[0],
+      gloveR: glovesOut[1],
       home: new THREE.Vector3(x, 0, z),
       dir,
       side,
@@ -466,11 +469,16 @@ export function buildSideVolleyField(): THREE.Group {
   };
   void handPoint;
 
-  const heldBallPos = (k: Keeper, forward: number, out: THREE.Vector3) => {
-    out.copy(k.root.position);
-    out.y = 0;
-    out.addScaledVector(k.dir, 0.3 * S * 0.62 + forward * 0);
-    out.y = 1.02 + k.root.position.y * 0;
+  const gA = new THREE.Vector3();
+  const gB = new THREE.Vector3();
+  /** Ball held right between the keeper's two gloved hands (world -> field-local). */
+  const heldBallPos = (k: Keeper, _forward: number, out: THREE.Vector3) => {
+    k.gloveL.updateWorldMatrix(true, false);
+    k.gloveR.updateWorldMatrix(true, false);
+    k.gloveL.getWorldPosition(gA);
+    k.gloveR.getWorldPosition(gB);
+    out.copy(gA).add(gB).multiplyScalar(0.5);
+    root.worldToLocal(out);
     return out;
   };
 
@@ -646,8 +654,8 @@ export function buildSideVolleyField(): THREE.Group {
       const rel = tmpA.copy(server.home).addScaledVector(server.dir, 1.7 + 0.45).addScaledVector(server.side, f * 0.42);
       rel.y = 0.78;
       // catch point: in front of receiver's chest
-      const cat = tmpB.copy(receiver.home).addScaledVector(receiver.dir, -0.3 + 0.55).addScaledVector(receiver.side, shift * 0.0);
-      cat.y = 1.12;
+      // Arrive right between the receiver's outstretched gloves.
+      const cat = heldBallPos(receiver, 0, tmpB).clone();
       if (u < 0.3) {
         heldBallPos(server, 0, ball.position);
         ball.position.addScaledVector(server.dir, 0.0);
