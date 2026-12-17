@@ -973,7 +973,18 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     gm.position.set((x0 + x1) / 2, tableTop + gh / 2, tm);
     group.add(gm);
     for (const px of [x0 + 0.04, x1 - 0.052]) for (const pz of [z0 + 0.04, z1 - 0.052]) P.box(C.brass, px, tableTop, pz, 0.012, gh, 0.012);
-    P.box(C.brass, x0 + 0.04, tableTop + gh, z0 + 0.04, x1 - x0 - 0.08, 0.01, z1 - z0 - 0.08);
+    // Thin brass rim around the glass lid (not a solid slab, so the gloves stay visible from above).
+    {
+      const rx0 = x0 + 0.04, rx1 = x1 - 0.04, rz0 = z0 + 0.04, rz1 = z1 - 0.04, rw = 0.012;
+      P.box(C.brass, rx0, tableTop + gh, rz0, rx1 - rx0, 0.01, rw);
+      P.box(C.brass, rx0, tableTop + gh, rz1 - rw, rx1 - rx0, 0.01, rw);
+      P.box(C.brass, rx0, tableTop + gh, rz0, rw, 0.01, rz1 - rz0);
+      P.box(C.brass, rx1 - rw, tableTop + gh, rz0, rw, 0.01, rz1 - rz0);
+      const lid = new THREE.Mesh(new THREE.PlaneGeometry(rx1 - rx0 - 2 * rw, rz1 - rz0 - 2 * rw), glassMat);
+      lid.rotation.x = -Math.PI / 2;
+      lid.position.set((rx0 + rx1) / 2, tableTop + gh + 0.005, (rz0 + rz1) / 2);
+      group.add(lid);
+    }
     const pairs: [number, number][] = [[C.white, C.navy], [C.orange, C.espresso], [C.navy, C.cream]];
     pairs.forEach(([c, cuff], i) => {
       const x = x0 + 0.28 + i * 0.42;
