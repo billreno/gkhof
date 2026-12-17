@@ -13,6 +13,7 @@ import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
 import { isChampionsOpen, openChampions, TOURNAMENTS, TAB_NAMES } from "./champions";
 import { isStarsOpen, openStars, STARS } from "./stars";
+import { placeVisitors } from "./visitors";
 
 const EYE = 1.62;
 const RADIUS = 0.32;
@@ -222,7 +223,19 @@ async function boot(
   const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
   const muralSpots = placeMurals(scene, garbage, trackGeo, trackMat, w2loader, maxAniso);
   const starsSpot = placeTodaysStars(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
-  const guestUpdate = placeGuests(scene, guestSpecs(starsSpot, foundationsSpot, muralSpots), garbage, trackGeo, trackMat, w2loader);
+  const visitors = placeVisitors({
+    scene,
+    renderer,
+    trackGeo,
+    trackMat,
+    garbage,
+    frameAt,
+    rotundaCenter,
+    coveRings: layout.branches[0],
+    spots: { stars: starsSpot, foundations: foundationsSpot, map: mapSpot, murals: muralSpots },
+    obstacles,
+    contactShadow: contactShadowTexture,
+  });
   pickables.push(host.hit);
 
   const bubble = document.createElement("div");
@@ -500,7 +513,7 @@ async function boot(
     else if (Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6) prompt.textContent = "Map";
     else prompt.textContent = "";
     outsideUpdate(now / 1000);
-    guestUpdate(now / 1000, camera);
+    visitors.update(now / 1000, dt);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
@@ -519,6 +532,7 @@ async function boot(
       cam: camera,
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
+      visitors: () => visitors.positions(),
     };
   }
 
@@ -3887,222 +3901,18 @@ function placeTodaysStars(
   return { x: w.x + w.nx * 0.06, z: w.z + w.nz * 0.06, nx: w.nx, nz: w.nz };
 }
 
-/** Floor contact shadow texture for the guests. */
+/** Floor contact shadow texture for the visitors. */
 function contactShadowTexture(): THREE.CanvasTexture {
   return canvasTexture((g, w, h) => {
     const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    grad.addColorStop(0, "rgba(70, 48, 22, 0.55)");
-    grad.addColorStop(0.55, "rgba(70, 48, 22, 0.28)");
+    grad.addColorStop(0, "rgba(70, 48, 22, 0.5)");
+    grad.addColorStop(0.55, "rgba(70, 48, 22, 0.24)");
     grad.addColorStop(1, "rgba(70, 48, 22, 0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
   }, 128, 128);
 }
 
-const GUEST_SIZE: Record<number, [number, number]> = {
-  1: [253, 608], 2: [239, 584], 3: [236, 597], 4: [243, 586], 5: [188, 636], 6: [221, 616], 7: [184, 620], 8: [185, 601],
-  9: [229, 615], 10: [222, 616], 11: [192, 609], 12: [231, 616], 13: [300, 589], 14: [254, 582], 15: [226, 595], 16: [265, 608],
-};
-
-type GuestSpec = {
-  sprite: number;
-  x: number;
-  z: number;
-  /** Height in metres of the sprite. */
-  h: number;
-  /** For back views: the direction the guest faces (toward the exhibit). Front views billboard to the camera. */
-  face?: { x: number; z: number };
-  /** Gentle stroll: amplitude along this direction. */
-  stroll?: { x: number; z: number; amp: number };
-  mirror?: boolean;
-};
-
-function placeGuests(
-  scene: THREE.Scene,
-  specs: GuestSpec[],
-  garbage: { maps: Set<THREE.Texture> },
-  trackGeo: TrackGeo,
-  trackMat: TrackMat,
-  loader: THREE.TextureLoader,
-): (t: number, camera: THREE.Camera) => void {
-  const shadowTex = contactShadowTexture();
-  garbage.maps.add(shadowTex);
-  const shadowMat = trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  const mats = new Map<number, THREE.MeshBasicMaterial>();
-  const matFor = (n: number) => {
-    let m = mats.get(n);
-    if (!m) {
-      const mm = trackMat(new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, opacity: 0 }));
-      loader.load(ART + "guests/guest-" + n + ".png", (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
-        mm.map = tex;
-        mm.opacity = 1;
-        mm.needsUpdate = true;
-        garbage.maps.add(tex);
-      });
-      mats.set(n, mm);
-      m = mm;
-    }
-    return m;
-  };
-  const noRay = () => {};
-  const movers: { g: THREE.Group; spec: GuestSpec; phase: number; fig: THREE.Mesh }[] = [];
-  specs.forEach((spec, i) => {
-    const [pw, ph] = GUEST_SIZE[spec.sprite];
-    const H = spec.h;
-    const Wd = (H * pw) / ph;
-    const g = new THREE.Group();
-    g.position.set(spec.x, 0, spec.z);
-    scene.add(g);
-    const fig = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(Wd, H)), matFor(spec.sprite));
-    fig.position.y = H / 2;
-    if (spec.mirror) fig.scale.x = -1;
-    fig.raycast = noRay;
-    g.add(fig);
-    const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(Wd * 1.35, Wd * 0.62)), shadowMat);
-    sh.rotation.x = -Math.PI / 2;
-    sh.position.y = 0.012;
-    sh.raycast = noRay;
-    g.add(sh);
-    if (spec.face) {
-      // Back view: the image plane faces away from the exhibit so the visitor sees the guest's back.
-      g.rotation.y = Math.atan2(-spec.face.x, -spec.face.z);
-    }
-    movers.push({ g, spec, phase: i * 1.37, fig });
-  });
-  return (t: number, camera: THREE.Camera) => {
-    for (const m of movers) {
-      const { spec, g } = m;
-      if (spec.stroll) {
-        const d = Math.sin(t * 0.22 + m.phase) * spec.stroll.amp;
-        g.position.x = spec.x + spec.stroll.x * d;
-        g.position.z = spec.z + spec.stroll.z * d;
-        m.fig.position.y = spec.h / 2 + Math.abs(Math.sin(t * 2.4 + m.phase)) * 0.012;
-      } else {
-        m.fig.position.y = spec.h / 2 + Math.sin(t * 1.4 + m.phase) * 0.004;
-      }
-      const toCam = Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z);
-      if (!spec.face) g.rotation.y = toCam;
-      else {
-        // Back views turn a little toward the visitor (never more than ~35 degrees), so
-        // they never go paper-thin when seen from the side.
-        const base = Math.atan2(-spec.face.x, -spec.face.z);
-        let d = toCam - base;
-        d = Math.atan2(Math.sin(d), Math.cos(d));
-        g.rotation.y = base + Math.max(-0.62, Math.min(0.62, d));
-      }
-    }
-  };
-}
-
-/** Builds the guest list from the hall layout. */
-function guestSpecs(
-  stars: { x: number; z: number; nx: number; nz: number },
-  foundations: Pt,
-  murals: Pt[],
-): GuestSpec[] {
-  const out: GuestSpec[] = [];
-  // Standing at lateral offset lat (left +), facing the wall on that side.
-  const atWall = (sprite: number, s: number, fromWall: number, side: 1 | -1, h: number, mirror = false) => {
-    const f = frameAt(s);
-    const reach = (side === 1 ? f.hL : f.hR) - fromWall;
-    out.push({ sprite, x: f.x + f.lx * side * reach, z: f.z + f.lz * side * reach, h, face: { x: f.lx * side, z: f.lz * side }, mirror });
-  };
-  const stroll = (sprite: number, s: number, lat: number, h: number, amp = 0.5) => {
-    const f = frameAt(s);
-    out.push({ sprite, x: f.x + f.lx * lat, z: f.z + f.lz * lat, h, stroll: { x: f.tx, z: f.tz, amp } });
-  };
-  // Lobby and glass section.
-  stroll(9, 7.6, 1.55, 1.79, 0.35);
-  atWall(6, 14.8, 1.0, -1, 1.7);
-  atWall(5, 18.9, 1.0, 1, 1.75);
-  // Family at the Pioneers wall: a parent and a child admiring a portrait together.
-  atWall(8, 23.3, 1.05, 1, 1.68);
-  atWall(15, 22.5, 0.95, 1, 1.16);
-  stroll(14, 20.7, -1.25, 1.14, 0.3);
-  stroll(3, 21.4, -1.6, 1.77, 0.3);
-  // Honor Roll statue (left bay): a man and a child looking at it.
-  {
-    const f = frameAt(STATUE_S - 1.15);
-    const face = { x: f.lx, z: f.lz };
-    out.push({ sprite: 12, x: f.x + f.lx * 2.25, z: f.z + f.lz * 2.25, h: 1.8, face });
-    const f2 = frameAt(STATUE_S + 1.05);
-    out.push({ sprite: 16, x: f2.x + f2.lx * 2.35, z: f2.z + f2.lz * 2.35, h: 1.24, face: { x: f2.lx, z: f2.lz } });
-  }
-  // Champions spread (right wall after the glass).
-  atWall(11, 34.4, 1.05, -1, 1.78);
-  atWall(7, 29.6, 1.0, -1, 1.71);
-  stroll(2, 32.2, -0.95, 1.69, 0.35);
-  // Map cove: one at Today's Stars, one at the Foundations screen, a grandparent and child.
-  out.push({ sprite: 5, x: stars.x + stars.nx * 1.15 - stars.nz * 0.6, z: stars.z + stars.nz * 1.15 + stars.nx * 0.6, h: 1.74, face: { x: -stars.nx, z: -stars.nz } });
-  {
-    const fx = foundations.x + stars.nx * -1.2;
-    const fz = foundations.z + stars.nz * -1.2;
-    out.push({ sprite: 6, x: fx, z: fz, h: 1.7, face: { x: stars.nx, z: stars.nz }, mirror: true });
-  }
-  {
-    const mx = (stars.x + foundations.x) / 2;
-    const mz = (stars.z + foundations.z) / 2;
-    out.push({ sprite: 10, x: mx + (stars.x - mx) * 0.15 + stars.nz * 1.6, z: mz + (stars.z - mz) * 0.15 - stars.nx * 1.6, h: 1.74 });
-    out.push({ sprite: 13, x: mx + stars.nz * 1.0 + (stars.x - mx) * -0.2, z: mz - stars.nx * 1.0 + (stars.z - mz) * -0.2, h: 1.15 });
-  }
-  // Murals (right wall), and a parent with child strolling past.
-  if (murals.length >= 6) {
-    const near = (p: Pt, d: number) => {
-      // Find the path position nearest the mural.
-      let best = 45;
-      let bd = 1e9;
-      for (let s = 43; s < 58; s += 0.1) {
-        const f = frameAt(s);
-        const dd = Math.hypot(f.right.x - p.x, f.right.z - p.z);
-        if (dd < bd) {
-          bd = dd;
-          best = s;
-        }
-      }
-      return best + d;
-    };
-    atWall(7, near(murals[1], -0.35), 1.15, -1, 1.72);
-    atWall(11, near(murals[4], -0.3), 1.1, -1, 1.77, true);
-    stroll(1, near(murals[2], 0), -0.75, 1.72, 0.35);
-    stroll(14, near(murals[2], 1.1), -1.6, 1.13, 0.35);
-  }
-  // Rotunda.
-  {
-    const f = frameAt(ROT_S);
-    const C = rotundaCenter();
-    const bx = -f.tx;
-    const bz = -f.tz;
-    const at = (th: number, r: number) => ({ x: C.x + (bx * Math.cos(th) + bz * Math.sin(th)) * r, z: C.z + (bz * Math.cos(th) - bx * Math.sin(th)) * r });
-    const backAt = (sprite: number, th: number, h: number, mirror = false) => {
-      const p = at(th, ROT_R - 1.25);
-      const o = at(th, ROT_R);
-      const dx = o.x - p.x;
-      const dz = o.z - p.z;
-      const l = Math.hypot(dx, dz);
-      out.push({ sprite, x: p.x, z: p.z, h, face: { x: dx / l, z: dz / l }, mirror });
-    };
-    backAt(8, -1.55, 1.69);
-    backAt(16, -1.75, 1.22);
-    backAt(12, 2.2, 1.79, true);
-    backAt(6, -3.0, 1.7);
-    const p = at(1.2, 4.1);
-    out.push({ sprite: 4, x: p.x, z: p.z, h: 1.7 });
-    const q = at(-2.4, 4.4);
-    out.push({ sprite: 9, x: q.x, z: q.z, h: 1.8 });
-    const k = at(-2.15, 4.2);
-    out.push({ sprite: 13, x: k.x, z: k.z, h: 1.14 });
-  }
-  return out;
-}
-
-/**
- * Default host: the B4 illustration, a flat cutout behind the reception desk. It
- * waves when the visitor is near and reads through papers when the visitor walks
- * away. The torso is cut off where it meets the desk, so the cut row of the art
- * sits just below the desk top, right behind its back edge.
- */
 function placeB4Host(
   scene: THREE.Scene,
   obstacles: Obstacle[],
