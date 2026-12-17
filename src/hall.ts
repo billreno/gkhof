@@ -28,6 +28,7 @@ import { buildEntranceGiftShop, showGiftShopToast } from "./giftShop";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
+import { buildExteriorRoof } from "./exteriorRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
@@ -247,6 +248,7 @@ async function boot(
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
   scene.add(adopt(buildScenicLandscape(), garbage));
   scene.add(buildSideVolleyField());
+  scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
   scene.add(adopt(buildEntranceBurstBall(), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
