@@ -1,27 +1,5 @@
 [
   {
-    "order": 1,
-    "name": "Erin McLeod",
-    "country": "Canada",
-    "code": "CAN",
-    "birthYear": 1983,
-    "seniorSpan": "2004–2025",
-    "status": "retired",
-    "headline": "2012 Olympic Bronze Medalist",
-    "bio": "McLeod was Canada's starting goalkeeper at the 2012 London Olympics, keeping a clean sheet in the bronze-medal win over France, and started at the 2007, 2011 and 2015 World Cups. Named to Canada Soccer's All-Time Canada XI in 2012, she played professionally across Canada, the United States, Sweden, Germany and Iceland before retiring in September 2025. She was also a vocal advocate for LGBTQ+ inclusion in sport."
-  },
-  {
-    "order": 2,
-    "name": "Almuth Schult",
-    "country": "Germany",
-    "code": "GER",
-    "birthYear": 1991,
-    "seniorSpan": "2007–2024",
-    "status": "retired",
-    "headline": "2016 Olympic Gold & IFFHS World's Best Goalkeeper of the Decade 2011–2020",
-    "bio": "Schult took over as Germany's No. 1 after Nadine Angerer retired and played every minute of the 2016 Rio Olympics, where Germany won its first Olympic gold in women's football. With Wolfsburg she won the 2014 UEFA Women's Champions League, four Bundesliga titles and five DFB-Pokals. IFFHS named her World's Best Woman Goalkeeper in 2014 and of the decade 2011–2020; she announced her retirement in March 2025."
-  },
-  {
     "order": 3,
     "name": "Ann-Katrin Berger",
     "country": "Germany",
@@ -33,17 +11,6 @@
     "bio": "Regarded as one of the world's best goalkeepers and renowned as a penalty stopper, Berger won four WSL titles and the 2020–21 Golden Glove with Chelsea, and twice overcame thyroid cancer during her career. Promoted to Germany's No. 1 for the 2024 Olympics, she saved two penalties in the quarter-final shootout against Canada and helped win bronze, then starred in the Euro 2025 quarter-final win over France. She was NWSL Goalkeeper of the Year in 2024 and 2026 with Gotham FC, and finished runner-up for the Yashin Trophy in both 2025 and 2026."
   },
   {
-    "order": 4,
-    "name": "Alyssa Naeher",
-    "country": "USA",
-    "code": "USA",
-    "birthYear": 1988,
-    "seniorSpan": "2010–2026",
-    "status": "retired",
-    "headline": "2019 World Cup Champion, 2024 Olympic Gold & FIFA Best Goalkeeper 2024",
-    "bio": "Naeher succeeded Hope Solo as the United States' No. 1 and played every minute of the 2019 World Cup, saving Steph Houghton's late penalty in the semi-final against England before a shutout in the final. She started again as the U.S. won gold at the 2024 Paris Olympics and was named The Best FIFA Women's Goalkeeper for 2024. She holds the NWSL record for career saves, spent a decade with the Chicago Red Stars/Chicago Stars, and announced her retirement in November 2026."
-  },
-  {
     "order": 5,
     "name": "Christiane Endler",
     "country": "Chile",
@@ -53,39 +20,6 @@
     "status": "active",
     "headline": "The Best FIFA Women's Goalkeeper 2021",
     "bio": "Endler captained Chile to its first Women's World Cup in 2019 and its first Olympics in Tokyo 2020, and was a finalist for The Best FIFA Women's Goalkeeper every year from 2019 to 2022, winning in 2021. With Lyon she became the first Chilean to win the UEFA Women's Champions League, in 2022, and IFFHS also named her World's Best Goalkeeper in 2021 and 2022. She co-founded ANJUFF, Chile's women's players' union, and remains at Lyon, where she shared the starting role in 2026–27."
-  },
-  {
-    "order": 6,
-    "name": "Nicole Barnhart",
-    "country": "USA",
-    "code": "USA",
-    "birthYear": 1981,
-    "seniorSpan": "2006–2024",
-    "status": "retired",
-    "headline": "Two-Time Olympic Gold Medalist (2008, 2012)",
-    "bio": "Barnhart was a member of the United States squads that won Olympic gold in 2008 and 2012, and she saved the decisive penalty in the 2008 Olympic qualifying final against Canada. She was named WPS Goalkeeper of the Year in 2010 with FC Gold Pride and NWSL Goalkeeper of the Year in 2013, winning NWSL Championships with FC Kansas City in 2014 and 2015. She retired in December 2024 and is now the Washington Spirit's goalkeeping coach."
-  },
-  {
-    "order": 7,
-    "name": "Tinja-Riikka Korpela",
-    "country": "Finland",
-    "code": "FIN",
-    "birthYear": 1986,
-    "seniorSpan": "2001–present",
-    "status": "active (club); retired from internationals 2025",
-    "headline": "Finland's Long-Serving No. 1 & Century-Club International",
-    "bio": "Korpela debuted for Finland in 2007, was first choice by the home Euro 2009, and went on to represent Finland at Euro 2013, Euro 2022 and Euro 2025, reaching her 100th international in 2021. Her club career took her through Finland, Norway, Sweden, Germany, England, Italy and Switzerland, including back-to-back Bundesliga titles with Bayern Munich in 2015 and 2016. She retired from international football after Euro 2025 and still plays in Finland's Kansallinen Liiga with HPS."
-  },
-  {
-    "order": 8,
-    "name": "Lydia Williams",
-    "country": "Australia",
-    "code": "AUS",
-    "birthYear": 1988,
-    "seniorSpan": "2008–2025",
-    "status": "retired",
-    "headline": "2010 AFC Women's Asian Cup Champion",
-    "bio": "A Noongar woman who earned her first Matildas cap at 16, Williams was Australia's starting goalkeeper at the 2015 and 2019 World Cups and was selected for five World Cups in all (2007–2023), and her stop against Brazil in the 2015 round of 16 was hailed as the save of the tournament. She won the 2010 AFC Women's Asian Cup, was twice named PFA Women's Footballer of the Year, and played for clubs including Arsenal and Paris Saint-Germain. She finished her international career with 104 caps, retired from the professional game in August 2025, and was inducted into the Aboriginal and Islander Sports Hall of Fame."
   },
   {
     "order": 9,

@@ -11,8 +11,9 @@ import { isMapOpen, mapTextureCanvas, openMap } from "./map";
 import { isFoundationsOpen, openFoundations } from "./foundations";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
-import { isChampionsOpen, openChampions, TOURNAMENTS, TAB_NAMES } from "./champions";
-import { isStarsOpen, openStars, STARS } from "./stars";
+import { isChampionsOpen, TOURNAMENTS } from "./champions";
+import { isStarsOpen } from "./stars";
+import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 
 const EYE = 1.62;
@@ -380,14 +381,6 @@ async function boot(
       openHonors();
       return;
     }
-    if (hit.object.userData.exhibit === "champions") {
-      openChampions();
-      return;
-    }
-    if (hit.object.userData.exhibit === "stars") {
-      openStars();
-      return;
-    }
     if (hit.object.userData.exhibit === "foundations") {
       openFoundations();
       return;
@@ -508,8 +501,6 @@ async function boot(
     const year = nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     if (keeper) prompt.textContent = keeper.name;
-    else if (Math.hypot(champSpot.x - camera.position.x, champSpot.z - camera.position.z) < 3.6) prompt.textContent = "Champions & Their Keepers";
-    else if (Math.hypot(starsSpot.x - camera.position.x, starsSpot.z - camera.position.z) < 3.0) prompt.textContent = "Today's Stars";
     else if (Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6) prompt.textContent = "Map";
     else prompt.textContent = "";
     outsideUpdate(now / 1000);
@@ -2914,91 +2905,13 @@ function placeGloveStatue(
   // Thin engraved rule above the names.
   add(root, new THREE.PlaneGeometry(PW - 0.3, 0.006), trackMat(new THREE.MeshBasicMaterial({ color: 0x8a6f50 })), 0, 0.86, PD / 2 + 0.004);
 
-  // Small Honor Roll plaque, mounted on a low stand in front of the plinth.
-  const plaqueTex = canvasTexture(
-    (g, w, h) => {
-      g.fillStyle = "#f7f1e6";
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = "#2a1e16";
-      g.lineWidth = 7;
-      g.strokeRect(6, 6, w - 12, h - 12);
-      g.fillStyle = "#2a1e16";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.font = "600 112px Teko, sans-serif";
-      g.fillText("HONOR ROLL", w / 2, h * 0.34);
-      g.fillStyle = "#e07a28";
-      g.fillRect(w / 2 - 44, h * 0.55, 88, 6);
-      g.fillStyle = "#2a1e16";
-      g.font = "500 40px Montserrat, sans-serif";
-      g.fillText("World Cup Golden Glove  \u00b7  World Cup All-Star Team", w / 2, h * 0.72);
-      g.fillText("FIFA Best Goalkeeper", w / 2, h * 0.88);
-    },
-    900,
-    330,
-  );
-  garbage.maps.add(plaqueTex);
-  const stand = new THREE.Group();
-  stand.position.set(PW / 2 + 0.42, 0, PD / 2 - 0.05);
-  stand.rotation.y = -0.55;
-  root.add(stand);
-  add(stand, new THREE.CylinderGeometry(0.018, 0.022, 0.62, 12), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })), 0, 0.31, 0);
-  add(stand, new THREE.CylinderGeometry(0.16, 0.18, 0.025, 24), trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 })), 0, 0.012, 0);
-  const board = add(stand, new RoundedBoxGeometry(0.62, 0.23, 0.02, 2, 0.006), trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 })), 0, 0.66, 0);
-  board.rotation.x = -0.42;
-  const face = add(stand, new THREE.PlaneGeometry(0.6, 0.22), trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })), 0, 0.664, 0.012);
-  face.rotation.x = -0.42;
-  face.position.z = Math.cos(0.42) * 0.012;
-  face.position.y = 0.664 + Math.sin(0.42) * 0.012 * 0;
-  honorPick.push(board, face);
-
-  // Bronze gloves.
-  const bronze = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xb07a45, metalness: 0.8, roughness: 0.35 }),
-  );
-  const bronzeDark = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x7d5430, metalness: 0.75, roughness: 0.42 }),
-  );
-  const bronzeLight = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xc28c55, metalness: 0.8, roughness: 0.32 }),
-  );
-
-  const gloves = new THREE.Group();
-  gloves.position.set(0, PH, 0);
-  root.add(gloves);
-
-  // Bronze gloves sculpture: a bronze relief of a pair of goalkeeper gloves cradling
-  // a ball, mounted as a cutout standing on the plinth.
-  const gloveTex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + "art/bronze-gloves.png");
-  gloveTex.colorSpace = THREE.SRGBColorSpace;
-  gloveTex.anisotropy = 8;
-  garbage.maps.add(gloveTex);
-  const gh = 1.22;
-  const gw = gh * (629 / 724);
-  const gloveMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: gloveTex,
-      transparent: true,
-      alphaTest: 0.45,
-      metalness: 0.35,
-      roughness: 0.5,
-      side: THREE.DoubleSide,
-    }),
-  );
-  const sculpture = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(gw, gh)), gloveMat);
-  sculpture.position.set(0, 0.05 + gh / 2, 0);
-  gloves.add(sculpture);
-  add(gloves, new RoundedBoxGeometry(gw * 0.72, 0.05, 0.3, 2, 0.015), bronzeDark, 0, 0.025, 0);
-
+  // Twin Golden Glove trophies (left + right) standing on the plinth top.
+  const pair = createGoldenGlovePair({ renderer });
+  pair.group.position.y = PH;
+  root.add(pair.group);
 
   // Collision: plinth plus a margin, so the visitor cannot walk through it.
   obstacles.push({ x, z, hx: PW / 2 + 0.12, hz: PD / 2 + 0.12, yaw });
-  // Small stand in front of the plinth.
-  {
-    const d = PD / 2 - 0.05;
-    const sx = PW / 2 + 0.42;
-    obstacles.push({ x: x + Math.cos(yaw) * sx + Math.sin(yaw) * d, z: z - Math.sin(yaw) * sx + Math.cos(yaw) * d, hx: 0.2, hz: 0.2, yaw });
-  }
   // Invisible hit volume so a click anywhere on the statue or plinth opens the Honor Roll.
   const hitBox = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(PW + 0.1, PH + 1.35, PD + 0.1)),
@@ -3586,6 +3499,14 @@ function softShadowTexture(): THREE.CanvasTexture {
 }
 
 const CHAMP_S0 = 27.75;
+const CHAMP_HEADS: Record<string, string> = {
+  wwc: "WORLD CUP",
+  oly: "OLYMPICS",
+  euro: "UEFA EURO",
+  uwcl: "CHAMPIONS LEAGUE",
+  uscl: "WUSA · WPS · NWSL",
+};
+type ChampRow = { year: number; winner: string; goalkeeper: string; inHall: boolean; league?: string };
 const CHAMP_S1 = 36.85;
 
 function placeChampionsSpread(
@@ -3596,19 +3517,19 @@ function placeChampionsSpread(
   trackMat: TrackMat,
   maxTex: number,
 ): Pt {
-  const y0 = 0.86;
-  const y1 = 3.0;
+  const y0 = 0.62;
+  const y1 = 3.28;
   // Measure the strip first to size the texture to the real aspect ratio.
   const probe = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, new THREE.MeshBasicMaterial(), trackGeo);
   const L = probe.length;
-  const TW = Math.min(4096, maxTex);
+  const TW = Math.min(6144, maxTex);
   const TH = Math.round((TW * (y1 - y0)) / L);
   const tex = canvasTexture((g, w, h) => {
     const k = h / 940;
     g.fillStyle = "#f7f1e6";
     g.fillRect(0, 0, w, h);
     // Espresso title block on the left.
-    const tb = Math.round(w * 0.2);
+    const tb = Math.round(w * 0.135);
     g.fillStyle = "#2a1e16";
     g.fillRect(0, 0, tb, h);
     g.fillStyle = "#e07a28";
@@ -3616,13 +3537,27 @@ function placeChampionsSpread(
     g.fillStyle = "#f7f1e6";
     g.textAlign = "left";
     g.textBaseline = "alphabetic";
-    g.font = "600 " + Math.round(150 * k) + "px Teko, sans-serif";
+    let tsz = 150 * k;
+    g.font = "600 " + Math.round(tsz) + "px Teko, sans-serif";
+    while (g.measureText("CHAMPIONS").width > tb - 100 * k && tsz > 40) {
+      tsz -= 2;
+      g.font = "600 " + Math.round(tsz) + "px Teko, sans-serif";
+    }
     g.fillText("CHAMPIONS", 52 * k, 250 * k);
     g.fillText("& THEIR", 52 * k, 375 * k);
     g.fillText("KEEPERS", 52 * k, 500 * k);
     g.font = "500 " + Math.round(31 * k) + "px Montserrat, sans-serif";
     g.fillStyle = "#e8dcc8";
-    ["The winners of the major", "women's tournaments, and", "the goalkeeper in net", "in every final."].forEach((t, i) => g.fillText(t, 56 * k, (590 + i * 44) * k));
+    {
+      const blurb = ["The winners of the", "major women's", "tournaments, and the", "goalkeeper in net", "in every final."];
+      let bs = 31 * k;
+      g.font = "500 " + Math.round(bs) + "px Montserrat, sans-serif";
+      while (Math.max(...blurb.map((t) => g.measureText(t).width)) > tb - 90 * k && bs > 12) {
+        bs -= 1;
+        g.font = "500 " + Math.round(bs) + "px Montserrat, sans-serif";
+      }
+      blurb.forEach((t, i) => g.fillText(t, 56 * k, 580 * k + i * bs * 1.4));
+    }
     g.fillStyle = "#d2601c";
     g.beginPath();
     g.arc(70 * k, 812 * k, 12 * k, 0, Math.PI * 2);
@@ -3630,12 +3565,13 @@ function placeChampionsSpread(
     g.fillStyle = "#e8dcc8";
     g.font = "500 " + Math.round(27 * k) + "px Montserrat, sans-serif";
     g.fillText("Hall of Fame inductee", 94 * k, 822 * k);
-    g.fillStyle = "#f0c08a";
-    g.fillText("Select the wall to explore", 56 * k, 885 * k);
-    // Four tournament columns.
+    // Five competition columns.
     const cols = TOURNAMENTS;
     const gx = tb + 50 * k;
     const cw = (w - gx - 30 * k) / cols.length;
+    const maxRows = Math.max(
+      ...cols.map((t) => t.entries.length + new Set((t.entries as ChampRow[]).map((e) => e.league).filter(Boolean)).size),
+    );
     cols.forEach((t, ci) => {
       const x = gx + ci * cw;
       if (ci > 0) {
@@ -3644,32 +3580,49 @@ function placeChampionsSpread(
       }
       g.fillStyle = "#2a1e16";
       g.font = "600 " + Math.round(70 * k) + "px Teko, sans-serif";
-      g.fillText((TAB_NAMES[t.id] ?? t.name).toUpperCase(), x, 120 * k);
+      g.fillText(CHAMP_HEADS[t.id] ?? t.name.toUpperCase(), x, 120 * k);
       const ys = t.entries.map((e) => e.year);
       g.fillStyle = "#e07a28";
       g.fillRect(x, 138 * k, 70 * k, 7 * k);
       g.fillStyle = "#6d5c4e";
       g.font = "500 " + Math.round(24 * k) + "px Montserrat, sans-serif";
       g.fillText(Math.min(...ys) + "–" + Math.max(...ys), x + 86 * k, 147 * k);
-      const rows = [...t.entries].sort((a, b) => a.year - b.year);
+      const sorted = [...t.entries].sort((a, b) => a.year - b.year) as (ChampRow)[];
+      const rows: (ChampRow | string)[] = [];
+      let lastLeague = "";
+      for (const e of sorted) {
+        if (e.league && e.league !== lastLeague) {
+          rows.push(e.league);
+          lastLeague = e.league;
+        }
+        rows.push(e);
+      }
       const top = 205 * k;
-      const rh = Math.min(46 * k, (h - top - 40 * k) / rows.length);
+      const rh = Math.min(46 * k, (h - top - 40 * k) / maxRows);
       const fs = Math.round(Math.min(28 * k, rh * 0.62));
       rows.forEach((e, i) => {
         const y = top + i * rh + rh * 0.7;
+        if (typeof e === "string") {
+          g.fillStyle = "#c4551a";
+          g.font = "600 " + Math.round(fs * 1.2) + "px Teko, sans-serif";
+          g.fillText(e, x, y);
+          g.fillStyle = "#e3d5bd";
+          g.fillRect(x + g.measureText(e).width + 14 * k, y - fs * 0.32, cw * 0.62, 2 * k);
+          return;
+        }
         g.fillStyle = e.inHall ? "#d2601c" : "#2a1e16";
         g.font = "600 " + Math.round(fs * 1.25) + "px Teko, sans-serif";
         g.fillText(String(e.year), x, y);
         g.fillStyle = "#2a1e16";
         g.font = "600 " + fs + "px Montserrat, sans-serif";
         let team = e.winner;
-        while (g.measureText(team).width > cw * 0.34 && team.length > 3) team = team.slice(0, -2) + "…";
+        while (g.measureText(team).width > cw * 0.4 && team.length > 3) team = team.slice(0, -2) + "…";
         g.fillText(team, x + 74 * k, y);
         g.font = (e.inHall ? "700 " : "500 ") + fs + "px Montserrat, sans-serif";
         g.fillStyle = e.inHall ? "#c4551a" : "#4a3a2e";
         let gk = e.goalkeeper;
-        while (g.measureText(gk).width > cw * 0.5 && gk.length > 3) gk = gk.slice(0, -2) + "…";
-        const gx2 = x + 74 * k + cw * 0.36;
+        while (g.measureText(gk).width > cw * 0.44 && gk.length > 3) gk = gk.slice(0, -2) + "…";
+        const gx2 = x + 74 * k + cw * 0.42;
         if (e.inHall) {
           g.beginPath();
           g.arc(gx2 - 14 * k, y - fs * 0.35, 6 * k, 0, Math.PI * 2);
@@ -3685,9 +3638,10 @@ function placeChampionsSpread(
   tex.anisotropy = 8;
   garbage.maps.add(tex);
   const { mesh } = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })), trackGeo);
-  mesh.userData.exhibit = "champions";
+  // Pure wall display: not clickable, never in pickables.
+  mesh.raycast = () => {};
   scene.add(mesh);
-  pickables.push(mesh);
+  void pickables;
   // Soft shadow strip behind, a little larger and lower.
   const shadowTex = softShadowTexture();
   garbage.maps.add(shadowTex);
@@ -3795,109 +3749,39 @@ function placeTodaysStars(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
 ): { x: number; z: number; nx: number; nz: number } {
+  // Gallery wall: the 12 active keepers as mural-style posters (public/art/stars/<slug>.jpg)
+  // in a 5 x 3 grid with three open "Who's next?" frames, composed into one image
+  // (public/art/stars/todays-stars-wall.jpg, built by stars-posters/wall.py). Not clickable.
   const w = coveWall(rings, "left", 0.55);
-  const PW = Math.min(3.6, (w.room - 0.3) * 2);
-  const PH = PW * (2.05 / 3.6);
-  const cy = 1.78;
+  const ASPECT = 2536 / 2477;
+  const PW = Math.min(2.42, (w.room - 0.3) * 2);
+  const PH = PW * ASPECT;
+  const cy = 1.8;
   const yaw = Math.atan2(w.nx, w.nz);
-  const put = (mesh: THREE.Object3D, off: number, y: number) => {
+  const put = (mesh: THREE.Mesh, off: number, y: number) => {
     mesh.position.set(w.x + w.nx * off, y, w.z + w.nz * off);
     mesh.rotation.y = yaw;
+    mesh.raycast = () => {};
     scene.add(mesh);
   };
-  const TW = 2400;
-  const TH = Math.round(TW * (PH / PW));
-  const tex = canvasTexture((g, cw, ch) => {
-    g.fillStyle = "#f7f1e6";
-    g.fillRect(0, 0, cw, ch);
-    g.textAlign = "left";
-    g.textBaseline = "alphabetic";
-    g.fillStyle = "#e07a28";
-    g.fillRect(70, 62, 110, 11);
-    g.fillStyle = "#2a1e16";
-    g.font = "600 150px Teko, sans-serif";
-    g.fillText("TODAY'S STARS", 64, 196);
-    g.font = "500 32px Montserrat, sans-serif";
-    g.fillStyle = "#6d5c4e";
-    g.fillText("Keepers of today and the recent past who could one day join the Hall.", 70, 250);
-    g.textAlign = "right";
-    g.fillStyle = "#c4551a";
-    g.font = "600 34px Montserrat, sans-serif";
-    g.fillText("Select the wall to meet them", cw - 70, 196);
-    // Grid: 7 x 3 frames, 18 keepers then 3 open frames.
-    const cols = 7;
-    const gx = 64;
-    const gy = 290;
-    const gap = 22;
-    const tw = (cw - gx * 2 - gap * (cols - 1)) / cols;
-    const th = (ch - gy - 50 - gap * 2) / 3;
-    for (let i = 0; i < 21; i++) {
-      const x = gx + (i % cols) * (tw + gap);
-      const y = gy + Math.floor(i / cols) * (th + gap);
-      const s = STARS[i];
-      if (!s) {
-        g.setLineDash([18, 12]);
-        g.strokeStyle = "#a8957a";
-        g.lineWidth = 5;
-        g.strokeRect(x + 4, y + 4, tw - 8, th - 8);
-        g.setLineDash([]);
-        g.textAlign = "center";
-        g.fillStyle = "#a8957a";
-        g.font = "600 64px Teko, sans-serif";
-        g.fillText("WHO'S", x + tw / 2, y + th / 2 - 4);
-        g.fillText("NEXT?", x + tw / 2, y + th / 2 + 58);
-        continue;
-      }
-      g.fillStyle = "#2a1e16";
-      g.fillRect(x, y, tw, th);
-      g.fillStyle = "#fbf6ec";
-      g.fillRect(x + 8, y + 8, tw - 16, th - 16);
-      // Monogram disc.
-      const r = th * 0.22;
-      const mx = x + tw / 2;
-      const my = y + 22 + r;
-      g.fillStyle = i % 3 === 0 ? "#e07a28" : i % 3 === 1 ? "#c4551a" : "#3a3129";
-      g.beginPath();
-      g.arc(mx, my, r, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = "#f7f1e6";
-      g.textAlign = "center";
-      g.font = "600 " + Math.round(r * 1.15) + "px Teko, sans-serif";
-      g.fillText(initials(s.name), mx, my + r * 0.4);
-      // Name, up to two lines.
-      g.fillStyle = "#2a1e16";
-      g.font = "600 46px Teko, sans-serif";
-      const words = s.name.split(" ");
-      let l1 = s.name;
-      let l2 = "";
-      if (g.measureText(s.name).width > tw - 28) {
-        l1 = words[0];
-        l2 = words.slice(1).join(" ");
-      }
-      const ny = my + r + 52;
-      g.fillText(l1.toUpperCase(), mx, ny);
-      if (l2) g.fillText(l2.toUpperCase(), mx, ny + 42);
-      g.fillStyle = "#c4551a";
-      g.font = "600 24px Montserrat, sans-serif";
-      g.fillText(s.country.toUpperCase(), mx, y + th - 26);
-    }
-    g.strokeStyle = "#2a1e16";
-    g.lineWidth = 8;
-    g.strokeRect(4, 4, cw - 8, ch - 8);
-  }, TW, TH);
-  tex.anisotropy = 8;
-  garbage.maps.add(tex);
   const shadowTex = softShadowTexture();
   garbage.maps.add(shadowTex);
   const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW + 0.4, PH + 0.4)), trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })));
   put(sh, 0.015, cy - 0.05);
   const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(PW + 0.06, PH + 0.06, 0.04)), trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 })));
   put(back, 0.035, cy);
-  const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW, PH)), trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+  const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7f1e6 }));
+  const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW, PH)), mat);
   put(panel, 0.058, cy);
-  panel.userData.exhibit = "stars";
-  back.userData.exhibit = "stars";
-  pickables.push(panel, back);
+  new THREE.TextureLoader().load(ART + "stars/todays-stars-wall.jpg", (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    mat.map = tex;
+    mat.color.set(0xffffff);
+    mat.needsUpdate = true;
+    garbage.maps.add(tex);
+  });
+  void pickables;
   return { x: w.x + w.nx * 0.06, z: w.z + w.nz * 0.06, nx: w.nx, nz: w.nz };
 }
 

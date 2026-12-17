@@ -2,10 +2,11 @@
   "title": "Champions & Their Keepers — winners of major women's tournaments and the goalkeeper in the final",
   "asOf": "2026-12-16",
   "notes": [
-    "goalkeeper = the goalkeeper who started the final (or gold medal match) for the winning side. No winning goalkeeper was substituted in any listed final.",
+    "goalkeeper = the goalkeeper who started the final (or gold medal match) for the winning side. For two-legged finals (UEFA Women's Cup 2003–2009), the same winning goalkeeper started both legs. Exceptions where the starting goalkeeper was later substituted: UWCL 2008 (Rottenberg, 2nd leg, half-time) and UWCL 2009 (Längert, 2nd leg, 77').",
     "finalNote gives the score from the winner's perspective.",
     "inHall is true when the goalkeeper is in /workspace/gkhof/gkhof/src/data/inductees.json (read-only).",
-    "Copa América Femenina was not included: line-ups for its older finals could not be verified cleanly in the time available."
+    "Copa América Femenina was not included: line-ups for its older finals could not be verified cleanly in the time available.",
+    "U.S. column: 'league' marks WUSA / WPS / NWSL per row. 2020 NWSL: no Championship (COVID-19)."
   ],
   "tournaments": [
     {
@@ -316,8 +317,116 @@
     },
     {
       "id": "uwcl",
-      "name": "UEFA Women's Champions League (2011–2026)",
+      "name": "UEFA Women's Champions League (incl. UEFA Women's Cup, 2002–2026)",
       "entries": [
+        {
+          "year": 2002,
+          "season": "2001–02",
+          "winner": "1. FFC Frankfurt",
+          "winnerCode": "FFM",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Marleen Wissink",
+          "finalNote": "2–0 vs Umeå",
+          "note": "UEFA Women's Cup; single-leg final",
+          "source": "https://en.wikipedia.org/wiki/2002_UEFA_Women%27s_Cup_final",
+          "inHall": true
+        },
+        {
+          "year": 2003,
+          "season": "2002–03",
+          "winner": "Umeå IK",
+          "winnerCode": "UMEA",
+          "clubCountryCode": "SWE",
+          "goalkeeper": "Sofia Lundgren",
+          "finalNote": "4–1 vs Fortuna Hjørring (1st leg), 3–0 vs Fortuna Hjørring (2nd leg); 7–1 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Lundgren started both legs",
+          "source": "https://en.wikipedia.org/wiki/2003_UEFA_Women%27s_Cup_final",
+          "inHall": false
+        },
+        {
+          "year": 2004,
+          "season": "2003–04",
+          "winner": "Umeå IK",
+          "winnerCode": "UMEA",
+          "clubCountryCode": "SWE",
+          "goalkeeper": "Sofia Lundgren",
+          "finalNote": "3–0 vs 1. FFC Frankfurt (1st leg), 5–0 vs 1. FFC Frankfurt (2nd leg); 8–0 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Lundgren started both legs",
+          "source": "https://en.wikipedia.org/wiki/2004_UEFA_Women%27s_Cup_final",
+          "inHall": false
+        },
+        {
+          "year": 2005,
+          "season": "2004–05",
+          "winner": "Turbine Potsdam",
+          "winnerCode": "POT",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Nadine Angerer",
+          "finalNote": "2–0 vs Djurgården (1st leg), 3–1 vs Djurgården (2nd leg); 5–1 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Angerer started both legs",
+          "source": "https://en.wikipedia.org/wiki/2005_UEFA_Women%27s_Cup_final",
+          "inHall": true
+        },
+        {
+          "year": 2006,
+          "season": "2005–06",
+          "winner": "1. FFC Frankfurt",
+          "winnerCode": "FFM",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Ursula Holl",
+          "finalNote": "4–0 vs Turbine Potsdam (1st leg), 3–2 vs Turbine Potsdam (2nd leg); 7–2 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Holl started both legs",
+          "source": "https://en.wikipedia.org/wiki/2006_UEFA_Women%27s_Cup_final",
+          "inHall": true
+        },
+        {
+          "year": 2007,
+          "season": "2006–07",
+          "winner": "Arsenal",
+          "winnerCode": "ARS",
+          "clubCountryCode": "ENG",
+          "goalkeeper": "Emma Byrne",
+          "finalNote": "1–0 vs Umeå IK (1st leg), 0–0 vs Umeå IK (2nd leg); 1–0 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Byrne started both legs",
+          "source": "https://en.wikipedia.org/wiki/2007_UEFA_Women%27s_Cup_final",
+          "inHall": true
+        },
+        {
+          "year": 2008,
+          "season": "2007–08",
+          "winner": "1. FFC Frankfurt",
+          "winnerCode": "FFM",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Silke Rottenberg",
+          "finalNote": "1–1 vs Umeå IK (1st leg), 3–2 vs Umeå IK (2nd leg); 4–3 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Rottenberg started both legs and was replaced by Stephanie Ullrich at half-time of the 2nd leg",
+          "source": "https://en.wikipedia.org/wiki/2008_UEFA_Women%27s_Cup_final",
+          "inHall": true
+        },
+        {
+          "year": 2009,
+          "season": "2008–09",
+          "winner": "FCR 2001 Duisburg",
+          "winnerCode": "DUI",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Kathrin Längert",
+          "finalNote": "6–0 vs Zvezda Perm (1st leg), 1–1 vs Zvezda Perm (2nd leg); 7–1 agg.",
+          "note": "UEFA Women's Cup; two-legged final; Längert started both legs and was replaced by Christina Bellinghoven in the 77th minute of the 2nd leg",
+          "source": "https://en.wikipedia.org/wiki/2009_UEFA_Women%27s_Cup_final",
+          "inHall": false
+        },
+        {
+          "year": 2010,
+          "season": "2009–10",
+          "winner": "Turbine Potsdam",
+          "winnerCode": "POT",
+          "clubCountryCode": "GER",
+          "goalkeeper": "Anna Felicitas Sarholz",
+          "finalNote": "0–0 (a.e.t., 7–6 pens) vs Lyon",
+          "note": "First final under the UEFA Women's Champions League name; single-leg final",
+          "source": "https://en.wikipedia.org/wiki/2010_UEFA_Women%27s_Champions_League_final",
+          "inHall": false
+        },
         {
           "year": 2011,
           "season": "2010–11",
@@ -493,6 +602,241 @@
           "finalNote": "4–0 vs OL Lyonnes",
           "inHall": false,
           "source": "https://en.wikipedia.org/wiki/2026_UEFA_Women%27s_Champions_League_final"
+        }
+      ]
+    },
+    {
+      "id": "uscl",
+      "name": "U.S. Pro League Champions: WUSA (2001–03), WPS (2009–11), NWSL (2013–26)",
+      "note": "No NWSL Championship was played in 2020 because of the COVID-19 pandemic (the 2020 NWSL Challenge Cup and Fall Series were held instead). WUSA folded after 2003; WPS folded after 2011.",
+      "entries": [
+        {
+          "year": 2001,
+          "league": "WUSA",
+          "winner": "Bay Area CyberRays",
+          "winnerCode": "BAC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "LaKeysia Beene",
+          "finalNote": "3–3 (a.e.t., 4–2 pens) vs Atlanta Beat",
+          "note": "WUSA Founders Cup",
+          "source": "https://en.wikipedia.org/wiki/2001_WUSA_Founders_Cup",
+          "inHall": false
+        },
+        {
+          "year": 2002,
+          "league": "WUSA",
+          "winner": "Carolina Courage",
+          "winnerCode": "CAR",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Kristin Luckenbill",
+          "finalNote": "3–2 vs Washington Freedom",
+          "note": "WUSA Founders Cup",
+          "source": "https://web.archive.org/web/2002id_/http://www.wusa.com/games/08242002_wascar/",
+          "inHall": false
+        },
+        {
+          "year": 2003,
+          "league": "WUSA",
+          "winner": "Washington Freedom",
+          "winnerCode": "WAS",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Siri Mullinix",
+          "finalNote": "2–1 (a.e.t.) vs Atlanta Beat",
+          "note": "WUSA Founders Cup",
+          "source": "https://en.wikipedia.org/wiki/2003_WUSA_Founders_Cup",
+          "inHall": false
+        },
+        {
+          "year": 2009,
+          "league": "WPS",
+          "winner": "Sky Blue FC",
+          "winnerCode": "SBFC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Jenni Branam",
+          "finalNote": "1–0 vs Los Angeles Sol",
+          "note": "WPS Championship",
+          "source": "https://bleacherreport.com/articles/241208-sky-blue-fc-upsets-sol-to-claim-2009-wps-championship",
+          "inHall": false
+        },
+        {
+          "year": 2010,
+          "league": "WPS",
+          "winner": "FC Gold Pride",
+          "winnerCode": "FCGP",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Nicole Barnhart",
+          "finalNote": "4–0 vs Philadelphia Independence",
+          "note": "WPS Championship",
+          "source": "https://en.wikipedia.org/wiki/2010_Women%27s_Professional_Soccer_season",
+          "inHall": false
+        },
+        {
+          "year": 2011,
+          "league": "WPS",
+          "winner": "Western New York Flash",
+          "winnerCode": "WNY",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Ashlyn Harris",
+          "finalNote": "1–1 (a.e.t., 5–4 pens) vs Philadelphia Independence",
+          "note": "WPS Championship",
+          "source": "https://goheels.com/news/2011/8/27/205488638",
+          "inHall": false
+        },
+        {
+          "year": 2013,
+          "league": "NWSL",
+          "winner": "Portland Thorns FC",
+          "winnerCode": "POR",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Karina LeBlanc",
+          "finalNote": "2–0 vs Western New York Flash",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2013_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2014,
+          "league": "NWSL",
+          "winner": "FC Kansas City",
+          "winnerCode": "FCKC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Nicole Barnhart",
+          "finalNote": "2–1 vs Seattle Reign FC",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2014_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2015,
+          "league": "NWSL",
+          "winner": "FC Kansas City",
+          "winnerCode": "FCKC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Nicole Barnhart",
+          "finalNote": "1–0 vs Seattle Reign FC",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2015_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2016,
+          "league": "NWSL",
+          "winner": "Western New York Flash",
+          "winnerCode": "WNY",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Sabrina D'Angelo",
+          "finalNote": "2–2 (a.e.t., 3–2 pens) vs Washington Spirit",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2016_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2017,
+          "league": "NWSL",
+          "winner": "Portland Thorns FC",
+          "winnerCode": "POR",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Adrianna Franch",
+          "finalNote": "1–0 vs North Carolina Courage",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2017_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2018,
+          "league": "NWSL",
+          "winner": "North Carolina Courage",
+          "winnerCode": "NCC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Katelyn Rowland",
+          "finalNote": "3–0 vs Portland Thorns FC",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2018_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2019,
+          "league": "NWSL",
+          "winner": "North Carolina Courage",
+          "winnerCode": "NCC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Stephanie Labbé",
+          "finalNote": "4–0 vs Chicago Red Stars",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2019_NWSL_Championship",
+          "inHall": true
+        },
+        {
+          "year": 2021,
+          "league": "NWSL",
+          "winner": "Washington Spirit",
+          "winnerCode": "WAS",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Aubrey Bledsoe",
+          "finalNote": "2–1 (a.e.t.) vs Chicago Red Stars",
+          "note": "NWSL Championship; Bledsoe later known as Aubrey Kingsbury",
+          "source": "https://en.wikipedia.org/wiki/2021_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2022,
+          "league": "NWSL",
+          "winner": "Portland Thorns FC",
+          "winnerCode": "POR",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Bella Bixby",
+          "finalNote": "2–0 vs Kansas City Current",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2022_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2023,
+          "league": "NWSL",
+          "winner": "NJ/NY Gotham FC",
+          "winnerCode": "NJNY",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Mandy Haught",
+          "finalNote": "2–1 vs OL Reign",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2023_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2024,
+          "league": "NWSL",
+          "winner": "Orlando Pride",
+          "winnerCode": "ORL",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Anna Moorhouse",
+          "finalNote": "1–0 vs Washington Spirit",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2024_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2025,
+          "league": "NWSL",
+          "winner": "Gotham FC",
+          "winnerCode": "GFC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Ann-Katrin Berger",
+          "finalNote": "1–0 vs Washington Spirit",
+          "note": "NWSL Championship",
+          "source": "https://en.wikipedia.org/wiki/2025_NWSL_Championship",
+          "inHall": false
+        },
+        {
+          "year": 2026,
+          "league": "NWSL",
+          "winner": "Kansas City Current",
+          "winnerCode": "KCC",
+          "clubCountryCode": "USA",
+          "goalkeeper": "Lorena",
+          "finalNote": "2–1 vs Washington Spirit",
+          "note": "NWSL Championship; played 21 November 2026",
+          "source": "https://en.wikipedia.org/wiki/2026_NWSL_Championship",
+          "inHall": false
         }
       ]
     }

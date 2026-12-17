@@ -390,18 +390,14 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
     const sh = new THREE.Group();
     sh.position.set(sx * (chest * 0.8 + armR * 0.1), shoulderY - hipY - H * 0.012, 0);
     torso.add(sh);
-    const shoulderBall = new THREE.Mesh(sphere(geo), topM);
-    shoulderBall.scale.set(armR * 1.0, armR * 0.95, armR * 1.0);
-    sh.add(shoulderBall);
-    limb(sh, geo, topM, armR * 1.12, armR * 0.98, upperArm);
+    // Shoulder: the sleeve's own rounded cap at the pivot, flush with the limb radius.
+    limb(sh, geo, topM, armR, armR * 0.94, upperArm);
     const el = new THREE.Group();
     el.position.y = -upperArm;
     sh.add(el);
-    const elbowBall = new THREE.Mesh(sphere(geo), topM);
-    elbowBall.scale.setScalar(armR * 1.0);
-    el.add(elbowBall);
-    // Sleeve covers most of the forearm; a little skin at the wrist.
-    limb(el, geo, topM, armR * 0.98, armR * 0.82, foreArm * 0.78);
+    // Elbow: the forearm sleeve starts at exactly the upper sleeve's end radius,
+    // so the two rounded caps overlap flush with no protruding ball.
+    limb(el, geo, topM, armR * 0.94, armR * 0.8, foreArm * 0.78);
     const wrist = new THREE.Mesh(geo.get("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 10)), skinM);
     wrist.scale.set(armR * 0.7, foreArm * 0.25, armR * 0.7);
     wrist.position.y = -foreArm * 0.86;
@@ -454,11 +450,11 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
     hp.position.set(sx * hipW * 0.52, hipY - H * 0.01, 0);
     body.add(hp);
     const legMat = skirt ? skinM : botM;
-    limb(hp, geo, skirt ? skinM : botM, legR * 1.05, legR * 0.86, thigh);
+    limb(hp, geo, legMat, legR * 1.02, legR * 0.85, thigh);
     const kn = new THREE.Group();
     kn.position.y = -thigh;
     hp.add(kn);
-    limb(kn, geo, legMat, legR * 0.84, legR * 0.66, shin - H * 0.01);
+    limb(kn, geo, legMat, legR * 0.85, legR * 0.66, shin - H * 0.01);
     if (skirt) {
       // socks
       const sock = new THREE.Mesh(geo.get("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 10)), mat(0xefe4cf));
