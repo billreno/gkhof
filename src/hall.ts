@@ -1366,6 +1366,26 @@ function sealBranchCorners(
   pushQuad(floor, floorIdx, at(back.left, 0.0008), at(back.right, 0.0008), at(mouth.right, 0.0008), at(mouth.left, 0.004));
 }
 
+/** If a main-hall segment on one side straddles a branch jamb, return the part of it
+ *  outside the mouth (endpoints plus the midpoint s of that part); otherwise null. */
+function outsideMouth(side: 1 | -1, a: Ring, b: Ring): [Pt, Pt, number] | null {
+  for (const br of FUTURE_BRANCHES) {
+    if (br.side !== side) continue;
+    for (const edge of [br.s - br.mouth, br.s + br.mouth]) {
+      const aIn = Math.abs(a.s - br.s) < br.mouth;
+      const bIn = Math.abs(b.s - br.s) < br.mouth;
+      if (aIn === bIn) continue;
+      if (edge < Math.min(a.s, b.s) - 1e-6 || edge > Math.max(a.s, b.s) + 1e-6) continue;
+      const t = (edge - a.s) / (b.s - a.s);
+      const pa = side === 1 ? a.left : a.right;
+      const pb = side === 1 ? b.left : b.right;
+      const pj = { x: pa.x + (pb.x - pa.x) * t, z: pa.z + (pb.z - pa.z) * t };
+      return aIn ? [pj, pb, (edge + b.s) / 2] : [pa, pj, (a.s + edge) / 2];
+    }
+  }
+  return null;
+}
+
 function addRibbon(
   rings: Ring[],
   floor: number[],
@@ -1392,9 +1412,21 @@ function addRibbon(
       band(wall, wallIdx, base, baseIdx, a.left, b.left);
       paint?.(1, mid);
     }
-    if (!openR && !(capEnds && mid < GLASS_END_S)) {
+    const straddle = capEnds && !openR ? outsideMouth(-1, a, b) : null;
+    if (!openR && !(capEnds && mid < GLASS_END_S) && !straddle) {
       band(wall, wallIdx, base, baseIdx, a.right, b.right);
       paint?.(-1, mid);
+    } else if (capEnds) {
+      // (Also when the midpoint sits exactly on the jamb, so the segment counts as closed.)
+      // The cove mouth is cut on ring boundaries, which do not fall on the jambs, so
+      // the segment straddling a jamb used to be drawn whole and ran ~0.2 m past the
+      // jamb into the opening. Seen from the cove that leftover read as a slate strip
+      // jutting out at the corner beside Today's Stars. Draw only the part outside the jamb.
+      const part = outsideMouth(-1, a, b);
+      if (part) {
+        band(wall, wallIdx, base, baseIdx, part[0], part[1]);
+        paint?.(-1, part[2]);
+      }
     }
   }
   const first = rings[0];
