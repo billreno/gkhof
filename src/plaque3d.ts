@@ -194,7 +194,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
  */
 export async function loadCutoutTexture(url: string, anisotropy = 8): Promise<THREE.CanvasTexture> {
   const [img, mask] = await Promise.all([loadImage(url), cutoutMask()]);
-  const S = 2; // supersample a little so the edge of the mask stays crisp up close
+  const S = 1; // native card resolution (same texel density as the original card art)
   const cv = document.createElement("canvas");
   cv.width = CUT_PX_W * S;
   cv.height = CUT_PX_H * S;
@@ -396,7 +396,7 @@ export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: numb
 export function emptySlotMaterial(trackMat: TrackMat): THREE.MeshBasicMaterial {
   const mat = trackMat(cutoutCardMaterial());
   void cutoutMask().then((mask) => {
-    const S = 2;
+    const S = 1;
     const W = CUT_PX_W * S;
     const H = CUT_PX_H * S;
     const cv = document.createElement("canvas");
