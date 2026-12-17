@@ -3,8 +3,10 @@ import * as THREE from "three";
 /**
  * Portrait thread: one continuous, sleek, flat charcoal / espresso-black architectural
  * museum band running along the gallery wall BEHIND every inductee portrait, from just
- * before the first Pioneer (1990) on the left wall, through the Golden Gloves alcove,
- * along the 2000s portraits, and on around the rotunda wall behind the 2010s/2020s
+ * before the first Pioneer (1990) on the left wall, stopping with a square-cut end just
+ * before the Golden Gloves alcove (after the last 1990s portrait) and resuming with a
+ * square-cut end just after the alcove (before the first 2000s portrait), so the alcove
+ * and its sunburst arch stay clear; then along the 2000s portraits, and on around the rotunda wall behind the 2010s/2020s
  * portraits to the empty 2026 frame. A razor-thin brushed-brass hairline is inset just
  * below its top edge. The wave is a gentle, low-amplitude curve.
  *
@@ -29,6 +31,13 @@ const CARD_Y_ROTUNDA = 1.8;
 
 /** Start a little before the first Pioneer card (s = 8.0) and past the Museum Shop opening (ends s 5.46). */
 const START_S = 6.9;
+/**
+ * Gap across the Golden Gloves alcove: the band ends just past the right edge of the
+ * 1999 plaque (s 26.9 + 0.75) at the mural's left edge, and resumes just past the
+ * mural's right edge, before the "2000" letters (s ~35.7) and the 2000 plaque.
+ */
+const ALCOVE_STOP_S = 27.8;
+const ALCOVE_RESUME_S = 35.5;
 
 /** Thin slab depths (front faces), metres proud of the wall. */
 const BAND_BACK = 0.0166;
@@ -117,7 +126,7 @@ function segNormal(rings: number[], k: number): Pt {
 }
 
 /** Build the full thread path (corridor left wall -> jamb -> rotunda wall). */
-function buildPath(): PathPt[] {
+function buildPath(): PathPt[][] {
   const rings = ringList();
   const out: { p: Pt; n: Pt; base: number }[] = [];
 
@@ -138,24 +147,37 @@ function buildPath(): PathPt[] {
     }
     out.push({ p: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, n, base: CARD_Y_HALL });
   };
+  const pushAt = (s: number) => {
+    let k = 0;
+    while (k < rings.length - 2 && rings[k + 1] < s) k++;
+    pushCorridor(k, (s - rings[k]) / (rings[k + 1] - rings[k]));
+  };
   // dense samples inside each segment (the wave needs smooth vertical resolution)
   const SUB = 6;
+  let gapDone = false;
+  let resumeIdx = -1;
   for (let k = k0; k < rings.length - 1; k++) {
     for (let j = 0; j < SUB; j++) {
       const t = j / SUB;
       const s = rings[k] + (rings[k + 1] - rings[k]) * t;
       if (s < START_S - 1e-9) continue;
       if (s > ROT_S + 1e-9) break;
+      if (s > ALCOVE_STOP_S + 1e-9 && s < ALCOVE_RESUME_S - 1e-9) {
+        if (!gapDone) {
+          // square-cut end just before the alcove, then restart just after it
+          pushAt(ALCOVE_STOP_S);
+          resumeIdx = out.length;
+          pushAt(ALCOVE_RESUME_S);
+          gapDone = true;
+        }
+        continue;
+      }
       pushCorridor(k, t);
     }
     if (rings[k + 1] > ROT_S) break;
   }
   // exact end at ROT_S
-  {
-    let k = 0;
-    while (k < rings.length - 2 && rings[k + 1] < ROT_S) k++;
-    pushCorridor(k, (ROT_S - rings[k]) / (rings[k + 1] - rings[k]));
-  }
+  pushAt(ROT_S);
 
   // --- Rotunda frame ---
   const f = centerPath(ROT_S);
@@ -207,14 +229,18 @@ function buildPath(): PathPt[] {
     }
   }
 
-  // arc length
-  const path: PathPt[] = [];
-  let u = 0;
-  for (let i = 0; i < out.length; i++) {
-    if (i > 0) u += Math.hypot(out[i].p.x - out[i - 1].p.x, out[i].p.z - out[i - 1].p.z);
-    path.push({ ...out[i], u });
+  // arc length, split into the two runs either side of the Golden Gloves alcove
+  const paths: PathPt[][] = [];
+  for (const [a, b] of [[0, resumeIdx], [resumeIdx, out.length]] as const) {
+    const path: PathPt[] = [];
+    let u = 0;
+    for (let i = a; i < b; i++) {
+      if (i > a) u += Math.hypot(out[i].p.x - out[i - 1].p.x, out[i].p.z - out[i - 1].p.z);
+      path.push({ ...out[i], u });
+    }
+    paths.push(path);
   }
-  return path;
+  return paths;
 }
 
 function wave(u: number): number {
@@ -270,6 +296,30 @@ function slab(
     // bottom edge
     idx.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3);
   }
+  // Square-cut end caps at both ends of the run.
+  for (const st of [0, path.length - 1]) {
+    const a = st * 4;
+    idx.push(a, a + 2, a + 3, a, a + 3, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function mergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  for (const g of geos) {
+    const off = pos.length / 3;
+    pos.push(...Array.from(g.getAttribute("position").array as ArrayLike<number>));
+    col.push(...Array.from(g.getAttribute("color").array as ArrayLike<number>));
+    for (const v of Array.from(g.getIndex()!.array as ArrayLike<number>)) idx.push(v + off);
+    g.dispose();
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -281,19 +331,19 @@ function slab(
 export function placePortraitThread(scene: THREE.Scene): THREE.Group {
   const group = new THREE.Group();
   group.name = "portraitThread";
-  const path = buildPath();
+  const paths = buildPath();
   const mat = () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
   // Main flat charcoal / espresso-black band.
   const band = new THREE.Mesh(
-    slab(path, BAND_BACK, BAND_FRONT, BAND_H / 2, 0, new THREE.Color(CHARCOAL), new THREE.Color(CHARCOAL_EDGE)),
+    mergeGeometries(paths.map((path) => slab(path, BAND_BACK, BAND_FRONT, BAND_H / 2, 0, new THREE.Color(CHARCOAL), new THREE.Color(CHARCOAL_EDGE)))),
     mat(),
   );
   band.name = "portraitThreadBand";
   // Razor-thin brushed-brass hairline inset below the top edge.
   const brass = new THREE.Color(BRASS_HAIRLINE);
   const hairline = new THREE.Mesh(
-    slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, HAIRLINE_H / 2, BAND_H / 2 - HAIRLINE_INSET, brass, brass),
+    mergeGeometries(paths.map((path) => slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, HAIRLINE_H / 2, BAND_H / 2 - HAIRLINE_INSET, brass, brass))),
     mat(),
   );
   hairline.name = "portraitThreadHairline";
