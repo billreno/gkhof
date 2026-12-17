@@ -22,6 +22,58 @@ const CEILING = 3.68;
 const OFFSET = 0.012;
 const ART_URL = import.meta.env.BASE_URL + "art/gloves-backdrop.jpg";
 
+/**
+ * Billy asked to keep the black band on either side of the Golden Gloves arch but
+ * drop the white year labels (1990, 2000, 2010, 2020, 2025) printed on it and the
+ * orange dots under it. Both the band and the wall below it are flat colours in
+ * art/gloves-backdrop.jpg (4096x1409), so the labels/dots are painted out with the
+ * surrounding flat colour at load time; the band and its brass edge trim stay intact.
+ * Rectangles are [x, y, w, h] in source-image pixels.
+ */
+const BAND_INK = "#1e1915";
+const WALL_INK = "#f5f1e6";
+const YEAR_RECTS: [number, number, number, number][] = [
+  [262, 914, 198, 90], // 1990
+  [879, 914, 215, 90], // 2000
+  [3079, 914, 199, 90], // 2010
+  [3424, 914, 213, 90], // 2020
+  [3768, 914, 214, 90], // 2025
+];
+const DOT_RECTS: [number, number, number, number][] = [
+  [344, 1070, 38, 38],
+  [968, 1070, 39, 38],
+  [3160, 1081, 38, 38],
+  [3512, 1081, 39, 38],
+  [3856, 1081, 39, 38],
+];
+
+function cleanBand(tex: THREE.Texture): THREE.Texture {
+  const img = tex.image as HTMLImageElement | undefined;
+  if (!img || !img.width || !img.height) return tex;
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return tex;
+  ctx.drawImage(img, 0, 0);
+  // Art is authored at 4096x1409; scale rects if a different size is ever served.
+  const sx = img.width / 4096;
+  const sy = img.height / 1409;
+  const paint = (rects: [number, number, number, number][], color: string) => {
+    ctx.fillStyle = color;
+    for (const [x, y, w, h] of rects) ctx.fillRect(x * sx, y * sy, w * sx, h * sy);
+  };
+  paint(YEAR_RECTS, BAND_INK);
+  paint(DOT_RECTS, WALL_INK);
+  const out = new THREE.CanvasTexture(canvas);
+  out.colorSpace = tex.colorSpace;
+  out.anisotropy = tex.anisotropy;
+  out.wrapS = tex.wrapS;
+  out.wrapT = tex.wrapT;
+  tex.dispose();
+  return out;
+}
+
 type Pt = { x: number; z: number };
 
 function centerPath(s: number): Pt {
@@ -158,7 +210,7 @@ export function buildGlovesBackdrop(): THREE.Group {
     tex.anisotropy = 8;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
-    mat.map = tex;
+    mat.map = cleanBand(tex);
     mat.color.set(0xffffff);
     mat.needsUpdate = true;
   });
