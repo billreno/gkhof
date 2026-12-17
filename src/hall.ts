@@ -3815,7 +3815,139 @@ function placeGlassWall(
     [0x2fd0c4, 0xff5fa2, 0x9be22d],
   ];
   const cone = flat(0xf08a2a);
-  const bag = flat(0x2b2f3a);
+  // Classic truncated-icosahedron soccer ball: 12 black pentagons, 20 white hexagons, dark seams.
+  const soccerTex = (() => {
+    const G = (1 + Math.sqrt(5)) / 2;
+    const dirs: THREE.Vector3[] = [];
+    const pent = new Set<number>();
+    const perms = (a: number[]) => [
+      [a[0], a[1], a[2]],
+      [a[1], a[2], a[0]],
+      [a[2], a[0], a[1]],
+    ];
+    const push = (v: number[], isPent: boolean) => {
+      for (const p of perms(v)) {
+        const sx = p[0] === 0 ? [1] : [1, -1];
+        const sy = p[1] === 0 ? [1] : [1, -1];
+        const sz = p[2] === 0 ? [1] : [1, -1];
+        for (const a of sx) for (const b of sy) for (const c of sz) {
+          const d = new THREE.Vector3(a * p[0], b * p[1], c * p[2]).normalize();
+          if (!dirs.some((e) => e.distanceTo(d) < 1e-4)) {
+            if (isPent) pent.add(dirs.length);
+            dirs.push(d);
+          }
+        }
+      }
+    };
+    push([0, 1, G], true); // icosahedron vertices -> pentagon centres
+    push([1, 1, 1], false);
+    push([0, 1 / G, G], false);
+    const W = 512;
+    const H = 256;
+    const tex = canvasTexture(
+      (g) => {
+        const img = g.createImageData(W, H);
+        const v = new THREE.Vector3();
+        for (let y = 0; y < H; y++) {
+          const th = ((y + 0.5) / H) * Math.PI;
+          for (let x = 0; x < W; x++) {
+            const ph = ((x + 0.5) / W) * Math.PI * 2;
+            v.set(-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th));
+            let b1 = -2;
+            let b2 = -2;
+            let bi = 0;
+            for (let i = 0; i < dirs.length; i++) {
+              const d = dirs[i].dot(v);
+              if (d > b1) {
+                b2 = b1;
+                b1 = d;
+                bi = i;
+              } else if (d > b2) b2 = d;
+            }
+            const seam = b1 - b2 < 0.018;
+            let col: [number, number, number];
+            if (seam) col = [58, 58, 58];
+            else if (pent.has(bi)) col = [34, 34, 36];
+            else col = [250, 249, 244];
+            const k = (y * W + x) * 4;
+            img.data[k] = col[0];
+            img.data[k + 1] = col[1];
+            img.data[k + 2] = col[2];
+            img.data[k + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+      },
+      W,
+      H,
+    );
+    tex.anisotropy = 4;
+    garbage.maps.add(tex);
+    return tex;
+  })();
+  const soccerMat = trackMat(new THREE.MeshStandardMaterial({ map: soccerTex, roughness: 0.55, metalness: 0 }));
+  const pileShadowTex = softShadowTexture();
+  garbage.maps.add(pileShadowTex);
+  const pileShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({ map: pileShadowTex, transparent: true, depthWrite: false, opacity: 0.85 }),
+  );
+  const groundY = -0.01;
+  const pileOfBalls = (cx: number, cz: number, seed: number) => {
+    const R = 0.25;
+    const d = R * 2.0;
+    const rot = seed * 0.7 + 0.35;
+    const shadow = (x: number, z: number, w: number, o = 1) => {
+      const m = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, w)), pileShadowMat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = seed;
+      m.position.set(x, groundY + 0.003 * o, z);
+      pitch.add(m);
+    };
+    shadow(cx, cz, R * 8.2);
+    let n = 0;
+    const ball = (x: number, y: number, z: number) => {
+      const b = add(new THREE.SphereGeometry(R, 28, 20), soccerMat, x, y, z, pitch);
+      n++;
+      b.rotation.set(n * 1.37 + seed * 2.1, n * 2.29 + seed, n * 0.83 + seed * 0.5);
+      return b;
+    };
+    const base = groundY + R * 0.97;
+    // Bottom layer: centre ball + ring of six.
+    ball(cx, base, cz);
+    for (let i = 0; i < 6; i++) {
+      const a = rot + (i * Math.PI) / 3;
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      ball(x, base, z);
+      shadow(x, z, R * 3.0, 2);
+    }
+    // Middle layer: three balls resting in the pockets between the centre and two neighbours.
+    const up = d * Math.sqrt(2 / 3);
+    const mid: [number, number][] = [];
+    for (let k = 0; k < 3; k++) {
+      const a = rot + ((2 * k + 0.5) * Math.PI) / 3;
+      const rr = d / Math.sqrt(3);
+      const x = cx + Math.cos(a) * rr;
+      const z = cz + Math.sin(a) * rr;
+      mid.push([x, z]);
+      ball(x, base + up, z);
+    }
+    // Top ball.
+    const tx = (mid[0][0] + mid[1][0] + mid[2][0]) / 3;
+    const tz = (mid[0][1] + mid[1][1] + mid[2][1]) / 3;
+    ball(tx, base + 2 * up, tz);
+    // A couple of loose balls rolled off beside the pile.
+    for (const [ang, dist] of [
+      [rot + 2.2, d * 2.35],
+      [rot - 1.1, d * 2.55],
+    ]) {
+      const x = cx + Math.cos(ang) * dist;
+      const z = cz + Math.sin(ang) * dist;
+      ball(x, base, z);
+      shadow(x, z, R * 3.0, 2);
+    }
+  };
+
   const ballMat = flat(0xfbfaf5);
   const ballSpot = flat(0x2a2a2a);
 
@@ -3851,13 +3983,9 @@ function placeGlassWall(
       const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 2.3, 0.2, fieldZ + dz, pitch);
       void cn;
     }
-    add(new THREE.CylinderGeometry(0.42, 0.36, 0.5, 10), bag, gx + inward * 9.8, 0.25, fieldZ + 0.3, pitch);
-    for (const [bx, bz] of [
-      [-0.12, 0.05],
-      [0.14, -0.08],
-      [0.02, 0.16],
-    ])
-      add(new THREE.SphereGeometry(0.17, 8, 6), ballMat, gx + inward * 9.8 + bx, 0.55, fieldZ + 0.3 + bz, pitch);
+    // Pile of classic black-and-white soccer balls on the grass beside the coaches
+    // (replaces the old ball bag / basket).
+    pileOfBalls(gx + inward * 9.8, fieldZ + 0.3, gi);
     const ball = add(new THREE.SphereGeometry(0.24, 10, 8), ballMat, gx + inward * 8, 0.24, fieldZ, pitch);
     add(new THREE.SphereGeometry(0.08, 6, 5), ballSpot, 0, 0.2, 0.08, ball);
     groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3, lastN: -1 });
