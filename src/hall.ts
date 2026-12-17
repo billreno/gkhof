@@ -16,6 +16,7 @@ import { isStarsOpen } from "./stars";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
+import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
 import { buildEntranceBurstBall } from "./burstBall";
 import { buildCollegeBookPedestal } from "./collegeBookPedestal";
@@ -242,6 +243,7 @@ async function boot(
   }
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
   scene.add(adopt(buildScenicLandscape(), garbage));
+  scene.add(buildSideVolleyField());
   scene.add(adopt(buildEntranceBurstBall(), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
