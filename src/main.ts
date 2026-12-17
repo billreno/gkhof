@@ -171,7 +171,6 @@ function mountGlassDoorsGate(): void {
     '<div class="gate-rule"></div>' +
     '<p class="gate-sub">Step through the glass doors and walk the hall of the game\'s greatest goalkeepers.</p>' +
     '<button type="button" class="gate-enter">Enter the Hall</button>';
-  (gate.querySelector(".gate-doors") as HTMLElement).style.backgroundImage = "url(" + JSON.stringify(import.meta.env.BASE_URL + "art/entrance-wall.jpg") + ")";
   document.body.append(gate);
   const bar = mountRotateBar();
   const btn = gate.querySelector(".gate-enter") as HTMLButtonElement;

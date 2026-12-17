@@ -22,7 +22,7 @@ import * as THREE from "three";
 const HALF_W = 4.55; // lobby half width at s = 0
 const DOOR_W = 3.3; // doorway opening
 const DOOR_JAMB = 0.07; // outer frame jamb, centred on the opening edge
-const WALL_COLOR = 0xf6f1e6;
+const WALL_COLOR = 0xe3d5be; // lobby sandstone (hall.ts WALL_TONES.lobby)
 
 // ---- Design parameters ----
 export const BALL_RADIUS = 0.24; // 0.48 m diameter

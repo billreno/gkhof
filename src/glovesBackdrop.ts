@@ -95,7 +95,7 @@ export function buildGlovesBackdrop(): THREE.Group {
 
   // Starts as the wall colour so nothing flashes before the texture arrives.
   const mat = new THREE.MeshBasicMaterial({
-    color: 0xf6f1e6,
+    color: 0xcfd6c8,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,

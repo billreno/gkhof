@@ -1058,11 +1058,21 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .gate-doors {
   position: relative; width: min(78vw, 340px); aspect-ratio: 3 / 3.4; margin: 0 auto 22px;
   border: 10px solid #1d140e; border-bottom-width: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 2px #6b4a2e;
-  background: #f3ecdf center / cover no-repeat; overflow: hidden;
+  overflow: hidden;
+  /* Warm architectural view through the glass: cream ceiling, sandstone walls, a lit far wall
+     with a burnt-orange accent band, and a warm oak floor. No artwork. */
+  background:
+    linear-gradient(90deg, rgba(42, 30, 22, 0.18) 0%, rgba(42, 30, 22, 0) 22%, rgba(42, 30, 22, 0) 78%, rgba(42, 30, 22, 0.18) 100%),
+    linear-gradient(180deg, #f6f1e7 0%, #f1e8d8 18%, #e3d5be 19%, #e3d5be 62%, #c4965a 62.5%, #d2ae72 64%, #b88a5a 100%);
 }
-.gate-doors::before { /* the warm-lit hall seen through the glass */
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(255, 246, 228, 0.35), rgba(210, 96, 28, 0.12) 70%, rgba(42, 30, 22, 0.35));
+.gate-doors::before { /* far wall of the lobby with a burnt-orange accent band and soft light */
+  content: ""; position: absolute; left: 30%; right: 30%; top: 30%; bottom: 38%;
+  background: linear-gradient(180deg, #efe4d0 0%, #efe4d0 58%, #d2601c 58%, #d2601c 66%, #efe4d0 66%);
+  box-shadow: 0 0 0 1px rgba(42, 30, 22, 0.25), 0 0 40px 10px rgba(255, 232, 190, 0.55);
+}
+.gate-doors::after { /* warm glow over the floor */
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 230, 180, 0.45), rgba(255, 230, 180, 0) 70%);
 }
 .gate-pane { position: absolute; top: 0; bottom: 0; width: 50%; box-sizing: border-box; border: 5px solid #1d140e;
   background: linear-gradient(115deg, rgba(207, 224, 228, 0.28) 0%, rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.06) 54%, rgba(207, 224, 228, 0.22) 100%); }
