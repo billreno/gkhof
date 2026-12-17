@@ -199,11 +199,17 @@ export function buildSideVolleyField(): THREE.Group {
   // goals on the main training pitch (twice regulation: 14.64 m wide x 4.88 m tall
   // x 4.0 m deep, white posts, gridded soft net).
   const postM = flat(0xfbfaf5);
-  const GW = 7.32 * 2;
-  const GH = 2.44 * 2;
-  const GD = 2.0 * 2;
-  const GTOP = 0.85 * 2;
-  const POST_R = 0.06 * 1.6;
+  // The main training pitch group is scaled 1.15 and its goal sizes are divided by
+  // 1.15 so they end up 14.64 x 4.88 x 4.0 m in world units, while its keepers
+  // (scale 2.3) are enlarged by the same 1.15. This field is unscaled and its
+  // keepers are 2.3, so to read in the same proportion to the keepers (and sit
+  // cleanly inside the 6-yard box) the goals here use the main pitch's local sizes.
+  const GS = 1 / 1.15;
+  const GW = 7.32 * 2 * GS;
+  const GH = 2.44 * 2 * GS;
+  const GD = 2.0 * 2 * GS;
+  const GTOP = 0.85 * 2 * GS;
+  const POST_R = 0.06 * 1.6 * GS;
   const netTex = (() => {
     const cv = document.createElement("canvas");
     cv.width = 64;
@@ -432,7 +438,7 @@ export function buildSideVolleyField(): THREE.Group {
 
   // Four pairs spread across the field in a 2 x 2 layout; partners face each
   // other across the field depth (along z), ~18 m apart.
-  type Pair = { a: Keeper; b: Keeper; ball: THREE.Mesh; offset: number; period: number };
+  type Pair = { a: Keeper; b: Keeper; ball: THREE.Mesh; offset: number; period: number; launch: THREE.Vector3 | null };
   const pairs: Pair[] = [];
   const ballTex = soccerBallTexture();
   const ballM = new THREE.MeshBasicMaterial({ map: ballTex });
@@ -453,7 +459,7 @@ export function buildSideVolleyField(): THREE.Group {
     const b = makeKeeper(x + (i === 2 ? -0.5 : 0.3), zFar[i], i * 2 + 1, feet[i][1], new THREE.Vector3(0, 0, -1));
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), ballM);
     root.add(ball);
-    pairs.push({ a, b, ball, offset: offsets[i], period: periods[i] });
+    pairs.push({ a, b, ball, offset: offsets[i], period: periods[i], launch: null });
   }
 
   // ---- Animation ----
@@ -523,21 +529,28 @@ export function buildSideVolleyField(): THREE.Group {
     if (o.kickAmt > 0) {
       const kk = o.kick; // -1 backswing .. +1 follow-through
       // Kicking leg sweeps forward and across the body; hip opens outward.
-      kickLegThigh.rotation.x = lerp(kickLegThigh.rotation.x, 0.75 * Math.max(0, -kk) - 1.25 * Math.max(0, kk) - 0.15, o.kickAmt);
-      kickLegThigh.rotation.z = -f * lerp(0, 0.55 + 0.55 * Math.max(0, kk), o.kickAmt);
+      kickLegThigh.rotation.x = lerp(kickLegThigh.rotation.x, 0.75 * Math.max(0, -kk) - 0.3 * Math.max(0, kk) - 0.15, o.kickAmt);
+      // Side-volley: the kicking leg swings out sideways until it is roughly
+      // parallel to the ground at contact (the torso tips away, so the leg has to
+      // swing further relative to the body).
+      const swing = lerp(0.45, 0.76, smooth((kk + 1) / 1.6));
+      kickLegThigh.rotation.z = f * lerp(0, swing, o.kickAmt);
       kickLegThigh.rotation.y = f * 0.6 * o.kickAmt;
-      kickLegShin.rotation.x = lerp(kickLegShin.rotation.x, 0.9 * Math.max(0, -kk) + 0.15 + 0.1 * Math.max(0, kk), o.kickAmt);
+      kickLegShin.rotation.x = lerp(kickLegShin.rotation.x, 0.9 * Math.max(0, -kk) + 0.12, o.kickAmt);
+      kickLegShin.rotation.z = 0;
       // Plant foot firm, slightly flexed.
       plantThigh.rotation.x = lerp(plantThigh.rotation.x, 0.08, o.kickAmt);
       plantShin.rotation.x = lerp(plantShin.rotation.x, 0.18, o.kickAmt);
-      plantThigh.rotation.z = f * 0.08 * o.kickAmt;
+      // Keep the planted leg pointing down to the ground while the torso tips away.
+      plantThigh.rotation.z = lerp(plantThigh.rotation.z, -f * (1.0 * o.lean - 0.06), o.kickAmt);
     }
 
     // Body: forward lean a little when setting, lateral lean away from the kicking side.
     k.body.rotation.x = 0.18 * o.set + 0.12 * o.kickAmt + 0.1 * o.hold * 0;
     // rotation.z > 0 tilts the top toward local -x (keeper's left). Lean away from
     // the kicking foot: right-footed (f=+1) leans to the left => positive z.
-    k.body.rotation.z = f * 0.52 * o.lean + 0.0 * t;
+    // Side-volley: tip the torso well over, away from the ball.
+    k.body.rotation.z = f * 1.0 * o.lean + 0.0 * t;
     k.body.rotation.y = -f * 0.25 * o.kickAmt;
     k.hips.rotation.y = -f * 0.2 * o.kickAmt;
 
@@ -650,9 +663,18 @@ export function buildSideVolleyField(): THREE.Group {
       // Ball
       const ball = p.ball;
       const f = server.foot;
-      // release point: kicking side of the server, around hip height, slightly ahead
-      const rel = tmpA.copy(server.home).addScaledVector(server.dir, 1.7 + 0.45).addScaledVector(server.side, f * 0.42);
-      rel.y = 0.78;
+      // Contact point: right at the server's raised kicking foot (side-volley, leg
+      // swung up parallel to the ground). Captured at the contact instant and kept
+      // as the launch point for the flight so the ball leaves from the boot.
+      const kShin = f > 0 ? server.shinR : server.shinL;
+      kShin.updateWorldMatrix(true, false);
+      const footNow = tmpA.set(0, -0.25, 0.03 + 0.0);
+      kShin.localToWorld(footNow);
+      root.worldToLocal(footNow);
+      // nudge the ball centre just past the boot, away from the body
+      footNow.addScaledVector(server.side, f * 0.2);
+      if (u < contact || p.launch === null) p.launch = footNow.clone();
+      const rel = u < contact ? footNow.clone() : p.launch.clone();
       // catch point: in front of receiver's chest
       // Arrive right between the receiver's outstretched gloves.
       const cat = heldBallPos(receiver, 0, tmpB).clone();
@@ -693,7 +715,7 @@ export function buildSideVolleyField(): THREE.Group {
     update(fixed !== null ? Number(fixed) : (performance.now() - t0) / 1000 + 0.0);
     requestAnimationFrame(loop);
   };
-  update(0);
+  update(fixed !== null ? Number(fixed) : 0);
   requestAnimationFrame(loop);
   return root;
 }
