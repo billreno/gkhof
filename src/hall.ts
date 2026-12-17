@@ -4870,6 +4870,10 @@ function placeGlassWall(
       if (u < 0.52) hipH = lerp(launchH, (high ? 1.75 : 0.95), flight) + Math.sin(flight * Math.PI) * peak * 0.35;
       else hipH = lerp(high ? 1.75 : 0.95, lieHip, smooth((u - 0.52) / 0.1));
       hipH = lerp(hipH, HIP, rise);
+      // After getting back up, jog back to the middle of the goal before the next
+      // serve; without this the keeper stood at the dive spot until the cycle
+      // wrapped and then snapped back to the centre.
+      lat *= 1 - smooth((u - 0.86) / 0.13);
       crouch = load;
       roll = rollSign * (high ? 1.5 : 1.36) * horiz;
       // slight extra roll on landing (shoulder rolls onto the grass)
