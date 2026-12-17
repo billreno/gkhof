@@ -1585,7 +1585,8 @@ function placeCards(
         trackGeo,
         trackMat,
         2.9,
-        eraLetterTone(card.side, es),
+        // "2000" uses the same warm-cream ("light") lettering as the rotunda's 2010 and 2020 markers.
+        era.year === 2000 ? "light" : eraLetterTone(card.side, es),
       );
     }
   }
