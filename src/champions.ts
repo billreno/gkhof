@@ -5,16 +5,21 @@ import { inductees } from "./data";
 import { openKeeper } from "./overlay";
 import { makeModal, type Modal } from "./modal";
 
-export type ChampEntry = { year: number; season?: string; winner: string; winnerCode: string; goalkeeper: string; finalNote: string; inHall: boolean };
+export type ChampEntry = { year: number; season?: string; league?: string; edition?: string; winner: string; winnerCode: string; goalkeeper: string; finalNote: string; inHall: boolean };
 export type Tournament = { id: string; name: string; entries: ChampEntry[] };
 
 export const TOURNAMENTS = (raw as { tournaments: Tournament[] }).tournaments;
-export const TAB_NAMES: Record<string, string> = { wwc: "World Cup", oly: "Olympics", euro: "UEFA Euro", uwcl: "Champions League" };
+export const TAB_NAMES: Record<string, string> = { wwc: "World Cup", oly: "Olympics", euro: "UEFA Euro", uwcl: "Champions League", concacaf: "CONCACAF W", copa: "Copa América", afc: "Asian Cup", caf: "WAFCON", ofc: "OFC Nations Cup" };
 const FULL: Record<string, string> = {
   wwc: "FIFA Women's World Cup",
   oly: "Olympic Women's Football Tournament",
   euro: "UEFA Women's Euro",
   uwcl: "UEFA Women's Champions League",
+  concacaf: "CONCACAF W Championship",
+  copa: "CONMEBOL Copa América Femenina",
+  afc: "AFC Women's Asian Cup",
+  caf: "Women's Africa Cup of Nations",
+  ofc: "OFC Women's Nations Cup",
 };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
@@ -85,7 +90,7 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
       };
       td(String(e.year), "champ-year");
       td(e.winner, "champ-team");
-      td(e.finalNote, "champ-note");
+      td(e.edition ? e.edition + " · " + e.finalNote : e.finalNote, "champ-note");
       const gk = td("", "champ-gk");
       const y = e.inHall ? inducteeYear(e.goalkeeper) : undefined;
       if (y) {

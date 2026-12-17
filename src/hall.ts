@@ -5270,9 +5270,200 @@ const CHAMP_HEADS: Record<string, string> = {
   euro: "UEFA EURO",
   uwcl: "CHAMPIONS LEAGUE",
   uscl: "WUSA · WPS · NWSL",
+  concacaf: "CONCACAF W",
+  copa: "COPA AMÉRICA",
+  afc: "AFC ASIAN CUP",
+  caf: "AFRICA CUP · WAFCON",
+  ofc: "OFC NATIONS CUP",
 };
+/** Small line under each column head (region / era), followed by the year span. */
+const CHAMP_SUBS: Record<string, string> = {
+  wwc: "Unofficial editions 1970–88",
+  oly: "Gold medal match",
+  uwcl: "Incl. UEFA Women\u2019s Cup",
+  uscl: "Pro league champions",
+  euro: "Europe",
+  concacaf: "N. & C. America · Caribbean",
+  copa: "South America",
+  afc: "Asia",
+  caf: "Africa",
+  ofc: "Oceania",
+};
+/** Two tiers: the world stage and club football on top, all six confederations below. */
+const CHAMP_TIERS: { label: string; ids: string[] }[] = [
+  { label: "THE WORLD STAGE & CLUB FOOTBALL", ids: ["wwc", "oly", "uwcl", "uscl"] },
+  { label: "CONTINENTAL CHAMPIONSHIPS · ALL SIX CONFEDERATIONS", ids: ["euro", "concacaf", "copa", "afc", "caf", "ofc"] },
+];
+const CHAMP_UNRECORDED = "Unrecorded";
 type ChampRow = { year: number; winner: string; goalkeeper: string; inHall: boolean; league?: string };
 const CHAMP_S1 = 36.85;
+const CHAMP_Y0 = 0.4;
+const CHAMP_Y1 = 3.42;
+
+/** Rows for one column: entries oldest first, with a sub-heading row whenever the "league" changes. */
+function champRows(entries: ChampRow[]): (ChampRow | string)[] {
+  // Stable sort by year keeps the data file's order for same-year editions (1988 Mundialito before the 1988 FIFA invitational).
+  const sorted = entries.map((e, i) => ({ e, i })).sort((a, b) => a.e.year - b.e.year || a.i - b.i).map((x) => x.e);
+  const rows: (ChampRow | string)[] = [];
+  let last = "";
+  for (const e of sorted) {
+    if (e.league && e.league !== last) {
+      rows.push(e.league);
+      last = e.league;
+    }
+    rows.push(e);
+  }
+  return rows;
+}
+
+/** Draws the whole Champions board on a canvas of size w x h (both halves of the wall use this). */
+function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const k = h / 1000;
+  const INK = "#2a1e16";
+  const MUTED = "#6d5c4e";
+  const FAINT = "#a3948a";
+  const RULE = "#d9cbb2";
+  const ORANGE = "#e07a28";
+  const BRONZE = "#b08a57";
+  g.fillStyle = "#f7f1e6";
+  g.fillRect(0, 0, w, h);
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const font = (weight: number, px: number, fam: "Teko" | "Montserrat") => (g.font = weight + " " + Math.round(px) + "px " + fam + ", sans-serif");
+  // Espresso title block on the left.
+  const tb = Math.round(w * 0.098);
+  g.fillStyle = INK;
+  g.fillRect(0, 0, tb, h);
+  const tx = 34 * k;
+  const tw = tb - 2 * tx;
+  g.fillStyle = ORANGE;
+  g.fillRect(tx, 70 * k, 70 * k, 7 * k);
+  g.fillStyle = "#f7f1e6";
+  let tsz = 110 * k;
+  font(600, tsz, "Teko");
+  while (g.measureText("CHAMPIONS").width > tw && tsz > 20) font(600, (tsz -= 1), "Teko");
+  ["CHAMPIONS", "& THEIR", "KEEPERS"].forEach((t, i) => g.fillText(t, tx, 170 * k + i * tsz * 0.86));
+  const fitLines = (lines: string[], px: number, weight: number, color: string, y: number, lead = 1.45): number => {
+    let s = px;
+    font(weight, s, "Montserrat");
+    while (Math.max(...lines.map((t) => g.measureText(t).width)) > tw && s > 8) font(weight, (s -= 0.5), "Montserrat");
+    g.fillStyle = color;
+    lines.forEach((t, i) => g.fillText(t, tx, y + i * s * lead));
+    return y + lines.length * s * lead;
+  };
+  let by = fitLines(["The winners of the major", "women\u2019s tournaments \u2014", "global, club and all six", "continental championships \u2014", "and the goalkeeper in net", "for every title."], 21 * k, 500, "#e8dcc8", 170 * k + 3 * tsz * 0.86 + 40 * k);
+  // Legend at the foot of the title block.
+  g.fillStyle = BRONZE;
+  g.fillRect(tx, h - 300 * k, 50 * k, 4 * k);
+  by = fitLines(["Keeper = started the final", "(round robins: the keeper of", "the deciding game)."], 17 * k, 500, "#d8cab4", h - 255 * k, 1.45);
+  fitLines(["\u201cUnrecorded\u201d \u2014 no published", "line-up names the keeper."], 17 * k, 500, "#d8cab4", by + 14 * k, 1.45);
+
+  // Content area: two tiers of columns sharing one row height.
+  const gx0 = tb + 44 * k;
+  const gx1 = w - 34 * k;
+  const byId = new Map(TOURNAMENTS.map((t) => [t.id, t]));
+  const tiers = CHAMP_TIERS.map((tier) => ({ ...tier, cols: tier.ids.map((id) => byId.get(id)).filter((t): t is (typeof TOURNAMENTS)[number] => !!t) }));
+  const rowsOf = new Map(tiers.flatMap((t) => t.cols).map((t) => [t.id, champRows(t.entries as ChampRow[])]));
+  const maxRows = tiers.map((t) => Math.max(...t.cols.map((c) => rowsOf.get(c.id)!.length)));
+  const LABEL_H = 54 * k; // tier label strip
+  const HEAD_H = 118 * k; // column head + sub line
+  const TOP = 30 * k;
+  const GAP = 34 * k; // between tiers
+  const BOTTOM = 28 * k;
+  const rh = (h - TOP - BOTTOM - GAP - tiers.length * (LABEL_H + HEAD_H)) / (maxRows[0] + maxRows[1]);
+  // One font size for every row on the board; shrink it until the widest column fits.
+  let fs = Math.min(30 * k, rh * 0.6);
+  const colW = (n: number) => (gx1 - gx0) / n;
+  const layoutFits = (size: number): boolean => {
+    for (const tier of tiers) {
+      const cw = colW(tier.cols.length);
+      for (const c of tier.cols) {
+        const rows = rowsOf.get(c.id)!.filter((r): r is ChampRow => typeof r !== "string");
+        font(600, size, "Montserrat");
+        const team = Math.max(...rows.map((r) => g.measureText(r.winner).width));
+        font(500, size, "Montserrat");
+        const gk = Math.max(...rows.map((r) => g.measureText(r.goalkeeper).width));
+        if (size * 2.3 + team + size * 1.1 + gk > cw - 40 * k) return false;
+      }
+    }
+    return true;
+  };
+  while (!layoutFits(fs) && fs > 8) fs -= 0.5;
+
+  let y = TOP;
+  tiers.forEach((tier, ti) => {
+    // Tier label with a bronze rule running to the right edge.
+    font(600, 40 * k, "Teko");
+    g.fillStyle = BRONZE;
+    g.fillText(tier.label, gx0, y + 40 * k);
+    const lw = g.measureText(tier.label).width;
+    g.fillStyle = "#e3d5bd";
+    g.fillRect(gx0 + lw + 22 * k, y + 26 * k, gx1 - gx0 - lw - 22 * k, 2 * k);
+    y += LABEL_H;
+    const cw = colW(tier.cols.length);
+    const colTop = y;
+    tier.cols.forEach((t, ci) => {
+      const x = gx0 + ci * cw;
+      if (ci > 0) {
+        g.fillStyle = RULE;
+        g.fillRect(x - 22 * k, colTop + 8 * k, 2 * k, HEAD_H + maxRows[ti] * rh - 8 * k);
+      }
+      // Column head, shrunk to fit its column.
+      let hs = 62 * k;
+      font(600, hs, "Teko");
+      const head = CHAMP_HEADS[t.id] ?? t.name.toUpperCase();
+      while (g.measureText(head).width > cw - 50 * k && hs > 20) font(600, (hs -= 1), "Teko");
+      g.fillStyle = INK;
+      g.fillText(head, x, colTop + 58 * k);
+      const ys = t.entries.map((e) => e.year);
+      g.fillStyle = ORANGE;
+      g.fillRect(x, colTop + 74 * k, 54 * k, 6 * k);
+      const sub = (CHAMP_SUBS[t.id] ? CHAMP_SUBS[t.id] + "  \u00b7  " : "") + Math.min(...ys) + "\u2013" + Math.max(...ys);
+      let ss = 21 * k;
+      font(500, ss, "Montserrat");
+      while (g.measureText(sub).width > cw - 120 * k && ss > 8) font(500, (ss -= 0.5), "Montserrat");
+      g.fillStyle = MUTED;
+      g.fillText(sub, x + 68 * k, colTop + 82 * k);
+      const yearW = fs * 2.3;
+      const rows = rowsOf.get(t.id)!;
+      const plain = rows.filter((r): r is ChampRow => typeof r !== "string");
+      font(600, fs, "Montserrat");
+      const teamW = Math.max(...plain.map((r) => g.measureText(r.winner).width)) + fs * 1.1;
+      rows.forEach((e, i) => {
+        const ry = colTop + HEAD_H + i * rh + rh * 0.7;
+        if (typeof e === "string") {
+          font(600, fs * 1.18, "Teko");
+          g.fillStyle = MUTED;
+          g.fillText(e, x, ry);
+          const ew = g.measureText(e).width;
+          g.fillStyle = "#e3d5bd";
+          g.fillRect(x + ew + 12 * k, ry - fs * 0.34, Math.max(0, cw - 60 * k - ew - 12 * k), 2 * k);
+          return;
+        }
+        font(600, fs * 1.22, "Teko");
+        g.fillStyle = INK;
+        g.fillText(String(e.year), x, ry);
+        font(600, fs, "Montserrat");
+        g.fillText(e.winner, x + yearW, ry);
+        // Every keeper's name is styled identically: regular weight, no dots; unrecorded keepers are muted.
+        const unknown = e.goalkeeper === CHAMP_UNRECORDED;
+        font(500, fs, "Montserrat");
+        g.fillStyle = unknown ? FAINT : "#4a3a2e";
+        g.fillText(e.goalkeeper, x + yearW + teamW, ry);
+      });
+    });
+    y = colTop + HEAD_H + maxRows[ti] * rh;
+    if (ti === 0) {
+      y += GAP * 0.5;
+      g.fillStyle = BRONZE;
+      g.fillRect(gx0, y - 2 * k, gx1 - gx0, 3 * k);
+      y += GAP * 0.5;
+    }
+  });
+  g.strokeStyle = INK;
+  g.lineWidth = 6 * k;
+  g.strokeRect(3 * k, 3 * k, w - 6 * k, h - 6 * k);
+}
 
 function placeChampionsSpread(
   scene: THREE.Scene,
@@ -5282,119 +5473,64 @@ function placeChampionsSpread(
   trackMat: TrackMat,
   maxTex: number,
 ): Pt {
-  const y0 = 0.62;
-  const y1 = 3.28;
-  // Measure the strip first to size the texture to the real aspect ratio.
-  const probe = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, new THREE.MeshBasicMaterial(), trackGeo);
-  const L = probe.length;
-  const TW = Math.min(4096, maxTex);
-  const TH = Math.round((TW * (y1 - y0)) / L);
-  const tex = canvasTexture((g, w, h) => {
-    const k = h / 940;
-    g.fillStyle = "#f7f1e6";
-    g.fillRect(0, 0, w, h);
-    // Espresso title block on the left.
-    const tb = Math.round(w * 0.135);
-    g.fillStyle = "#2a1e16";
-    g.fillRect(0, 0, tb, h);
-    g.fillStyle = "#e07a28";
-    g.fillRect(56 * k, 96 * k, 110 * k, 11 * k);
-    g.fillStyle = "#f7f1e6";
-    g.textAlign = "left";
-    g.textBaseline = "alphabetic";
-    let tsz = 150 * k;
-    g.font = "600 " + Math.round(tsz) + "px Teko, sans-serif";
-    while (g.measureText("CHAMPIONS").width > tb - 100 * k && tsz > 40) {
-      tsz -= 2;
-      g.font = "600 " + Math.round(tsz) + "px Teko, sans-serif";
+  const y0 = CHAMP_Y0;
+  const y1 = CHAMP_Y1;
+  // Arc length of the board strip (same inset as wallRibbon) so the two halves split it evenly.
+  const arc = (a: number, b: number): number => {
+    const n = Math.max(8, Math.ceil((b - a) / 0.05));
+    let L = 0;
+    let prev: Pt | null = null;
+    for (let i = 0; i <= n; i++) {
+      const f = frameAt(a + ((b - a) * i) / n);
+      const p = { x: f.right.x + f.lx * 0.05, z: f.right.z + f.lz * 0.05 };
+      if (prev) L += Math.hypot(p.x - prev.x, p.z - prev.z);
+      prev = p;
     }
-    g.fillText("CHAMPIONS", 52 * k, 250 * k);
-    g.fillText("& THEIR", 52 * k, 375 * k);
-    g.fillText("KEEPERS", 52 * k, 500 * k);
-    g.font = "500 " + Math.round(31 * k) + "px Montserrat, sans-serif";
-    g.fillStyle = "#e8dcc8";
-    {
-      const blurb = ["The winners of the", "major women's", "tournaments, and the", "goalkeeper in net", "in every final."];
-      let bs = 31 * k;
-      g.font = "500 " + Math.round(bs) + "px Montserrat, sans-serif";
-      while (Math.max(...blurb.map((t) => g.measureText(t).width)) > tb - 90 * k && bs > 12) {
-        bs -= 1;
-        g.font = "500 " + Math.round(bs) + "px Montserrat, sans-serif";
-      }
-      blurb.forEach((t, i) => g.fillText(t, 56 * k, 580 * k + i * bs * 1.4));
-    }
-    // Five competition columns.
-    const cols = TOURNAMENTS;
-    const gx = tb + 50 * k;
-    const cw = (w - gx - 30 * k) / cols.length;
-    const maxRows = Math.max(
-      ...cols.map((t) => t.entries.length + new Set((t.entries as ChampRow[]).map((e) => e.league).filter(Boolean)).size),
-    );
-    cols.forEach((t, ci) => {
-      const x = gx + ci * cw;
-      if (ci > 0) {
-        g.fillStyle = "#d9cbb2";
-        g.fillRect(x - 22 * k, 70 * k, 2 * k, h - 140 * k);
-      }
-      g.fillStyle = "#2a1e16";
-      g.font = "600 " + Math.round(70 * k) + "px Teko, sans-serif";
-      g.fillText(CHAMP_HEADS[t.id] ?? t.name.toUpperCase(), x, 120 * k);
-      const ys = t.entries.map((e) => e.year);
-      g.fillStyle = "#e07a28";
-      g.fillRect(x, 138 * k, 70 * k, 7 * k);
-      g.fillStyle = "#6d5c4e";
-      g.font = "500 " + Math.round(24 * k) + "px Montserrat, sans-serif";
-      g.fillText(Math.min(...ys) + "–" + Math.max(...ys), x + 86 * k, 147 * k);
-      const sorted = [...t.entries].sort((a, b) => a.year - b.year) as (ChampRow)[];
-      const rows: (ChampRow | string)[] = [];
-      let lastLeague = "";
-      for (const e of sorted) {
-        if (e.league && e.league !== lastLeague) {
-          rows.push(e.league);
-          lastLeague = e.league;
-        }
-        rows.push(e);
-      }
-      const top = 205 * k;
-      const rh = Math.min(46 * k, (h - top - 40 * k) / maxRows);
-      const fs = Math.round(Math.min(28 * k, rh * 0.62));
-      rows.forEach((e, i) => {
-        const y = top + i * rh + rh * 0.7;
-        if (typeof e === "string") {
-          g.fillStyle = "#6d5c4e";
-          g.font = "600 " + Math.round(fs * 1.2) + "px Teko, sans-serif";
-          g.fillText(e, x, y);
-          g.fillStyle = "#e3d5bd";
-          g.fillRect(x + g.measureText(e).width + 14 * k, y - fs * 0.32, cw * 0.62, 2 * k);
-          return;
-        }
-        g.fillStyle = "#2a1e16";
-        g.font = "600 " + Math.round(fs * 1.25) + "px Teko, sans-serif";
-        g.fillText(String(e.year), x, y);
-        g.fillStyle = "#2a1e16";
-        g.font = "600 " + fs + "px Montserrat, sans-serif";
-        let team = e.winner;
-        while (g.measureText(team).width > cw * 0.4 && team.length > 3) team = team.slice(0, -2) + "…";
-        g.fillText(team, x + 74 * k, y);
-        // Every keeper's name is styled identically: regular weight, no dots.
-        g.font = "500 " + fs + "px Montserrat, sans-serif";
-        g.fillStyle = "#4a3a2e";
-        let gk = e.goalkeeper;
-        while (g.measureText(gk).width > cw * 0.44 && gk.length > 3) gk = gk.slice(0, -2) + "…";
-        const gx2 = x + 74 * k + cw * 0.42;
-        g.fillText(gk, gx2, y);
-      });
-    });
-    g.strokeStyle = "#2a1e16";
-    g.lineWidth = 6 * k;
-    g.strokeRect(3 * k, 3 * k, w - 6 * k, h - 6 * k);
-  }, TW, TH);
-  tex.anisotropy = 8;
-  garbage.maps.add(tex);
-  const { mesh } = wallRibbon(-1, CHAMP_S0, CHAMP_S1, y0, y1, 0.05, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })), trackGeo);
-  // Pure wall display: not clickable, never in pickables.
-  mesh.raycast = () => {};
-  scene.add(mesh);
+    return L;
+  };
+  const L = arc(CHAMP_S0, CHAMP_S1);
+  // Split the board where both tiers have a column gap: the middle of the content area (between
+  // Olympics and Champions League above, between Copa America and the AFC Asian Cup below), so the
+  // seam never cuts through a column. The title block sits left of the content, so this is not 50%.
+  const aspect = (y1 - y0) / L;
+  const tbF = 0.098;
+  const gx0F = tbF + (44 / 1000) * aspect;
+  const gx1F = 1 - (34 / 1000) * aspect;
+  const fSplit = gx0F + (gx1F - gx0F) / 2;
+  let lo = CHAMP_S0;
+  let hi = CHAMP_S1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    // left part of the board (fraction fSplit) lies at the high-s end
+    if (arc(mid, CHAMP_S1) < fSplit * L) hi = mid;
+    else lo = mid;
+  }
+  const sSplit = (lo + hi) / 2;
+  // The board is drawn at roughly 2x the old texel density, split across two textures.
+  const total = Math.min(7168, maxTex * 2);
+  const TH = Math.min(maxTex, Math.round((total * (y1 - y0)) / L));
+  const leftW = Math.round(total * fSplit);
+  const rightW = total - leftW;
+  // On the right-hand wall the texture reads right-to-left in s: the left part of the board sits at the high-s end.
+  const parts: { a: number; b: number; w: number; off: number }[] = [
+    { a: sSplit, b: CHAMP_S1, w: leftW, off: 0 },
+    { a: CHAMP_S0, b: sSplit, w: rightW, off: leftW },
+  ];
+  parts.forEach((pt, i) => {
+    const tex = canvasTexture((g, w, h) => {
+      g.scale(w / pt.w, 1);
+      g.translate(-pt.off, 0);
+      drawChampionsBoard(g, total, h);
+    }, pt.w, TH);
+    tex.anisotropy = 8;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    garbage.maps.add(tex);
+    const { mesh } = wallRibbon(-1, pt.a, pt.b, y0, y1, 0.05, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })), trackGeo);
+    // Pure wall display: not clickable, never in pickables.
+    mesh.raycast = () => {};
+    mesh.name = "championsBoard" + i;
+    scene.add(mesh);
+  });
   void pickables;
   // Soft shadow strip behind, a little larger and lower.
   const shadowTex = softShadowTexture();

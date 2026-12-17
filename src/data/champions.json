@@ -1,18 +1,115 @@
 {
   "title": "Champions & Their Keepers — winners of major women's tournaments and the goalkeeper in the final",
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-17",
   "notes": [
     "goalkeeper = the goalkeeper who started the final (or gold medal match) for the winning side. For two-legged finals (UEFA Women's Cup 2003–2009), the same winning goalkeeper started both legs. Exceptions where the starting goalkeeper was later substituted: UWCL 2008 (Rottenberg, 2nd leg, half-time) and UWCL 2009 (Längert, 2nd leg, 77').",
     "finalNote gives the score from the winner's perspective.",
     "inHall is true when the goalkeeper is in /workspace/gkhof/gkhof/src/data/inductees.json (read-only).",
-    "Copa América Femenina was not included: line-ups for its older finals could not be verified cleanly in the time available.",
-    "U.S. column: 'league' marks WUSA / WPS / NWSL per row. 2020 NWSL: no Championship (COVID-19)."
+    "U.S. column: 'league' marks WUSA / WPS / NWSL per row. 2020 NWSL: no Championship (COVID-19).",
+    "'Unrecorded' = no published source found that names the winning side's goalkeeper; no name is guessed.",
+    "Round-robin editions: goalkeeper = the keeper who started all/most games or the title-deciding game (see each entry's note).",
+    "World Cup column also lists the unofficial world championships before 1991: FIEFF Coppa del Mondo 1970 (Italy), Mundial 1971 (Mexico), the Mundialito (1981 Japan; 1984-88 Italy) and FIFA's 1988 Women's Invitation Tournament (China). 'league' is reused as the sub-heading."
   ],
   "tournaments": [
     {
       "id": "wwc",
-      "name": "FIFA Women's World Cup",
+      "name": "FIFA Women's World Cup (with the unofficial world championships before 1991)",
       "entries": [
+        {
+          "year": 1970,
+          "winner": "Denmark",
+          "winnerCode": "DEN",
+          "goalkeeper": "Jytta Termansen",
+          "finalNote": "2–0 vs Italy (Turin)",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesm/mondo-women70.html",
+          "note": "Coppa del Mondo (Martini & Rossi), Italy; FIEFF, unofficial. Keeper spelled Jytta in RSSSF and lex.dk.",
+          "league": "UNOFFICIAL WORLD CUPS",
+          "edition": "Coppa del Mondo 1970 (Italy)"
+        },
+        {
+          "year": 1971,
+          "winner": "Denmark",
+          "winnerCode": "DEN",
+          "goalkeeper": "Birte Kjems",
+          "finalNote": "3–0 vs Mexico (Estadio Azteca)",
+          "inHall": true,
+          "source": "https://www.rsssf.org/tablesm/mundo-women71.html",
+          "note": "Campeonato Mundial de Fútbol Femenil, Mexico; FIEFF/FIFF, unofficial.",
+          "league": "UNOFFICIAL WORLD CUPS",
+          "edition": "Mundial 1971 (Mexico)"
+        },
+        {
+          "year": 1981,
+          "winner": "Italy",
+          "winnerCode": "ITA",
+          "goalkeeper": "Daniela Sogliani",
+          "finalNote": "Round robin (Japan)",
+          "inHall": true,
+          "source": "https://jjheritage.com/stories-from-the-80s/",
+          "note": "Mundialito in Kobe/Tokyo; Italy topped the table. Sogliani started both Italy games (1–1 Denmark, 9–0 Japan).",
+          "league": "MUNDIALITO",
+          "edition": "Mundialito 1981 (Japan)"
+        },
+        {
+          "year": 1984,
+          "winner": "Italy",
+          "winnerCode": "ITA",
+          "goalkeeper": "Eva Russo",
+          "finalNote": "3–1 vs West Germany (Jesolo)",
+          "inHall": true,
+          "source": "https://womensfootballarchive.org/2016/04/16/match-italy-31-west-germany-26-august-1984-stadio-armando-picchi/",
+          "league": "MUNDIALITO",
+          "edition": "Mundialito 1984 (Italy)"
+        },
+        {
+          "year": 1985,
+          "winner": "England",
+          "winnerCode": "ENG",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "3–2 vs Italy (Caorle)",
+          "inHall": false,
+          "source": "https://web.archive.org/web/20250126224146/http://www.englandfootballonline.com/matchrsl/MatchRslTmWompg1.html",
+          "note": "England Football Online: \"team not known\" for the final; no published line-up found.",
+          "league": "MUNDIALITO",
+          "edition": "Mundialito 1985 (Italy)"
+        },
+        {
+          "year": 1986,
+          "winner": "Italy",
+          "winnerCode": "ITA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "1–0 vs USA (Jesolo)",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesm/mundialito-women.html",
+          "note": "Italian line-up for the final not published in RSSSF / it.wikipedia (Gazzetta tabellino not online).",
+          "league": "MUNDIALITO",
+          "edition": "Mundialito 1986 (Italy)"
+        },
+        {
+          "year": 1988,
+          "winner": "England",
+          "winnerCode": "ENG",
+          "goalkeeper": "Theresa Wiseman",
+          "finalNote": "2–1 a.e.t. vs Italy (Arco)",
+          "inHall": true,
+          "source": "https://web.archive.org/web/20250126224146/http://www.englandfootballonline.com/matchrsl/MatchRslTmWompg1.html",
+          "note": "Terry Wiseman started; replaced by Tracey Davidson during the match.",
+          "league": "MUNDIALITO",
+          "edition": "Mundialito 1988 (Italy)"
+        },
+        {
+          "year": 1988,
+          "winner": "Norway",
+          "winnerCode": "NOR",
+          "goalkeeper": "Hege Ludvigsen",
+          "finalNote": "1–0 vs Sweden (Guangzhou)",
+          "inHall": false,
+          "source": "https://www.fotball.no/fotballdata/kamp/?fiksId=1698529",
+          "note": "FIFA Women’s Invitation Tournament, China — FIFA’s pilot event for the 1991 World Cup.",
+          "league": "FIFA INVITATIONAL",
+          "edition": "FIFA Women’s Invitation Tournament 1988 (China)"
+        },
         {
           "year": 1991,
           "winner": "USA",
@@ -20,7 +117,8 @@
           "goalkeeper": "Mary Harvey",
           "finalNote": "2–1 vs Norway",
           "inHall": false,
-          "source": "https://en.wikipedia.org/wiki/1991_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/1991_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 1995,
@@ -29,7 +127,8 @@
           "goalkeeper": "Bente Nordby",
           "finalNote": "2–0 vs Germany",
           "inHall": true,
-          "source": "https://en.wikipedia.org/wiki/1995_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/1995_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 1999,
@@ -38,7 +137,8 @@
           "goalkeeper": "Briana Scurry",
           "finalNote": "0–0 (5–4 pens) vs China PR",
           "inHall": true,
-          "source": "https://en.wikipedia.org/wiki/1999_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/1999_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2003,
@@ -47,7 +147,8 @@
           "goalkeeper": "Silke Rottenberg",
           "finalNote": "2–1 (a.e.t., golden goal) vs Sweden",
           "inHall": true,
-          "source": "https://en.wikipedia.org/wiki/2003_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2003_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2007,
@@ -56,7 +157,8 @@
           "goalkeeper": "Nadine Angerer",
           "finalNote": "2–0 vs Brazil",
           "inHall": true,
-          "source": "https://en.wikipedia.org/wiki/2007_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2007_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2011,
@@ -65,7 +167,8 @@
           "goalkeeper": "Ayumi Kaihori",
           "finalNote": "2–2 (3–1 pens) vs USA",
           "inHall": false,
-          "source": "https://en.wikipedia.org/wiki/2011_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2011_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2015,
@@ -74,7 +177,8 @@
           "goalkeeper": "Hope Solo",
           "finalNote": "5–2 vs Japan",
           "inHall": true,
-          "source": "https://en.wikipedia.org/wiki/2015_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2015_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2019,
@@ -83,7 +187,8 @@
           "goalkeeper": "Alyssa Naeher",
           "finalNote": "2–0 vs Netherlands",
           "inHall": false,
-          "source": "https://en.wikipedia.org/wiki/2019_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2019_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         },
         {
           "year": 2023,
@@ -92,7 +197,8 @@
           "goalkeeper": "Cata Coll",
           "finalNote": "1–0 vs England",
           "inHall": false,
-          "source": "https://en.wikipedia.org/wiki/2023_FIFA_Women%27s_World_Cup_final"
+          "source": "https://en.wikipedia.org/wiki/2023_FIFA_Women%27s_World_Cup_final",
+          "league": "FIFA WORLD CUP"
         }
       ]
     },
@@ -837,6 +943,705 @@
           "note": "NWSL Championship; played 21 November 2026",
           "source": "https://en.wikipedia.org/wiki/2026_NWSL_Championship",
           "inHall": false
+        }
+      ]
+    },
+    {
+      "id": "concacaf",
+      "name": "CONCACAF W Championship (incl. CONCACAF Women's Championship / Gold Cup / WWC qualifying, 1991–2026)",
+      "entries": [
+        {
+          "year": 1991,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Kimberlee Maslin-Kammerdeiner",
+          "finalNote": "5–0 vs Canada",
+          "inHall": false,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-1990-1994/"
+        },
+        {
+          "year": 1993,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Webber / Mead / Wyant",
+          "finalNote": "Round robin",
+          "inHall": false,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-1990-1994/",
+          "note": "Invitational round robin; USA used a different starter in each game (Saskia Webber, Jen Mead, Kim Wyant)."
+        },
+        {
+          "year": 1994,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Briana Scurry",
+          "finalNote": "Round robin",
+          "inHall": true,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-1990-1994/",
+          "note": "Scurry started all four games."
+        },
+        {
+          "year": 1998,
+          "winner": "Canada",
+          "winnerCode": "CAN",
+          "goalkeeper": "Nicole Wright",
+          "finalNote": "1–0 vs Mexico",
+          "inHall": false,
+          "source": "https://canadasoccer.com/match/510/"
+        },
+        {
+          "year": 2000,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Siri Mullinix",
+          "finalNote": "1–0 vs Brazil",
+          "inHall": false,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-2000-2004/"
+        },
+        {
+          "year": 2002,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Briana Scurry",
+          "finalNote": "2–1 vs Canada",
+          "inHall": true,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-2000-2004/"
+        },
+        {
+          "year": 2006,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Hope Solo",
+          "finalNote": "2–1 a.e.t. vs Canada",
+          "inHall": true,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-2005-2009/"
+        },
+        {
+          "year": 2010,
+          "winner": "Canada",
+          "winnerCode": "CAN",
+          "goalkeeper": "Karina LeBlanc",
+          "finalNote": "1–0 vs Mexico",
+          "inHall": false,
+          "source": "https://canadasoccer.com/match/981/"
+        },
+        {
+          "year": 2014,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Hope Solo",
+          "finalNote": "6–0 vs Costa Rica",
+          "inHall": true,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-2010-2014/"
+        },
+        {
+          "year": 2018,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Alyssa Naeher",
+          "finalNote": "2–0 vs Canada",
+          "inHall": false,
+          "source": "https://www.ussoccerhistory.org/usnt-results/uswnt-results/uswnt-results-2015-2019/"
+        },
+        {
+          "year": 2022,
+          "winner": "USA",
+          "winnerCode": "USA",
+          "goalkeeper": "Alyssa Naeher",
+          "finalNote": "1–0 vs Canada",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_CONCACAF_W_Championship_final"
+        },
+        {
+          "year": 2026,
+          "winner": "Canada",
+          "winnerCode": "CAN",
+          "goalkeeper": "Kailen Sheridan",
+          "finalNote": "3–1 vs Jamaica",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2026_CONCACAF_W_Championship_final"
+        }
+      ]
+    },
+    {
+      "id": "copa",
+      "name": "CONMEBOL Copa América Femenina (incl. South American Women’s Championship, 1991–2025)",
+      "entries": [
+        {
+          "year": 1991,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Margarete Pioresan",
+          "finalNote": "Round robin",
+          "inHall": true,
+          "source": "https://www.rsssfbrasil.com/sel/brazil198895w.htm",
+          "note": "Meg started both of Brazil’s games."
+        },
+        {
+          "year": 1995,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Margarete Pioresan",
+          "finalNote": "2–0 vs Argentina",
+          "inHall": true,
+          "source": "https://futeboldaselecaobrasileira.blogspot.com/1995/01/selecao-feminina-2-0-argentina.html",
+          "note": "Meg."
+        },
+        {
+          "year": 1998,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Maravilha",
+          "finalNote": "7–1 vs Argentina",
+          "inHall": false,
+          "source": "https://www.lanacion.com.ar/deportes/brasil-no-perdono-y-goleo-7-a-1-nid90595/"
+        },
+        {
+          "year": 2003,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Andréia Suntaque",
+          "finalNote": "Final round (round robin)",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tabless/sam-women02.html",
+          "note": "Andréia started all three final-round games."
+        },
+        {
+          "year": 2006,
+          "winner": "Argentina",
+          "winnerCode": "ARG",
+          "goalkeeper": "Vanina Correa",
+          "finalNote": "Final round · 2–0 vs Brazil",
+          "inHall": false,
+          "source": "https://www.lacapital.com.ar/ovacion/se-jugaba-la-plaza-y-lo-supo-ahiacute-n300999.html"
+        },
+        {
+          "year": 2010,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Andréia Suntaque",
+          "finalNote": "Final round · 5–0 vs Colombia",
+          "inHall": false,
+          "source": "https://futeboldaselecaobrasileira.blogspot.com/2010/11/selecao-feminina-5-0-colombia.html",
+          "note": "Keeper in the title-clinching game."
+        },
+        {
+          "year": 2014,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Andréia Suntaque",
+          "finalNote": "Final round · 0–0 vs Colombia",
+          "inHall": false,
+          "source": "https://futeboldaselecaobrasileira.blogspot.com/2014/09/futebol-feminino_28.html",
+          "note": "Keeper in the title-deciding game."
+        },
+        {
+          "year": 2018,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Bárbara",
+          "finalNote": "Final round · 3–0 vs Colombia",
+          "inHall": false,
+          "source": "https://futeboldaselecaobrasileira.blogspot.com/2018/04/selecao-feminina-brasil-3-x-0-colombia.html",
+          "note": "Keeper in the title-deciding game."
+        },
+        {
+          "year": 2022,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Lorena",
+          "finalNote": "1–0 vs Colombia",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_Copa_Am%C3%A9rica_Femenina_final"
+        },
+        {
+          "year": 2025,
+          "winner": "Brazil",
+          "winnerCode": "BRA",
+          "goalkeeper": "Lorena",
+          "finalNote": "4–4 (5–4 pens) vs Colombia",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2025_Copa_Am%C3%A9rica_Femenina_final"
+        }
+      ]
+    },
+    {
+      "id": "afc",
+      "name": "AFC Women's Asian Cup (incl. Asian Cup Women's Tournament and AFC Women's Championship, 1975–2026)",
+      "entries": [
+        {
+          "year": 1975,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "3–1 vs Thailand",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/aswomen.html"
+        },
+        {
+          "year": 1977,
+          "winner": "Chinese Taipei",
+          "winnerCode": "TPE",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "1–0 vs Thailand",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/aswomen.html",
+          "note": "Competed as Republic of China."
+        },
+        {
+          "year": 1980,
+          "winner": "Chinese Taipei",
+          "winnerCode": "TPE",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs India",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/1980_AFC_Women%27s_Championship",
+          "note": "Competed as Republic of China."
+        },
+        {
+          "year": 1981,
+          "winner": "Chinese Taipei",
+          "winnerCode": "TPE",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "5–0 vs Thailand",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/1981_AFC_Women%27s_Championship",
+          "note": "Represented by the Mulan club side."
+        },
+        {
+          "year": 1983,
+          "winner": "Thailand",
+          "winnerCode": "THA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "3–0 vs India",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/1983_AFC_Women%27s_Championship"
+        },
+        {
+          "year": 1986,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs Japan",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women86.html"
+        },
+        {
+          "year": 1989,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "1–0 vs Chinese Taipei",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women89.html"
+        },
+        {
+          "year": 1991,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "5–0 vs Japan",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women91.html"
+        },
+        {
+          "year": 1993,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "3–0 vs North Korea",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women93.html"
+        },
+        {
+          "year": 1995,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs Japan",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women95.html"
+        },
+        {
+          "year": 1997,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs North Korea",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women97.html"
+        },
+        {
+          "year": 1999,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "3–0 vs Chinese Taipei",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women99.html"
+        },
+        {
+          "year": 2001,
+          "winner": "North Korea",
+          "winnerCode": "PRK",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs Japan",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women01.html"
+        },
+        {
+          "year": 2003,
+          "winner": "North Korea",
+          "winnerCode": "PRK",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–1 a.e.t. vs China PR",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/asia-women03.html"
+        },
+        {
+          "year": 2006,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Han Wenxia",
+          "finalNote": "2–2 (4–2 pens) vs Australia",
+          "inHall": false,
+          "source": "http://sports.sina.com.cn/c/2006-07-30/16412368304.shtml",
+          "note": "Han started; Zhang Yanru came on for the shoot-out and saved two penalties."
+        },
+        {
+          "year": 2008,
+          "winner": "North Korea",
+          "winnerCode": "PRK",
+          "goalkeeper": "Jon Myong-hui",
+          "finalNote": "2–1 vs China PR",
+          "inHall": false,
+          "source": "https://en.vff.org.vn/danh-sach-bo-sung-thay-the-van-dong-vien-trong-giai-doan-2-giai-vdqg-number-one-2005/",
+          "note": "Match report spells her \"Jun Myong-hul\"."
+        },
+        {
+          "year": 2010,
+          "winner": "Australia",
+          "winnerCode": "AUS",
+          "goalkeeper": "Melissa Barbieri",
+          "finalNote": "1–1 (5–4 pens) vs North Korea",
+          "inHall": false,
+          "source": "https://matildas.com.au/news/match-report-prk"
+        },
+        {
+          "year": 2014,
+          "winner": "Japan",
+          "winnerCode": "JPN",
+          "goalkeeper": "Miho Fukumoto",
+          "finalNote": "1–0 vs Australia",
+          "inHall": false,
+          "source": "https://www.jfa.jp/nadeshikojapan/afc/2014/Final/match_page/m17.html"
+        },
+        {
+          "year": 2018,
+          "winner": "Japan",
+          "winnerCode": "JPN",
+          "goalkeeper": "Ayaka Yamashita",
+          "finalNote": "1–0 vs Australia",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2018_AFC_Women%27s_Asian_Cup_final"
+        },
+        {
+          "year": 2022,
+          "winner": "China PR",
+          "winnerCode": "CHN",
+          "goalkeeper": "Zhu Yu",
+          "finalNote": "3–2 vs South Korea",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_AFC_Women%27s_Asian_Cup_final"
+        },
+        {
+          "year": 2026,
+          "winner": "Japan",
+          "winnerCode": "JPN",
+          "goalkeeper": "Ayaka Yamashita",
+          "finalNote": "1–0 vs Australia",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2026_AFC_Women%27s_Asian_Cup_final"
+        }
+      ]
+    },
+    {
+      "id": "caf",
+      "name": "CAF Women's Africa Cup of Nations (incl. African Women's Championship, 1991–2026)",
+      "entries": [
+        {
+          "year": 1991,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "6–0 agg. vs Cameroon",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women91.html"
+        },
+        {
+          "year": 1995,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "11–2 agg. vs South Africa",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women95.html"
+        },
+        {
+          "year": 1998,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs Ghana",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women98.html"
+        },
+        {
+          "year": 2000,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs South Africa (abandoned 73′, awarded)",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women00.html"
+        },
+        {
+          "year": 2002,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–0 vs Ghana",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women02.html"
+        },
+        {
+          "year": 2004,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "5–0 vs Cameroon",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women04.html"
+        },
+        {
+          "year": 2006,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "1–0 vs Ghana",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women06.html"
+        },
+        {
+          "year": 2008,
+          "winner": "Equatorial Guinea",
+          "winnerCode": "EQG",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "2–1 vs South Africa",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women08.html"
+        },
+        {
+          "year": 2010,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "4–2 vs Equatorial Guinea",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tablesa/afr-women2010.html"
+        },
+        {
+          "year": 2012,
+          "winner": "Equatorial Guinea",
+          "winnerCode": "EQG",
+          "goalkeeper": "Miriam",
+          "finalNote": "4–0 vs South Africa",
+          "inHall": false,
+          "source": "https://www.guineaecuatorialpress.com/noticias/nzalang_femenino_campeon_de_la_can_2012"
+        },
+        {
+          "year": 2014,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Ibubeleye Whyte",
+          "finalNote": "2–0 vs Cameroon",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2014_Women%27s_Africa_Cup_of_Nations_final"
+        },
+        {
+          "year": 2016,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Alaba Jonathan",
+          "finalNote": "1–0 vs Cameroon",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2016_Women%27s_Africa_Cup_of_Nations_final"
+        },
+        {
+          "year": 2018,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Tochukwu Oluehi",
+          "finalNote": "0–0 (4–3 pens) vs South Africa",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2018_Women%27s_Africa_Cup_of_Nations_final"
+        },
+        {
+          "year": 2022,
+          "winner": "South Africa",
+          "winnerCode": "RSA",
+          "goalkeeper": "Andile Dlamini",
+          "finalNote": "2–1 vs Morocco",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_Women%27s_Africa_Cup_of_Nations_final"
+        },
+        {
+          "year": 2024,
+          "winner": "Nigeria",
+          "winnerCode": "NGA",
+          "goalkeeper": "Chiamaka Nnadozie",
+          "finalNote": "3–2 vs Morocco",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2024_Women%27s_Africa_Cup_of_Nations_final",
+          "note": "2024 edition, played July 2025."
+        },
+        {
+          "year": 2026,
+          "winner": "Cameroon",
+          "winnerCode": "CMR",
+          "goalkeeper": "Michaely Bihina",
+          "finalNote": "3–0 vs Malawi",
+          "inHall": false,
+          "source": "https://www.soccerdonna.de/en/kamerun-malawi/aufstellung/spielbericht_171381.html"
+        }
+      ]
+    },
+    {
+      "id": "ofc",
+      "name": "OFC Women's Nations Cup (incl. OFC Women's Championship, 1983–2025)",
+      "entries": [
+        {
+          "year": 1983,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Angela Hall",
+          "finalNote": "3–2 a.e.t. vs Australia",
+          "inHall": false,
+          "source": "http://www.ozfootball.net/ark/Matildas/1983A.html"
+        },
+        {
+          "year": 1986,
+          "winner": "Chinese Taipei",
+          "winnerCode": "TPE",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "4–1 vs Australia",
+          "inHall": false,
+          "source": "https://www.rsssf.org/tableso/oc-women86.html",
+          "note": "Guest entrant."
+        },
+        {
+          "year": 1989,
+          "winner": "Chinese Taipei",
+          "winnerCode": "TPE",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "1–0 vs New Zealand",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/1989_OFC_Women%27s_Championship",
+          "note": "Guest entrant."
+        },
+        {
+          "year": 1991,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Unrecorded",
+          "finalNote": "Round robin",
+          "inHall": false,
+          "source": "http://www.ozfootball.net/ark/Matildas/1991A.html",
+          "note": "Only one NZ line-up is on record (Leslie King, 1–0 vs Australia); the second NZ–Australia game has no line-up."
+        },
+        {
+          "year": 1994,
+          "winner": "Australia",
+          "winnerCode": "AUS",
+          "goalkeeper": "Tracey Wheeler",
+          "finalNote": "Round robin",
+          "inHall": false,
+          "source": "http://www.ozfootball.net/ark/Matildas/1994A.html",
+          "note": "Wheeler started all four games."
+        },
+        {
+          "year": 1998,
+          "winner": "Australia",
+          "winnerCode": "AUS",
+          "goalkeeper": "Belinda Kitching",
+          "finalNote": "3–1 vs New Zealand",
+          "inHall": false,
+          "source": "http://www.ozfootball.net/ark/Matildas/1998A.html"
+        },
+        {
+          "year": 2003,
+          "winner": "Australia",
+          "winnerCode": "AUS",
+          "goalkeeper": "Melissa Barbieri",
+          "finalNote": "Round robin",
+          "inHall": false,
+          "source": "http://www.ozfootball.net/ark/Matildas/2003A.html",
+          "note": "Barbieri started three of four games, incl. the decisive 2–0 vs New Zealand."
+        },
+        {
+          "year": 2007,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Jenny Bindon",
+          "finalNote": "Round robin · 7–0 vs Papua New Guinea",
+          "inHall": false,
+          "source": "https://www.oceaniafootball.com/archives-18243/",
+          "note": "Keeper in the title-clinching game."
+        },
+        {
+          "year": 2010,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Jenny Bindon",
+          "finalNote": "11–0 vs Papua New Guinea",
+          "inHall": false,
+          "source": "https://www.oceaniafootball.com/archives-11239/"
+        },
+        {
+          "year": 2014,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Erin Nayler",
+          "finalNote": "Round robin · 3–0 vs Papua New Guinea",
+          "inHall": false,
+          "source": "https://www.oceaniafootball.com/archives-8065/",
+          "note": "Nayler started the decisive game; Rebecca Rolls started vs Tonga."
+        },
+        {
+          "year": 2018,
+          "winner": "New Zealand",
+          "winnerCode": "NZL",
+          "goalkeeper": "Erin Nayler",
+          "finalNote": "8–0 vs Fiji",
+          "inHall": false,
+          "source": "https://theniche-cache.com/football/2018/12/2/football-ferns-at-the-2018-nations-cup-grand-final-vs-fiji"
+        },
+        {
+          "year": 2022,
+          "winner": "Papua New Guinea",
+          "winnerCode": "PNG",
+          "goalkeeper": "Faith Kasiray",
+          "finalNote": "2–1 vs Fiji",
+          "inHall": false,
+          "source": "https://en.wikipedia.org/wiki/2022_OFC_Women%27s_Nations_Cup_Final"
+        },
+        {
+          "year": 2025,
+          "winner": "Solomon Islands",
+          "winnerCode": "SOL",
+          "goalkeeper": "Zainab Donga",
+          "finalNote": "3–2 a.e.t. vs Papua New Guinea",
+          "inHall": false,
+          "source": "https://www.oceaniafootball.com/solomon-islands-write-history-with-first-ofc-womens-nations-cup-crown/"
         }
       ]
     }
