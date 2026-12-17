@@ -4347,28 +4347,119 @@ function placeGlassWall(
     const rot = n % 3 === 2; // rotate keepers after every third serve
     const face = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
 
-    // Keeper in goal: ready stance, then dive / step, recover.
+    // Keeper in goal: athletic set, explosive dive (big full-extension save), land, recover.
     const k = gr.keeper;
-    const dive = smooth((u - 0.36) / 0.14) * (1 - smooth((u - 0.66) / 0.2));
-    const ready = Math.abs(Math.sin(t * 3.2 + gr.phase)) * 0.05;
-    const lateral = kind === 2 ? 0.7 : 1.8; // wider dives inside the double-size frame
-    k.g.position.z = gr.slots.keeper[1] + dir * lateral * dive;
-    k.g.position.x = gr.slots.keeper[0] + (kind === 2 ? inward * 0.5 * dive : 0);
-    k.g.position.y = ready * (1 - dive) + (kind === 1 ? 0.45 : 0.05) * dive;
-    // Roll about the facing axis: rotation around local z after yaw. Use rotation.z.
+    const HIP = 0.56 * 2.3;
+    const isDive = kind !== 2;
+    const high = kind === 1;
+    // Which way the body must roll so the head travels toward dir * z.
+    const rollSign = -dir * inward;
+    // Timeline (fraction of the 5.2 s serve):
+    //  0.00-0.30 ready set | 0.30-0.37 crouch load | 0.37-0.43 power step
+    //  0.43-0.52 flight to full extension (ball arrives ~0.52) | 0.52-0.62 land + slide
+    //  0.62-0.72 on the ground holding the ball | 0.72-0.86 push up to feet | then ready.
+    const load = smooth((u - 0.29) / 0.07) * (1 - smooth((u - 0.37) / 0.05));
+    const step = smooth((u - 0.36) / 0.07);
+    const flight = smooth((u - 0.43) / 0.1);
+    const horiz = smooth((u - 0.42) / 0.1) * (1 - smooth((u - 0.73) / 0.12));
+    const down = smooth((u - 0.52) / 0.1) * (1 - smooth((u - 0.73) / 0.12));
+    const rise = smooth((u - 0.73) / 0.13);
+    const latMax = high ? 3.1 : 3.4;
+    const stepLat = 0.45;
+    const bounce = Math.abs(Math.sin(t * 3.2 + gr.phase)) * 0.04;
+
+    // Hip path in the pitch plane: lateral offset and height.
+    let lat = 0;
+    let hipH = HIP + bounce * (1 - load);
+    let roll = 0;
+    let crouch = 0;
+    if (isDive) {
+      lat = stepLat * step * (1 - flight) + (stepLat + (latMax - stepLat) * flight) * flight;
+      // small dip on the load, launch up, parabolic arc, land on the hip/shoulder.
+      const peak = high ? 1.55 : 0.55;
+      const lieHip = 0.36;
+      const launchH = HIP - 0.22 * load;
+      if (u < 0.52) hipH = lerp(launchH, (high ? 1.75 : 0.95), flight) + Math.sin(flight * Math.PI) * peak * 0.35;
+      else hipH = lerp(high ? 1.75 : 0.95, lieHip, smooth((u - 0.52) / 0.1));
+      hipH = lerp(hipH, HIP, rise);
+      crouch = load;
+      roll = rollSign * (high ? 1.5 : 1.36) * horiz;
+      // slight extra roll on landing (shoulder rolls onto the grass)
+      roll += rollSign * 0.08 * down;
+    } else {
+      // Step and catch: crouch, step across, gather the ball at the chest.
+      lat = 0.8 * smooth((u - 0.38) / 0.14) * (1 - smooth((u - 0.78) / 0.18));
+      crouch = smooth((u - 0.3) / 0.08) * (1 - smooth((u - 0.62) / 0.12));
+      hipH = HIP - 0.18 * crouch + bounce * (1 - crouch);
+    }
+    // Place the root so the hip (local (0, HIP, 0)) ends up at the intended spot,
+    // compensating for the roll pivoting around the feet.
+    const cs = Math.cos(roll);
+    const sn = Math.sin(roll);
+    // Rz(roll): (0, HIP) -> (-HIP*sin, HIP*cos), in the group's local x, which maps to
+    // world z by -inward after the yaw (local +x -> -inward * z? see face).
+    const hipShiftLocalX = -HIP * sn;
+    const hipShiftY = HIP * cs;
+    // local +x direction in world z: face = +pi/2 -> local x maps to -z; face = -pi/2 -> +z.
+    const localXtoZ = inward > 0 ? -1 : 1;
+    const hipZ = gr.slots.keeper[1] + dir * lat;
+    k.g.position.z = hipZ - hipShiftLocalX * localXtoZ;
+    k.g.position.x = gr.slots.keeper[0] + (isDive ? 0 : inward * 0.35 * smooth((u - 0.4) / 0.12) * (1 - smooth((u - 0.78) / 0.18)));
+    k.g.position.y = hipH - hipShiftY;
     k.g.rotation.y = face;
-    k.g.rotation.z = kind === 2 ? 0 : -dir * inward * 1.25 * dive;
-    k.g.rotation.x = kind === 2 ? -0.25 * dive : 0;
-    // Arms up and out toward the ball.
-    const reach = 0.6 + 1.9 * dive;
-    k.armL.rotation.z = -reach;
-    k.armR.rotation.z = reach;
-    k.armL.rotation.x = -0.5 - 0.6 * dive;
-    k.armR.rotation.x = -0.5 - 0.6 * dive;
+    k.g.rotation.z = roll;
+    k.g.rotation.x = 0;
+    // Upper body: set crouch leans forward; in flight the torso stays long.
+    k.upper.rotation.x = 0.35 * crouch + (isDive ? 0.0 : 0.25 * smooth((u - 0.46) / 0.08) * (1 - smooth((u - 0.66) / 0.12)));
+
+    // Arms.
+    if (isDive) {
+      const ext = smooth((u - 0.4) / 0.11) * (1 - smooth((u - 0.72) / 0.1));
+      const setArms = 1 - ext;
+      // Ready: hands out in front. Extension: both arms straight overhead along the body,
+      // the lead (top) arm reaching slightly further.
+      const overhead = Math.PI * 0.93;
+      k.armL.rotation.z = -0.55 * setArms - (dir > 0 ? overhead : overhead * 0.9) * ext * 0 - 0.0;
+      k.armR.rotation.z = 0.55 * setArms;
+      k.armL.rotation.x = -0.9 * setArms - overhead * ext;
+      k.armR.rotation.x = -0.9 * setArms - overhead * ext;
+      k.armL.rotation.z = -0.55 * setArms - 0.18 * ext;
+      k.armR.rotation.z = 0.55 * setArms + 0.18 * ext;
+      if (!high) {
+        // Low dive: arms reach forward-down along the body toward the corner.
+        k.armL.rotation.x = -0.9 * setArms - Math.PI * 0.8 * ext;
+        k.armR.rotation.x = -0.9 * setArms - Math.PI * 0.8 * ext;
+      }
+      // Legs: lead knee drives up toward the ball side, trailing leg extends.
+      const leadIsLeft = dir * localXtoZ < 0; // which local leg is on the dive side
+      const drive = smooth((u - 0.43) / 0.09) * (1 - smooth((u - 0.66) / 0.1));
+      const lead = leadIsLeft ? k.legL : k.legR;
+      const trail = leadIsLeft ? k.legR : k.legL;
+      lead.parent!.rotation.x = -1.05 * drive;
+      trail.parent!.rotation.x = 0.25 * drive;
+      lead.parent!.rotation.z = 0;
+      trail.parent!.rotation.z = 0;
+    } else {
+      const gather = smooth((u - 0.44) / 0.08) * (1 - smooth((u - 0.68) / 0.12));
+      k.armL.rotation.z = -0.55 + 0.3 * gather;
+      k.armR.rotation.z = 0.55 - 0.3 * gather;
+      k.armL.rotation.x = -0.9 - 0.5 * gather;
+      k.armR.rotation.x = -0.9 - 0.5 * gather;
+      k.armL.rotation.z -= 0;
+      k.legL.parent!.rotation.x = -0.35 * crouch;
+      k.legR.parent!.rotation.x = -0.35 * crouch;
+    }
+    // Remember where the keeper's hands are at full extension for the ball target.
 
     // Waiting keepers: gentle ready bounce; after every third serve they rotate.
     gr.waiting.forEach((w, i) => {
       const bounce = Math.abs(Math.sin(t * 2.6 + i * 1.1 + gr.phase)) * 0.06;
+      // Back on their feet after their turn in goal: clear any leftover dive pose.
+      w.g.rotation.z = 0;
+      w.g.rotation.x = 0;
+      w.upper.rotation.x = 0;
+      w.legL.parent!.rotation.x = 0;
+      w.legR.parent!.rotation.x = 0;
       w.g.position.y = bounce;
       w.armL.rotation.z = -0.7;
       w.armR.rotation.z = 0.7;
@@ -4417,19 +4508,34 @@ function placeGlassWall(
     // Ball: held by server, flies to the keeper, is caught, then rolled back.
     const sp = server.g.position;
     const start = new THREE.Vector3(sp.x + inward * 0.3, 1.6, sp.z);
-    const target = new THREE.Vector3(k.g.position.x * 0 + gr.slots.keeper[0] + inward * 0.3, kind === 1 ? 2.2 : 0.9, gr.slots.keeper[1] + dir * lateral * 0.9);
+    // Serve targets the keeper's gloves: midpoint of the two gloves, wherever the dive
+    // has carried them, so the ball meets the outstretched hands at full extension.
+    const target = new THREE.Vector3();
+    {
+      k.g.updateMatrixWorld(true);
+      const ga = new THREE.Vector3();
+      const gb = new THREE.Vector3();
+      k.armL.localToWorld(ga.set(0, -0.42, 0.02));
+      k.armR.localToWorld(gb.set(0, -0.42, 0.02));
+      target.addVectors(ga, gb).multiplyScalar(0.5);
+      pitch.worldToLocal(target);
+    }
     if (u < 0.26) {
       gr.ball.position.copy(start);
       gr.ball.position.y = 1.3 + 0.8 * smooth((u - 0.05) / 0.15);
-    } else if (u < 0.5) {
-      const m = (u - 0.26) / 0.24;
+    } else if (u < 0.52) {
+      const m = (u - 0.26) / 0.26;
       gr.ball.position.lerpVectors(start, target, m);
       gr.ball.position.y += Math.sin(m * Math.PI) * (kind === 0 ? 1.0 : 1.8);
-    } else if (u < 0.66) {
-      gr.ball.position.copy(target);
-      gr.ball.position.y = lerp(target.y, 1.4, smooth((u - 0.5) / 0.16));
-      gr.ball.position.x = lerp(target.x, gr.slots.keeper[0], smooth((u - 0.5) / 0.16));
-      gr.ball.position.z = lerp(target.z, gr.slots.keeper[1], smooth((u - 0.5) / 0.16));
+    } else if (u < 0.72) {
+      // Caught: the ball stays in the keeper's gloves through the landing and the push-up.
+      const m = smooth((u - 0.6) / 0.12);
+      const hold = new THREE.Vector3();
+      k.g.updateMatrixWorld(true);
+      k.upper.localToWorld(hold.set(0, 0.3, 0.28));
+      pitch.worldToLocal(hold);
+      gr.ball.position.lerpVectors(target, hold, m);
+      if (u < 0.6) gr.ball.position.copy(target);
     } else {
       const m = smooth((u - 0.66) / 0.3);
       const from = new THREE.Vector3(gr.slots.keeper[0], 0.3, gr.slots.keeper[1]);
