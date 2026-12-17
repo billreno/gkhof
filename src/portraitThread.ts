@@ -25,12 +25,18 @@ type PathPt = { p: Pt; n: Pt; u: number; base: number; s: number; ease: number }
 
 const RING_STEP = 0.42;
 const ROT_S = 57.6;
+/** Last shell ring of the corridor's left wall before the rotunda (rings every 0.42 m; 57.96). */
+const WALL_END_S = Math.floor((ROT_S + 0.6) / RING_STEP + 1e-6) * RING_STEP;
 const ROT_R = 8.4;
 const CARD_Y_HALL = 1.7;
 const CARD_Y_ROTUNDA = 1.8;
 
-/** Start a little before the first Pioneer card (s = 8.0) and past the Museum Shop opening (ends s 5.46). */
-const START_S = 6.9;
+
+/**
+ * Start tucked behind Annie Hastie's frame (1990 card at s = 8.0; her walnut plaque spans s ~7.25 .. 8.75),
+ * so the wall to her left, including the vertical PIONEERS letters, stays clean plaster.
+ */
+const START_S = 7.37;
 /**
  * Gap across the Golden Gloves alcove: the band ends just past the right edge of the
  * 1999 plaque (s 26.9 + 0.75) at the mural's left edge, and resumes just past the
@@ -145,7 +151,7 @@ function buildPath(): PathPt[][] {
   const out: { p: Pt; n: Pt; base: number; s: number }[] = [];
 
   // --- Corridor left wall, on the built polyline. ---
-  // Ring index range covering START_S .. ROT_S.
+  // Ring index range covering START_S .. WALL_END_S.
   let k0 = 0;
   while (k0 < rings.length - 2 && rings[k0 + 1] <= START_S) k0++;
   const pushCorridor = (k: number, t: number) => {
@@ -175,7 +181,7 @@ function buildPath(): PathPt[][] {
       const t = j / SUB;
       const s = rings[k] + (rings[k + 1] - rings[k]) * t;
       if (s < START_S - 1e-9) continue;
-      if (s > ROT_S + 1e-9) break;
+      if (s > WALL_END_S + 1e-9) break;
       if (s > ALCOVE_STOP_S + 1e-9 && s < ALCOVE_RESUME_S - 1e-9) {
         if (!gapDone) {
           // square-cut end just before the alcove, then restart just after it
@@ -188,10 +194,10 @@ function buildPath(): PathPt[][] {
       }
       pushCorridor(k, t);
     }
-    if (rings[k + 1] > ROT_S) break;
+    if (rings[k + 1] > WALL_END_S) break;
   }
-  // exact end at ROT_S
-  pushAt(ROT_S);
+  // exact end at the corridor left wall's last ring (where it meets the rotunda)
+  pushAt(WALL_END_S);
 
   // --- Rotunda frame ---
   const f = centerPath(ROT_S);
@@ -212,8 +218,9 @@ function buildPath(): PathPt[][] {
   const emptyTh = -(start + step * (nSlots - 0.5));
   const endTh = Math.max(-(Math.PI * 2 - door) + 0.06, emptyTh - step * 0.5 - 0.05);
 
-  // --- Jamb between the corridor's left wall end and the rotunda's left doorway edge ---
-  const jambA = leftWall(ROT_S);
+  // --- Return between the corridor's left wall end (ring s = 57.96) and the rotunda's left doorway edge,
+  // so the band stays on the corridor wall right up to the corner and carries on into the 2010s. ---
+  const jambA = leftWall(WALL_END_S);
   const jambB = at(-door, ROT_R);
   {
     const dir = norm({ x: jambB.x - jambA.x, z: jambB.z - jambA.z });
