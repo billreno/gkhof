@@ -833,128 +833,51 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle(SHELVES_U, SHELVES_V, shelfD / 2 + 0.08, totalW / 2 + 0.05, 0, true);
   }
 
-  // ---- 6. STATION 2: Archival Filing Cabinets (Left / Champions-Back Wall) ----
-  // Compute midpoint & tangent of leftChainLocal around v = 5.0 m so cabinets hug the wall cleanly!
-  const CAB_V = 5.0;
-  const cabU0 = leftWallU(CAB_V - 1.5);
-  const cabU1 = leftWallU(CAB_V + 1.5);
-  const cabWallAngle = Math.atan2(cabU1 - cabU0, 3.0); // slight slope of Champions-back wall in (u, v)
-  const CAB_U = leftWallU(CAB_V) + 0.42;
-  {
-    const cabGroup = new THREE.Group();
-    const cabW = 3.6;
-    const cabH = 1.16;
-    const cabD = 0.62;
-    const cols = 3;
-    const rows = 5;
-    const colW = (cabW - 0.12) / cols;
-    const rowH = (cabH - 0.18) / rows;
-
-    // Main dark-walnut cabinet carcass
-    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cabW, cabH - 0.05, cabD)), walnutDarkMat);
-    body.position.set(0, (cabH - 0.05) / 2, 0);
-    cabGroup.add(body);
-
-    // Honed warm limestone counter top
-    const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cabW + 0.08, 0.055, cabD + 0.06)), stoneMat);
-    top.position.set(0, cabH - 0.025, 0.01);
-    cabGroup.add(top);
-
-    // Flat-file drawer fronts, brass cup pulls, and brass archival label frames
-    for (let c = 0; c < cols; c++) {
-      const cx = -cabW / 2 + 0.06 + (c + 0.5) * colW;
-      for (let r = 0; r < rows; r++) {
-        const ry = 0.11 + (r + 0.5) * rowH;
-        const face = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(colW - 0.035, rowH - 0.025, 0.025)), walnutMat);
-        face.position.set(cx, ry, cabD / 2 + 0.008);
-        cabGroup.add(face);
-
-        // Two brushed-brass cup pulls per wide flat-file drawer
-        for (const px of [-colW * 0.24, colW * 0.24]) {
-          const pull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.032, 0.028)), brassMat);
-          pull.position.set(cx + px, ry - 0.01, cabD / 2 + 0.026);
-          cabGroup.add(pull);
-        }
-        // Center brass archival label holder
-        const lbl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.044, 0.015)), brassMat);
-        lbl.position.set(cx, ry + 0.025, cabD / 2 + 0.024);
-        cabGroup.add(lbl);
-      }
-    }
-
-    // Archival match-record folios & leather ledger resting neatly on the limestone top
-    const folioColors = [0x8b3a2b, 0x2a3b52, 0x5c4632, 0xd9cbb4];
-    folioColors.forEach((hex, idx) => {
-      const fMat = trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 }));
-      const folio = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.028, 0.34)), fMat);
-      folio.position.set(-0.95 + idx * 0.64, cabH + 0.016 + (idx % 2) * 0.014, (idx % 2 === 0 ? -0.04 : 0.05));
-      folio.rotation.y = (idx - 1.5) * 0.07;
-      cabGroup.add(folio);
-    });
-
-    // Wall-mounted bronze plaque above the filing cabinets
-    const plaqueTex = makeSignTexture("International Match Archives", "Click cabinets to explore records", garbage, "plaque");
-    const plaque = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(1.75, 0.33)),
-      trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })),
-    );
-    plaque.position.set(0, 1.92, -cabD / 2 + 0.03);
-    cabGroup.add(plaque);
-
-    cabGroup.traverse((o) => { o.raycast = () => {}; });
-    // Local +Z faces inward into the library (+u direction, aligned with Champions-back wall slope)
-    const cabExtraYaw = Math.PI / 2 + cabWallAngle;
-    placeLocal(cabGroup, CAB_U, 0, CAB_V, cabExtraYaw);
-
-    // Clickable hitbox
-    const hit = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(cabW + 0.15, 2.2, cabD + 0.35)),
-      trackMat(new THREE.MeshBasicMaterial({ visible: false })),
-    );
-    hit.userData.exhibit = "intlSoccer";
-    placeLocal(hit, CAB_U + 0.05, 1.1, CAB_V, cabExtraYaw);
-    pickables.push(hit);
-
-    addLocalObstacle(CAB_U, CAB_V, cabW / 2 + 0.08, cabD / 2 + 0.1, cabExtraYaw, true);
-  }
-
-  // ---- 7. STATION 3: Computer Workstations (Center-Back Research Table -> Today's Stars) ----
-  const COMP_U = 3.55;
-  const COMP_V = 6.95;
+  // ---- 6. STATION 3: Computer Workstations on the Right Wall (Champions-back wall) -> Today's Stars ----
+  // "Right wall" as seen from the glass entrance looking into the library.
+  const COMP_V = 5.0;
+  const wallU0 = leftWallU(COMP_V - 1.5);
+  const wallU1 = leftWallU(COMP_V + 1.5);
+  const wallAngle = Math.atan2(wallU1 - wallU0, 3.0); // slope of the Champions-back wall in (u, v)
+  const DESK_D = 0.82;
+  const DESK_W = 4.1;
+  const COMP_U = leftWallU(COMP_V) + 0.06 + DESK_D / 2;
+  // Local +Z (user side, where chairs sit) faces into the room (+u), turned with the wall slope.
+  const compYaw = Math.PI / 2 + wallAngle;
   {
     const deskGroup = new THREE.Group();
-    const deskW = 3.55;
-    const deskD = 1.05;
+    const deskW = DESK_W;
+    const deskD = DESK_D;
     const deskH = 0.76;
 
-    // Thick architectural walnut table top
     const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW, 0.055, deskD)), walnutMat);
     top.position.set(0, deskH, 0);
     deskGroup.add(top);
+    // Modesty panel facing the room
+    const modesty = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW - 0.3, 0.42, 0.03)), walnutDarkMat);
+    modesty.position.set(0, 0.5, deskD / 2 - 0.08);
+    deskGroup.add(modesty);
 
-    // Dark-bronze architectural trestle legs & stretcher bar
-    for (const sx of [-deskW / 2 + 0.18, deskW / 2 - 0.18]) {
-      for (const sz of [-deskD / 2 + 0.12, deskD / 2 - 0.12]) {
+    for (const sx of [-deskW / 2 + 0.12, deskW / 2 - 0.12]) {
+      for (const sz of [-deskD / 2 + 0.1, deskD / 2 - 0.1]) {
         const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, deskH - 0.02, 0.06)), bronzeMat);
         leg.position.set(sx, (deskH - 0.02) / 2, sz);
         deskGroup.add(leg);
       }
-      const sideBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.05, deskD - 0.24)), bronzeMat);
-      sideBar.position.set(sx, 0.24, 0);
+      const sideBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.05, deskD - 0.2)), bronzeMat);
+      sideBar.position.set(sx, 0.22, 0);
       deskGroup.add(sideBar);
     }
-    const longStretcher = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW - 0.36, 0.045, 0.05)), bronzeMat);
-    longStretcher.position.set(0, 0.24, 0);
+    const longStretcher = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW - 0.24, 0.045, 0.05)), bronzeMat);
+    longStretcher.position.set(0, 0.22, -deskD / 2 + 0.1);
     deskGroup.add(longStretcher);
 
-    // Three sleek museum computer monitors displaying live Today's Stars action-shot screens
-    const monXs = [-1.12, 0, 1.12];
+    // Three museum monitors; screens face the user (+Z), i.e. out into the room.
+    const monXs = [-1.3, 0, 1.3];
     monXs.forEach((mx, idx) => {
       const mon = new THREE.Group();
-      mon.position.set(mx, deskH + 0.028, -0.1);
-      mon.rotation.y = idx === 0 ? 0.14 : idx === 2 ? -0.14 : 0;
+      mon.position.set(mx, deskH + 0.028, -0.16);
 
-      // Slim bronze base & neck
       const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.014, 0.18)), bronzeMat);
       base.position.set(0, 0.007, 0);
       mon.add(base);
@@ -962,37 +885,34 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       neck.position.set(0, 0.13, -0.04);
       mon.add(neck);
 
-      // Thin dark-bronze display chassis
-      const sw = 0.68;
-      const sh = 0.425;
+      const sw = 0.7;
+      const sh = 0.438;
       const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sw + 0.028, sh + 0.028, 0.026)), bronzeMat);
-      bezel.position.set(0, 0.34, 0);
+      bezel.position.set(0, 0.35, 0);
       mon.add(bezel);
 
-      // Glowing Today's Stars live canvas screen
       const scrTex = makeMonitorScreenTexture(idx, garbage);
       const scr = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(sw, sh)),
         trackMat(new THREE.MeshBasicMaterial({ map: scrTex })),
       );
-      scr.position.set(0, 0.34, 0.015);
+      scr.position.set(0, 0.35, 0.015);
       mon.add(scr);
 
-      // Slim wireless keyboard & mouse
       const kb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.012, 0.12)), bronzeMat);
-      kb.position.set(-0.04, 0.008, 0.25);
+      kb.position.set(-0.04, 0.008, 0.3);
       mon.add(kb);
       const mouse = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.016, 0.095)), bronzeMat);
-      mouse.position.set(0.22, 0.009, 0.25);
+      mouse.position.set(0.22, 0.009, 0.3);
       mon.add(mouse);
 
       deskGroup.add(mon);
     });
 
-    // Two warm brushed-brass museum library reading lamps between monitors
-    for (const lx of [-0.56, 0.56]) {
+    // Two brushed-brass reading lamps between the monitors, near the wall side
+    for (const lx of [-0.65, 0.65]) {
       const lamp = new THREE.Group();
-      lamp.position.set(lx, deskH + 0.028, -0.22);
+      lamp.position.set(lx, deskH + 0.028, -0.26);
       const lBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.085, 0.022, 16)), brassMat);
       lBase.position.y = 0.011;
       lamp.add(lBase);
@@ -1012,10 +932,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       deskGroup.add(lamp);
     }
 
-    // Three sculpted walnut-and-cognac-leather museum library chairs tucked in front (+Z)
+    // Three cognac-leather library chairs tucked in on the room side (+Z)
     for (const cx of monXs) {
       const chair = new THREE.Group();
-      chair.position.set(cx, 0, 0.62);
+      chair.position.set(cx, 0, deskD / 2 + 0.36);
       const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.055, 0.44)), leatherMat);
       seat.position.y = 0.46;
       chair.add(seat);
@@ -1033,30 +953,167 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       deskGroup.add(chair);
     }
 
-    // Refined tabletop brass placard: "TODAY'S STARS"
+    deskGroup.traverse((o) => { o.raycast = () => {}; });
+    placeLocal(deskGroup, COMP_U, 0, COMP_V, compYaw);
+
+    // "TODAY'S STARS" plaque on the right wall above the workstations
     const placardTex = makeSignTexture("Today's Stars", "Click any workstation to browse", garbage, "plaque");
+    const placardBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.4, 0.03)), bronzeMat);
+    placardBack.raycast = () => {};
+    {
+      const w = toWorld(leftWallU(COMP_V) + 0.02, COMP_V);
+      placardBack.position.set(w.x, 2.12, w.z);
+      placardBack.rotation.y = roomYaw + compYaw;
+      group.add(placardBack);
+    }
     const placard = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(1.5, 0.28)),
+      trackGeo(new THREE.PlaneGeometry(1.56, 0.34)),
       trackMat(new THREE.MeshBasicMaterial({ map: placardTex })),
     );
-    // Mounted on the back wall right behind the computer workstation table!
-    placeLocal(placard, COMP_U, 2.08, depth - 0.04, Math.PI);
-    placard.raycast = () => {};
+    {
+      const w = toWorld(leftWallU(COMP_V) + 0.04, COMP_V);
+      placard.position.set(w.x, 2.12, w.z);
+      placard.rotation.y = roomYaw + compYaw;
+      placard.raycast = () => {};
+      group.add(placard);
+    }
 
-    deskGroup.traverse((o) => { o.raycast = () => {}; });
-    // Rotate 180deg so screens & chairs face the library entrance (-v)!
-    placeLocal(deskGroup, COMP_U, 0, COMP_V, Math.PI);
-
-    // Interactive clickable hitbox covering all 3 monitors & workstation
     const hit = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(deskW + 0.1, 1.45, deskD + 0.45)),
+      trackGeo(new THREE.BoxGeometry(deskW + 0.1, 1.5, deskD + 1.1)),
       trackMat(new THREE.MeshBasicMaterial({ visible: false })),
     );
     hit.userData.exhibit = "stars";
-    placeLocal(hit, COMP_U, 0.85, COMP_V, Math.PI);
+    placeLocal(hit, COMP_U + 0.2, 0.8, COMP_V, compYaw);
     pickables.push(hit);
 
-    addLocalObstacle(COMP_U, COMP_V - 0.12, deskW / 2 + 0.12, deskD / 2 + 0.45, 0, true);
+    // Obstacle: axis-aligned in library frame (wall slope is small), covering desk + chairs.
+    const reach = DESK_D / 2 + 0.85; // chairs extend toward +u
+    addLocalObstacle(COMP_U - DESK_D / 2 + (DESK_D + reach) / 2, COMP_V, (DESK_D + reach) / 2 + 0.05, deskW / 2 + 0.1, 0, true);
+  }
+
+  // ---- 7. STATION 2: Freestanding islands of archival filing cabinets (center floor) -> Int'l Soccer ----
+  const ISL_LEN = 2.3; // along v
+  const ISL_DEP = 1.34; // along u (two back-to-back banks)
+  const ISL_H = 1.12;
+  const islandCenters: { u: number; v: number }[] = [
+    { u: 2.15, v: 3.25 },
+    { u: 5.45, v: 3.25 },
+    { u: 2.15, v: 6.75 },
+    { u: 5.45, v: 6.75 },
+  ];
+  const folioPalette = [0x8b3a2b, 0x2a3b52, 0x5c4632, 0xd9cbb4, 0x3b5240];
+  const folioMats = folioPalette.map((hex) => trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 })));
+  const buildIsland = (idx: number): THREE.Group => {
+    const g = new THREE.Group();
+    const L = ISL_LEN;
+    const D = ISL_DEP;
+    const H = ISL_H;
+    const cols = 3;
+    const rows = 4;
+    // Plinth
+    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.04, 0.08, L - 0.04)), walnutDarkMat);
+    plinth.position.y = 0.04;
+    g.add(plinth);
+    // Carcass
+    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.08, H - 0.13, L - 0.08)), walnutDarkMat);
+    body.position.y = 0.08 + (H - 0.13) / 2;
+    g.add(body);
+    // Honed limestone top with a slim overhang
+    const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D + 0.06, 0.05, L + 0.06)), stoneMat);
+    top.position.y = H - 0.025;
+    g.add(top);
+
+    // Drawer fronts on both long sides (+X and -X, the aisle sides)
+    const colW = (L - 0.14) / cols;
+    const rowH = (H - 0.2) / rows;
+    for (const side of [-1, 1]) {
+      for (let c = 0; c < cols; c++) {
+        const cz = -L / 2 + 0.07 + (c + 0.5) * colW;
+        for (let r = 0; r < rows; r++) {
+          const ry = 0.1 + (r + 0.5) * rowH;
+          const face = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.025, rowH - 0.022, colW - 0.03)), walnutMat);
+          face.position.set(side * ((D - 0.08) / 2 + 0.01), ry, cz);
+          g.add(face);
+          for (const pz of [-colW * 0.24, colW * 0.24]) {
+            const pull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.03, 0.11)), brassMat);
+            pull.position.set(side * ((D - 0.08) / 2 + 0.03), ry - 0.012, cz + pz);
+            g.add(pull);
+          }
+          const lbl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.015, 0.04, 0.12)), brassMat);
+          lbl.position.set(side * ((D - 0.08) / 2 + 0.026), ry + 0.03, cz);
+          g.add(lbl);
+        }
+      }
+      // End panels framed in walnut on the short ends
+    }
+    for (const end of [-1, 1]) {
+      const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.16, H - 0.26, 0.02)), walnutMat);
+      panel.position.set(0, 0.1 + (H - 0.26) / 2, end * ((L - 0.08) / 2 + 0.008));
+      g.add(panel);
+      const inset = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.34, H - 0.44, 0.012)), walnutDarkMat);
+      inset.position.set(0, 0.1 + (H - 0.26) / 2, end * ((L - 0.08) / 2 + 0.02));
+      g.add(inset);
+    }
+
+    // Occasional folios / reference trays on the limestone top
+    const n = 2 + (idx % 2);
+    for (let k = 0; k < n; k++) {
+      const folio = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.03 + (k % 2) * 0.018, 0.32)), folioMats[(idx + k) % folioMats.length]);
+      folio.position.set(-0.25 + k * 0.26, H + 0.016 + (k % 2) * 0.012, -0.6 + k * 0.55 + (idx % 2) * 0.2);
+      folio.rotation.y = (k - 1) * 0.09 + idx * 0.03;
+      g.add(folio);
+    }
+    // Small brass archival marker standing on the top, facing the entrance end
+    const markerTex = makeSignTexture("International Soccer", null, garbage, "plaque");
+    const marker = new THREE.Group();
+    marker.position.set(0.18 - (idx % 2) * 0.3, H, L / 2 - 0.42);
+    const mBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.5, 0.02, 0.12)), brassMat);
+    mBase.position.y = 0.01;
+    marker.add(mBase);
+    const mPlate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.5, 0.15)), trackMat(new THREE.MeshBasicMaterial({ map: markerTex })));
+    mPlate.position.set(0, 0.1, 0.012);
+    mPlate.rotation.x = -0.18;
+    marker.add(mPlate);
+    const mBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.17, 0.015)), bronzeMat);
+    mBack.position.set(0, 0.1, 0);
+    mBack.rotation.x = -0.18;
+    marker.add(mBack);
+    g.add(marker);
+
+    g.traverse((o) => { o.raycast = () => {}; });
+    return g;
+  };
+  islandCenters.forEach((c, idx) => {
+    // Rotate so local +Z runs along +v and the drawer sides (+/-X) face the aisles (+/-u).
+    placeLocal(buildIsland(idx), c.u, 0, c.v, 0);
+    const hit = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(ISL_DEP + 0.2, ISL_H + 0.5, ISL_LEN + 0.2)),
+      trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+    );
+    hit.userData.exhibit = "intlSoccer";
+    placeLocal(hit, c.u, (ISL_H + 0.5) / 2, c.v, 0);
+    pickables.push(hit);
+    addLocalObstacle(c.u, c.v, ISL_DEP / 2 + 0.04, ISL_LEN / 2 + 0.04, 0, true);
+  });
+
+  // ---- 7b. Back wall: quiet architectural framing (walnut pilasters + slim bronze rail) ----
+  {
+    const bu0 = uBackLeft;
+    const bu1 = width;
+    const span = bu1 - bu0;
+    const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span - 0.1, 0.035, 0.03)), bronzeMat);
+    placeLocal(rail, (bu0 + bu1) / 2, 2.62, depth - 0.02);
+    rail.raycast = () => {};
+    const dado = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span - 0.1, 0.05, 0.035)), walnutMat);
+    placeLocal(dado, (bu0 + bu1) / 2, 0.98, depth - 0.022);
+    dado.raycast = () => {};
+    const nP = 5;
+    for (let i = 0; i <= nP; i++) {
+      const pu = bu0 + 0.25 + ((span - 0.5) * i) / nP;
+      const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, CEILING - 0.2, 0.035)), walnutMat);
+      placeLocal(pil, pu, (CEILING - 0.2) / 2 + 0.05, depth - 0.022);
+      pil.raycast = () => {};
+    }
   }
 
   // ---- 8. Walkable bounds check for player collision ----
@@ -1074,8 +1131,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     spots: {
       entrance: toWorld((DOOR_U0 + DOOR_U1) / 2, 0),
       shelves: toWorld(SHELVES_U - 0.35, SHELVES_V),
-      cabinets: toWorld(CAB_U + 0.45, CAB_V),
-      computers: toWorld(COMP_U, COMP_V - 0.55),
+      cabinets: toWorld(3.8, 5.0),
+      computers: toWorld(COMP_U + DESK_D / 2 + 1.3, COMP_V),
     },
     toWorld,
     frame: { origin: R0, ux, uz, vx, vz, width, depth },
