@@ -32,10 +32,11 @@ import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
 import { addFountainWater } from "./fountainWater";
+import { createHostHoverHint, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
-  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen();
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen();
 }
 
 const EYE = 1.62;
@@ -456,8 +457,7 @@ async function boot(
     const hit = raycaster.intersectObjects(pickables, false)[0];
     if (!hit) return;
     if (hit.object.userData.host) {
-      hostPinned = true;
-      hostDismissed = false;
+      openHostChat();
       return;
     }
     if (hit.object.userData.giftShop) {
@@ -501,6 +501,72 @@ async function boot(
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
+  // Clicking the reception host: friendly wave + the interactive welcome card.
+  const openHostChat = () => {
+    host.thankYou?.();
+    dismissBubble();
+    hostHover.hide();
+    canvas.style.cursor = "";
+    openHostDialog({ actions: hostActions() });
+  };
+  const hostHover = createHostHoverHint();
+  const hoverRay = new THREE.Raycaster();
+  const hoverPt = new THREE.Vector2();
+  canvas.addEventListener(
+    "pointermove",
+    (event) => {
+      if (controls.isLocked || event.pointerType === "touch" || lookId !== -1 || isOverlayOpen() || exhibitOpen()) {
+        hostHover.hide();
+        if (!controls.isLocked) canvas.style.cursor = "";
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      hoverPt.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      hoverRay.setFromCamera(hoverPt, camera);
+      const hit = hoverRay.intersectObjects(pickables, false)[0];
+      if (hit?.object.userData.host) {
+        canvas.style.cursor = "pointer";
+        hostHover.show(event.clientX, event.clientY);
+      } else {
+        canvas.style.cursor = "";
+        hostHover.hide();
+      }
+    },
+    opt,
+  );
+  canvas.addEventListener("pointerleave", () => hostHover.hide(), opt);
+  /** Stand on the hall centre line at path distance s, facing ahead / left / right / back. */
+  const goToPath = (s: number, face: "ahead" | "left" | "right" | "back", lat = 0) => {
+    const f = frameAt(s);
+    camera.position.set(f.x + f.lx * lat, EYE, f.z + f.lz * lat);
+    const [dx, dz] = face === "ahead" ? [f.tx, f.tz] : face === "back" ? [-f.tx, -f.tz] : face === "left" ? [f.lx, f.lz] : [-f.lx, -f.lz];
+    mobileYaw = Math.atan2(-dx, -dz);
+    applyLook(mobileYaw, 0);
+  };
+  const hostActions = (): HostDialogOptions["actions"] => ({
+    galleries: [{ label: "Take me there", run: () => goToPath(5.9, "ahead") }],
+    yearbook: [
+      { label: "Open the Yearbook", run: () => openCollegeBook() },
+      { label: "Take me to the lectern", run: () => goToPath(40.5, "right") },
+    ],
+    gloves: [
+      { label: "Take me to the Golden Gloves", run: () => goToPath(31.8, "left") },
+      { label: "Take me to Moments of Greatness", run: () => goToPath(50.6, "right") },
+    ],
+    champions: [
+      { label: "Take me to the Champions Wall", run: () => goToPath(32.3, "right", 1.3) },
+      { label: "Take me to the Rotunda", run: () => goToPath(55.6, "ahead") },
+    ],
+    international: [
+      { label: "Open the World Map", run: () => openMap() },
+      { label: "Open Int'l Soccer", run: () => openIntlSoccer() },
+    ],
+    shop: [
+      { label: "Take me to the Shop", run: () => goToPath(2.7, "left") },
+      { label: "Sign the Guest Book", run: () => openGuestBook({ onSigned: (name: string) => { host.thankYou?.(); showThanks(name); } }) },
+    ],
+    pitch: [{ label: "Take me to the windows", run: () => goToPath(13.5, "right") }],
+  });
   const endLook = (event: PointerEvent) => {
     if (event.pointerId !== lookId) return;
     lookId = -1;
@@ -620,6 +686,13 @@ async function boot(
     else if (!blocked && Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z) < 4.6 && facing(camera, mapSpot)) prompt.textContent = "Map";
     else if (!blocked && Math.hypot(lectern.x - camera.position.x, lectern.z - camera.position.z) < 2.6 && facing(camera, lectern)) prompt.textContent = "Women's College Goalkeepers";
     else prompt.textContent = "";
+    if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
+      hoverPt.set(0, 0);
+      hoverRay.setFromCamera(hoverPt, camera);
+      const hh = hoverRay.intersectObjects(pickables, false)[0];
+      if (hh?.object.userData.host) hostHover.show(hall.clientWidth / 2, hall.clientHeight / 2 - 6);
+      else hostHover.hide();
+    }
     outsideUpdate(now / 1000);
     visitors.update(now / 1000, dt);
     renderer.render(scene, camera);
