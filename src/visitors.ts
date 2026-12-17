@@ -24,7 +24,7 @@ export interface VisitorDeps {
   rotundaCenter: () => Pt;
   coveRings: RingLike[];
   spots: VisitorSpots;
-  obstacles: { x: number; z: number; hx: number; hz: number; yaw: number }[];
+  obstacles: { x: number; z: number; hx: number; hz: number; yaw: number; visitorKeepOut?: boolean }[];
   contactShadow: () => THREE.CanvasTexture;
 }
 
@@ -618,6 +618,38 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   type Stop = { p: Pt; look: Pt; dwell: number };
   const stop = (p: Pt, look: Pt, dwell: number): Stop => ({ p, look, dwell });
 
+  // Detour waypoints skirting the rotunda display case on its local +x side, in the case's own frame.
+  const caseYaw = Math.atan2(-fR.tx, -fR.tz);
+  const caseLocal = (lx: number, lz: number): Pt => ({
+    x: C.x + lx * Math.cos(caseYaw) + lz * Math.sin(caseYaw),
+    z: C.z - lx * Math.sin(caseYaw) + lz * Math.cos(caseYaw),
+  });
+  const caseDetour = (): Stop[] => [W(caseLocal(2.9, -2.3)), W(caseLocal(3.0, 0.4)), W(caseLocal(2.7, 2.6))];
+
+  // Keep-out footprints the walking visitors must never enter (e.g. the rotunda display case).
+  const keepOuts = d.obstacles.filter((o) => o.visitorKeepOut);
+  const VISITOR_RADIUS = 0.34;
+  const avoidKeepOuts = (a: { x: number; z: number }) => {
+    for (const box of keepOuts) {
+      const dx = a.x - box.x;
+      const dz = a.z - box.z;
+      const cos = Math.cos(box.yaw);
+      const sin = Math.sin(box.yaw);
+      let lx = dx * cos - dz * sin;
+      let lz = dx * sin + dz * cos;
+      const hx = box.hx + VISITOR_RADIUS;
+      const hz = box.hz + VISITOR_RADIUS;
+      if (Math.abs(lx) >= hx || Math.abs(lz) >= hz) continue;
+      // Push out through the nearest side.
+      const penX = hx - Math.abs(lx);
+      const penZ = hz - Math.abs(lz);
+      if (penX < penZ) lx = (lx >= 0 ? 1 : -1) * hx;
+      else lz = (lz >= 0 ? 1 : -1) * hz;
+      a.x = box.x + lx * cos + lz * sin;
+      a.z = box.z - lx * sin + lz * cos;
+    }
+  };
+
   // Routes are lists of walk points and stops. Each route ping-pongs.
   const R: Stop[][] = [];
   const W = (p: Pt): Stop => ({ p, look: p, dwell: 0 });
@@ -659,6 +691,9 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   R.push([
     stop(rotPt(-2.6, 4.8), rotPt(-2.6, 8.4), 6),
     stop(rotPt(2.9, 4.6), rotPt(2.9, 8.4), 7),
+    // Walk around the rotunda display case (centre of the rotunda) on the way back to the hall,
+    // instead of cutting straight across the middle and through the case.
+    ...caseDetour(),
     W(at(57.5, 0.2)),
     stop(at(51.0, -0.8), muralAt(3), 6),
     W(at(44.0, 0.2)),
@@ -984,6 +1019,9 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
         }
       }
     }
+
+    // Solid props: never let a visitor stand inside or clip into a keep-out footprint.
+    if (keepOuts.length) for (const a of agents) avoidKeepOuts(a);
 
     // Pose.
     for (const a of agents) {
