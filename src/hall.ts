@@ -220,7 +220,7 @@ async function boot(
   mainColPts = layout.mainCol;
   buildShell(scene, layout.main, layout.branches, trackGeo, trackMat);
   const pickables: THREE.Object3D[] = [];
-  const spots: { year: number; x: number; z: number }[] = [];
+  const spots: PortraitSpot[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
@@ -1520,7 +1520,7 @@ function placeCards(
   scene: THREE.Scene,
   cards: CardSpot[],
   pickables: THREE.Object3D[],
-  spots: { year: number; x: number; z: number }[],
+  spots: PortraitSpot[],
   garbage: { maps: Set<THREE.Texture> },
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
@@ -1561,7 +1561,7 @@ function placeCards(
     scene.add(mesh);
     mountPlaque(mesh, cut.w, cut.h, card.year, trackGeo, trackMat);
     pickables.push(mesh);
-    spots.push({ year: card.year, x, z });
+    spots.push({ year: card.year, x, z, nx, nz });
 
     if (card.era) {
       const era = ERAS.find((item) => item.year === card.year);
@@ -1982,7 +1982,7 @@ function rotundaCenter(): Pt {
 function placeRotunda(
   scene: THREE.Scene,
   pickables: THREE.Object3D[],
-  spots: { year: number; x: number; z: number }[],
+  spots: PortraitSpot[],
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
 ): void {
@@ -2163,7 +2163,9 @@ function placeRotunda(
     scene.add(mesh);
     mountPlaque(mesh, cut.w, cut.h, year, trackGeo, trackMat);
     pickables.push(mesh);
-    spots.push({ year, x: p.x, z: p.z });
+    // Normal points from the curved wall toward the rotunda centre.
+    const rl = Math.hypot(C.x - p.x, C.z - p.z) || 1;
+    spots.push({ year, x: p.x, z: p.z, nx: (C.x - p.x) / rl, nz: (C.z - p.z) / rl });
   });
   {
     const th = -(start + step * (years.length + 0.5));
@@ -3246,6 +3248,7 @@ function hitObstacle(obstacles: Obstacle[], x: number, z: number): boolean {
   return false;
 }
 
+type PortraitSpot = { year: number; x: number; z: number; nx: number; nz: number };
 const _fwd = new THREE.Vector3();
 /**
  * True when the point is in front of the camera: the horizontal camera forward and
@@ -3262,13 +3265,33 @@ function facing(camera: THREE.Camera, p: Pt, minDot = 0.45): boolean {
   return (_fwd.x * dx + _fwd.z * dz) / (fl * dl) > minDot;
 }
 
-function nearest(camera: THREE.Camera, spots: { year: number; x: number; z: number }[]): number | null {
+/** Name prompt for portraits: max distance (unchanged), and how directly the visitor must look. */
+const PORTRAIT_PROMPT_RANGE = 3.1;
+/** Camera forward vs. direction to the portrait: >= 0.92 is within ~23 degrees of the centre of view. */
+const PORTRAIT_GAZE_DOT = 0.92;
+/** Camera forward vs. the direction straight into the portrait's wall: >= 0.65 is within ~49 degrees,
+ *  so walking along a wall past portraits never triggers one. */
+const PORTRAIT_WALL_DOT = 0.65;
+
+function nearest(camera: THREE.Camera, spots: PortraitSpot[]): number | null {
+  camera.getWorldDirection(_fwd);
+  const fl = Math.hypot(_fwd.x, _fwd.z);
+  if (fl < 1e-4) return null;
+  const fx = _fwd.x / fl;
+  const fz = _fwd.z / fl;
   let best: number | null = null;
-  let bestD = 3.1;
+  let bestGaze = -1;
   for (const spot of spots) {
     const d = Math.hypot(spot.x - camera.position.x, spot.z - camera.position.z);
-    if (d < bestD && facing(camera, spot)) {
-      bestD = d;
+    if (d >= PORTRAIT_PROMPT_RANGE || d < 1e-4) continue;
+    const dx = (spot.x - camera.position.x) / d;
+    const dz = (spot.z - camera.position.z) / d;
+    const gaze = fx * dx + fz * dz;
+    if (gaze < PORTRAIT_GAZE_DOT) continue;
+    // The portrait normal points into the room, so looking at it means looking against it.
+    if (-(fx * spot.nx + fz * spot.nz) < PORTRAIT_WALL_DOT) continue;
+    if (gaze > bestGaze) {
+      bestGaze = gaze;
       best = spot.year;
     }
   }
