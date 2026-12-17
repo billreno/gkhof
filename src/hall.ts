@@ -2910,7 +2910,7 @@ function placeFoundationsScreen(
     garbage,
     trackGeo,
     trackMat,
-    drawScreen(["FOUNDATIONS", "OF THE GAME"], "INTERACTIVE \u00b7 HISTORY", ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game"], "Touch the screen to explore"),
+    drawFoundationsPoster(),
     "foundations",
   );
   // Women's Int'l Soccer is centred on the cove wall spot the pair used to share.
@@ -2929,7 +2929,132 @@ function placeFoundationsScreen(
  * Sized to the same aspect as the cove screens and fitted to the wall stretch with
  * clear space on both sides; aligned to the wall's own tangent / normal.
  */
-const FOUNDATIONS_LOBBY_W = 1.16;
+/**
+ * Dedicated portrait artwork for the lobby "Foundations of the Game" screen.
+ * The canvas is drawn at exactly the screen plane's aspect (sw : sh), so nothing
+ * is stretched, with generous margins and an airy Barlow Condensed hierarchy.
+ */
+function drawFoundationsPoster(): THREE.CanvasTexture {
+  const sw = FOUNDATIONS_LOBBY_W;
+  const sh = FOUNDATIONS_LOBBY_H;
+  const W = 1400;
+  const H = Math.round((W * sh) / sw);
+  const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
+    const ls = (v: string) => {
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
+    };
+    g.fillStyle = "#3a3129";
+    g.fillRect(0, 0, w, h);
+    const glow = g.createRadialGradient(w * 0.32, h * 0.2, 10, w * 0.32, h * 0.2, w * 0.95);
+    glow.addColorStop(0, "rgba(224, 122, 40, 0.17)");
+    glow.addColorStop(1, "rgba(224, 122, 40, 0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(196, 154, 82, 0.55)";
+    g.lineWidth = 3;
+    g.strokeRect(46, 46, w - 92, h - 92);
+    g.strokeStyle = "rgba(224, 122, 40, 0.5)";
+    g.lineWidth = 5;
+    for (const r of [210, 135]) {
+      g.beginPath();
+      g.arc(w - 70, h - 70, r, Math.PI, Math.PI * 1.5);
+      g.stroke();
+    }
+
+    const L = 128;
+    const R = w - 128;
+    const maxW = R - L;
+    const fit = (text: string, weight: string, size: number, max: number) => {
+      let s = size;
+      g.font = weight + " " + s + "px " + F;
+      while (s > 18 && g.measureText(text).width > max) {
+        s -= 2;
+        g.font = weight + " " + s + "px " + F;
+      }
+      return s;
+    };
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+
+    // Kicker
+    g.fillStyle = "#f0c08a";
+    ls("9px");
+    g.font = "600 46px " + F;
+    g.fillText("INTERACTIVE  \u00b7  HISTORY", L, 236);
+    ls("0px");
+    g.fillStyle = "#e07a28";
+    g.fillRect(L, 276, 128, 11);
+
+    // Title
+    g.fillStyle = "#f7f1e6";
+    ls("3px");
+    fit("FOUNDATIONS", "700", 236, maxW);
+    g.fillText("FOUNDATIONS", L - 4, 560);
+    fit("OF THE GAME", "700", 236, maxW);
+    g.fillText("OF THE GAME", L - 4, 790);
+    ls("0px");
+
+    // Topic list
+    const items = ["Dick, Kerr Ladies", "Copa 71", "Title IX", "The Women's College Game", "Dallas Sting Women's Youth Teams"];
+    let y = 975;
+    for (const t of items) {
+      g.fillStyle = "#e07a28";
+      g.fillRect(L + 2, y - 40, 22, 22);
+      g.fillStyle = "#ecdfcc";
+      ls("1.5px");
+      fit(t, "500", 76, maxW - 64);
+      g.fillText(t, L + 58, y);
+      ls("0px");
+      y += 112;
+    }
+
+    // Footer rule and prompt
+    const fy = h - 250;
+    g.strokeStyle = "rgba(247, 241, 230, 0.22)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(L, fy);
+    g.lineTo(R - 230, fy);
+    g.stroke();
+    g.fillStyle = "#f0c08a";
+    ls("4px");
+    g.font = "500 52px " + F;
+    g.fillText("TOUCH THE SCREEN TO EXPLORE", L, fy + 92);
+    ls("0px");
+  };
+  const tex = canvasTexture(draw, W, H);
+  tex.anisotropy = 8;
+  if (typeof document !== "undefined" && document.fonts) {
+    if (!document.querySelector("link[data-foundations-font], link[data-shop-font], link[data-mv-font]")) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset.foundationsFont = "1";
+      link.href = "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap";
+      document.head.appendChild(link);
+    }
+    Promise.all([
+      document.fonts.load('700 236px "Barlow Condensed"'),
+      document.fonts.load('600 46px "Barlow Condensed"'),
+      document.fonts.load('500 76px "Barlow Condensed"'),
+      document.fonts.load('500 52px "Barlow Condensed"'),
+    ])
+      .then(() => document.fonts.ready)
+      .then(() => {
+        const c = tex.image as HTMLCanvasElement;
+        const g = c.getContext("2d");
+        if (g) {
+          draw(g, W, H);
+          tex.needsUpdate = true;
+        }
+      })
+      .catch(() => undefined);
+  }
+  return tex;
+}
+
+const FOUNDATIONS_LOBBY_W = 1.36;
+const FOUNDATIONS_LOBBY_H = 1.80;
 const PIONEERS_S = FIRST_CARD_S - 1.08;
 function placeFoundationsLobby(
   scene: THREE.Scene,
@@ -2941,7 +3066,7 @@ function placeFoundationsLobby(
   exhibit: string,
 ): Pt {
   const sw = FOUNDATIONS_LOBBY_W;
-  const sh = sw * (2.25 / 1.55);
+  const sh = FOUNDATIONS_LOBBY_H;
   const cy = 1.66;
   const outer = sw + 0.16; // dark frame back width
   // Wall arc length along the left wall.

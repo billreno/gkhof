@@ -1,5 +1,5 @@
 // "Foundations of the Game": wall-mounted interactive screen in the map cove.
-// Opens a modal with tabs for four early milestones of women's football.
+// Opens a modal with tabs for early milestones of women's football.
 
 type Topic = { id: string; tab: string; title: string; years: string; body: string[] };
 
@@ -35,6 +35,18 @@ const TOPICS: Topic[] = [
       "Title IX is a United States law passed in 1972 as part of the Education Amendments. It says that no person shall, on the basis of sex, be excluded from participation in, be denied the benefits of, or be subjected to discrimination under any education program or activity receiving federal funding.",
       "The law opened school and college sports to girls and women on a scale never seen before. Participation in girls' high school sports and women's college sports grew enormously in the decades that followed.",
       "That growth built the college game that produced generations of American players and goalkeepers, and helped the United States become a leading force in women's football.",
+    ],
+  },
+  {
+    id: "dallas-sting",
+    tab: "Dallas Sting",
+    title: "Dallas Sting Women's Youth Teams",
+    years: "Dallas, Texas · from 1973",
+    body: [
+      "The Dallas Sting was founded in 1973 by coach Bill Kinder in the Dallas area. Growing out of a new High School Girls Soccer League, it became the first all-girls soccer club in the United States, and its teams grew to cover every age group from under-11 to under-19.",
+      "Before the first official U.S. women's national team was formed in 1985, the Sting under-19 team was for years America's main international representative in women's soccer. In 1976 it became the first girls' or women's team to travel outside the United States, facing Mexico's national champion in Mexico City, and in 1977 it became the first American girls' team to play in Europe, reaching the final of Sweden's Gothia Cup.",
+      "In 1980 the Sting under-19s won the first-ever U.S. girls' youth national championship. In October 1984 the team represented the United States at the Xi'an International Women's Football Tournament in China. The teenagers beat Italy 3–2 in the semifinal, then beat Australia 1–0 in the final on a second-half goal by captain Toni Catchings, becoming the first American team, male or female, to win a major international soccer tournament.",
+      "The Sting goalkeeper, Kasey Jones Parker, was named the tournament's most valuable player. Two Sting players, Carla Werden Overbeck and Tracey Bates-Leone, went on to play for the United States at the first FIFA Women's World Cup in 1991.",
     ],
   },
   {
