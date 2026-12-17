@@ -103,15 +103,18 @@ export function buildExteriorRoof(rings: RoofRing[]): THREE.Group {
   }
   // Close any mismatch at the far end.
   quad(P(leftEdge[n - 1], DECK_Y), P(rightEdge[n - 1], DECK_Y), P(endR, DECK_Y), P(endL, DECK_Y), DECK);
-  // Underside / fascia of the projecting deck edge down to just above the wall top.
+  // Underside / fascia of the projecting deck edge down to the wall top. The skirt used to
+  // drop 2 cm below the ceiling plane; where the roof is carried back past the main-hall
+  // wall line at the mouth corners, that lip crossed into the hall and hung below the
+  // ceiling, reading from inside as short tan stubs poking out of the corners.
   const skirt = (edge: Pt[], hex: number) => {
     for (let i = 0; i < edge.length - 1; i++) {
-      quad(P(edge[i], CEILING - 0.02), P(edge[i + 1], CEILING - 0.02), P(edge[i + 1], DECK_Y), P(edge[i], DECK_Y), hex);
+      quad(P(edge[i], CEILING), P(edge[i + 1], CEILING), P(edge[i + 1], DECK_Y), P(edge[i], DECK_Y), hex);
     }
   };
   skirt(leftEdge, FASCIA);
   skirt(rightEdge, FASCIA);
-  quad(P(endL, CEILING - 0.02), P(endR, CEILING - 0.02), P(endR, DECK_Y), P(endL, DECK_Y), FASCIA);
+  quad(P(endL, CEILING), P(endR, CEILING), P(endR, DECK_Y), P(endL, DECK_Y), FASCIA);
 
   // Parapet: a low band along the three exterior edges, inset so the deck shows as a slim lip.
   const parapet = (outer: Pt[], inner: Pt[]) => {

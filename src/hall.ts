@@ -1342,6 +1342,7 @@ function sealBranchCorners(
     // Nearest endpoint of a built main-hall side wall.
     let best: Pt | null = null;
     let bestD = Infinity;
+    let bestInside = false;
     for (let i = 0; i < main.length - 1; i++) {
       const a = main[i];
       const b = main[i + 1];
@@ -1354,11 +1355,19 @@ function sealBranchCorners(
           if (d < bestD) {
             bestD = d;
             best = p;
+            bestInside = mouthOpen(side, ring.s);
           }
         }
       }
     }
     if (!best || bestD < 0.005 || bestD > 1.2) continue;
+    // A straddling main-hall segment is trimmed exactly at the jamb (outsideMouth), so
+    // the main wall already ends on this corner. Its ring endpoint inside the mouth is
+    // not a wall end; sealing to it drew a ~0.2 m cove-coloured strip from the jamb back
+    // into the opening along the hall wall. From the hallway that strip read as a green
+    // fin jutting out beside the slate-blue wall, and its ceiling patch (0.8 mm below the
+    // ceiling) showed as a stray line breaking the ceiling going into the cove.
+    if (bestInside) continue;
     band(wall, wallIdx, base, baseIdx, best, corner);
     // Floor and ceiling wedges: the gap between the wall ends, closed back into
     // the hall and out into the cove so the patch overlaps both surfaces.
@@ -1383,6 +1392,14 @@ function sealBranchCorners(
   }
   // Floor seam across the mouth: extend the cove floor back into the hall.
   const back = branch[0];
+  // Ceiling seam across the mouth. The main-hall ceiling ends on the curved hall wall,
+  // while the cove ceiling starts on the straight chord between the two jambs. The wall
+  // bows a few cm to the hall side of that chord, leaving a thin crescent slit along the
+  // mouth through which the underside of the cove's exterior roof deck showed as a tan
+  // line (a pale sky-blue line with the roof hidden): the "awkward break in the ceiling
+  // going into the cove". Carry the cove ceiling back into the hall so it overlaps the
+  // main ceiling and closes the slit.
+  pushQuad(ceil, ceilIdx, at(back.left, CEILING), at(back.right, CEILING), at(mouth.right, CEILING), at(mouth.left, CEILING));
   pushQuad(floor, floorIdx, at(back.left, 0.0008), at(back.right, 0.0008), at(mouth.right, 0.0008), at(mouth.left, 0.004));
 }
 
