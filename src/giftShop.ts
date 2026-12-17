@@ -616,11 +616,13 @@ function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
     drape.addColorStop(1, "rgba(0,0,0,0.18)");
     g.fillStyle = drape;
     g.fillRect(0, 0, W, H);
-    const cx = W / 2;
+    let cx = W / 2;
     const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
     if (kind === "crest") {
-      const cy = H * 0.36;
-      const sw = W * 0.15;
+      // Pocket spot: wearer's left chest = viewer's right.
+      cx = W * 0.5 + W * 0.27; // wearer's left chest = viewer's right side of the hanging shirt
+      const cy = H * 0.33;
+      const sw = W * 0.088;
       const shield = (k: number) => {
         g.beginPath();
         g.moveTo(cx - sw * k, cy - sw * 0.95 * k);
@@ -835,14 +837,16 @@ function foldedTopTexture(kind: TeeKind): THREE.CanvasTexture {
     // Chest print drawn directly onto the folded fabric (no patch rectangle).
     g.save();
     g.translate(W / 2, 0);
-    const cx = 0;
+    let cx = 0;
     const CW = W;
     const CH = H;
     const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
     if (kind === "crest") {
       g.scale(0.92, 0.92);
-          const cy = CH * 0.44;
-          const sw = CW * 0.15;
+          // Pocket spot: wearer's left chest = viewer's right side of the folded top.
+          cx = CW * 0.16;
+          const cy = CH * 0.42;
+          const sw = CW * 0.088;
           const shield = (k: number) => {
             g.beginPath();
             g.moveTo(cx - sw * k, cy - sw * 0.95 * k);
@@ -987,30 +991,243 @@ function foldedTopTexture(kind: TeeKind): THREE.CanvasTexture {
 // Retro 90s keeper jerseys, felt pennants, ceramic mugs, mini match balls, knit scarves.
 // ---------------------------------------------------------------------------
 
-/** Long-sleeve goalkeeper jersey outline (metres), hem at y = 0, centred on x. */
-function jerseyShape(): THREE.Shape {
-  const s = new THREE.Shape();
-  s.moveTo(-0.15, 0.0);
-  s.quadraticCurveTo(-0.153, 0.25, -0.148, 0.42);
-  s.lineTo(-0.225, 0.445);
-  s.lineTo(-0.318, 0.2);
-  s.lineTo(-0.372, 0.222);
-  s.lineTo(-0.262, 0.5);
-  s.quadraticCurveTo(-0.2, 0.535, -0.07, 0.55);
-  s.quadraticCurveTo(0, 0.49, 0.07, 0.55);
-  s.quadraticCurveTo(0.2, 0.535, 0.262, 0.5);
-  s.lineTo(0.372, 0.222);
-  s.lineTo(0.318, 0.2);
-  s.lineTo(0.225, 0.445);
-  s.lineTo(0.148, 0.42);
-  s.quadraticCurveTo(0.153, 0.25, 0.15, 0.0);
-  s.quadraticCurveTo(0, -0.008, -0.15, 0.0);
-  return s;
+type RetroKit = "early" | "mid" | "late";
+type Pt = [number, number];
+
+/** Closed outline through points with quadratic smoothing (each point is a control point, curve passes midpoints). */
+function smoothClosed(g: Path2D, pts: Pt[]){
+  const n=pts.length; const mid=(a: Pt,b: Pt): Pt=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  const m0=mid(pts[n-1],pts[0]); g.moveTo(m0[0],m0[1]);
+  for(let i=0;i<n;i++){const p=pts[i]; const m=mid(p,pts[(i+1)%n]); g.quadraticCurveTo(p[0],p[1],m[0],m[1]);}
+  g.closePath();
 }
-const JR_X0 = -0.372;
-const JR_W = 0.744;
-const JR_Y0 = -0.008;
-const JR_H = 0.558;
+const OUT: Pt[]=[[318,352],[262,470],[236,640],[236,820],[252,958],[330,972],[404,958],[398,800],[404,640],[424,540],[446,640],[452,860],[456,1108],[620,1122],[768,1126],[916,1122],[1080,1108],[1084,860],[1090,640],[1112,540],[1132,640],[1138,800],[1132,958],[1206,972],[1284,958],[1300,820],[1300,640],[1274,470],[1218,352],[1150,262],[1060,214],[930,196],[880,190],[768,262],[656,190],[606,196],[476,214],[386,262]];
+function retroOutline(){const p=new Path2D(); smoothClosed(p,OUT); return p;}
+
+// Linen backing
+function retroLinen(g: CanvasRenderingContext2D,W: number,H: number,seed: number){
+  g.fillStyle='#e3d8c1'; g.fillRect(0,0,W,H);
+  let s=seed; const rnd=()=>((s=(s*16807)%2147483647)/2147483647);
+  for(let x=0;x<W;x+=3){ g.fillStyle='rgba(120,100,70,'+(0.03+rnd()*0.07).toFixed(3)+')'; g.fillRect(x+rnd()*1.5,0,1,H);} 
+  for(let y=0;y<H;y+=3){ g.fillStyle='rgba(255,250,235,'+(0.05+rnd()*0.1).toFixed(3)+')'; g.fillRect(0,y+rnd()*1.5,W,1);}
+  for(let i=0;i<9000;i++){ const l=rnd()<0.5; g.fillStyle=l?'rgba(255,255,240,0.10)':'rgba(90,70,45,0.08)'; g.fillRect(rnd()*W,rnd()*H,2,2);} 
+  // vignette / interior frame shadow
+  const v=g.createRadialGradient(W/2,H/2,H*0.35,W/2,H/2,W*0.62);
+  v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(40,25,12,0.22)');
+  g.fillStyle=v; g.fillRect(0,0,W,H);
+  let lg;
+  lg=g.createLinearGradient(0,0,0,70); lg.addColorStop(0,'rgba(15,8,4,0.55)'); lg.addColorStop(1,'rgba(15,8,4,0)'); g.fillStyle=lg; g.fillRect(0,0,W,70);
+  lg=g.createLinearGradient(0,0,90,0); lg.addColorStop(0,'rgba(15,8,4,0.4)'); lg.addColorStop(1,'rgba(15,8,4,0)'); g.fillStyle=lg; g.fillRect(0,0,90,H);
+  lg=g.createLinearGradient(W,0,W-60,0); lg.addColorStop(0,'rgba(15,8,4,0.3)'); lg.addColorStop(1,'rgba(15,8,4,0)'); g.fillStyle=lg; g.fillRect(W-60,0,60,H);
+  lg=g.createLinearGradient(0,H,0,H-50); lg.addColorStop(0,'rgba(15,8,4,0.3)'); lg.addColorStop(1,'rgba(15,8,4,0)'); g.fillStyle=lg; g.fillRect(0,H-50,W,50);
+}
+
+function retroNoise(g: CanvasRenderingContext2D,W: number,H: number,n: number,seed: number,a1: number,a2: number){
+  let s=seed; const rnd=()=>((s=(s*16807)%2147483647)/2147483647);
+  for(let i=0;i<n;i++){ const l=rnd()<0.5; g.fillStyle=l?'rgba(255,255,255,'+(a1*rnd()).toFixed(3)+')':'rgba(0,0,0,'+(a2*rnd()).toFixed(3)+')'; g.fillRect(rnd()*W,rnd()*H,1+rnd()*2,1+rnd()*2);} 
+}
+
+const KITS={
+ early:{base:'#1f4d36', sleeve:'#1f4d36', rib:'#e9e6dc', pad:'#26282a'},
+ mid:{base:'#1c2f63', sleeve:'#1c2f63', rib:'#16264f', pad:'#14203f'},
+ late:{base:'#6b2230', sleeve:'#6b2230', rib:'#161417', pad:'#2b2d31'},
+};
+
+function drawRetroKit(g: CanvasRenderingContext2D,kit: RetroKit){
+  const W=1536,H=1248;
+  const o=retroOutline();
+  const k=KITS[kit];
+  // drop shadow on linen
+  g.save(); g.shadowColor='rgba(20,12,6,0.55)'; g.shadowBlur=34; g.shadowOffsetX=14; g.shadowOffsetY=22;
+  g.fillStyle=k.base; g.fill(o); g.restore();
+  g.save(); g.clip(o);
+  g.fillStyle=k.base; g.fillRect(0,0,W,H);
+
+  if(kit==='early'){
+    // tonal diamond jacquard
+    g.save(); g.strokeStyle='rgba(255,255,255,0.055)'; g.lineWidth=2;
+    for(let d=-H; d<W+H; d+=26){ g.beginPath(); g.moveTo(d,0); g.lineTo(d+H,H); g.stroke(); g.beginPath(); g.moveTo(d,H); g.lineTo(d+H,0); g.stroke(); }
+    g.restore();
+    // charcoal sleeves
+    g.fillStyle='#26282a';
+    g.beginPath(); g.moveTo(0,0); g.lineTo(436,0); g.lineTo(424,600); g.lineTo(0,600); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(W,0); g.lineTo(1100,0); g.lineTo(1112,600); g.lineTo(W,600); g.closePath(); g.fill();
+    // charcoal shoulders / yoke
+    g.fillStyle='#26282a';
+    g.beginPath(); g.moveTo(300,0); g.lineTo(1236,0); g.lineTo(1236,300); g.quadraticCurveTo(768,420,300,300); g.closePath(); g.fill();
+    // diagonal chest chevrons (white / green) below yoke
+    const chev=(y: number,col: string,t: number)=>{ g.fillStyle=col; g.beginPath(); g.moveTo(380,y); g.lineTo(768,y+150); g.lineTo(1156,y); g.lineTo(1156,y+t); g.lineTo(768,y+150+t); g.lineTo(380,y+t); g.closePath(); g.fill(); };
+    chev(420,'#e9e6dc',26);
+    chev(462,'#1f4d36',34);
+    chev(510,'#e9e6dc',26);
+    // piping along yoke bottom
+    g.strokeStyle='#e9e6dc'; g.lineWidth=6; g.beginPath(); g.moveTo(300,300); g.quadraticCurveTo(768,420,1236,300); g.stroke();
+  } else if(kit==='mid'){
+    // subtle tonal texture
+    g.save(); g.strokeStyle='rgba(255,255,255,0.04)'; g.lineWidth=2;
+    for(let x=0;x<W;x+=14){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,H); g.stroke(); }
+    g.restore();
+    // asymmetric panels: teal panel on wearer's right (viewer left) shoulder sweeping down
+    g.fillStyle='#1f7a78';
+    g.beginPath(); g.moveTo(300,0); g.lineTo(700,0); g.lineTo(560,560); g.lineTo(380,1126); g.lineTo(200,1126); g.lineTo(200,500); g.closePath(); g.fill();
+    // gold thin stripe beside it
+    g.fillStyle='#b8963e';
+    g.beginPath(); g.moveTo(700,0); g.lineTo(740,0); g.lineTo(600,560); g.lineTo(420,1126); g.lineTo(380,1126); g.lineTo(560,560); g.closePath(); g.fill();
+    // white piping edges
+    g.strokeStyle='rgba(240,238,230,0.9)'; g.lineWidth=5;
+    g.beginPath(); g.moveTo(740,0); g.lineTo(600,560); g.lineTo(420,1126); g.stroke();
+    // right sleeve teal with gold band
+    g.fillStyle='#1f7a78'; g.fillRect(1100,0,W-1100,600);
+    g.fillStyle='#b8963e'; g.fillRect(1100,470,W-1100,34);
+    g.fillStyle='#1f7a78'; g.fillRect(0,470,436,34);
+  } else {
+    // tonal vertical jacquard stripes
+    for(let x=0;x<W;x+=44){ g.fillStyle='rgba(255,220,220,0.06)'; g.fillRect(x,0,18,H); g.fillStyle='rgba(0,0,0,0.08)'; g.fillRect(x+22,0,8,H);} 
+    // charcoal sleeves (raglan)
+    g.fillStyle='#3a3d43';
+    g.beginPath(); g.moveTo(0,0); g.lineTo(420,0); g.lineTo(430,640); g.lineTo(0,640); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(W,0); g.lineTo(1116,0); g.lineTo(1106,640); g.lineTo(W,640); g.closePath(); g.fill();
+    // horizontal chest band
+    g.fillStyle='#3a3d43'; g.fillRect(0,470,W,190);
+    g.fillStyle='#c9b48a'; g.fillRect(0,462,W,10); g.fillRect(0,658,W,10);
+    g.fillStyle='#3a3d43'; g.fillRect(0,470,436,0);
+    // band continues on sleeves in darker tone
+    g.fillStyle='#2b2d31'; g.fillRect(0,470,436,190); g.fillRect(1100,470,W-1100,190);
+    // stitched raglan sleeve seams from the collar out to the underarm
+    g.strokeStyle='rgba(0,0,0,0.45)'; g.lineWidth=3; g.setLineDash([8,6]);
+    g.beginPath(); g.moveTo(640,200); g.quadraticCurveTo(520,330,432,560); g.stroke();
+    g.beginPath(); g.moveTo(896,200); g.quadraticCurveTo(1016,330,1104,560); g.stroke();
+    g.strokeStyle='rgba(255,255,255,0.14)'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(646,204); g.quadraticCurveTo(527,334,438,562); g.stroke();
+    g.beginPath(); g.moveTo(890,204); g.quadraticCurveTo(1010,334,1098,562); g.stroke();
+    g.setLineDash([]);
+  }
+
+  // side seams & underarm seams (stitched)
+  const seam=(pts: Pt[],col?: string)=>{ g.strokeStyle=col||'rgba(0,0,0,0.35)'; g.lineWidth=3; g.setLineDash([7,6]); g.beginPath(); pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.stroke(); g.setLineDash([]); };
+  seam([[440,560],[446,860],[450,1090]]);
+  seam([[1096,560],[1090,860],[1086,1090]]);
+
+  // elbow pads
+  const pad=(cx: number,cy: number,ang: number)=>{
+    g.save(); g.translate(cx,cy); g.rotate(ang);
+    g.fillStyle=k.pad; g.beginPath(); g.roundRect(-78,-120,156,240,50); g.fill();
+    g.strokeStyle='rgba(255,255,255,0.18)'; g.lineWidth=3; g.setLineDash([6,5]); g.beginPath(); g.roundRect(-66,-108,132,216,44); g.stroke(); g.setLineDash([]);
+    // quilting diamonds
+    g.save(); g.beginPath(); g.roundRect(-66,-108,132,216,44); g.clip();
+    g.strokeStyle='rgba(0,0,0,0.35)'; g.lineWidth=3;
+    for(let d=-300; d<300; d+=36){ g.beginPath(); g.moveTo(d,-130); g.lineTo(d+260,130); g.stroke(); g.beginPath(); g.moveTo(d,130); g.lineTo(d+260,-130); g.stroke(); }
+    g.strokeStyle='rgba(255,255,255,0.10)'; g.lineWidth=2;
+    for(let d=-300; d<300; d+=36){ g.beginPath(); g.moveTo(d+3,-130); g.lineTo(d+263,130); g.stroke(); }
+    g.restore();
+    // puff highlight
+    const rg=g.createRadialGradient(-20,-40,10,0,0,140); rg.addColorStop(0,'rgba(255,255,255,0.12)'); rg.addColorStop(1,'rgba(0,0,0,0.18)');
+    g.fillStyle=rg; g.beginPath(); g.roundRect(-78,-120,156,240,50); g.fill();
+    g.restore();
+  };
+  pad(318,690,0.03); pad(1218,690,-0.03);
+
+  // cuffs
+  const cuff=(x0: number,x1: number,rib: string)=>{
+    g.fillStyle=rib; g.fillRect(x0,890,x1-x0,120);
+    for(let x=x0;x<x1;x+=9){ g.fillStyle='rgba(0,0,0,0.16)'; g.fillRect(x,890,3,120); g.fillStyle='rgba(255,255,255,0.12)'; g.fillRect(x+4,890,2,120);} 
+    g.fillStyle='rgba(0,0,0,0.25)'; g.fillRect(x0,888,x1-x0,5);
+  };
+  const ribC = kit==='early' ? '#e9e6dc' : kit==='mid' ? '#16264f' : '#161417';
+  cuff(200,440,ribC); cuff(1096,1340,ribC);
+  if(kit==='mid'){ g.fillStyle='#b8963e'; cuff; g.fillRect(200,890,240,8); g.fillRect(1096,890,244,8); g.fillStyle='#eeeeea'; g.fillRect(200,900,240,5); g.fillRect(1096,900,244,5);} 
+  if(kit==='early'){ g.fillStyle='#1f4d36'; g.fillRect(200,905,240,10); g.fillRect(1096,905,244,10); }
+
+  // hem rib
+  g.fillStyle=ribC; g.fillRect(440,1052,660,90);
+  for(let x=440;x<1100;x+=9){ g.fillStyle='rgba(0,0,0,0.16)'; g.fillRect(x,1052,3,90); g.fillStyle='rgba(255,255,255,0.12)'; g.fillRect(x+4,1052,2,90);} 
+  g.fillStyle='rgba(0,0,0,0.22)'; g.fillRect(440,1050,660,5);
+
+  // fabric folds: soft vertical drape
+  const fold=(x: number,w: number,a: number,y0: number,y1: number)=>{ const lg=g.createLinearGradient(x-w,0,x+w,0); lg.addColorStop(0,'rgba(0,0,0,0)'); lg.addColorStop(0.45,'rgba(0,0,0,'+a+')'); lg.addColorStop(0.55,'rgba(255,255,255,'+(a*0.7)+')'); lg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=lg; g.fillRect(x-w,y0,2*w,y1-y0); };
+  fold(560,40,0.16,380,1120); fold(700,34,0.12,420,1120); fold(860,38,0.14,420,1120); fold(990,36,0.15,380,1120);
+  fold(320,30,0.14,380,880); fold(1216,30,0.14,380,880);
+  // diagonal crease from underarms
+  g.save(); g.globalAlpha=0.5;
+  fold(640,26,0.10,560,900); 
+  g.restore();
+
+  // edge shading (rounded volume at silhouette edges)
+  g.save(); g.clip(o); g.strokeStyle='rgba(0,0,0,0.28)'; g.lineWidth=26; g.filter='blur(10px)'; g.stroke(o); g.filter='none'; g.restore();
+  // top light
+  const tl=g.createLinearGradient(0,180,0,1120); tl.addColorStop(0,'rgba(255,255,255,0.10)'); tl.addColorStop(0.5,'rgba(255,255,255,0)'); tl.addColorStop(1,'rgba(0,0,0,0.14)');
+  g.fillStyle=tl; g.fillRect(0,0,W,H);
+  // satin sheen diagonal
+  const sh=g.createLinearGradient(300,200,1200,1100); sh.addColorStop(0,'rgba(255,255,255,0)'); sh.addColorStop(0.38,'rgba(255,255,255,0)'); sh.addColorStop(0.47,'rgba(255,255,255,0.10)'); sh.addColorStop(0.55,'rgba(255,255,255,0)'); sh.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=sh; g.fillRect(0,0,W,H);
+  retroNoise(g,W,H,60000,7,0.10,0.12);
+  g.restore();
+
+  // collar (drawn over, slightly outside neckline)
+  retroCollar(g,kit);
+
+  // crest
+  retroCrest(g, 930, 380, kit);
+}
+
+function retroCollar(g: CanvasRenderingContext2D,kit: RetroKit){
+  if(kit==='early'){
+    // white fold-over polo collar: two leaves
+    const leaf=(mirror: boolean)=>{
+      g.save(); if(mirror){ g.translate(1536,0); g.scale(-1,1);} 
+      g.shadowColor='rgba(0,0,0,0.35)'; g.shadowBlur=14; g.shadowOffsetY=8;
+      g.fillStyle='#eceade';
+      g.beginPath(); g.moveTo(640,176); g.quadraticCurveTo(560,180,520,226); g.lineTo(640,330); g.lineTo(756,318); g.lineTo(770,262); g.quadraticCurveTo(712,236,676,196); g.closePath(); g.fill();
+      g.shadowColor='transparent';
+      // shading on leaf
+      const lg=g.createLinearGradient(520,180,760,330); lg.addColorStop(0,'rgba(255,255,255,0.35)'); lg.addColorStop(1,'rgba(120,110,90,0.25)');
+      g.fillStyle=lg; g.fill();
+      g.strokeStyle='rgba(90,80,60,0.35)'; g.lineWidth=3; g.stroke();
+      // stitch line near edge
+      g.strokeStyle='rgba(120,110,90,0.45)'; g.lineWidth=2; g.setLineDash([6,5]);
+      g.beginPath(); g.moveTo(536,226); g.lineTo(644,318); g.stroke(); g.setLineDash([]);
+      g.restore();
+    };
+    leaf(false); leaf(true);
+    // placket
+    g.fillStyle='#e6e3d8'; g.shadowColor='rgba(0,0,0,0.3)'; g.shadowBlur=8;
+    g.beginPath(); g.roundRect(734,280,68,150,8); g.fill(); g.shadowColor='transparent';
+    g.strokeStyle='rgba(90,80,60,0.35)'; g.lineWidth=2; g.stroke();
+    for(const y of [320,382]){ g.fillStyle='#f4f1e6'; g.beginPath(); g.arc(768,y,11,0,Math.PI*2); g.fill(); g.strokeStyle='rgba(80,70,50,0.5)'; g.lineWidth=2; g.stroke(); g.fillStyle='rgba(80,70,50,0.6)'; g.fillRect(763,y-1,4,2); g.fillRect(767,y-5,2,4);} 
+  } else {
+    const col = kit==='mid' ? '#16264f' : '#161417';
+    g.save(); g.shadowColor='rgba(0,0,0,0.4)'; g.shadowBlur=12; g.shadowOffsetY=6;
+    g.fillStyle=col; g.beginPath();
+    g.moveTo(640,168); g.quadraticCurveTo(700,176,768,262); g.quadraticCurveTo(836,176,896,168);
+    g.lineTo(912,206); g.quadraticCurveTo(840,222,768,330); g.quadraticCurveTo(696,222,624,206); g.closePath(); g.fill();
+    g.shadowColor='transparent';
+    g.save(); g.clip();
+    for(let x=600;x<940;x+=8){ g.fillStyle='rgba(0,0,0,0.25)'; g.fillRect(x,150,3,200); g.fillStyle='rgba(255,255,255,0.12)'; g.fillRect(x+4,150,2,200);} 
+    g.restore();
+    if(kit==='mid'){ g.strokeStyle='#eeeeea'; g.lineWidth=6; g.beginPath(); g.moveTo(628,200); g.quadraticCurveTo(700,216,768,318); g.quadraticCurveTo(836,216,908,200); g.stroke();
+      g.strokeStyle='#b8963e'; g.lineWidth=5; g.beginPath(); g.moveTo(634,184); g.quadraticCurveTo(700,196,768,292); g.quadraticCurveTo(836,196,902,184); g.stroke(); }
+    g.restore();
+  }
+}
+
+function retroCrest(g: CanvasRenderingContext2D,x: number,y: number,kit: RetroKit){
+  g.save(); g.translate(x,y);
+  g.shadowColor='rgba(0,0,0,0.35)'; g.shadowBlur=4; g.shadowOffsetY=2;
+  g.fillStyle= kit==='late' ? '#c9b48a' : '#e9e6dc';
+  g.beginPath(); g.moveTo(0,-40); g.lineTo(34,-22); g.lineTo(28,20); g.lineTo(0,46); g.lineTo(-28,20); g.lineTo(-34,-22); g.closePath(); g.fill();
+  g.shadowColor='transparent';
+  g.strokeStyle= kit==='early' ? '#1f4d36' : kit==='mid' ? '#1c2f63' : '#6b2230'; g.lineWidth=4; g.stroke();
+  g.fillStyle='#2a1e16'; g.font='700 17px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('GKHOF',0,2);
+  g.restore();
+}
+
+/** Shadow-box interior: warm archival linen backing with the framed retro keeper jersey, drop shadow and interior frame shadow. */
+function retroShadowBoxTexture(kit: RetroKit): THREE.CanvasTexture {
+  return canvasTex(1536, 1248, (g) => {
+    retroLinen(g, 1536, 1248, kit === "early" ? 11 : kit === "mid" ? 12 : 13);
+    drawRetroKit(g, kit);
+  });
+}
 
 function shapeWithBoxUVs(shape: THREE.Shape, x0: number, y0: number, w: number, h: number): THREE.ShapeGeometry {
   const geo = new THREE.ShapeGeometry(shape, 12);
@@ -1022,149 +1239,6 @@ function shapeWithBoxUVs(shape: THREE.Shape, x0: number, y0: number, w: number, 
   }
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return geo;
-}
-
-type RetroKit = "geo" | "zig" | "blocks";
-
-/** Loud 90s geometric keeper-kit prints: polyester sheen, pattern, ribbed collar/cuffs, small crest. */
-function retroJerseyTexture(kit: RetroKit): THREE.CanvasTexture {
-  const W = 1024;
-  const H = Math.round((W * JR_H) / JR_W);
-  return canvasTex(W, H, (g) => {
-    const px = (mx: number) => ((mx - JR_X0) / JR_W) * W;
-    const py = (my: number) => H - ((my - JR_Y0) / JR_H) * H;
-    if (kit === "geo") {
-      g.fillStyle = "#1f8f8a";
-      g.fillRect(0, 0, W, H);
-      // Overlapping triangles and diamonds.
-      const cols = ["#6b3fa0", "#f2c230", "#e8552d", "#f4f1ea", "#173b6b"];
-      let seed = 21;
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      for (let i = 0; i < 70; i++) {
-        const x = rnd() * W;
-        const y = rnd() * H;
-        const s = 40 + rnd() * 70;
-        g.fillStyle = cols[Math.floor(rnd() * cols.length)];
-        g.beginPath();
-        const rot = rnd() * Math.PI;
-        for (let k = 0; k < 3; k++) {
-          const a = rot + (k * 2 * Math.PI) / 3;
-          if (k === 0) g.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
-          else g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
-        }
-        g.closePath();
-        g.fill();
-      }
-    } else if (kit === "zig") {
-      g.fillStyle = "#f28c1e";
-      g.fillRect(0, 0, W, H);
-      // Bold zigzag bands running across.
-      const band = 46;
-      for (let row = -1; row < H / band + 1; row++) {
-        g.fillStyle = row % 2 ? "#1d1a1c" : "#f6efe2";
-        g.beginPath();
-        const y0 = row * band;
-        for (let x = -band; x <= W + band; x += band) {
-          g.lineTo(x, y0 + ((x / band) % 2 === 0 ? 0 : band * 0.55));
-        }
-        for (let x = W + band; x >= -band; x -= band) {
-          g.lineTo(x, y0 + band * 0.42 + ((x / band) % 2 === 0 ? 0 : band * 0.55));
-        }
-        g.closePath();
-        g.fill();
-      }
-    } else {
-      g.fillStyle = "#243f8f";
-      g.fillRect(0, 0, W, H);
-      // Checker blocks fading into diagonal stripes.
-      const c = 52;
-      for (let i = 0; i < W / c + 1; i++) {
-        for (let j = 0; j < H / c + 1; j++) {
-          if ((i + j) % 2 === 0 && i < 7) {
-            g.fillStyle = j % 3 === 0 ? "#d63384" : "#b8e03a";
-            g.fillRect(i * c, j * c, c, c);
-          }
-        }
-      }
-      g.save();
-      g.beginPath();
-      g.rect(W * 0.42, 0, W, H);
-      g.clip();
-      for (let k = -H; k < W + H; k += 64) {
-        g.fillStyle = "#d63384";
-        g.beginPath();
-        g.moveTo(k, 0);
-        g.lineTo(k + 30, 0);
-        g.lineTo(k + 30 - H, H);
-        g.lineTo(k - H, H);
-        g.closePath();
-        g.fill();
-        g.fillStyle = "#b8e03a";
-        g.beginPath();
-        g.moveTo(k + 34, 0);
-        g.lineTo(k + 46, 0);
-        g.lineTo(k + 46 - H, H);
-        g.lineTo(k + 34 - H, H);
-        g.closePath();
-        g.fill();
-      }
-      g.restore();
-    }
-    // Subtle polyester sheen.
-    const sheen = g.createLinearGradient(0, 0, W, H);
-    sheen.addColorStop(0, "rgba(255,255,255,0.10)");
-    sheen.addColorStop(0.5, "rgba(255,255,255,0)");
-    sheen.addColorStop(1, "rgba(0,0,0,0.12)");
-    g.fillStyle = sheen;
-    g.fillRect(0, 0, W, H);
-    // Ribbed cuffs at the sleeve ends and ribbed hem band.
-    const cuff = kit === "geo" ? "#173b6b" : kit === "zig" ? "#1d1a1c" : "#1b2c66";
-    const cuffLine = kit === "blocks" ? "#243f8f" : "rgba(255,255,255,0.35)";
-    const drawCuff = (ax: number, ay: number, bx: number, by: number) => {
-      g.strokeStyle = cuff;
-      g.lineWidth = 34;
-      g.lineCap = "butt";
-      g.beginPath();
-      g.moveTo(px(ax), py(ay));
-      g.lineTo(px(bx), py(by));
-      g.stroke();
-      g.strokeStyle = cuffLine;
-      g.lineWidth = 3;
-      for (let t = 0.15; t < 1; t += 0.18) {
-        const x = px(ax + (bx - ax) * t);
-        const y = py(ay + (by - ay) * t);
-        const dx = px(bx) - px(ax);
-        const dy = py(by) - py(ay);
-        const l = Math.hypot(dx, dy);
-        g.beginPath();
-        g.moveTo(x - (dy / l) * 17, y + (dx / l) * 17);
-        g.lineTo(x + (dy / l) * 17, y - (dx / l) * 17);
-        g.stroke();
-      }
-    };
-    drawCuff(-0.318, 0.2, -0.372, 0.222);
-    drawCuff(0.318, 0.2, 0.372, 0.222);
-    g.fillStyle = cuff;
-    g.fillRect(0, py(0.035), W, H - py(0.035));
-    // Small GKHOF crest on the wearer's left chest (viewer's right).
-    const cx = px(0.075);
-    const cy = py(0.41);
-    g.fillStyle = "rgba(244,241,234,0.95)";
-    g.beginPath();
-    g.moveTo(cx, cy - 22);
-    g.lineTo(cx + 18, cy - 12);
-    g.lineTo(cx + 15, cy + 10);
-    g.lineTo(cx, cy + 24);
-    g.lineTo(cx - 15, cy + 10);
-    g.lineTo(cx - 18, cy - 12);
-    g.closePath();
-    g.fill();
-    g.fillStyle = "#1d1a1c";
-    g.font = "700 13px " + SIGN_FONT;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("GKHOF", cx, cy + 1);
-  });
 }
 
 /** Triangular wool-felt pennant, point to the right; letters run along its length. */
@@ -1919,44 +1993,35 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const hdr = track(textTexture(768, 96, "#33231a", [{ text: "RETRO 90s KEEPER JERSEYS", size: 52, color: "#ead3a0", spacing: 5 }], "#b8914a"));
     wallPanel(hdr, 1.6, 0.2, 1.62, 2.62, 0.1);
     wallBox(C.walnutDark, 1.66, 0.23, 0.02, 1.62, 2.62, 0.075);
-    // Three loud, geometric 90s long-sleeve keeper jerseys mounted flat on walnut display boards.
-    const kits: { kit: RetroKit; edge: number; collar: number; label: string }[] = [
-      { kit: "geo", edge: 0x1b6f6b, collar: 0x173b6b, label: "RETRO KEEPER  \u00b7  GEOMETRIC" },
-      { kit: "zig", edge: 0xc46d12, collar: 0x1d1a1c, label: "RETRO KEEPER  \u00b7  ZIGZAG" },
-      { kit: "blocks", edge: 0x1c3274, collar: 0xf4f1ea, label: "RETRO KEEPER  \u00b7  COLOUR BLOCK" },
+    // Three realistic retro 90s long-sleeve keeper jerseys, each pinned inside a recessed walnut shadow box on archival linen.
+    const kits: { kit: RetroKit; label: string }[] = [
+      { kit: "early", label: "EARLY 90s  \u00b7  1991" },
+      { kit: "mid", label: "MID 90s  \u00b7  1995" },
+      { kit: "late", label: "LATE 90s  \u00b7  1999" },
     ];
-    // Local frame on the end wall: group's +z faces into the room.
-    const wallGroup = (u: number, y: number, o: number) => {
-      const p = at(u, o);
-      const gr = new THREE.Group();
-      gr.position.set(p.x, y, p.z);
-      gr.rotation.y = ry;
-      group.add(gr);
-      return gr;
-    };
     kits.forEach((k, i) => {
       const u = 0.72 + i * 0.9;
-      const yHem = 1.66;
-      wallBox(C.walnut, 0.84, 0.7, 0.022, u, 1.94, 0.086);
-      wallBox(0xe9dfc9, 0.8, 0.66, 0.026, u, 1.94, 0.086);
-      const gr = wallGroup(u, yHem, 0.116);
-      const body = new THREE.Mesh(
-        new THREE.ExtrudeGeometry(jerseyShape(), { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 10 }),
-        new THREE.MeshStandardMaterial({ color: k.edge, roughness: 0.8 }),
-      );
-      gr.add(body);
-      const front = new THREE.Mesh(shapeWithBoxUVs(jerseyShape(), JR_X0, JR_Y0, JR_W, JR_H), new THREE.MeshStandardMaterial({ map: track(retroJerseyTexture(k.kit)), roughness: 0.7 }));
-      front.position.z = 0.0125;
-      gr.add(front);
-      // Ribbed crew collar with a small V notch, and ribbed cuffs are painted; collar is a tube.
-      const collarPts: THREE.Vector3[] = [];
-      for (let q = 0; q <= 18; q++) {
-        const t = q / 18;
-        const lx = -0.07 + 0.14 * t;
-        const scoop = 1 - Math.pow(lx / 0.07, 2);
-        collarPts.push(new THREE.Vector3(lx, 0.55 - 0.058 * scoop + 0.004, 0.016));
-      }
-      gr.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collarPts), 28, 0.009, 6, false), new THREE.MeshStandardMaterial({ color: k.collar, roughness: 0.9 })));
+      const yc = 1.94;
+      const FW = 0.85;
+      const FH = 0.71;
+      const fr = 0.042; // frame moulding width
+      // Back board of the shadow box.
+      wallBox(C.walnutDark, FW, FH, 0.02, u, yc, 0.07);
+      // Linen backing with the jersey painted in, recessed behind the moulding.
+      wallPanel(track(retroShadowBoxTexture(k.kit)), FW - 2 * fr + 0.004, FH - 2 * fr + 0.004, u, yc, 0.0915);
+      // Walnut moulding: four rails standing proud of the linen, casting the interior shadow.
+      const fd = 0.062;
+      wallBox(C.walnut, FW, fr, fd, u, yc + FH / 2 - fr / 2, 0.088);
+      wallBox(C.walnut, FW, fr, fd, u, yc - FH / 2 + fr / 2, 0.088);
+      wallBox(C.walnut, fr, FH - 2 * fr, fd, u - FW / 2 + fr / 2, yc, 0.088);
+      wallBox(C.walnut, fr, FH - 2 * fr, fd, u + FW / 2 - fr / 2, yc, 0.088);
+      // Slim brass fillet on the inner edge of the moulding.
+      const iw = FW - 2 * fr;
+      const ih = FH - 2 * fr;
+      wallBox(C.brass, iw + 0.008, 0.006, 0.004, u, yc + ih / 2 + 0.003, 0.15);
+      wallBox(C.brass, iw + 0.008, 0.006, 0.004, u, yc - ih / 2 - 0.003, 0.15);
+      wallBox(C.brass, 0.006, ih + 0.008, 0.004, u - iw / 2 - 0.003, yc, 0.15);
+      wallBox(C.brass, 0.006, ih + 0.008, 0.004, u + iw / 2 + 0.003, yc, 0.15);
       const cap = track(textTexture(384, 64, "#f3ead8", [{ text: k.label, size: 32, spacing: 2 }], "#b8914a"));
       wallBox(C.brass, 0.46, 0.065, 0.01, u, 1.52, 0.086);
       wallPanel(cap, 0.44, 0.058, u, 1.52, 0.098);
@@ -2074,16 +2139,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const e1 = at(3.0, 0.2);
     itemHit(
       "Retro 90s Keeper Jerseys & Enamel Pins",
-      "Three loud, geometric 90s long-sleeve throwback goalkeeper jerseys mounted on walnut boards, above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
+      "Three realistic retro 90s long-sleeve throwback goalkeeper jerseys (early, mid and late 90s kits) pinned in walnut shadow boxes on linen, above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
       Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 0.5, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
     );
   }
 
   // ===== Tee rack on the far side wall (clear of the open door leaf) =====
-  const TEE_Z0 = 0.36;
-  const TEE_Z1 = Math.min(IN_D - 1.16, 2.1); // leaves clearance to the open door leaf (~2.14)
+  const TEE_Z0 = 0.12;
+  const TEE_Z1 = Math.min(IN_D - 1.1, 2.16); // leaves clearance to the open door leaf
   {
-    const railY = 1.98;
+    const railY = 2.0; // slightly raised; hook reaches up from the larger hanger, clear of the pennants above
     const railX = L - 0.2; // rail stands off the wall so face-out shirts hang freely
     for (const bz of [TEE_Z0 - 0.04, TEE_Z1 + 0.04]) {
       P.box(C.walnut, L - 0.2, railY - 0.012, bz - 0.012, 0.2, 0.024, 0.024);
@@ -2097,10 +2162,10 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       { kind: "gkhof", cloth: C.espresso, collar: 0x221811 },
     ];
     const nT = shirts.length;
-    const shirtBottom = 1.2;
-    const S = 0.86; // slightly smaller shirts so neighbouring sleeves never touch
+    const shirtBottom = 1.17;
+    const S = 1.12; // ~1.3x larger: realistic adult tee proportions
     shirts.forEach((sh, i) => {
-      const tz = TEE_Z0 + 0.22 + (i * (TEE_Z1 - TEE_Z0 - 0.44)) / (nT - 1);
+      const tz = TEE_Z0 + 0.255 + (i * (TEE_Z1 - TEE_Z0 - 0.51)) / (nT - 1);
       // Extruded t-shirt silhouette, face-out toward the shop (-x).
       const body = new THREE.ExtrudeGeometry(teeShape(), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 12 });
       const bm = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: sh.cloth, roughness: 0.92 }));
