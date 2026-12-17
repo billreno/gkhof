@@ -27,11 +27,19 @@ export interface GiftShopPlacement {
   inward: ShopPt;
   /** Hall ceiling height; the facade runs up to it. */
   ceiling: number;
+  /**
+   * When the shop's start end (a) reaches the building's entrance wall: a point on that
+   * wall's inner face (the front-left corner) and its inward normal (into the building).
+   * The shop's end wall is then built on that plane so it meets the front wall cleanly.
+   */
+  frontWall?: { point: ShopPt; normal: ShopPt };
 }
 
 export interface GiftShop {
   group: THREE.Group;
   hitMesh: THREE.Mesh;
+  /** Invisible click targets on individual displays, each with userData.shopItem. */
+  itemHits: THREE.Mesh[];
   /** Fixture footprints (shelves, counter, table, bin, rack, door leaf) for hall.ts hitObstacle. */
   obstacles: { x: number; z: number; hx: number; hz: number; yaw: number }[];
   /** True where a visitor may stand inside the shop (room floor + doorway). */
@@ -223,20 +231,18 @@ function mugTexture(): THREE.CanvasTexture {
   return canvasTex(256, 64, (g) => {
     g.fillStyle = "#f1e9da";
     g.fillRect(0, 0, 256, 64);
-    g.fillStyle = "#c4551a";
-    g.fillRect(0, 50, 256, 5);
+    g.fillStyle = "#b8914a";
+    g.fillRect(0, 4, 256, 3);
+    g.fillRect(0, 56, 256, 3);
     g.fillStyle = "#2a1e16";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = "700 26px " + SIGN_FONT;
-    g.fillText("GKHOF", 64, 28);
-    // Little glove motif on the far side.
-    g.fillStyle = "#c4551a";
-    g.beginPath();
-    g.roundRect(180, 14, 22, 26, 6);
-    g.fill();
-    for (let i = 0; i < 4; i++) g.fillRect(181 + i * 5.5, 6, 4, 12);
-    g.fillRect(200, 22, 9, 6);
+    g.font = "700 24px " + SIGN_FONT;
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "2px";
+    g.fillText("CLEAN SHEET CLUB", 128, 27);
+    g.fillStyle = "#7a5a32";
+    g.font = "600 13px " + SIGN_FONT;
+    g.fillText("GKHOF  \u00b7  EVERYBODY SOCCER", 128, 45);
   });
 }
 
@@ -367,6 +373,71 @@ function addTote(P: Parts, print: number, x: number, yTop: number, z: number): v
   P.add(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 8), C.oak, x, yTop + 0.04, z + 0.035, Math.PI / 2, 0, 0);
 }
 
+
+// ---------------------------------------------------------------------------
+// Museum Shop merchandise: real Everybody Soccer / GKHOF items only.
+// ---------------------------------------------------------------------------
+
+const CARD_ASPECT = 700 / 954;
+const texLoader = new THREE.TextureLoader();
+function cardTexture(year: number, back = false): THREE.Texture {
+  const num = String(year - 1989).padStart(2, "0");
+  const t = texLoader.load(import.meta.env.BASE_URL + "cards/ES-HOF-" + num + (back ? "b" : "") + ".jpg");
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+type LabelLine = { text: string; size: number; color?: string; gap?: number; font?: string; spacing?: number };
+
+/** Cream museum label / cover with stacked centred lines, fitted to the width. */
+function textTexture(w: number, h: number, bg: string, lines: LabelLine[], border?: string): THREE.CanvasTexture {
+  return canvasTex(w, h, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    if (border) {
+      g.strokeStyle = border;
+      g.lineWidth = Math.max(2, h * 0.025);
+      g.strokeRect(g.lineWidth, g.lineWidth, w - 2 * g.lineWidth, h - 2 * g.lineWidth);
+    }
+    const total = lines.reduce((s, l) => s + l.size + (l.gap ?? l.size * 0.35), 0);
+    let y = (h - total) / 2;
+    g.textAlign = "center";
+    g.textBaseline = "top";
+    for (const l of lines) {
+      g.fillStyle = l.color ?? "#2a1e16";
+      let size = l.size;
+      const font = l.font ?? SIGN_FONT;
+      const weight = font === SIGN_FONT ? "600 " : "";
+      g.font = weight + size + "px " + font;
+      while (g.measureText(l.text).width > w * 0.88 && size > 6) {
+        size -= 1;
+        g.font = weight + size + "px " + font;
+      }
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = (l.spacing ?? 0) + "px";
+      g.fillText(l.text, w / 2, y + (l.size - size) / 2);
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";
+      y += l.size + (l.gap ?? l.size * 0.35);
+    }
+  });
+}
+
+const SERIF = 'Georgia, "Times New Roman", serif';
+
+/** Small brass-edged shelf placard, standing on a shelf, facing +z (rotated by ry). */
+function placardTexture(title: string, sub: string): THREE.CanvasTexture {
+  return textTexture(
+    384,
+    128,
+    "#f3ead8",
+    [
+      { text: title, size: 50, spacing: 2 },
+      { text: sub, size: 30, color: "#7a5a32", font: SERIF },
+    ],
+    "#b8914a",
+  );
+}
+
 export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const group = new THREE.Group();
   group.name = "entranceGiftShop";
@@ -396,6 +467,25 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const DOOR_TOP = 2.3;
   const fz = IN_D; // facade inner face z
 
+  // Entrance-wall end: local coordinates of the front wall plane (through the corner).
+  // xEnd(z) = the local x where the plane crosses depth z; the shop interior is x >= xEnd(z).
+  let xEnd: (z: number) => number = () => 0;
+  let endDir = { x: 0, z: -1 }; // along the end wall, local
+  if (place.frontWall) {
+    const fw = place.frontWall;
+    const fl = Math.hypot(fw.normal.x, fw.normal.z) || 1;
+    const fnx = fw.normal.x / fl;
+    const fnz = fw.normal.z / fl;
+    // local components of the front-wall inward normal
+    const ax = fnx * rx + fnz * rz;
+    const az = fnx * n.x + fnz * n.z;
+    const px = (fw.point.x - group.position.x) * rx + (fw.point.z - group.position.z) * rz;
+    const pz = (fw.point.x - group.position.x) * n.x + (fw.point.z - group.position.z) * n.z;
+    xEnd = (z: number) => px - ((z - pz) * az) / ax;
+    endDir = { x: -az, z: ax };
+  }
+  const meetsFront = !!place.frontWall;
+
   // ---- Interior shell (flat, warm, "lit") ----
   const wallTex = interiorWallTexture();
   const inMat = new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.DoubleSide });
@@ -403,11 +493,24 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const back = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_H), inMat);
   back.position.set(L / 2, IN_H / 2, 0.005);
   shell.add(back);
-  for (const sx of [0.005, L - 0.005]) {
+  for (const sx of meetsFront ? [L - 0.005] : [0.005, L - 0.005]) {
     const side = new THREE.Mesh(new THREE.PlaneGeometry(IN_D, IN_H), inMat);
     side.position.set(sx, IN_H / 2, IN_D / 2);
     side.rotation.y = Math.PI / 2;
     shell.add(side);
+  }
+  if (meetsFront) {
+    // End wall lying on the entrance-wall plane, running from the back wall to the facade.
+    const zA = 0.0;
+    const zB = IN_D;
+    const xA = xEnd(zA);
+    const xB = xEnd(zB);
+    const len = Math.hypot(xB - xA, zB - zA);
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(len, IN_H), inMat);
+    side.position.set((xA + xB) / 2 + 0.006, IN_H / 2, (zA + zB) / 2);
+    side.rotation.y = Math.atan2(-(zB - zA), xB - xA); // plane width runs along the end wall
+    shell.add(side);
+    // Close the wedge outside the building line behind the end wall (dark, never seen from inside).
   }
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_D), new THREE.MeshBasicMaterial({ color: 0xfbf4e6, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;
@@ -441,7 +544,26 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   fb(0, L, FASCIA_Y0, FASCIA_Y1, C.walnutDark);
   fb(0, L, FASCIA_Y1, H - 0.005);
   // Side returns back to the hall wall, full height.
-  for (const sx of [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH - T);
+  for (const sx of meetsFront ? [L] : [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH - T);
+  if (meetsFront) {
+    // End wall slab: outer face on the entrance-wall plane (inside the building shell), full height.
+    const zA = -0.02;
+    const zB = DEPTH - T + 0.002;
+    const xA = xEnd(zA);
+    const xB = xEnd(zB);
+    const len = Math.hypot(xB - xA, zB - zA) + 0.04;
+    const ang = Math.atan2(-(zB - zA), xB - xA); // rotation about y mapping local +x to the wall direction
+    const th = 0.08;
+    // inward (into shop) local normal = front normal
+    const dl = Math.hypot(xB - xA, zB - zA);
+    let ix = -(zB - zA) / dl;
+    let iz = (xB - xA) / dl;
+    if (ix < 0) {
+      ix = -ix;
+      iz = -iz;
+    }
+    P.add(new THREE.BoxGeometry(len, H - 0.005, th), C.plaster, (xA + xB) / 2 + ix * (th / 2 + 0.004), (H - 0.005) / 2, (zA + zB) / 2 + iz * (th / 2 + 0.004), 0, ang, 0);
+  }
   // Walnut base skirting along the facade and returns.
   // (non-overlapping runs: no coplanar faces)
   P.box(C.walnut, 0, 0, DEPTH, DOOR0, 0.16, 0.015);
@@ -503,204 +625,574 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     P.box(C.espresso, DOOR1 + 0.07, 0, fz - 1.16, 0.08, FLOOR_Y + 0.035, 0.12);
   }
 
-  // ---- Fixtures: back-wall shelving (walnut uprights, oak boards) ----
-  const SH_D = 0.3;
-  const shelfYs = [0.86, 1.31, 1.76];
-  const SH0 = 0.18;
-  const SH1 = L - 0.18;
-  const uprights = 4;
-  for (let i = 0; i < uprights; i++) {
-    const x = SH0 + ((SH1 - SH0 - 0.04) * i) / (uprights - 1);
-    P.box(C.walnut, x, 0, 0.01, 0.04, 2.02, SH_D);
-  }
-  for (const y of shelfYs) P.box(C.oakLight, SH0, y - 0.03, 0.01, SH1 - SH0, 0.03, SH_D);
-  P.box(C.walnut, SH0, 0, 0.01, SH1 - SH0, 0.2, SH_D + 0.02); // plinth cabinet
-  P.box(C.oak, SH0, 0.2, 0.01, SH1 - SH0, 0.03, SH_D);
-  const zS = 0.01 + SH_D / 2;
+  // ---- Merchandise (real Everybody Soccer / GKHOF items) ----
+  const redraws: THREE.CanvasTexture[] = [];
+  const track = <T extends THREE.CanvasTexture>(t: T): T => {
+    redraws.push(t);
+    return t;
+  };
+  const flat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map });
+  const itemHits: THREE.Mesh[] = [];
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  /** Click target box in shop-local coords. */
+  const itemHit = (title: string, text: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.05, x1 - x0), Math.max(0.05, y1 - y0), Math.max(0.05, z1 - z0)), hitMat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    m.userData.giftShop = true;
+    m.userData.shopItem = { title, text };
+    group.add(m);
+    itemHits.push(m);
+  };
+  /** Textured plane. Face: "+z" (default), "-z", "+x", "-x", or "up". */
+  const panel = (map: THREE.Texture, w: number, h: number, x: number, y: number, z: number, face: "+z" | "-z" | "+x" | "-x" | "up" = "+z", tilt = 0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(map));
+    if (face === "-z") m.rotation.y = Math.PI;
+    else if (face === "+x") m.rotation.y = Math.PI / 2;
+    else if (face === "-x") m.rotation.y = -Math.PI / 2;
+    else if (face === "up") m.rotation.x = -Math.PI / 2 + tilt;
+    group.add(m);
+    m.position.set(x, y, z);
+    return m;
+  };
+  const obstaclesLocal: [number, number, number, number][] = [];
 
-  // Shelf 1 (lowest): folded jerseys + mugs.
-  const mugSpots: { x: number; y: number; z: number }[] = [];
-  addJerseys(P, [C.orange, C.cream, C.navy], C.espresso, SH0 + 0.3, shelfYs[0], zS);
-  addJerseys(P, [C.sage, C.mustard, C.orange], C.cream, SH0 + 0.62, shelfYs[0], zS);
-  for (let i = 0; i < 4; i++) mugSpots.push({ x: SH0 + 1.0 + i * 0.13, y: shelfYs[0], z: zS + 0.02 });
-  addJerseys(P, [C.plum, C.cream], C.mustard, SH0 + 1.7, shelfYs[0], zS);
-  addJerseys(P, [C.navy, C.sage, C.cream], C.orange, SH0 + 2.02, shelfYs[0], zS);
-  if (SH1 - SH0 > 2.9) addJerseys(P, [C.cream, C.clay], C.espresso, SH0 + 2.36, shelfYs[0], zS);
-  for (let i = 0; i < 3; i++) mugSpots.push({ x: SH1 - 0.5 + i * 0.13, y: shelfYs[0], z: zS + 0.02 });
+  const SH_D = 0.32;
+  const zS = 0.02 + SH_D / 2;
+  const shelfY = [0.5, 0.98, 1.46];
 
-  // Shelf 2: mini gloves on stands + rolled scarves.
-  const gloveCols: [number, number][] = [[C.orange, C.espresso], [C.sage, C.cream], [C.navy, C.cream], [C.cream, C.orange]];
-  gloveCols.forEach(([c, cuff], i) => addGloveOnStand(P, c, cuff, SH0 + 0.22 + i * 0.2, shelfYs[1], zS + 0.04));
-  addScarf(P, C.orange, C.cream, SH0 + 1.2, shelfYs[1], zS - 0.02);
-  addScarf(P, C.navy, C.mustard, SH0 + 1.2, shelfYs[1] + 0.084, zS - 0.02);
-  addScarf(P, C.sage, C.cream, SH0 + 1.48, shelfYs[1], zS - 0.02);
-  gloveCols.forEach(([c, cuff], i) => addGloveOnStand(P, c, cuff, SH0 + 1.82 + i * 0.2, shelfYs[1], zS + 0.04, 0.15));
-  if (SH1 - SH0 > 2.9) {
-    addScarf(P, C.plum, C.cream, SH1 - 0.5, shelfYs[1], zS - 0.02);
-    addScarf(P, C.orange, C.navy, SH1 - 0.22, shelfYs[1], zS - 0.02);
-  }
+  // Back-wall bookcase bays separated by walnut uprights.
+  const bayEdges = [0.2, 1.78, 3.36, 4.94, L - 0.2];
+  const bayMid = (i: number) => (bayEdges[i] + bayEdges[i + 1]) / 2;
+  P.box(C.walnut, bayEdges[0], 0, 0.02, bayEdges[4] - bayEdges[0], 0.12, SH_D + 0.02); // plinth
+  for (const y of shelfY) P.box(C.oakLight, bayEdges[0], y - 0.028, 0.02, bayEdges[4] - bayEdges[0], 0.028, SH_D);
+  P.box(C.walnut, bayEdges[0], 1.9, 0.02, bayEdges[4] - bayEdges[0], 0.05, SH_D + 0.01); // top cornice
+  for (const x of bayEdges) P.box(C.walnut, x - 0.022, 0, 0.02, 0.044, 1.95, SH_D + 0.005);
+  // Bay header labels on the cornice.
+  const bayTitles = ["BOOKS & PRINTS", "INDUCTEE CARDS", "KEEPER GLOVES", "MUGS, TOTES & SCARVES"];
+  bayTitles.forEach((t, i) => {
+    const tex = track(textTexture(512, 80, "#33231a", [{ text: t, size: 50, color: "#ead3a0", spacing: 4 }], "#b8914a"));
+    const w = Math.min(1.3, bayEdges[i + 1] - bayEdges[i] - 0.2);
+    panel(tex, w, w * (80 / 512), bayMid(i), 1.925, 0.02 + SH_D + 0.016);
+  });
+  obstaclesLocal.push([bayEdges[0] - 0.02, bayEdges[4] + 0.02, 0, SH_D + 0.06]);
 
-  // Shelf 3: goalkeeper history books (upright and stacked) + mugs.
-  addBooks(P, [C.navy, C.orange, C.cream, C.sage, C.espresso, C.clay, C.mustard, C.navy], SH0 + 0.12, shelfYs[2], zS, true);
-  addBooks(P, [C.orange, C.cream, C.sage], SH0 + 0.82, shelfYs[2], zS, false);
-  for (let i = 0; i < 3; i++) mugSpots.push({ x: SH0 + 1.2 + i * 0.13, y: shelfYs[2], z: zS + 0.02 });
-  addBooks(P, [C.slate, C.cream, C.plum, C.orange, C.sage, C.navy, C.cream], SH0 + 1.72, shelfYs[2], zS, true);
-  addBooks(P, [C.navy, C.mustard, C.cream, C.orange], SH1 - 0.42, shelfYs[2], zS, false);
-
-  // Peg rail with canvas tote bags above the shelving.
-  P.box(C.walnut, SH0, 2.52, 0.01, SH1 - SH0, 0.06, 0.03);
-  const toteN = Math.max(3, Math.floor((SH1 - SH0) / 0.55));
-  const toteCols = [C.orange, C.navy, C.sage, C.plum, C.espresso, C.orange];
-  for (let i = 0; i < toteN; i++) addTote(P, toteCols[i % toteCols.length], SH0 + 0.3 + (i * (SH1 - SH0 - 0.6)) / (toteN - 1), 2.5, 0.01);
-
-  // ---- Glass counter with register, just behind the display window ----
-  const cx0 = WIN0 + 0.05;
-  const cx1 = WIN0 + 0.95;
-  const cz0 = IN_D - 0.5;
-  const cz1 = IN_D - 0.12;
-  P.box(C.walnut, cx0, 0, cz0, cx1 - cx0, 0.62, cz1 - cz0);
-  P.box(C.oak, cx0 - 0.02, 0.62, cz0 - 0.02, cx1 - cx0 + 0.04, 0.025, cz1 - cz0 + 0.04);
-  // Glass case frame (brass corner posts) with souvenirs inside.
-  for (const px of [cx0, cx1 - 0.015]) for (const pz of [cz0, cz1 - 0.015]) P.box(C.brass, px, 0.645, pz, 0.015, 0.28, 0.015);
-  P.box(C.brass, cx0, 0.915, cz0, cx1 - cx0, 0.012, cz1 - cz0);
-  const caseGlass = new THREE.Mesh(new THREE.BoxGeometry(cx1 - cx0, 0.27, cz1 - cz0), glassMat);
-  caseGlass.position.set((cx0 + cx1) / 2, 0.645 + 0.135, (cz0 + cz1) / 2);
-  group.add(caseGlass);
-  addGlove(P, C.orange, C.cream, cx0 + 0.18, 0.648, (cz0 + cz1) / 2, 0.2);
-  addGlove(P, C.navy, C.cream, cx0 + 0.36, 0.648, (cz0 + cz1) / 2, -0.15);
-  for (let i = 0; i < 3; i++) P.add(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 16), [C.brass, 0x9aa1a6, 0xa86a3a][i], cx0 + 0.58 + i * 0.09, 0.651, (cz0 + cz1) / 2 + 0.04);
-  // Register on top.
-  P.box(C.espresso, cx1 - 0.36, 0.927, cz0 + 0.06, 0.26, 0.1, 0.22);
-  P.add(new THREE.BoxGeometry(0.2, 0.012, 0.1), C.cream, cx1 - 0.23, 1.04, cz0 + 0.2, -0.55, 0, 0);
-  P.add(new THREE.BoxGeometry(0.16, 0.1, 0.02), C.walnutDark, cx1 - 0.23, 1.09, cz0 + 0.09, -0.2, 0, 0);
-  P.add(new THREE.BoxGeometry(0.13, 0.07, 0.004), 0xd7e3d4, cx1 - 0.23, 1.09, cz0 + 0.102, -0.2, 0, 0);
-  // Little card stand of postcards on the counter.
-  P.box(C.oak, cx0 + 0.05, 0.927, cz0 + 0.1, 0.16, 0.02, 0.1);
-
-  // ---- Mini ball bin (wooden crate) on the floor behind the counter ----
-  {
-    // Against the left side wall, mid-room, leaving a clear aisle to the table.
-    const bx0 = 0.1;
-    const bz0 = 1.32;
-    const bw = 0.62;
-    const bd = 0.44;
-    const bh = 0.42;
-    P.box(C.oak, bx0, 0, bz0, bw, 0.03, bd);
-    P.box(C.oak, bx0, 0, bz0, bw, bh, 0.025);
-    P.box(C.oak, bx0, 0, bz0 + bd - 0.025, bw, bh, 0.025);
-    P.box(C.oak, bx0, 0, bz0, 0.025, bh, bd);
-    P.box(C.oak, bx0 + bw - 0.025, 0, bz0, 0.025, bh, bd);
-    for (const yy of [0.12, 0.28]) {
-      P.box(C.walnut, bx0 - 0.003, yy, bz0 + bd - 0.02, bw + 0.006, 0.02, 0.025);
+  const faceOutBook = (cover: THREE.Texture, x: number, y: number, z: number, w: number, h: number, cloth: number) => {
+    P.box(cloth, x - w / 2, y, z - 0.025, w, h, 0.04);
+    P.box(C.cream, x - w / 2 + 0.006, y + 0.004, z + 0.015, w - 0.012, h - 0.008, 0.012); // page block
+    panel(cover, w, h, x, y + h / 2, z + 0.028);
+  };
+  const stackBooks = (cover: THREE.Texture, x: number, y: number, z: number, w: number, d: number, count: number, cloth: number) => {
+    for (let i = 0; i < count; i++) {
+      const yy = y + i * 0.034;
+      P.box(cloth, x - w / 2, yy, z - d / 2, w, 0.03, d);
+      P.box(C.cream, x - w / 2 + 0.004, yy + 0.005, z + d / 2 - 0.004, w - 0.008, 0.02, 0.006);
     }
-    const ball = ballGeometry(0.075);
-    const spots: [number, number, number][] = [
-      [0.12, 0.38, 0.12], [0.3, 0.4, 0.11], [0.49, 0.38, 0.13], [0.2, 0.39, 0.3], [0.4, 0.41, 0.31], [0.31, 0.5, 0.21],
+    // Top copy lies face up.
+    const top = y + count * 0.034;
+    P.box(cloth, x - w / 2, top, z - d / 2, w, 0.03, d);
+    panel(cover, w - 0.01, d - 0.01, x, top + 0.0315, z, "up");
+  };
+
+  // ===== Bay 1: books & framed prints =====
+  {
+    const m = bayMid(0);
+    const yearbook = track(
+      textTexture(360, 490, "#f6efe2", [
+        { text: "EVERYBODY SOCCER", size: 30, color: "#6e8575", spacing: 5, gap: 26 },
+        { text: "WOMEN'S COLLEGE", size: 52, color: "#1e1915", gap: 4 },
+        { text: "GOALKEEPERS", size: 52, color: "#1e1915", gap: 20 },
+        { text: "YEARBOOK", size: 40, color: "#d15b27", spacing: 6, gap: 16 },
+        { text: "The Archives & Schools", size: 28, color: "#6b5947", font: "italic " + SERIF },
+      ], "#d15b27"),
+    );
+    const bios = track(
+      textTexture(360, 490, "#2f3e5c", [
+        { text: "EVERYBODY SOCCER", size: 28, color: "#d9c79f", spacing: 5, gap: 30 },
+        { text: "WOMEN'S", size: 50, color: "#f4ead8", gap: 4 },
+        { text: "GOALKEEPER", size: 50, color: "#f4ead8", gap: 4 },
+        { text: "HALL OF FAME", size: 50, color: "#f4ead8", gap: 26 },
+        { text: "INDUCTEE BIOS", size: 38, color: "#ead3a0", spacing: 5, gap: 14 },
+        { text: "1990 \u2013 2025", size: 32, color: "#d9c79f", font: SERIF },
+      ], "#b8914a"),
+    );
+    // Top shelf: face-out yearbooks.
+    faceOutBook(yearbook, m - 0.36, shelfY[2], zS + 0.02, 0.3, 0.4, 0xe9dfc9);
+    faceOutBook(yearbook, m, shelfY[2], zS + 0.02, 0.3, 0.4, 0xe9dfc9);
+    faceOutBook(bios, m + 0.37, shelfY[2], zS + 0.02, 0.3, 0.4, C.navy);
+    // Middle shelf: stacks.
+    stackBooks(yearbook, m - 0.36, shelfY[1], zS, 0.3, 0.26, 3, 0xe9dfc9);
+    stackBooks(bios, m + 0.02, shelfY[1], zS, 0.3, 0.26, 4, C.navy);
+    stackBooks(yearbook, m + 0.4, shelfY[1], zS, 0.3, 0.26, 2, 0xe9dfc9);
+    // Bottom shelf: boxed sets of the yearbook with a slipcase.
+    for (const dx of [-0.36, 0.05, 0.42]) {
+      P.box(0x6e5a45, m + dx - 0.17, shelfY[0], zS - 0.13, 0.34, 0.3, 0.26);
+      panel(yearbook, 0.2, 0.26, m + dx, shelfY[0] + 0.15, zS + 0.132);
+    }
+    const lp = track(placardTexture("WOMEN'S COLLEGE GOALKEEPERS", "Yearbook \u00b7 Everybody Soccer"));
+    P.box(C.brass, m - 0.2, shelfY[0] + 0.0, zS + SH_D / 2 - 0.03, 0.4, 0.005, 0.06);
+    const pl = panel(lp, 0.38, 0.127, m, shelfY[0] + 0.07, zS + SH_D / 2 + 0.012, "+z");
+    pl.rotation.x = -0.25;
+    itemHit(
+      "Women's College Goalkeepers Yearbook",
+      "The Everybody Soccer yearbook of every school's goalkeepers \u2014 The Archives & Schools \u2014 in a hardcover museum-shop edition.",
+      bayEdges[0], bayEdges[1], 0.3, 1.9, 0, 0.45,
+    );
+  }
+
+  // ===== Bay 2: inductee trading cards =====
+  {
+    const m = bayMid(1);
+    const packTex = (year: number) => cardTexture(year);
+    const booster = track(
+      textTexture(300, 420, "#33231a", [
+        { text: "EVERYBODY SOCCER", size: 24, color: "#d9c79f", spacing: 4, gap: 18 },
+        { text: "HALL OF FAME", size: 46, color: "#ead3a0", spacing: 3, gap: 2 },
+        { text: "TRADING CARDS", size: 40, color: "#ead3a0", spacing: 3, gap: 24 },
+        { text: "INDUCTEE PACK", size: 30, color: "#f4ead8", spacing: 3 },
+      ], "#b8914a"),
+    );
+    // Top shelf: collector box with real inductee cards standing behind it.
+    const boxYears = [2011, 2016, 2017];
+    boxYears.forEach((yr, i) => {
+      const cx = m - 0.44 + i * 0.2;
+      panel(packTex(yr), 0.2, 0.2 / CARD_ASPECT, cx, shelfY[2] + 0.1 / CARD_ASPECT, 0.05);
+      P.box(C.cream, cx - 0.1, shelfY[2], 0.035, 0.2, 0.2 / CARD_ASPECT, 0.014);
+    });
+    // Collector box in front.
+    const cbW = 0.62;
+    const cbH = 0.26;
+    P.box(C.walnutDark, m + 0.12, shelfY[2], zS - 0.02, cbW, cbH, 0.24);
+    P.box(C.brass, m + 0.12, shelfY[2] + cbH - 0.012, zS - 0.024, cbW + 0.006, 0.012, 0.248);
+    const cbLabel = track(
+      textTexture(640, 260, "#33231a", [
+        { text: "COLLECTOR BOX", size: 70, color: "#ead3a0", spacing: 6, gap: 10 },
+        { text: "Everybody Soccer Hall of Fame Cards", size: 40, color: "#f4ead8", font: SERIF, gap: 8 },
+        { text: "INDUCTEES 1990 \u2013 2025", size: 38, color: "#d9c79f", spacing: 3 },
+      ], "#b8914a"),
+    );
+    panel(cbLabel, cbW - 0.04, cbH - 0.04, m + 0.12 + cbW / 2, shelfY[2] + cbH / 2, zS + 0.222);
+    // Middle shelf: booster packs with real card fronts.
+    const packYears = [1990, 2004, 2011, 2016, 2017, 2025];
+    packYears.forEach((yr, i) => {
+      const cx = bayEdges[1] + 0.16 + i * 0.25;
+      const pw = 0.19;
+      const ph = 0.27;
+      P.box(C.espresso, cx - pw / 2 - 0.008, shelfY[1], zS - 0.01, pw + 0.016, ph + 0.016, 0.02);
+      panel(packTex(yr), pw, pw / CARD_ASPECT, cx, shelfY[1] + 0.012 + pw / CARD_ASPECT / 2, zS + 0.011);
+      panel(booster, pw, ph - pw / CARD_ASPECT - 0.004, cx, shelfY[1] + 0.012 + pw / CARD_ASPECT + (ph - pw / CARD_ASPECT) / 2, zS + 0.0112);
+    });
+    // Bottom shelf: stacks of packs and a small counter display of single cards.
+    for (let i = 0; i < 3; i++) {
+      const cx = bayEdges[1] + 0.3 + i * 0.42;
+      for (let k = 0; k < 4; k++) P.box(k % 2 ? C.walnutDark : C.espresso, cx - 0.15, shelfY[0] + k * 0.018, zS - 0.1, 0.3, 0.016, 0.2);
+      panel(packTex(packYears[(i * 2 + 1) % packYears.length]), 0.13, 0.13 / CARD_ASPECT, cx, shelfY[0] + 0.074 + 0.065 / CARD_ASPECT, zS + 0.101);
+    }
+    itemHit(
+      "Inductee Trading Card Packs",
+      "Everybody Soccer Hall of Fame cards, one for every inductee from Annie Hastie (1990) to the Class of 2025. Sold in packs and in the collector box.",
+      bayEdges[1], bayEdges[2], 0.3, 1.9, 0, 0.45,
+    );
+  }
+
+  // ===== Bay 3: goalkeeper gloves on walnut stands =====
+  {
+    const m = bayMid(2);
+    const gloveSets: { y: number; items: [number, number, string][] }[] = [
+      { y: shelfY[2], items: [[C.white, C.navy, "CLASSIC"], [C.white, C.navy, "CLASSIC"]] },
+      { y: shelfY[1], items: [[C.orange, C.espresso, "ROLL FINGER"], [C.sage, C.cream, "FLAT PALM"]] },
+      { y: shelfY[0], items: [[C.navy, C.cream, "NEGATIVE CUT"], [C.cream, C.orange, "HYBRID CUT"]] },
     ];
-    for (const [ox, oy, oz] of spots) P.addColored(ball, bx0 + ox, oy, bz0 + oz);
-    ball.dispose();
-    // Brass label plate.
-    P.box(C.brass, bx0 + bw / 2 - 0.08, 0.32, bz0 + bd + 0.004, 0.16, 0.05, 0.004);
+    gloveSets.forEach((row) => {
+      row.items.forEach(([col, cuff], i) => {
+        const gx = m - 0.36 + i * 0.72;
+        // Walnut display plinth.
+        P.box(C.walnut, gx - 0.13, row.y, zS - 0.1, 0.26, 0.035, 0.22);
+        addGloveOnStand(P, col, cuff, gx - 0.045, row.y + 0.035, zS, 0.1);
+        addGloveOnStand(P, col, cuff, gx + 0.05, row.y + 0.035, zS - 0.01, -0.1);
+      });
+    });
+    const labels: [number, string, string][] = [
+      [shelfY[2], "CLASSIC KEEPER GLOVES", "White palm \u00b7 navy backhand"],
+      [shelfY[1], "MODERN CUTS", "Roll finger & flat palm"],
+      [shelfY[0], "MATCH GLOVES", "Negative cut & hybrid cut"],
+    ];
+    for (const [y, t, sub] of labels) {
+      const tex = track(placardTexture(t, sub));
+      P.box(C.walnut, m - 0.16, y, zS + SH_D / 2 - 0.05, 0.32, 0.012, 0.05);
+      const pl = panel(tex, 0.32, 0.107, m, y + 0.06, zS + SH_D / 2 + 0.004);
+      pl.rotation.x = -0.22;
+    }
+    itemHit(
+      "Goalkeeper Gloves Display",
+      "Replica keeper gloves on walnut stands: classic white-palm gloves with navy backs, plus modern roll-finger, flat-palm, negative-cut and hybrid-cut pairs.",
+      bayEdges[2], bayEdges[3], 0.3, 1.9, 0, 0.45,
+    );
   }
 
-  // ---- Display table in the middle ----
+  // ===== Bay 4: mugs, totes, scarves =====
+  const mugSpots: { x: number; y: number; z: number }[] = [];
   {
-    // Free-standing in the middle of the room with walk-around aisles on every side.
-    const tx0 = L / 2 - 0.5;
-    const tx1 = L / 2 + 0.5;
-    const tz0 = 1.28;
-    const tz1 = 1.84;
-    const th = 0.74;
-    P.box(C.walnut, tx0, th - 0.04, tz0, tx1 - tx0, 0.04, tz1 - tz0);
-    for (const lx of [tx0 + 0.03, tx1 - 0.07]) for (const lz of [tz0 + 0.03, tz1 - 0.07]) P.box(C.walnutDark, lx, 0, lz, 0.04, th - 0.04, 0.04);
-    P.box(C.walnutDark, tx0 + 0.05, 0.16, tz0 + 0.05, tx1 - tx0 - 0.1, 0.02, tz1 - tz0 - 0.1);
-    const tm = (tz0 + tz1) / 2;
-    addJerseys(P, [C.orange, C.cream, C.navy, C.sage], C.espresso, tx0 + 0.18, th, tm);
-    addGloveOnStand(P, C.orange, C.espresso, tx0 + 0.42, th, tm - 0.08);
-    addGloveOnStand(P, C.sage, C.cream, tx0 + 0.52, th, tm + 0.1, 0.4);
-    addBooks(P, [C.navy, C.cream, C.orange], tx1 - 0.18, th, tm - 0.06, false);
-    mugSpots.push({ x: tx1 - 0.14, y: th, z: tm + 0.14 });
-    mugSpots.push({ x: tx0 + 0.66, y: th, z: tm - 0.12 });
-    // Lower shelf: balls and scarves.
-    const ball = ballGeometry(0.07);
-    P.addColored(ball, tx0 + 0.2, 0.18 + 0.07, tm);
-    P.addColored(ball, tx0 + 0.36, 0.18 + 0.07, tm + 0.04);
-    ball.dispose();
-    addScarf(P, C.orange, C.cream, tx1 - 0.25, 0.18, tm);
+    const m = bayMid(3);
+    for (let i = 0; i < 5; i++) mugSpots.push({ x: bayEdges[3] + 0.2 + i * 0.15, y: shelfY[2], z: zS + 0.02 });
+    for (let i = 0; i < 4; i++) mugSpots.push({ x: bayEdges[3] + 0.24 + i * 0.15, y: shelfY[1], z: zS + 0.02 });
+    // Folded scarves: woven espresso/cream/brass stripes.
+    const scarfStack = (x: number, y: number) => {
+      const cols = [C.espresso, C.cream, C.walnut, C.cream];
+      cols.forEach((c, i) => P.box(c, x - 0.17, y + i * 0.026, zS - 0.11, 0.34, 0.024, 0.22));
+      P.box(C.brass, x - 0.17, y + 0.03, zS + 0.111, 0.34, 0.006, 0.002);
+    };
+    scarfStack(bayEdges[4] - 0.36, shelfY[2]);
+    scarfStack(bayEdges[4] - 0.36, shelfY[1]);
+    // Folded totes on the bottom shelf.
+    for (let i = 0; i < 3; i++) {
+      const x = m - 0.45 + i * 0.45;
+      for (let k = 0; k < 3; k++) P.box(k === 1 ? 0xd8c8a8 : C.canvas, x - 0.17, shelfY[0] + k * 0.022, zS - 0.12, 0.34, 0.02, 0.24);
+    }
+    const lp = track(placardTexture("CLEAN SHEET CLUB MUGS", "Ceramic \u00b7 GKHOF"));
+    const pl = panel(lp, 0.34, 0.113, bayEdges[3] + 0.5, shelfY[0] + 0.07, zS + SH_D / 2 + 0.0);
+    pl.rotation.x = -0.22;
+    itemHit(
+      "Mugs, Scarves & Totes",
+      "Clean Sheet Club ceramic mugs, woven goalkeeper-museum scarves in espresso, cream and brass, and Everybody Soccer \u00b7 GKHOF canvas totes.",
+      bayEdges[3], bayEdges[4], 0.3, 1.9, 0, 0.45,
+    );
   }
 
-  // ---- Postcard spinner rack, beside the doorway ----
-  const pcx = Math.min(DOOR0 - 0.45, WIN0 + 1.42);
-  const pcz = IN_D - 0.5;
-  P.add(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 16), C.walnutDark, pcx, 0.015, pcz);
-  P.add(new THREE.CylinderGeometry(0.012, 0.012, 1.5, 8), C.brass, pcx, 0.78, pcz);
-  P.add(new THREE.SphereGeometry(0.025, 10, 8), C.brass, pcx, 1.55, pcz);
-  const pcTex = postcardTexture();
-  const pcMat = new THREE.MeshStandardMaterial({ map: pcTex, roughness: 0.9 });
-  const pcGeos: THREE.BufferGeometry[] = [];
-  for (let tier = 0; tier < 4; tier++) {
-    const y = 0.62 + tier * 0.24;
-    for (let k = 0; k < 4; k++) {
-      const ang = (k / 4) * Math.PI * 2 + tier * 0.35 + 0.4;
-      const g = new THREE.PlaneGeometry(0.1, 0.15);
-      // Pick one quarter of the postcard atlas.
-      const q = (k + tier) % 4;
-      const uv = g.attributes.uv as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, (q + uv.getX(i)) / 4);
-      g.applyMatrix4(new THREE.Matrix4().compose(
-        new THREE.Vector3(pcx + Math.sin(ang) * 0.06, y, pcz + Math.cos(ang) * 0.06),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, ang, 0)),
-        new THREE.Vector3(1, 1, 1),
-      ));
-      pcGeos.push(g);
-      P.box(C.brass, pcx + Math.sin(ang) * 0.055 - 0.004, y - 0.08, pcz + Math.cos(ang) * 0.055 - 0.004, 0.008, 0.008, 0.008);
+  // Hanging canvas totes on a peg rail above the bookcase.
+  {
+    const toteTex = track(
+      textTexture(300, 340, "#e2d4b8", [
+        { text: "EVERYBODY", size: 52, spacing: 3, gap: 2 },
+        { text: "SOCCER", size: 52, spacing: 3, gap: 14 },
+        { text: "GKHOF", size: 34, color: "#7a5a32", spacing: 8 },
+      ]),
+    );
+    P.box(C.walnut, bayEdges[0], 2.5, 0.01, bayEdges[4] - bayEdges[0], 0.05, 0.03);
+    const nT = 6;
+    for (let i = 0; i < nT; i++) {
+      const x = bayEdges[0] + 0.5 + (i * (bayEdges[4] - bayEdges[0] - 1.0)) / (nT - 1);
+      addTote(P, C.canvas, x, 2.48, 0.01);
+      panel(toteTex, 0.2, 0.226, x, 2.48 - 0.2, 0.01 + 0.02 + 0.0165);
     }
   }
-  const pcMesh = new THREE.Mesh(mergeGeometries(pcGeos, false)!, pcMat);
-  for (const g of pcGeos) g.dispose();
-  group.add(pcMesh);
 
-  // ---- Hanging tee rack on the right side wall (clear of the open door leaf) ----
-  const TEE_Z0 = 0.55;
+  // ===== Checkout counter with register & receipt pad, behind the window near the entrance end =====
+  const cx0 = Math.max(xEnd(IN_D) + 0.35, 0.42);
+  const cx1 = cx0 + 1.25;
+  const cz0 = IN_D - 0.62;
+  const cz1 = IN_D - 0.14;
+  {
+    P.box(C.walnut, cx0, 0, cz0, cx1 - cx0, 0.92, cz1 - cz0);
+    P.box(C.oak, cx0 - 0.025, 0.92, cz0 - 0.025, cx1 - cx0 + 0.05, 0.03, cz1 - cz0 + 0.05);
+    P.box(C.walnutDark, cx0 + 0.02, 0.1, cz0 - 0.006, cx1 - cx0 - 0.04, 0.02, 0.006);
+    // Front panel plaque facing the shop interior (-z).
+    const front = track(textTexture(640, 160, "#33231a", [{ text: "MUSEUM SHOP  \u00b7  CHECKOUT", size: 64, color: "#ead3a0", spacing: 5 }], "#b8914a"));
+    panel(front, 0.9, 0.225, (cx0 + cx1) / 2, 0.6, cz0 - 0.004, "-z");
+    // Register.
+    const rx0 = cx1 - 0.42;
+    P.box(C.espresso, rx0, 0.95, cz0 + 0.1, 0.3, 0.11, 0.26);
+    P.add(new THREE.BoxGeometry(0.24, 0.012, 0.12), C.cream, rx0 + 0.15, 1.075, cz0 + 0.27, -0.5, 0, 0);
+    P.add(new THREE.BoxGeometry(0.2, 0.12, 0.02), C.walnutDark, rx0 + 0.15, 1.14, cz0 + 0.12, -0.2, 0, 0);
+    P.add(new THREE.BoxGeometry(0.17, 0.09, 0.004), 0xd7e3d4, rx0 + 0.15, 1.14, cz0 + 0.132, -0.2, 0, 0);
+    // Receipt pad and pen.
+    const receipt = track(textTexture(200, 280, "#fbf7ee", [{ text: "GKHOF", size: 40, gap: 8 }, { text: "MUSEUM SHOP", size: 30, color: "#7a5a32", gap: 18 }, { text: "Thank you", size: 30, font: "italic " + SERIF }], "#b8914a"));
+    P.box(C.walnutDark, cx0 + 0.1, 0.95, cz0 + 0.12, 0.2, 0.012, 0.27);
+    panel(receipt, 0.17, 0.24, cx0 + 0.2, 0.9635, cz0 + 0.255, "up");
+    P.add(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8), C.brass, cx0 + 0.36, 0.958, cz0 + 0.25, Math.PI / 2, 0.4, 0);
+    // Card display stand with three inductee cards on the counter.
+    [2011, 2017, 2025].forEach((yr, i) => {
+      const x = cx0 + 0.5 + i * 0.13;
+      P.box(C.oak, x - 0.055, 0.95, cz0 + 0.2, 0.11, 0.012, 0.08);
+      const c = panel(cardTexture(yr), 0.1, 0.1 / CARD_ASPECT, x, 0.962 + 0.05 / CARD_ASPECT, cz0 + 0.24, "-z");
+      c.rotation.x = 0.18;
+      P.box(C.cream, x - 0.05, 0.962, cz0 + 0.245, 0.1, 0.1 / CARD_ASPECT, 0.006);
+    });
+    obstaclesLocal.push([cx0 - 0.03, cx1 + 0.03, cz0 - 0.03, cz1 + 0.03]);
+    itemHit(
+      "Museum Shop Checkout",
+      "Walnut checkout counter with the shop register, a GKHOF receipt pad and a stand of Everybody Soccer Hall of Fame inductee cards.",
+      cx0, cx1, 0, 1.3, cz0 - 0.1, cz1,
+    );
+  }
+
+  // ===== Centre tables =====
+  const tableTop = 0.76;
+  const mkTable = (x0: number, x1: number, z0: number, z1: number) => {
+    P.box(C.walnut, x0, tableTop - 0.04, z0, x1 - x0, 0.04, z1 - z0);
+    for (const lx of [x0 + 0.03, x1 - 0.07]) for (const lz of [z0 + 0.03, z1 - 0.07]) P.box(C.walnutDark, lx, 0, lz, 0.04, tableTop - 0.04, 0.04);
+    P.box(C.walnutDark, x0 + 0.05, 0.18, z0 + 0.05, x1 - x0 - 0.1, 0.02, z1 - z0 - 0.1);
+    obstaclesLocal.push([x0 - 0.02, x1 + 0.02, z0 - 0.02, z1 + 0.02]);
+  };
+  // Table A: collector box & card packs, with a card album spread.
+  {
+    const x0 = 1.95;
+    const x1 = 3.35;
+    const z0 = 1.42;
+    const z1 = 2.12;
+    mkTable(x0, x1, z0, z1);
+    const tm = (z0 + z1) / 2;
+    // Collector box.
+    P.box(C.walnutDark, x0 + 0.08, tableTop, tm - 0.2, 0.52, 0.2, 0.4);
+    const lid = track(
+      textTexture(520, 400, "#33231a", [
+        { text: "EVERYBODY SOCCER", size: 36, color: "#d9c79f", spacing: 5, gap: 14 },
+        { text: "HALL OF FAME", size: 64, color: "#ead3a0", spacing: 4, gap: 4 },
+        { text: "COLLECTOR BOX", size: 50, color: "#ead3a0", spacing: 4, gap: 16 },
+        { text: "Inductee Trading Cards", size: 34, color: "#f4ead8", font: SERIF },
+      ], "#b8914a"),
+    );
+    panel(lid, 0.5, 0.38, x0 + 0.34, tableTop + 0.2015, tm, "up");
+    // Packs standing in a walnut tray.
+    P.box(C.walnut, x0 + 0.68, tableTop, tm - 0.24, 0.64, 0.03, 0.48);
+    [1990, 2011, 2016, 2017, 2025].forEach((yr, i) => {
+      const x = x0 + 0.75 + i * 0.125;
+      P.box(C.espresso, x - 0.055, tableTop + 0.03, tm - 0.02, 0.11, 0.2, 0.012);
+      const c = panel(cardTexture(yr), 0.1, 0.1 / CARD_ASPECT, x, tableTop + 0.036 + 0.05 / CARD_ASPECT, tm - 0.007, "-z");
+      c.rotation.x = 0.0;
+    });
+    // Lower shelf: album binders.
+    for (let i = 0; i < 3; i++) P.box([C.navy, C.espresso, C.walnut][i], x0 + 0.2, 0.2 + i * 0.04, tm - 0.16, 0.42, 0.036, 0.32);
+    const album = track(textTexture(420, 320, "#2a1e16", [{ text: "HALL OF FAME", size: 52, color: "#ead3a0", spacing: 3, gap: 6 }, { text: "CARD ALBUM", size: 46, color: "#ead3a0", spacing: 4 }], "#b8914a"));
+    panel(album, 0.4, 0.3, x0 + 0.41, 0.3215, tm, "up");
+    itemHit(
+      "Collector Box & Card Packs",
+      "The Everybody Soccer Hall of Fame collector box, inductee card packs and a card album for the full run of inductees, 1990 \u2013 2025.",
+      x0, x1, 0.1, 1.3, z0, z1,
+    );
+  }
+  // Table B: glass gloves case with walnut stands.
+  {
+    const x0 = 3.85;
+    const x1 = 5.25;
+    const z0 = 1.42;
+    const z1 = 2.12;
+    mkTable(x0, x1, z0, z1);
+    const tm = (z0 + z1) / 2;
+    const gh = 0.34;
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.08, gh, z1 - z0 - 0.08), glassMat);
+    gm.position.set((x0 + x1) / 2, tableTop + gh / 2, tm);
+    group.add(gm);
+    for (const px of [x0 + 0.04, x1 - 0.052]) for (const pz of [z0 + 0.04, z1 - 0.052]) P.box(C.brass, px, tableTop, pz, 0.012, gh, 0.012);
+    P.box(C.brass, x0 + 0.04, tableTop + gh, z0 + 0.04, x1 - x0 - 0.08, 0.01, z1 - z0 - 0.08);
+    const pairs: [number, number][] = [[C.white, C.navy], [C.orange, C.espresso], [C.navy, C.cream]];
+    pairs.forEach(([c, cuff], i) => {
+      const x = x0 + 0.28 + i * 0.42;
+      P.box(C.walnut, x - 0.14, tableTop, tm - 0.1, 0.28, 0.03, 0.22);
+      addGloveOnStand(P, c, cuff, x - 0.05, tableTop + 0.03, tm, 0.15);
+      addGloveOnStand(P, c, cuff, x + 0.05, tableTop + 0.03, tm - 0.01, -0.15);
+    });
+    // Lower shelf: folded scarves.
+    for (let k = 0; k < 3; k++) P.box([C.espresso, C.cream, C.walnut][k], x0 + 0.2, 0.2 + k * 0.026, tm - 0.12, 0.36, 0.024, 0.24);
+    for (let k = 0; k < 3; k++) P.box([C.walnut, C.cream, C.espresso][k], x1 - 0.56, 0.2 + k * 0.026, tm - 0.12, 0.36, 0.024, 0.24);
+    itemHit(
+      "Goalkeeper Gloves Case",
+      "A glass case of replica keeper gloves on walnut stands \u2014 classic white-and-navy pairs beside modern match gloves.",
+      x0, x1, 0.1, 1.3, z0, z1,
+    );
+  }
+
+  // ===== Entrance-end wall: framed limited-edition prints + enamel pin board =====
+  {
+    // Frame on the slanted end wall: position by distance u from the back wall, offset o into the room.
+    const zA = 0;
+    const xA = xEnd(0);
+    const dl = Math.hypot(xEnd(IN_D) - xA, IN_D);
+    const dx = (xEnd(IN_D) - xA) / dl;
+    const dz = IN_D / dl;
+    let nxw = dz;
+    let nzw = -dx;
+    if (nxw < 0) {
+      nxw = -nxw;
+      nzw = -nzw;
+    }
+    const ry = Math.atan2(nxw, nzw);
+    const at = (u: number, o: number) => ({ x: xA + dx * u + nxw * o, z: zA + dz * u + nzw * o });
+    const wallPanel = (map: THREE.Texture, w: number, h: number, u: number, y: number, o: number) => {
+      const p = at(u, o);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(map));
+      m.rotation.y = ry;
+      m.position.set(p.x, y, p.z);
+      group.add(m);
+      return m;
+    };
+    const wallBox = (color: number, w: number, h: number, d: number, u: number, y: number, o: number) => {
+      const p = at(u, o + d / 2);
+      P.add(new THREE.BoxGeometry(w, h, d), color, p.x, y, p.z, 0, ry, 0);
+    };
+    // Header.
+    const hdr = track(textTexture(768, 96, "#33231a", [{ text: "INDUCTEE CARD PRINTS", size: 54, color: "#ead3a0", spacing: 5 }], "#b8914a"));
+    wallPanel(hdr, 1.5, 0.1875, 1.62, 2.5, 0.1);
+    wallBox(C.walnutDark, 1.56, 0.22, 0.02, 1.62, 2.5, 0.075);
+    // Framed prints: real inductee card art, walnut frame with cream mat.
+    const prints = [1990, 2011, 2017];
+    prints.forEach((yr, i) => {
+      const u = 0.72 + i * 0.9;
+      const w = 0.5;
+      const h = 0.68;
+      const y = 1.86;
+      wallBox(C.walnut, w + 0.1, h + 0.1, 0.035, u, y, 0.086);
+      wallBox(C.cream, w + 0.04, h + 0.04, 0.038, u, y, 0.086);
+      wallPanel(cardTexture(yr), w - 0.06, (w - 0.06) / CARD_ASPECT, u, y + 0.02, 0.126);
+      const cap = track(textTexture(384, 64, "#f3ead8", [{ text: ["ANNIE HASTIE  \u00b7  1990", "BRIANA SCURRY  \u00b7  2011", "HOPE SOLO  \u00b7  2017"][i], size: 36, spacing: 2 }], "#b8914a"));
+      wallBox(C.brass, 0.4, 0.07, 0.01, u, y - h / 2 - 0.1, 0.086);
+      wallPanel(cap, 0.38, 0.063, u, y - h / 2 - 0.1, 0.098);
+    });
+    // Brass picture light rail above the frames.
+    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.3, 0.1);
+
+    // Enamel pin board below.
+    const bu0 = 0.5;
+    const bu1 = 2.75;
+    wallBox(C.walnut, bu1 - bu0, 0.78, 0.035, (bu0 + bu1) / 2, 0.98, 0.086);
+    wallBox(0xb08a62, bu1 - bu0 - 0.08, 0.7, 0.04, (bu0 + bu1) / 2, 0.98, 0.086);
+    const pinDefs: { title: string; draw: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void; bg: string }[] = [
+      {
+        title: "GOLDEN GLOVE",
+        bg: "#b8914a",
+        draw: (g, cx, cy, r) => {
+          g.fillStyle = "#f4e3b2";
+          g.beginPath();
+          g.roundRect(cx - r * 0.42, cy - r * 0.1, r * 0.84, r * 0.62, r * 0.16);
+          g.fill();
+          for (let i = 0; i < 4; i++) g.fillRect(cx - r * 0.4 + i * r * 0.21, cy - r * 0.55, r * 0.14, r * 0.5);
+          g.fillRect(cx + r * 0.36, cy - r * 0.02, r * 0.26, r * 0.16);
+        },
+      },
+      {
+        title: "GOAL FRAME",
+        bg: "#2f3e5c",
+        draw: (g, cx, cy, r) => {
+          g.strokeStyle = "#f4f1ea";
+          g.lineWidth = r * 0.14;
+          g.strokeRect(cx - r * 0.6, cy - r * 0.42, r * 1.2, r * 0.84);
+          g.lineWidth = r * 0.04;
+          for (let i = 1; i < 4; i++) {
+            g.beginPath();
+            g.moveTo(cx - r * 0.6 + i * r * 0.3, cy - r * 0.42);
+            g.lineTo(cx - r * 0.6 + i * r * 0.3, cy + r * 0.42);
+            g.stroke();
+          }
+        },
+      },
+      {
+        title: "'99 PENALTY SAVE",
+        bg: "#2a1e16",
+        draw: (g, cx, cy, r) => {
+          g.fillStyle = "#ead3a0";
+          g.font = "700 " + Math.round(r * 0.8) + "px " + SIGN_FONT;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText("'99", cx, cy + r * 0.04);
+        },
+      },
+      {
+        title: "EVERYBODY SOCCER",
+        bg: "#f6efe2",
+        draw: (g, cx, cy, r) => {
+          g.strokeStyle = "#d15b27";
+          g.lineWidth = r * 0.1;
+          g.beginPath();
+          g.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+          g.stroke();
+          g.fillStyle = "#d15b27";
+          g.font = "600 " + Math.round(r * 0.62) + "px " + SIGN_FONT;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText("GK", cx, cy + r * 0.04);
+        },
+      },
+      {
+        title: "GKHOF CREST",
+        bg: "#6e8575",
+        draw: (g, cx, cy, r) => {
+          g.fillStyle = "#ead3a0";
+          g.beginPath();
+          g.moveTo(cx, cy - r * 0.62);
+          g.lineTo(cx + r * 0.52, cy - r * 0.36);
+          g.lineTo(cx + r * 0.42, cy + r * 0.3);
+          g.lineTo(cx, cy + r * 0.64);
+          g.lineTo(cx - r * 0.42, cy + r * 0.3);
+          g.lineTo(cx - r * 0.52, cy - r * 0.36);
+          g.closePath();
+          g.fill();
+          g.fillStyle = "#2a1e16";
+          g.font = "700 " + Math.round(r * 0.34) + "px " + SIGN_FONT;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText("GKHOF", cx, cy);
+        },
+      },
+    ];
+    pinDefs.forEach((pd, i) => {
+      const tex = track(
+        canvasTex(192, 192, (g) => {
+          g.fillStyle = "#c9a45a";
+          g.beginPath();
+          g.arc(96, 96, 92, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = pd.bg;
+          g.beginPath();
+          g.arc(96, 96, 80, 0, Math.PI * 2);
+          g.fill();
+          pd.draw(g, 96, 96, 80);
+        }),
+      );
+      const u = bu0 + 0.3 + i * ((bu1 - bu0 - 0.6) / 4);
+      const y = 1.1;
+      wallPanel(tex, 0.17, 0.17, u, y, 0.128);
+      const lab = track(textTexture(256, 56, "#f3ead8", [{ text: pd.title, size: 34, spacing: 1 }], "#b8914a"));
+      wallPanel(lab, 0.3, 0.066, u, 0.88, 0.128);
+    });
+    const bh = track(textTexture(512, 80, "#33231a", [{ text: "ENAMEL PINS", size: 50, color: "#ead3a0", spacing: 5 }], "#b8914a"));
+    wallPanel(bh, 0.7, 0.11, (bu0 + bu1) / 2, 1.47, 0.1);
+    wallBox(C.walnutDark, 0.74, 0.14, 0.02, (bu0 + bu1) / 2, 1.47, 0.078);
+    const e0 = at(0.3, 0);
+    const e1 = at(3.0, 0.2);
+    itemHit(
+      "Inductee Prints & Enamel Pins",
+      "Framed limited-edition prints of the Everybody Soccer Hall of Fame cards \u2014 Annie Hastie, Briana Scurry and Hope Solo \u2014 above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
+      Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 0.5, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
+    );
+  }
+
+  // ===== Jersey & tee rack on the far side wall (clear of the open door leaf) =====
+  const TEE_Z0 = 0.5;
   const TEE_Z1 = Math.min(IN_D - 1.35, 2.0);
   {
-    const rx = L - 0.1;
-    P.box(C.walnut, L - 0.05, 1.86, TEE_Z0 - 0.05, 0.05, 0.05, 0.04);
-    P.box(C.walnut, L - 0.05, 1.86, TEE_Z1, 0.05, 0.05, 0.04);
-    P.box(C.brass, rx - 0.012, 1.88, TEE_Z0 - 0.05, 0.024, 0.024, TEE_Z1 - TEE_Z0 + 0.09);
-    P.box(C.brass, rx - 0.012 + 0.024, 1.89, TEE_Z0 - 0.05, L - 0.05 - rx - 0.012, 0.012, 0.012);
-    P.box(C.brass, rx - 0.012 + 0.024, 1.89, TEE_Z1 + 0.026, L - 0.05 - rx - 0.012, 0.012, 0.012);
-    const teeCols = [C.orange, C.cream, C.navy, C.sage, C.espresso, C.mustard, C.plum];
-    const nT = Math.max(2, Math.floor((TEE_Z1 - TEE_Z0) / 0.5));
-    for (let i = 0; i < nT; i++) {
-      const tz = TEE_Z0 + 0.3 + (i * (TEE_Z1 - TEE_Z0 - 0.6)) / Math.max(1, nT - 1);
-      const col = teeCols[i % teeCols.length];
-      // Tee hung face-out toward the aisle: body, sleeves, collar trim, hanger hook.
-      P.box(col, rx - 0.012, 1.2, tz - 0.22, 0.024, 0.56, 0.44);
-      P.box(col, rx - 0.011, 1.58, tz - 0.3, 0.022, 0.16, 0.6);
-      P.box(col === C.cream ? C.orange : C.cream, rx - 0.016, 1.735, tz - 0.07, 0.026, 0.02, 0.14);
-      P.box(C.brass, rx - 0.004, 1.755, tz - 0.004, 0.008, 0.13, 0.008);
-    }
-  }
-
-  // ---- Enamel pin board on the left side wall, above the ball bin ----
-  {
-    const pz0 = 1.25;
-    const pz1 = 2.15;
-    const py0 = 1.18;
-    const py1 = 1.84;
-    P.box(C.walnut, 0.01, py0 - 0.04, pz0 - 0.04, 0.035, py1 - py0 + 0.08, pz1 - pz0 + 0.08);
-    P.box(0xb08a62, 0.045, py0, pz0, 0.012, py1 - py0, pz1 - pz0);
-    const pinCols = [C.orange, C.navy, C.sage, C.cream, C.plum, C.mustard, C.espresso, C.brass];
-    let k = 0;
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 6; col++) {
-        const zz = pz0 + 0.09 + col * ((pz1 - pz0 - 0.18) / 5) + (row % 2 ? 0.035 : 0);
-        const yy = py0 + 0.1 + row * ((py1 - py0 - 0.2) / 3);
-        P.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 14), pinCols[k++ % pinCols.length], 0.063, yy, zz, 0, 0, Math.PI / 2);
-        P.add(new THREE.CylinderGeometry(0.017, 0.017, 0.004, 12), C.brass, 0.0705, yy, zz, 0, 0, Math.PI / 2);
+    const rxw = L - 0.1;
+    P.box(C.walnut, L - 0.05, 1.9, TEE_Z0 - 0.05, 0.05, 0.05, 0.04);
+    P.box(C.walnut, L - 0.05, 1.9, TEE_Z1, 0.05, 0.05, 0.04);
+    P.box(C.brass, rxw - 0.012, 1.92, TEE_Z0 - 0.05, 0.024, 0.024, TEE_Z1 - TEE_Z0 + 0.09);
+    P.box(C.brass, rxw, 1.93, TEE_Z0 - 0.05, 0.05, 0.012, 0.012);
+    P.box(C.brass, rxw, 1.93, TEE_Z1 + 0.026, 0.05, 0.012, 0.012);
+    const shirts: { col: number; trim: number; lines: LabelLine[]; bg: string }[] = [
+      { col: C.orange, trim: C.espresso, lines: [{ text: "GK", size: 60, color: "#2a1e16" }, { text: "PIONEERS", size: 30, color: "#2a1e16", spacing: 3 }], bg: "" },
+      { col: C.cream, trim: C.orange, lines: [{ text: "EVERYBODY", size: 34, spacing: 2 }, { text: "SOCCER", size: 34, spacing: 2 }], bg: "" },
+      { col: C.navy, trim: C.cream, lines: [{ text: "CLEAN", size: 40, color: "#f4ead8" }, { text: "SHEET", size: 40, color: "#f4ead8" }], bg: "" },
+      { col: C.sage, trim: C.cream, lines: [{ text: "STOP THE", size: 34, color: "#f4ead8" }, { text: "SHOT", size: 40, color: "#f4ead8" }], bg: "" },
+      { col: C.espresso, trim: C.brass, lines: [{ text: "GKHOF", size: 46, color: "#ead3a0", spacing: 4 }], bg: "" },
+    ];
+    const nT = shirts.length;
+    shirts.forEach((sh, i) => {
+      const tz = TEE_Z0 + 0.26 + (i * (TEE_Z1 - TEE_Z0 - 0.52)) / (nT - 1);
+      P.box(sh.col, rxw - 0.012, 1.22, tz - 0.15, 0.024, 0.56, 0.3);
+      P.box(sh.col, rxw - 0.011, 1.6, tz - 0.22, 0.022, 0.16, 0.44);
+      P.box(sh.trim, rxw - 0.016, 1.755, tz - 0.06, 0.026, 0.02, 0.12);
+      P.box(C.brass, rxw - 0.004, 1.775, tz - 0.004, 0.008, 0.15, 0.008);
+      const hex = "#" + sh.col.toString(16).padStart(6, "0");
+      const tex = track(textTexture(200, 200, hex, sh.lines));
+      panel(tex, 0.24, 0.24, rxw - 0.017, 1.47, tz, "-x");
+      if (i === 0) {
+        // Retro keeper jersey: contrast shoulder stripes.
+        P.box(C.espresso, rxw - 0.017, 1.7, tz - 0.21, 0.004, 0.025, 0.42);
       }
-    }
+    });
+    obstaclesLocal.push([L - 0.2, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
+    itemHit(
+      "Goalkeeper Jerseys & Tees",
+      "A retro-style keeper jersey and Everybody Soccer tees on a brass-and-walnut rail: Everybody Soccer, Clean Sheet, Stop the Shot and GKHOF.",
+      L - 0.25, L, 1.1, 2.0, TEE_Z0, TEE_Z1,
+    );
   }
 
   // ---- Mugs (textured bodies merged into one mesh; handles in the solid mesh) ----
@@ -710,7 +1202,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const bodies: THREE.BufferGeometry[] = [];
     for (const m of mugSpots) {
       const g = new THREE.CylinderGeometry(0.042, 0.04, 0.1, 16, 1, false);
-      // Face the printed "GKHOF" toward the viewer (+z).
       g.rotateY(-Math.PI / 2 + 0.3);
       g.translate(m.x, m.y + 0.05, m.z);
       bodies.push(g);
@@ -737,7 +1228,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   P.box(C.brass, WIN1 - 0.44, WIN_TOP - 0.29, fz + T / 2 - 0.032, 0.004, 0.29, 0.004);
   P.box(C.brass, WIN1 - 0.204, WIN_TOP - 0.29, fz + T / 2 - 0.032, 0.004, 0.29, 0.004);
   void ensureBarlow().then(() => {
-    for (const t of [signTex, openTex, mugTex]) (t.userData as { redraw?: () => void }).redraw?.();
+    for (const t of [signTex, openTex, mugTex, ...redraws]) (t.userData as { redraw?: () => void }).redraw?.();
   });
 
   // Warm light spilling from the open door onto the hall floor.
@@ -766,12 +1257,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     return { x: c.x, z: c.z, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, yaw };
   };
   const obstacles = [
-    box(SH0 - 0.02, SH1 + 0.02, 0, SH_D + 0.04), // back-wall shelving
-    box(cx0 - 0.03, cx1 + 0.03, cz0 - 0.03, cz1 + 0.03), // glass counter
-    box(L / 2 - 0.52, L / 2 + 0.52, 1.26, 1.86), // display table
-    box(0.08, 0.74, 1.3, 1.78), // ball bin
-    box(pcx - 0.17, pcx + 0.17, pcz - 0.17, pcz + 0.17), // postcard spinner
-    box(L - 0.2, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06), // tee rack
+    ...obstaclesLocal.map(([x0, x1, z0, z1]) => box(x0, x1, z0, z1)),
     box(DOOR1 - 0.04, DOOR1 + 0.08, IN_D - (DOOR1 - DOOR0) - 0.02, IN_D), // open door leaf
   ];
   const R = 0.32;
@@ -790,6 +1276,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   return {
     group,
     hitMesh,
+    itemHits,
     obstacles,
     walkable,
     front: { x: frontV.x, z: frontV.z },
@@ -808,7 +1295,7 @@ const TOAST_CSS = [
 ].join("");
 
 let toastTimer = 0;
-export function showGiftShopToast(host: HTMLElement): void {
+export function showGiftShopToast(host: HTMLElement, item?: { title: string; text: string }): void {
   if (!document.getElementById("shop-toast-css")) {
     const st = document.createElement("style");
     st.id = "shop-toast-css";
@@ -820,9 +1307,16 @@ export function showGiftShopToast(host: HTMLElement): void {
     el = document.createElement("div");
     el.className = "shop-toast";
     el.setAttribute("role", "status");
-    el.innerHTML = "<b>Museum Shop</b><span>Souvenir gloves, scarves, mugs and keeper history books \u2014 step inside and browse!</span>";
     host.append(el);
   }
+  const title = item?.title ?? "Museum Shop";
+  const text = item?.text ?? "Inductee card packs, framed prints, keeper gloves, jerseys, books and more \u2014 step inside and browse!";
+  el.replaceChildren();
+  const b = document.createElement("b");
+  b.textContent = title;
+  const sp = document.createElement("span");
+  sp.textContent = text;
+  el.append(b, sp);
   const node = el;
   requestAnimationFrame(() => node.classList.add("is-on"));
   window.clearTimeout(toastTimer);

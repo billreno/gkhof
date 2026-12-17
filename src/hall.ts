@@ -222,7 +222,18 @@ async function boot(
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
-    obstacles.push({ x: fb.x, z: fb.z, hx: 12, hz: 0.1, yaw: Math.atan2(-fb.lz, fb.lx) });
+    // Ends at the left lobby wall line: the Museum Shop is recessed behind that wall
+    // and now reaches the entrance wall, so the barrier must not cross into it.
+    // (collision padding is RADIUS * 0.72 along local x, which runs toward the left wall)
+    const bL = 4.55 - RADIUS * 0.72;
+    const bR = 12;
+    obstacles.push({
+      x: fb.x - fb.lx * ((bR - bL) / 2),
+      z: fb.z - fb.lz * ((bR - bL) / 2),
+      hx: (bR + bL) / 2,
+      hz: 0.1,
+      yaw: Math.atan2(-fb.lz, fb.lx),
+    });
   }
   const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
   scene.add(adopt(buildScenicLandscape(), garbage));
@@ -440,7 +451,7 @@ async function boot(
       return;
     }
     if (hit.object.userData.giftShop) {
-      showGiftShopToast(hall);
+      showGiftShopToast(hall, hit.object.userData.shopItem as { title: string; text: string } | undefined);
       return;
     }
     const moment = hit.object.userData.moment as number | undefined;
@@ -4538,7 +4549,7 @@ function placeHost3D(scene: THREE.Scene, obstacles: Obstacle[], camera: THREE.Ca
  * aligned to main-ring boundaries (rings every 0.42 m: 1.68 = 4 x 0.42, 5.46 = 13 x 0.42)
  * so the hall wall opening (shopOpen) ends exactly where the storefront begins.
  */
-const SHOP_S0 = 1.68;
+const SHOP_S0 = 0; // extended forward to the entrance (front) wall
 const SHOP_S1 = 5.46;
 /** Left lobby wall segments removed for the Museum Shop doorway/storefront. */
 function shopOpen(side: 1 | -1, mid: number): boolean {
@@ -4568,11 +4579,12 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   const off = 0.015;
   a = { x: a.x + nx * off, z: a.z + nz * off };
   b = { x: b.x + nx * off, z: b.z + nz * off };
-  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004 });
+  const f0 = frameAt(0);
+  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004, frontWall: { point: fa.left, normal: { x: f0.tx, z: f0.tz } } });
   scene.add(adopt(shop.group, garbage));
   obstacles.push(...shop.obstacles);
   shopWalkable = shop.walkable;
-  pickables.push(shop.hitMesh);
+  pickables.push(shop.hitMesh, ...shop.itemHits);
 }
 
 /** Guest book on the visitor's right-hand front corner of the reception desk. */
