@@ -84,7 +84,8 @@ function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 
 export function createGoldenGlovePair(opts: GoldenGlovePairOptions = {}): GoldenGlovePair {
   const gloveHeight = opts.gloveHeight ?? 0.62;
-  const spacing = opts.spacing ?? 0.62;
+  // Brought closer together (was 0.62) so the two trophies read as a tight pair.
+  const spacing = opts.spacing ?? 0.36;
   const toeIn = opts.toeIn ?? 0.19;
   const risers = opts.risers ?? true;
   const widthScale = opts.widthScale ?? 0.78;
