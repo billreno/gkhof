@@ -30,6 +30,7 @@ import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
+import { placePortraitThread } from "./portraitThread";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
@@ -247,6 +248,7 @@ async function boot(
   scene.add(adopt(buildEntranceBurstBall(), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
+  placePortraitThread(scene);
   placeGiftShop(scene, obstacles, pickables, garbage);
   const desk = placeDesk(scene, obstacles, trackGeo, trackMat);
   const w2loader = new THREE.TextureLoader();

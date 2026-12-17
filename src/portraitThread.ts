@@ -1,0 +1,303 @@
+import * as THREE from "three";
+
+/**
+ * Portrait thread: one continuous, sleek, flat charcoal / espresso-black architectural
+ * museum band running along the gallery wall BEHIND every inductee portrait, from just
+ * before the first Pioneer (1990) on the left wall, through the Golden Gloves alcove,
+ * along the 2000s portraits, and on around the rotunda wall behind the 2010s/2020s
+ * portraits to the empty 2026 frame. A razor-thin brushed-brass hairline is inset just
+ * below its top edge. The wave is a gentle, low-amplitude curve.
+ *
+ * Layering (distance in front of the wall surface):
+ *   gloves alcove mural 0.012 (plus polygon offset)  <  band front 0.019  <  brass hairline 0.0194
+ *   <  plaque wall drop shadow 0.029  <  walnut plaque back / portrait cards 0.06.
+ * The band follows the wall as actually built (straight segments between the
+ * shell rings every 0.42 m) with mitred offsets, so the flat wall never pokes
+ * through it on the curved stretches.
+ * Self-contained; wired from hall.ts with one call.
+ */
+
+type Pt = { x: number; z: number };
+/** A point on the thread path: wall point, inward unit normal, arc length, base height. */
+type PathPt = { p: Pt; n: Pt; u: number; base: number };
+
+const RING_STEP = 0.42;
+const ROT_S = 57.6;
+const ROT_R = 8.4;
+const CARD_Y_HALL = 1.7;
+const CARD_Y_ROTUNDA = 1.8;
+
+/** Start a little before the first Pioneer card (s = 8.0) and past the Museum Shop opening (ends s 5.46). */
+const START_S = 6.9;
+
+/** Thin slab depths (front faces), metres proud of the wall. */
+const BAND_BACK = 0.0166;
+const BAND_FRONT = 0.019;
+const HAIRLINE_FRONT = 0.0194;
+/** Band heights. */
+const BAND_H = 0.12;
+const HAIRLINE_H = 0.0045;
+/** Hairline centre, inset below the band's top edge. */
+const HAIRLINE_INSET = 0.017;
+/** Wave: gentle, low-amplitude swell plus a very subtle second harmonic. */
+const WAVE_LEN = 6.0;
+const WAVE_AMP = 0.075;
+const HARM_AMP = 0.016;
+
+const CHARCOAL = 0x1e1c1a;
+const CHARCOAL_EDGE = 0x151311;
+const BRASS_HAIRLINE = 0xc2a064;
+
+function smoothstep(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+function centerPath(s: number): Pt {
+  return { x: 8.4 * Math.sin(s / 15.5) + 2.6 * Math.sin(s / 7.4), z: -s };
+}
+function leftDir(s: number): Pt {
+  const dx = (8.4 / 15.5) * Math.cos(s / 15.5) + (2.6 / 7.4) * Math.cos(s / 7.4);
+  const len = Math.hypot(dx, -1) || 1;
+  const tx = dx / len;
+  const tz = -1 / len;
+  return { x: tz, z: -tx };
+}
+function tangent(s: number): Pt {
+  const dx = (8.4 / 15.5) * Math.cos(s / 15.5) + (2.6 / 7.4) * Math.cos(s / 7.4);
+  const len = Math.hypot(dx, -1) || 1;
+  return { x: dx / len, z: -1 / len };
+}
+function baseHalf(s: number): number {
+  if (s <= 4.5) return 4.55;
+  if (s >= 9.2) return 2.38;
+  return 4.55 + (2.38 - 4.55) * smoothstep((s - 4.5) / (9.2 - 4.5));
+}
+/** Left-wall half width, including the Golden Gloves alcove bay (side 1, s 27.4-36.2, +2.85). */
+function halfLeft(s: number): number {
+  let h = baseHalf(s);
+  const mid = (27.4 + 36.2) / 2;
+  const w = (36.2 - 27.4) / 2;
+  const d = (s - mid) / w;
+  if (Math.abs(d) < 1) {
+    const c = Math.cos((d * Math.PI) / 2);
+    h += 2.85 * c * c;
+  }
+  return h;
+}
+function leftWall(s: number): Pt {
+  const p = centerPath(s);
+  const l = leftDir(s);
+  const h = halfLeft(s);
+  return { x: p.x + l.x * h, z: p.z + l.z * h };
+}
+
+/** Shell ring positions: s = 0, 0.42, ... and the final endS = ROT_S + 0.6. */
+function ringList(): number[] {
+  const endS = ROT_S + 0.6;
+  const rings: number[] = [];
+  for (let s = 0; s <= endS + 1e-6; s += RING_STEP) rings.push(Math.min(s, endS));
+  if (rings[rings.length - 1] < endS - 1e-6) rings.push(endS);
+  return rings;
+}
+
+function norm(v: Pt): Pt {
+  const l = Math.hypot(v.x, v.z) || 1;
+  return { x: v.x / l, z: v.z / l };
+}
+
+/** Inward normal of the built left-wall segment between ring index k and k+1. */
+function segNormal(rings: number[], k: number): Pt {
+  const kk = Math.max(0, Math.min(rings.length - 2, k));
+  const a = leftWall(rings[kk]);
+  const b = leftWall(rings[kk + 1]);
+  let n = norm({ x: -(b.z - a.z), z: b.x - a.x });
+  const c = centerPath((rings[kk] + rings[kk + 1]) / 2);
+  if ((c.x - a.x) * n.x + (c.z - a.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+  return n;
+}
+
+/** Build the full thread path (corridor left wall -> jamb -> rotunda wall). */
+function buildPath(): PathPt[] {
+  const rings = ringList();
+  const out: { p: Pt; n: Pt; base: number }[] = [];
+
+  // --- Corridor left wall, on the built polyline. ---
+  // Ring index range covering START_S .. ROT_S.
+  let k0 = 0;
+  while (k0 < rings.length - 2 && rings[k0 + 1] <= START_S) k0++;
+  const pushCorridor = (k: number, t: number) => {
+    const a = leftWall(rings[k]);
+    const b = leftWall(rings[k + 1]);
+    let n = segNormal(rings, k);
+    if (t < 1e-6 && k > 0) {
+      const m = segNormal(rings, k - 1);
+      const sum = { x: m.x + n.x, z: m.z + n.z };
+      const ml = Math.hypot(sum.x, sum.z) || 1;
+      const cos = (sum.x / ml) * n.x + (sum.z / ml) * n.z || 1;
+      n = { x: sum.x / ml / cos, z: sum.z / ml / cos };
+    }
+    out.push({ p: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, n, base: CARD_Y_HALL });
+  };
+  // dense samples inside each segment (the wave needs smooth vertical resolution)
+  const SUB = 6;
+  for (let k = k0; k < rings.length - 1; k++) {
+    for (let j = 0; j < SUB; j++) {
+      const t = j / SUB;
+      const s = rings[k] + (rings[k + 1] - rings[k]) * t;
+      if (s < START_S - 1e-9) continue;
+      if (s > ROT_S + 1e-9) break;
+      pushCorridor(k, t);
+    }
+    if (rings[k + 1] > ROT_S) break;
+  }
+  // exact end at ROT_S
+  {
+    let k = 0;
+    while (k < rings.length - 2 && rings[k + 1] < ROT_S) k++;
+    pushCorridor(k, (ROT_S - rings[k]) / (rings[k + 1] - rings[k]));
+  }
+
+  // --- Rotunda frame ---
+  const f = centerPath(ROT_S);
+  const t = tangent(ROT_S);
+  const C = { x: f.x + t.x * ROT_R, z: f.z + t.z * ROT_R };
+  const bx = -t.x;
+  const bz = -t.z;
+  const at = (th: number, r: number): Pt => ({
+    x: C.x + (bx * Math.cos(th) + bz * Math.sin(th)) * r,
+    z: C.z + (bz * Math.cos(th) - bx * Math.sin(th)) * r,
+  });
+  const halfW = halfLeft(ROT_S);
+  const door = Math.asin(Math.min(0.9, (halfW + 0.02) / ROT_R)) + 0.012;
+  const start = door + 0.2;
+  const span = Math.PI * 2 - 2 * door - 0.4;
+  const nSlots = 17; // 2010..2025 plus the reserved 2026 frame
+  const step = span / nSlots;
+  const emptyTh = -(start + step * (nSlots - 0.5));
+  const endTh = Math.max(-(Math.PI * 2 - door) + 0.06, emptyTh - step * 0.5 - 0.05);
+
+  // --- Jamb between the corridor's left wall end and the rotunda's left doorway edge ---
+  const jambA = leftWall(ROT_S);
+  const jambB = at(-door, ROT_R);
+  {
+    const dir = norm({ x: jambB.x - jambA.x, z: jambB.z - jambA.z });
+    let n = { x: -dir.z, z: dir.x };
+    if ((C.x - jambA.x) * n.x + (C.z - jambA.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+    const L = Math.hypot(jambB.x - jambA.x, jambB.z - jambA.z);
+    const m = Math.max(2, Math.ceil(L / 0.08));
+    for (let j = 1; j <= m; j++) {
+      const q = j / m;
+      out.push({
+        p: { x: jambA.x + (jambB.x - jambA.x) * q, z: jambA.z + (jambB.z - jambA.z) * q },
+        n,
+        base: CARD_Y_HALL + (CARD_Y_ROTUNDA - CARD_Y_HALL) * q,
+      });
+    }
+  }
+
+  // --- Rotunda wall, clockwise (decreasing theta) from the left doorway edge ---
+  {
+    const arcLen = ROT_R * (-door - endTh);
+    const m = Math.ceil(arcLen / 0.07);
+    for (let j = 1; j <= m; j++) {
+      const th = -door + (endTh + door) * (j / m);
+      const p = at(th, ROT_R);
+      const n = norm({ x: C.x - p.x, z: C.z - p.z });
+      out.push({ p, n, base: CARD_Y_ROTUNDA });
+    }
+  }
+
+  // arc length
+  const path: PathPt[] = [];
+  let u = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (i > 0) u += Math.hypot(out[i].p.x - out[i - 1].p.x, out[i].p.z - out[i - 1].p.z);
+    path.push({ ...out[i], u });
+  }
+  return path;
+}
+
+function wave(u: number): number {
+  const k = (2 * Math.PI) / WAVE_LEN;
+  return WAVE_AMP * Math.sin(k * u + 0.4) + HARM_AMP * Math.sin(2 * k * u + 1.9);
+}
+
+
+/**
+ * Thin flat slab swept along the path: flat front face, plus crisp top and bottom
+ * edge faces running back to `back` (depth from the wall). `shift` moves the slab
+ * vertically relative to the wave centre (fraction of the band half-height is not
+ * used; metres).
+ */
+function slab(
+  path: PathPt[],
+  back: number,
+  front: number,
+  halfH: number,
+  shift: number,
+  face: THREE.Color,
+  edge: THREE.Color,
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  // per station: 0 front-top, 1 front-bottom, 2 back-top, 3 back-bottom
+  path.forEach((q) => {
+    const c = q.base + wave(q.u) + shift;
+    const h = halfH;
+    const fx = q.p.x + q.n.x * front;
+    const fz = q.p.z + q.n.z * front;
+    const bx = q.p.x + q.n.x * back;
+    const bz = q.p.z + q.n.z * back;
+    const pts: [number, number, number, THREE.Color][] = [
+      [fx, c + h, fz, face],
+      [fx, c - h, fz, face],
+      [bx, c + h, bz, edge],
+      [bx, c - h, bz, edge],
+    ];
+    for (const [x, y, z, cc] of pts) {
+      pos.push(x, y, z);
+      col.push(cc.r, cc.g, cc.b);
+    }
+  });
+  for (let i = 1; i < path.length; i++) {
+    const a = (i - 1) * 4;
+    const b = i * 4;
+    // front face
+    idx.push(a, b, b + 1, a, b + 1, a + 1);
+    // top edge
+    idx.push(a + 2, b + 2, b, a + 2, b, a);
+    // bottom edge
+    idx.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function placePortraitThread(scene: THREE.Scene): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "portraitThread";
+  const path = buildPath();
+  const mat = () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+  // Main flat charcoal / espresso-black band.
+  const band = new THREE.Mesh(
+    slab(path, BAND_BACK, BAND_FRONT, BAND_H / 2, 0, new THREE.Color(CHARCOAL), new THREE.Color(CHARCOAL_EDGE)),
+    mat(),
+  );
+  band.name = "portraitThreadBand";
+  // Razor-thin brushed-brass hairline inset below the top edge.
+  const brass = new THREE.Color(BRASS_HAIRLINE);
+  const hairline = new THREE.Mesh(
+    slab(path, BAND_FRONT - 0.0002, HAIRLINE_FRONT, HAIRLINE_H / 2, BAND_H / 2 - HAIRLINE_INSET, brass, brass),
+    mat(),
+  );
+  hairline.name = "portraitThreadHairline";
+  group.add(band, hairline);
+  scene.add(group);
+  return group;
+}
