@@ -250,7 +250,7 @@ function pageBlock(side: -1 | 1, width: number, depth: number, arch: number, thi
  * strip should face (page normal in book space); the width runs across the
  * curve, perpendicular to both the tangent and `up`.
  */
-function ribbonStrip(curve: THREE.CatmullRomCurve3, segments: number, width: number, up: THREE.Vector3): THREE.BufferGeometry {
+function ribbonStrip(curve: THREE.CatmullRomCurve3, segments: number, width: number, up: THREE.Vector3, notch = 0): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   // Parallel-transport a width direction so the strip never flips where the
@@ -277,6 +277,20 @@ function ribbonStrip(curve: THREE.CatmullRomCurve3, segments: number, width: num
   for (let i = 0; i < segments; i++) {
     const a = i * 2;
     idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  if (notch > 0) {
+    // Swallowtail (V-notched) end: two pointed tips with the centre cut back.
+    const end = curve.getPointAt(1);
+    const tan = curve.getTangentAt(1).normalize();
+    const last = segments * 2;
+    const mid = end.clone().addScaledVector(tan, -notch);
+    const pa = new THREE.Vector3().fromArray(pos, last * 3);
+    const pb = new THREE.Vector3().fromArray(pos, (last + 1) * 3);
+    const tipA = pos.length / 3;
+    const ta = pa.clone().addScaledVector(tan, notch * 0.55);
+    const tb = pb.clone().addScaledVector(tan, notch * 0.55);
+    pos.push(ta.x, ta.y, ta.z, mid.x, mid.y, mid.z, tb.x, tb.y, tb.z);
+    idx.push(last, last + 1, tipA + 1, last, tipA + 1, tipA, last + 1, tipA + 2, tipA + 1);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -405,32 +419,35 @@ export function buildCollegeBookPedestal(): CollegeBookPedestal {
   );
   book.add(pages);
 
-  // Burnt-orange silk ribbon bookmark: a flat strip from the spine, across the
-  // right page, over the front edge and draping down in front of the lectern.
-  // Each point over the page sits a clear ~9 mm above the arched page surface
-  // (the old path sank up to ~12 mm into the page toward the front edge, so the
-  // ribbon clipped through the page and z-fought with it). Past the front edge the
-  // ribbon crests over the page block and the front lip, then drapes down in front.
+  // Burnt-orange silk ribbon bookmark, bound into the head of the spine.
+  // It starts tucked inside the top (head) end of the spine, comes up out of the
+  // headband just behind the page block, folds over the top edge of the pages at
+  // the spine, then lies straight down the spine crease / inner gutter to the
+  // bottom edge. There it folds over the fore-edge of the page block, crosses the
+  // front leather margin and drapes a short notched tail onto the lectern's front
+  // lip. (The old ribbon began mid-page at z -0.12 and ran diagonally across the
+  // right page, so it read as a loose strip lying on the book.)
   const pageBase = 0.045 + coverT + blockT + 0.001;
-  const pageTop = (x: number) => {
-    const t = Math.min(1, Math.abs(x) / (pageW - 0.005));
-    return pageBase + arch * Math.pow(1 - t, 1.6) + 0.004 * Math.sin(t * Math.PI);
-  };
-  const LIFT = 0.009;
+  const crest = pageBase + arch; // page surface height along the spine (x = 0)
+  const rib = 0.0016; // sit just proud of the paper: no clipping, no floating
+  const pageBack = -pageD / 2; // -0.35
+  const pageFront = pageD / 2; // 0.35
   const ribbonPts = [
-    new THREE.Vector3(0.012, pageTop(0.012) + LIFT, -0.12),
-    new THREE.Vector3(0.1, pageTop(0.1) + LIFT, -0.02),
-    new THREE.Vector3(0.22, pageTop(0.22) + LIFT, 0.1),
-    new THREE.Vector3(0.33, pageTop(0.33) + LIFT, 0.26),
-    new THREE.Vector3(0.365, pageTop(0.365) + LIFT + 0.002, pageD / 2 - 0.005),
-    new THREE.Vector3(0.378, pageTop(0.37) + 0.004, pageD / 2 + 0.05),
-    new THREE.Vector3(0.38, 0.03, pageD / 2 + 0.085),
-    new THREE.Vector3(0.378, -0.08, pageD / 2 + 0.09),
-    new THREE.Vector3(0.374, -0.2, pageD / 2 + 0.08),
-    new THREE.Vector3(0.37, -0.3, pageD / 2 + 0.06),
+    new THREE.Vector3(0, crest - 0.03, pageBack + 0.0015), // end hidden down inside the head of the gutter
+    new THREE.Vector3(0, crest - 0.006, pageBack + 0.0015),
+    new THREE.Vector3(0, crest + rib, pageBack + 0.004), // emerges at the top edge of the spine crease
+    new THREE.Vector3(0, crest + rib, -0.15),
+    new THREE.Vector3(0, crest + rib, 0.1),
+    new THREE.Vector3(0, crest + rib, pageFront - 0.012),
+    new THREE.Vector3(0, crest + rib + 0.001, pageFront + 0.003), // over the bottom edge
+    new THREE.Vector3(0, 0.12, pageFront + 0.0065), // down the fore-edge of the page block
+    new THREE.Vector3(0, 0.0745, pageFront + 0.008),
+    new THREE.Vector3(0, 0.0735, 0.372), // across the front leather margin
+    new THREE.Vector3(0, 0.0733, 0.386), // resting on the lectern front lip
+    new THREE.Vector3(0, 0.0731, 0.394), // notched tail ends on the lip
   ];
   const ribbon = new THREE.Mesh(
-    ribbonStrip(new THREE.CatmullRomCurve3(ribbonPts), 80, 0.036, new THREE.Vector3(0, 1, 0)),
+    ribbonStrip(new THREE.CatmullRomCurve3(ribbonPts, false, "centripetal"), 160, 0.03, new THREE.Vector3(0, 1, 0), 0.012),
     new THREE.MeshBasicMaterial({ color: RIBBON, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   );
   book.add(ribbon);
