@@ -3,7 +3,7 @@ import * as THREE from "three";
 /**
  * Entrance burst-ball: a scaled-down 3D version of the Oneonta National Soccer
  * Hall of Fame black-and-white ball bursting half out of the wall, mounted on
- * the entrance wall on the mural (left lobby wall) side of the glass doors,
+ * the entrance wall on the glass (right lobby wall) side of the glass doors,
  * with a commemorative opening plaque directly underneath.
  *
  * Self-contained: positions itself in world space, so hall.ts only needs
@@ -28,8 +28,12 @@ const WALL_COLOR = 0xe3d5be; // lobby sandstone (hall.ts WALL_TONES.lobby)
 export const BALL_RADIUS = 0.24; // 0.48 m diameter
 /** Fraction of the ball's diameter that protrudes into the hall. */
 const PROTRUDE = 0.575;
-/** Distance from the door centre, along the wall, toward the mural corner. */
-export const WALL_OFFSET = 3.1;
+/**
+ * Distance from the door centre, along the wall. Positive is toward the left
+ * (Museum Shop) corner, negative toward the right (glass wall) corner. Moved to
+ * the glass-wall side of the main doors at Billy's request.
+ */
+export const WALL_OFFSET = -3.1;
 export const BALL_CENTER_Y = 2.02;
 
 const PLAQUE_W = 0.8;
