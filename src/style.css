@@ -904,9 +904,10 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .champ-table tr.is-hall { background: #f3eadb; }
 .champ-table tr.is-hall .champ-year { color: #2a1e16; }
 .champ-gk-link {
-  font: inherit; font-weight: 700; color: #2a1e16; background: none; border: 0; padding: 0; cursor: pointer;
-  text-decoration: underline; text-underline-offset: 3px;
+  font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: none;
 }
+.champ-gk-link:hover, .champ-gk-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .champ-legend { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .champ-legend .hof-badge { margin: 0 6px 0 0; }
 

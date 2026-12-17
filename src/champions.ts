@@ -76,7 +76,6 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
     const tb = document.createElement("tbody");
     for (const e of [...t.entries].sort((a, b) => b.year - a.year)) {
       const tr = document.createElement("tr");
-      if (e.inHall) tr.className = "is-hall";
       const td = (text: string, cls = "") => {
         const c = document.createElement("td");
         c.textContent = text;
@@ -97,12 +96,6 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
         btn.addEventListener("click", () => openKeeper(y));
         gk.append(btn);
       } else gk.append(document.createTextNode(e.goalkeeper));
-      if (e.inHall) {
-        const badge = document.createElement("span");
-        badge.className = "hof-badge";
-        badge.textContent = "Hall of Fame";
-        gk.append(badge);
-      }
       tb.append(tr);
     }
     table.append(tb);
@@ -118,8 +111,5 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
     buttons[n].focus();
   });
   select(0);
-  const legend = document.createElement("p");
-  legend.className = "champ-legend";
-  legend.innerHTML = '<span class="hof-badge">Hall of Fame</span> Goalkeeper is a Hall of Fame inductee. Select her name to open her card.';
-  modal.body.append(tabs, panels, legend);
+  modal.body.append(tabs, panels);
 }

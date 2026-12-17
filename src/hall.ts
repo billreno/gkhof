@@ -4277,13 +4277,6 @@ function placeChampionsSpread(
       }
       blurb.forEach((t, i) => g.fillText(t, 56 * k, 580 * k + i * bs * 1.4));
     }
-    g.fillStyle = "#b8914a";
-    g.beginPath();
-    g.arc(70 * k, 812 * k, 12 * k, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#e8dcc8";
-    g.font = "500 " + Math.round(27 * k) + "px Montserrat, sans-serif";
-    g.fillText("Hall of Fame inductee", 94 * k, 822 * k);
     // Five competition columns.
     const cols = TOURNAMENTS;
     const gx = tb + 50 * k;
@@ -4337,19 +4330,12 @@ function placeChampionsSpread(
         let team = e.winner;
         while (g.measureText(team).width > cw * 0.4 && team.length > 3) team = team.slice(0, -2) + "…";
         g.fillText(team, x + 74 * k, y);
-        g.font = (e.inHall ? "700 " : "500 ") + fs + "px Montserrat, sans-serif";
-        // No orange names: inductees read in bold espresso with an antique-brass dot.
-        g.fillStyle = e.inHall ? "#2a1e16" : "#4a3a2e";
+        // Every keeper's name is styled identically: regular weight, no dots.
+        g.font = "500 " + fs + "px Montserrat, sans-serif";
+        g.fillStyle = "#4a3a2e";
         let gk = e.goalkeeper;
         while (g.measureText(gk).width > cw * 0.44 && gk.length > 3) gk = gk.slice(0, -2) + "…";
         const gx2 = x + 74 * k + cw * 0.42;
-        if (e.inHall) {
-          g.fillStyle = "#b8914a";
-          g.beginPath();
-          g.arc(gx2 - 14 * k, y - fs * 0.35, 6 * k, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = "#2a1e16";
-        }
         g.fillText(gk, gx2, y);
       });
     });
