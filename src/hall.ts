@@ -100,8 +100,18 @@ export function mountHall(root: HTMLElement): () => void {
   const hall = document.createElement("div");
   hall.className = "hall";
   const canvas = document.createElement("canvas");
-  const prompt = document.createElement("div");
+  // Grounded bottom-center museum action prompt: keycap badge + explicit action text.
+  // The whole bar is a real button, so clicking / tapping it runs the same action as Enter.
+  const prompt = document.createElement("button");
+  prompt.type = "button";
   prompt.className = "prompt";
+  prompt.setAttribute("aria-live", "polite");
+  const promptKey = document.createElement("kbd");
+  promptKey.className = "prompt-key";
+  promptKey.textContent = "Enter";
+  const promptText = document.createElement("span");
+  promptText.className = "prompt-text";
+  prompt.append(promptKey, promptText);
   const enter = document.createElement("div");
   enter.className = "enter";
   const keysEl = document.createElement("div");
@@ -330,7 +340,8 @@ async function boot(
     hostDismissed = false;
     hostPromptOn = false;
     prompt.classList.remove("is-host-talk");
-    prompt.textContent = "";
+    promptAction = null;
+    prompt.classList.remove("is-visible");
   };
   /** Brief thank-you bubble after signing the guest book (performance.now() deadline). */
   let thanksUntil = 0;
@@ -422,11 +433,11 @@ async function boot(
         dismissBubble();
         return;
       }
-      // Enter while the host prompt is showing starts the conversation.
-      if (event.key === "Enter" && hostPromptOn) {
+      // Enter while an action prompt is showing runs it (host conversation or opening the exhibit).
+      if (event.key === "Enter" && promptAction && !coarse) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        startHostTalk();
+        activatePrompt();
       }
     },
     { signal: ac.signal, capture: true },
@@ -700,17 +711,27 @@ async function boot(
     canvas.style.cursor = "";
     openHostDialog({ actions: hostActions() });
   };
-  // Touch screens have no Enter key: tapping the "Tap to speak with the host" prompt pill
-  // starts the conversation (on desktop, clicking the pill does the same as pressing Enter).
+  /** What the visible action prompt does when activated (Enter, click or tap). */
+  let promptAction: (() => void) | null = null;
+  const activatePrompt = () => {
+    const run = promptAction;
+    if (!run || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+    promptAction = null;
+    prompt.classList.remove("is-visible");
+    run();
+  };
+  // Touch screens have no Enter key: tapping the prompt bar runs its action (host conversation
+  // or opening the exhibit). On desktop, clicking the bar does the same as pressing Enter.
   prompt.addEventListener(
     "click",
     (event) => {
-      if (!hostPromptOn || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+      if (!promptAction || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
       event.stopPropagation();
-      startHostTalk();
+      activatePrompt();
     },
     opt,
   );
+  prompt.addEventListener("pointerdown", (event) => event.stopPropagation(), opt);
   const hostHover = createHostHoverHint();
   const hoverRay = new THREE.Raycaster();
   const hoverPt = new THREE.Vector2();
@@ -874,6 +895,23 @@ async function boot(
   };
 
   let last = performance.now();
+  let promptShownKey = "";
+  const setPrompt = (spec: { key: string; text: string; run: () => void } | null) => {
+    if (!spec) {
+      promptAction = null;
+      promptShownKey = "";
+      prompt.classList.remove("is-visible");
+      return;
+    }
+    promptAction = spec.run;
+    if (spec.key !== promptShownKey) {
+      promptShownKey = spec.key;
+      const label = coarse ? `Tap to ${spec.text.charAt(0).toLowerCase()}${spec.text.slice(1)}` : spec.text;
+      prompt.querySelector<HTMLElement>(".prompt-text")!.textContent = label;
+      prompt.setAttribute("aria-label", label);
+    }
+    prompt.classList.add("is-visible");
+  };
   const loop = (now: number) => {
     if (!holder.alive) return;
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -907,12 +945,16 @@ async function boot(
     const dMap = Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z);
     const dChamp = Math.hypot(champSpot.x - camera.position.x, champSpot.z - camera.position.z);
     const nearMap = !blocked && dMap < 4.6 && facing(camera, mapSpot);
-    if (keeper) prompt.textContent = keeper.name;
-    else if (nearMap) prompt.textContent = "World Map";
-    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot)) prompt.textContent = "World & Olympic Champions";
-    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) prompt.textContent = "College Yearbook Shelves";
-    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets)) prompt.textContent = "International Match Archives";
-    else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers)) prompt.textContent = "Today's Stars Computers";
+    const blockedAll = blocked || !list.hidden;
+    type PromptSpec = { key: string; text: string; run: () => void };
+    let spec: PromptSpec | null = null;
+    if (blockedAll) spec = null;
+    else if (keeper) spec = { key: `keeper-${year}`, text: `View ${keeper.name}`, run: () => openKeeper(keeper.year) };
+    else if (nearMap) spec = { key: "map", text: "Open the World Map", run: () => openMap() };
+    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
+    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
+    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
+    else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (
       !blocked &&
       !hostTalking &&
@@ -920,9 +962,9 @@ async function boot(
       hostD < HOST_TALK_RANGE &&
       facing(camera, host, HOST_TALK_DOT)
     )
-      prompt.textContent = coarse ? "Tap to speak with the host" : "Press Enter to speak with the host";
-    else prompt.textContent = "";
-    hostPromptOn = !blocked && list.hidden && prompt.textContent.endsWith("speak with the host");
+      spec = { key: "host", text: "Speak with the host", run: () => startHostTalk() };
+    setPrompt(spec);
+    hostPromptOn = !!spec && spec.key === "host";
     prompt.classList.toggle("is-host-talk", hostPromptOn);
     if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
       hoverPt.set(0, 0);
