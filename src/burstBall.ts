@@ -424,53 +424,12 @@ function exteriorSignTexture(): THREE.CanvasTexture {
   const draw = () => {
     g.clearRect(0, 0, W, H);
 
-    const leftX = 110;
-
-    // Architectural vertical terracotta-and-bronze accent bar on the left edge
-    g.fillStyle = "#c85d22";
-    g.fillRect(leftX - 54, 152, 18, 696);
-    g.fillStyle = "#2b211a";
-    g.fillRect(leftX - 28, 152, 6, 696);
-
-    // Subtle eyebrow tagline above the hero title
-    g.textAlign = "left";
-    g.textBaseline = "alphabetic";
-    setFont(600, 56, 14);
-    g.fillStyle = "#6c482c";
-    g.fillText("WOMEN'S SOCCER MUSEUM  ·  EST. 2026", leftX, 208);
-
-    // Hero Line 1: GOALKEEPER — monumental bold dimensional lettering with subtle cast shadow
-    setFont(700, 292, 10);
-    g.fillStyle = "rgba(35, 25, 18, 0.22)";
-    g.fillText("GOALKEEPER", leftX + 8, 476 + 10);
-    g.fillStyle = "#231a14";
-    g.fillText("GOALKEEPER", leftX, 476);
-
-    // Bold architectural terracotta divider bar with warm bronze hairline
-    const ruleY = 526;
-    g.fillStyle = "#d96b27";
-    g.fillRect(leftX, ruleY, 540, 14);
-    g.fillStyle = "#4b392b";
-    g.fillRect(leftX + 566, ruleY + 5, 860, 4);
-
-    // Hero Line 2: HALL OF FAME — bold architectural contrast in deep espresso & warm terracotta-bronze
-    setFont(700, 236, 14);
-    const hallText = "HALL OF ";
-    const hallW = g.measureText(hallText).width;
-    // Subtle dimensional cast shadow
-    g.fillStyle = "rgba(35, 25, 18, 0.20)";
-    g.fillText("HALL OF FAME", leftX + 7, 756 + 9);
+    // Minimal contemporary museum facade title: one clean, understated line.
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    setFont(600, 150, 26);
     g.fillStyle = "#2a1f18";
-    g.fillText(hallText, leftX, 756);
-    g.fillStyle = "#b8511c";
-    g.fillText("FAME", leftX + hallW, 756);
-
-    // Refined bottom architectural baseline & dedication
-    g.fillStyle = "rgba(43, 33, 26, 0.55)";
-    g.fillRect(leftX, 804, 1426, 4);
-    setFont(600, 48, 12);
-    g.fillStyle = "#4a382b";
-    g.fillText("PIONEERS  ·  CHAMPIONS  ·  GUARDIANS OF THE GAME", leftX, 864);
+    g.fillText("GOALKEEPER HALL OF FAME", W / 2, H / 2);
   };
 
   draw();
@@ -573,10 +532,11 @@ export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
   root.add(decal);
 
   // 4. Stylized "Goalkeeper Hall of Fame" architectural lettering on the left side of the wall
-  const signW = 5.65;
-  const signH = 2.825;
-  const signX = -2.55;
-  const signY = 2.18;
+  // Compact single-line title centred over the back-wall window bay, in the solid header band.
+  const signW = 5.4;
+  const signH = 2.7; // same 2:1 aspect as the 2048x1024 texture
+  const signX = -2.64;
+  const signY = 3.2;
   const signTex = exteriorSignTexture();
   const signPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(signW, signH),

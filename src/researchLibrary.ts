@@ -857,9 +857,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW, 0.055, deskD)), walnutMat);
     top.position.set(0, deskH, 0);
     deskGroup.add(top);
-    // Modesty panel facing the room
+    // Modesty panel on the wall side, leaving the user side open so the chairs can slide under the top
     const modesty = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(deskW - 0.3, 0.42, 0.03)), walnutDarkMat);
-    modesty.position.set(0, 0.5, deskD / 2 - 0.08);
+    modesty.position.set(0, 0.5, -(deskD / 2 - 0.08));
     deskGroup.add(modesty);
 
     for (const sx of [-deskW / 2 + 0.12, deskW / 2 - 0.12]) {
@@ -940,7 +940,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     // Three cognac-leather library chairs tucked in on the room side (+Z)
     for (const cx of monXs) {
       const chair = new THREE.Group();
-      chair.position.set(cx, 0, deskD / 2 + 0.36);
+      chair.position.set(cx, 0, deskD / 2 - 0.19); // seat slid under the tabletop; chair back sits just outside the desk edge
       const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.055, 0.44)), leatherMat);
       seat.position.y = 0.46;
       chair.add(seat);
@@ -1108,18 +1108,16 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const bu0 = uBackLeft;
     const bu1 = width;
     const ewC = (bu0 + bu1) / 2; // centre of the exterior back wall = exterior burst-ball local x = 0
-    // Measured extents along the wall (library u): facade lettering ink ends at ewC - 1.118,
-    // the broken-masonry ring / cracks start at ewC + 0.549. Keep generous solid margins.
-    const zone0 = ewC - 1.118 + 0.2;
-    const zone1 = ewC + 0.549 - 0.22;
-    const pier = 0.16;
-    const winW = (zone1 - zone0 - pier) / 2;
-    const wins: [number, number][] = [
-      [zone0, zone0 + winW],
-      [zone0 + winW + pier, zone1],
-    ];
-    const SILL_Y = 0.95;
-    const HEAD_Y = 2.78;
+    // One wide 4-pane gallery window bay across the left/centre-left of the back wall: from a
+    // clean corner margin at uBackLeft to a solid sandstone margin before the crashing ball's
+    // broken-masonry ring / cracks (which start at ewC + 0.549). The simplified exterior
+    // "GOALKEEPER HALL OF FAME" title sits on the solid header band above the bay.
+    const zone0 = bu0 + 0.6;
+    const zone1 = ewC + 0.549 - 0.45;
+    const wins: [number, number][] = [[zone0, zone1]];
+    const SILL_Y = 0.92;
+    const HEAD_Y = 2.72;
+    const PANES = 4;
     const EXT_T = 0.24;
 
     const frameMetal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
@@ -1197,7 +1195,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       addBox(frameMetal, w1 - 0.01, w1 + FR, SILL_Y - FR, HEAD_Y + FR, fV, 0.036);
       addBox(frameMetal, w0 - FR, w1 + FR, HEAD_Y - 0.01, HEAD_Y + FR, fV, 0.036);
       addBox(frameMetal, w0 - FR, w1 + FR, SILL_Y - FR, SILL_Y + 0.01, fV, 0.036);
-      addBox(frameMetal, mu - 0.018, mu + 0.018, SILL_Y, HEAD_Y, depth - 0.024, 0.03);
+      for (let k = 1; k < PANES; k++) {
+        const mk = w0 + (ww * k) / PANES;
+        addBox(frameMetal, mk - 0.022, mk + 0.022, SILL_Y, HEAD_Y, depth - 0.024, 0.03);
+      }
 
       // Exterior dark-bronze frame, flush on the sandstone face
       const eV = depth + EXT_T + 0.034;
@@ -1205,7 +1206,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       addBox(frameMetal, w1 - 0.01, w1 + FR, SILL_Y - FR, HEAD_Y + FR, eV, 0.028);
       addBox(frameMetal, w0 - FR, w1 + FR, HEAD_Y - 0.01, HEAD_Y + FR, eV, 0.028);
       addBox(frameMetal, w0 - FR, w1 + FR, SILL_Y - FR, SILL_Y + 0.01, eV, 0.028);
-      addBox(frameMetal, mu - 0.018, mu + 0.018, SILL_Y, HEAD_Y, depth + EXT_T + 0.03, 0.022);
+      for (let k = 1; k < PANES; k++) {
+        const mk = w0 + (ww * k) / PANES;
+        addBox(frameMetal, mk - 0.022, mk + 0.022, SILL_Y, HEAD_Y, depth + EXT_T + 0.03, 0.022);
+      }
 
       // Projecting sandstone sill under the exterior frame
       addBox(extMat, w0 - FR - 0.04, w1 + FR + 0.04, SILL_Y - FR - 0.05, SILL_Y - FR, depth + EXT_T + 0.07, 0.12);
