@@ -7,7 +7,7 @@ import * as THREE from "three";
  * before the Golden Gloves alcove (after the last 1990s portrait) and resuming with a
  * square-cut end just after the alcove (before the first 2000s portrait), so the alcove
  * and its sunburst arch stay clear; then along the 2000s portraits, and on around the rotunda wall behind the 2010s/2020s
- * portraits to the empty 2026 frame. A razor-thin brushed-brass hairline is inset just
+ * portraits to the empty 2026 frame, ending just behind that frame's trailing edge. A razor-thin brushed-brass hairline is inset just
  * below its top edge. The wave is a gentle, low-amplitude curve.
  *
  * Layering (distance in front of the wall surface):
@@ -30,6 +30,8 @@ const WALL_END_S = Math.floor((ROT_S + 0.6) / RING_STEP + 1e-6) * RING_STEP;
 const ROT_R = 8.4;
 const CARD_Y_HALL = 1.7;
 const CARD_Y_ROTUNDA = 1.8;
+/** How far (m, along the wall) the band's end sits inside the empty 2026 plaque's trailing edge. */
+const END_TUCK = 0.06;
 
 
 /**
@@ -216,7 +218,11 @@ function buildPath(): PathPt[][] {
   const nSlots = 17; // 2010..2025 plus the reserved 2026 frame
   const step = span / nSlots;
   const emptyTh = -(start + step * (nSlots - 0.5));
-  const endTh = Math.max(-(Math.PI * 2 - door) + 0.06, emptyTh - step * 0.5 - 0.05);
+  // End tucked just behind the trailing (right-hand) edge of the empty 2026 plaque, so the band's
+  // square-cut end is hidden by the frame and never protrudes past it onto the wall beyond.
+  const CARD_W = 2.05 * (700 / 954);
+  const plaqueW = CARD_W * (598 / 700) * (1120 / 960);
+  const endTh = emptyTh - (plaqueW / 2 - END_TUCK) / ROT_R;
 
   // --- Return between the corridor's left wall end (ring s = 57.96) and the rotunda's left doorway edge,
   // so the band stays on the corridor wall right up to the corner and carries on into the 2010s. ---
