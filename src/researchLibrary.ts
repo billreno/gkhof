@@ -6,6 +6,7 @@
 //   3. Computer Workstations       -> Today's Stars interactive action-shot viewer
 import * as THREE from "three";
 import { drawStarClip } from "./starClips";
+import { mountLibraryChalkboards } from "./libraryChalkboards";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -50,6 +51,10 @@ export interface ResearchLibraryResult {
   frame: { origin: Pt; ux: number; uz: number; vx: number; vz: number; width: number; depth: number };
   /** Outer face of the back exterior sandstone wall (visible through the curved hall glass windows). */
   exteriorWall: { center: Pt; width: number; height: number; normal: Pt; yaw: number; wallColor: number };
+  /** Centre of the set-piece chalkboard pair on the back wall. */
+  chalkboardSpot: Pt;
+  /** High-res chalkboard canvases (for the inspection overlay). */
+  chalkboardCanvases: HTMLCanvasElement[];
   /** Ticks live animated Today's Stars clips on the workstation monitors when nearby. */
   update: (tSec: number, camX: number, camZ: number) => void;
 }
@@ -1123,6 +1128,21 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   }
 
   // ---- 7c. Mary Earps quote wall on the sage cove back wall,
+  // ---- 7b-ii. Two slate set-piece chalkboards on the solid back wall ----
+  const chalkboards = mountLibraryChalkboards({
+    group,
+    pickables,
+    garbage,
+    trackGeo,
+    trackMat,
+    toWorld,
+    roomYaw,
+    uBackLeft,
+    width,
+    depth,
+  });
+
+  // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
   // between the World Map (cove left wall) and the glass entrance (cove right wall).
   // Framed action shot (cropped from her 2023 penalty-save mural) on the map side,
   // the quote painted in cream museum serif on the sage plaster toward the library entrance.
@@ -1300,6 +1320,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   };
 
   return {
+    chalkboardSpot: chalkboards.spot,
+    chalkboardCanvases: chalkboards.canvases,
     walkable,
     spots: {
       entrance: toWorld((DOOR_U0 + DOOR_U1) / 2, 0),

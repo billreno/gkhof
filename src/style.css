@@ -1267,3 +1267,9 @@ html.is-fullscreen-game .prompt {
 html.is-fullscreen-game .keeper-list {
   right: calc(12px + env(safe-area-inset-right));
 }
+/* Research Library chalkboard inspection overlay */
+.chalkboard-overlay .map-sheet { width: min(96vw, 1700px); }
+.chalkboard-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.chalkboard-tab { font: 600 14px Montserrat, sans-serif; letter-spacing: 0.04em; padding: 8px 14px; border: 1px solid #b9a98f; background: #f4ecdf; color: #3e2c1e; border-radius: 999px; cursor: pointer; }
+.chalkboard-tab.is-active { background: #2d241e; color: #f1ede4; border-color: #2d241e; }
+.chalkboard-img { display: block; width: 100%; height: auto; border: 6px solid #4a2f1d; border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }

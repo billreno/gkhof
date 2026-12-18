@@ -13,6 +13,7 @@ import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
 import { isChampionsOpen, openChampions, TOURNAMENTS } from "./champions";
 import { isStarsOpen, openStars } from "./stars";
+import { isChalkboardInspectOpen, mountChalkboardInspect, openChalkboardInspect } from "./chalkboardInspect";
 import { buildResearchLibrary } from "./researchLibrary";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
@@ -38,7 +39,7 @@ import { createHostHoverHint, isHostDialogOpen, openHostDialog, type HostDialogO
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
-  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen();
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen();
 }
 
 const EYE = 1.62;
@@ -249,6 +250,7 @@ async function boot(
     trackMat,
     applyWallPlaster,
   });
+  mountChalkboardInspect(hall, library.chalkboardCanvases);
   const foundationsSpot = library.spots.entrance;
   const lectern = library.spots.shelves;
   // Foundations of the Game lobby poster (left lobby wall, between the Museum Shop front
@@ -761,6 +763,10 @@ async function boot(
       openChampions("wwc");
       return;
     }
+    if (hit.object.userData.exhibit === "chalkboard") {
+      openChalkboardInspect((hit.object.userData.board as number | undefined) ?? 0);
+      return;
+    }
     if (hit.object.userData.exhibit === "stars") {
       openStars(0);
       return;
@@ -1029,6 +1035,7 @@ async function boot(
     else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
     else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves) && seen(library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
     else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
+    else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study the Set-Piece Chalkboards", run: () => openChalkboardInspect(0) };
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (
       !blocked &&
