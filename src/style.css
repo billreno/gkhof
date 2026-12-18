@@ -1115,3 +1115,32 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 
 /* Host prompt pill doubles as a tap target ("Tap to speak with the host"). */
 .prompt.is-host-talk { pointer-events: auto; cursor: pointer; }
+
+/* Continental Champions inside the World Map: confederation picker in the side column,
+   so the map itself keeps its full size. */
+.map-side { display: flex; flex-direction: column; gap: 14px; }
+.map-confed { flex: none; border-top: 2px solid var(--ink); padding-top: 10px; }
+.map-confed-title { font-family: Teko, sans-serif; font-weight: 600; font-size: 30px; line-height: 1; margin: 0 0 4px; letter-spacing: 0.02em; }
+.map-confed-hint { margin: 0 0 8px; }
+.map-confed-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.map-confed-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  border: 2px solid var(--ink); background: #f7f1e6; color: var(--ink);
+  padding: 5px 8px 4px; cursor: pointer; text-align: left; min-width: 0;
+}
+.map-confed-btn b { font-family: Teko, sans-serif; font-weight: 600; font-size: 21px; line-height: 1; letter-spacing: 0.03em; }
+.map-confed-btn span { font-size: 11px; line-height: 1.2; color: var(--muted); }
+.map-confed-btn:hover { background: #efe2cc; }
+.map-confed-btn.is-active { background: #d2601c; color: #fff8ee; }
+.map-confed-btn.is-active span { color: #fbe6d2; }
+.map-confed-btn:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
+.map-confed-out { margin-top: 10px; }
+.map-confed-head h4 { font-family: Teko, sans-serif; font-weight: 600; font-size: 25px; line-height: 1.05; margin: 0; }
+.map-confed-meta { margin: 2px 0 6px; font-size: 12px; color: var(--muted); }
+.map-confed-table { font-size: 13.5px; }
+.map-confed-table th { font-size: 17px; }
+.map-confed-table td { padding: 4px 6px; }
+.map-confed-table .champ-year { font-size: 21px; width: 48px; }
+.map-confed-table .champ-gk { color: #4a3a2e; }
+.map-confed-table .champ-gk.is-unrecorded { color: #a3948a; }
+.map-confed-table .champ-gk-link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #b8914a; }

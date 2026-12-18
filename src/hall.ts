@@ -287,7 +287,6 @@ async function boot(
   const guestBook = placeGuestBook(scene, pickables, garbage);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
-  const continentalSpot = placeContinentalChampions(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
   const muralSpots = placeMurals(scene, pickables, garbage, trackGeo, trackMat, w2loader, maxAniso);
   const starsSpot = { x: mapSpot.x, z: mapSpot.z, nx: -layout.branches[0][1].lx, nz: -layout.branches[0][1].lz };
   const visitors = placeVisitors({
@@ -622,10 +621,6 @@ async function boot(
       openChampions("wwc");
       return;
     }
-    if (hit.object.userData.exhibit === "continentalChampions") {
-      openChampions("euro");
-      return;
-    }
     if (hit.object.userData.exhibit === "stars") {
       openStars(0);
       return;
@@ -854,12 +849,9 @@ async function boot(
     const year = blocked ? null : nearest(camera, spots);
     const keeper = year ? findKeeper(year) : undefined;
     const dMap = Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z);
-    const dCont = Math.hypot(continentalSpot.x - camera.position.x, continentalSpot.z - camera.position.z);
     const dChamp = Math.hypot(champSpot.x - camera.position.x, champSpot.z - camera.position.z);
     const nearMap = !blocked && dMap < 4.6 && facing(camera, mapSpot);
-    const nearCont = !blocked && dCont < 4.6 && facing(camera, continentalSpot);
     if (keeper) prompt.textContent = keeper.name;
-    else if (nearCont && (!nearMap || dCont < dMap)) prompt.textContent = "Continental Champions";
     else if (nearMap) prompt.textContent = "World Map";
     else if (!blocked && dChamp < 5.2 && facing(camera, champSpot)) prompt.textContent = "World & Olympic Champions";
     else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) prompt.textContent = "College Yearbook Shelves";
@@ -903,7 +895,7 @@ async function boot(
       cam: camera,
       fov: () => camera.fov,
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
-      spots: { champSpot, continentalSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
+      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,
@@ -2707,19 +2699,18 @@ function placeMapExhibit(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
 ): Pt {
-  // Mounted on the left side of the cove's left wall, paired side-by-side with
-  // the Continental Champions board toward the back corner.
-  const geom = coveLeftWallGeom(rings);
-  const mapW = 2.26;
+  // Relocated onto the cove's left wall (where Today's Stars used to be),
+  // leaving the cove's back wall clean warm plaster for a future wing.
+  const w = coveWall(rings, "left", 0.52);
+  const end = { x: w.x, z: w.z };
+  const nx = w.nx;
+  const nz = w.nz;
+  const yaw = Math.atan2(nx, nz);
+
+  const mapW = Math.min(3.7, (w.room - 0.35) * 2);
   const mapH = mapW * (520 / 960);
-  const frame = 0.055;
-  const outerW = mapW + frame * 2 + 0.12;
-  const distFromJamb = 0.18 + outerW / 2;
-  const end = { x: geom.L0.x + geom.ux * distFromJamb, z: geom.L0.z + geom.uz * distFromJamb };
-  const nx = geom.nx;
-  const nz = geom.nz;
-  const yaw = geom.yaw;
-  const cy = 2.02;
+  const frame = 0.07;
+  const cy = 1.92;
 
   const canvas = mapTextureCanvas();
   const tex = new THREE.CanvasTexture(canvas);
@@ -2740,11 +2731,11 @@ function placeMapExhibit(
   // Thin dark frame: a slightly larger dark plane behind the map, plus a narrow cream mat.
   const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16, side: THREE.DoubleSide }));
   const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7f1e6, side: THREE.DoubleSide }));
-  const backing = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mapW + frame * 2 + 0.12, mapH + frame * 2 + 0.12)), dark);
+  const backing = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mapW + frame * 2 + 0.16, mapH + frame * 2 + 0.16)), dark);
   backing.position.set(end.x + nx * 0.025, cy, end.z + nz * 0.025);
   backing.rotation.y = yaw;
   scene.add(backing);
-  const matBoard = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mapW + 0.12, mapH + 0.12)), mat);
+  const matBoard = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mapW + 0.16, mapH + 0.16)), mat);
   matBoard.position.set(end.x + nx * 0.038, cy, end.z + nz * 0.038);
   matBoard.rotation.y = yaw;
   scene.add(matBoard);
@@ -2766,15 +2757,15 @@ function placeMapExhibit(
     g.fillStyle = "#2a1e16";
     g.font = "500 34px Montserrat, sans-serif";
     g.fillText("Where the inductees come from.", 44, 196);
-    g.fillText("Walk up and select the map", 44, 244);
-    g.fillText("to choose a country.", 44, 288);
+    g.fillText("Select the map to explore", 44, 244);
+    g.fillText("countries & continental champions.", 44, 288);
   }, 640, 330);
   garbage.maps.add(labelTex);
   const label = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.74, 0.38)),
+    trackGeo(new THREE.PlaneGeometry(0.78, 0.4)),
     trackMat(new THREE.MeshBasicMaterial({ map: labelTex, side: THREE.DoubleSide })),
   );
-  label.position.set(end.x + nx * 0.03, cy - mapH / 2 - 0.34, end.z + nz * 0.03);
+  label.position.set(end.x + nx * 0.03, cy - mapH / 2 - 0.36, end.z + nz * 0.03);
   label.rotation.y = yaw;
   scene.add(label);
 
@@ -5414,33 +5405,11 @@ const CHAMP_SUBS: Record<string, string> = {
   caf: "Africa",
   ofc: "Oceania",
 };
-/** Continental championships board: all six confederations in two balanced 3-column tiers. */
-const CONTINENTAL_TIERS: { label: string; ids: string[] }[] = [
-  { label: "EUROPE  ·  NORTH & CENTRAL AMERICA  ·  SOUTH AMERICA", ids: ["euro", "concacaf", "copa"] },
-  { label: "ASIA  ·  AFRICA  ·  OCEANIA", ids: ["afc", "caf", "ofc"] },
-];
 const CHAMP_UNRECORDED = "Unrecorded";
 type ChampRow = { year: number; winner: string; goalkeeper: string; finalNote?: string; inHall: boolean; league?: string };
 const CHAMP_S1 = 36.85;
 const CHAMP_Y0 = 0.4;
 const CHAMP_Y1 = 3.42;
-
-/** Exact geometry of the cove's left wall from jamb (L0) to back corner (L1). */
-function coveLeftWallGeom(rings: Ring[]): { L0: Pt; L1: Pt; len: number; ux: number; uz: number; nx: number; nz: number; yaw: number } {
-  const L0 = rings[1].left;
-  const L1 = rings[rings.length - 1].left;
-  const len = Math.hypot(L1.x - L0.x, L1.z - L0.z) || 1;
-  const ux = (L1.x - L0.x) / len;
-  const uz = (L1.z - L0.z) / len;
-  let nx = -uz;
-  let nz = ux;
-  const mid = rings[Math.floor(rings.length / 2)];
-  if (nx * (mid.x - L0.x) + nz * (mid.z - L0.z) < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  return { L0, L1, len, ux, uz, nx, nz, yaw: Math.atan2(nx, nz) };
-}
 
 /** Rows for one column: entries oldest first, with a sub-heading row whenever the "league" changes. */
 function champRows(entries: ChampRow[], includeLeagueHeads = true): (ChampRow | string)[] {
@@ -5528,7 +5497,7 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
   by = fitLines(["“Unrecorded” — no published", "line-up names the keeper."], 17 * k, 500, "#d8cab4", by + 12 * k, 1.45);
   g.fillStyle = ORANGE;
   g.fillRect(tx, by + 20 * k, 42 * k, 3 * k);
-  fitLines(["Continental champions →", "next to the World Map"], 17 * k, 600, "#f0c896", by + 50 * k, 1.4);
+  fitLines(["Continental champions →", "on the World Map"], 17 * k, 600, "#f0c896", by + 50 * k, 1.4);
 
   // Build the 3 global columns from verified champions.json entries only.
   const byId = new Map(TOURNAMENTS.map((t) => [t.id, t]));
@@ -5727,205 +5696,6 @@ function placeChampionsSpread(
   scene.add(shadow.mesh);
   const f = frameAt((CHAMP_S0 + CHAMP_S1) / 2);
   return { x: f.right.x + f.lx * 0.1, z: f.right.z + f.lz * 0.1 };
-}
-
-/**
- * Draws the Continental Champions board (all six confederations) in a matching espresso-and-parchment
- * museum layout, sized to sit next to the World Map on the cove's left wall.
- */
-function drawContinentalChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
-  const k = h / 1000;
-  const INK = "#2a1e16";
-  const MUTED = "#6d5c4e";
-  const FAINT = "#a3948a";
-  const RULE = "#d9cbb2";
-  const ORANGE = "#e07a28";
-  const BRONZE = "#b08a57";
-  g.fillStyle = "#f7f1e6";
-  g.fillRect(0, 0, w, h);
-  g.textAlign = "left";
-  g.textBaseline = "alphabetic";
-  const font = (weight: number, px: number, fam: "Teko" | "Montserrat") => (g.font = weight + " " + Math.round(px) + "px " + fam + ", sans-serif");
-
-  // Espresso header banner across the top.
-  const headerH = Math.round(h * 0.112);
-  g.fillStyle = INK;
-  g.fillRect(0, 0, w, headerH);
-  const padX = 28 * k;
-  g.fillStyle = ORANGE;
-  g.fillRect(padX, 20 * k, 52 * k, 5 * k);
-  g.fillStyle = "#f7f1e6";
-  font(600, 56 * k, "Teko");
-  g.fillText("CONTINENTAL CHAMPIONS", padX, 74 * k);
-  g.fillStyle = "#e8dcc8";
-  font(500, 14.5 * k, "Montserrat");
-  g.fillText("All six confederations — every championship winner and the goalkeeper in net.", padX, 98 * k);
-
-  // Compact legend right-aligned in the header.
-  g.textAlign = "right";
-  g.fillStyle = "#d8cab4";
-  font(500, 12.5 * k, "Montserrat");
-  g.fillText("Keeper = started the final (round robins: deciding game)", w - padX, 66 * k);
-  g.fillText("“Unrecorded” — no published line-up names the keeper.", w - padX, 88 * k);
-  g.textAlign = "left";
-
-  const gx0 = padX;
-  const gx1 = w - padX;
-  const byId = new Map(TOURNAMENTS.map((t) => [t.id, t]));
-  const tiers = CONTINENTAL_TIERS.map((tier) => ({
-    ...tier,
-    cols: tier.ids.map((id) => byId.get(id)).filter((t): t is (typeof TOURNAMENTS)[number] => !!t),
-  }));
-  const rowsOf = new Map(tiers.flatMap((t) => t.cols).map((t) => [t.id, champRows(t.entries as ChampRow[])]));
-  const maxRows = tiers.map((t) => Math.max(...t.cols.map((c) => rowsOf.get(c.id)!.length)));
-
-  const TOP = headerH + 18 * k;
-  const LABEL_H = 30 * k;
-  const HEAD_H = 66 * k;
-  const GAP = 22 * k;
-  const BOTTOM = 18 * k;
-  const rh = (h - TOP - BOTTOM - GAP - tiers.length * (LABEL_H + HEAD_H)) / (maxRows[0] + maxRows[1]);
-
-  let fs = Math.min(18 * k, rh * 0.62);
-  const colW = (n: number) => (gx1 - gx0) / n;
-  const layoutFits = (size: number): boolean => {
-    for (const tier of tiers) {
-      const cw = colW(tier.cols.length);
-      for (const c of tier.cols) {
-        const rows = rowsOf.get(c.id)!.filter((r): r is ChampRow => typeof r !== "string");
-        font(600, size, "Montserrat");
-        const team = Math.max(...rows.map((r) => g.measureText(r.winner).width));
-        font(500, size, "Montserrat");
-        const gk = Math.max(...rows.map((r) => g.measureText(r.goalkeeper).width));
-        if (size * 2.3 + team + size * 0.95 + gk > cw - 24 * k) return false;
-      }
-    }
-    return true;
-  };
-  while (!layoutFits(fs) && fs > 7) fs -= 0.25;
-
-  let y = TOP;
-  tiers.forEach((tier, ti) => {
-    font(600, 23 * k, "Teko");
-    g.fillStyle = BRONZE;
-    g.fillText(tier.label, gx0, y + 22 * k);
-    const lw = g.measureText(tier.label).width;
-    g.fillStyle = "#e3d5bd";
-    g.fillRect(gx0 + lw + 14 * k, y + 14 * k, gx1 - gx0 - lw - 14 * k, 1.5 * k);
-    y += LABEL_H;
-    const cw = colW(tier.cols.length);
-    const colTop = y;
-    tier.cols.forEach((t, ci) => {
-      const x = gx0 + ci * cw;
-      if (ci > 0) {
-        g.fillStyle = RULE;
-        g.fillRect(x - 12 * k, colTop + 4 * k, 1.5 * k, HEAD_H + maxRows[ti] * rh - 4 * k);
-      }
-      let hs = 36 * k;
-      font(600, hs, "Teko");
-      const head = CHAMP_HEADS[t.id] ?? t.name.toUpperCase();
-      while (g.measureText(head).width > cw - 28 * k && hs > 16) font(600, (hs -= 1), "Teko");
-      g.fillStyle = INK;
-      g.fillText(head, x, colTop + 34 * k);
-      const ys = t.entries.map((e) => e.year);
-      g.fillStyle = ORANGE;
-      g.fillRect(x, colTop + 42 * k, 32 * k, 3.5 * k);
-      const sub = (CHAMP_SUBS[t.id] ? CHAMP_SUBS[t.id] + "  ·  " : "") + Math.min(...ys) + "–" + Math.max(...ys);
-      let ss = 12.5 * k;
-      font(500, ss, "Montserrat");
-      while (g.measureText(sub).width > cw - 68 * k && ss > 7) font(500, (ss -= 0.25), "Montserrat");
-      g.fillStyle = MUTED;
-      g.fillText(sub, x + 40 * k, colTop + 47 * k);
-
-      const yearW = fs * 2.3;
-      const rows = rowsOf.get(t.id)!;
-      const plain = rows.filter((r): r is ChampRow => typeof r !== "string");
-      font(600, fs, "Montserrat");
-      const teamW = Math.max(...plain.map((r) => g.measureText(r.winner).width)) + fs * 0.95;
-      rows.forEach((e, i) => {
-        const ry = colTop + HEAD_H + i * rh + rh * 0.7;
-        if (typeof e === "string") {
-          font(600, fs * 1.15, "Teko");
-          g.fillStyle = MUTED;
-          g.fillText(e, x, ry);
-          return;
-        }
-        font(600, fs * 1.22, "Teko");
-        g.fillStyle = INK;
-        g.fillText(String(e.year), x, ry);
-        font(600, fs, "Montserrat");
-        g.fillText(e.winner, x + yearW, ry);
-        const unknown = e.goalkeeper === CHAMP_UNRECORDED;
-        font(500, fs, "Montserrat");
-        g.fillStyle = unknown ? FAINT : "#4a3a2e";
-        g.fillText(e.goalkeeper, x + yearW + teamW, ry);
-      });
-    });
-    y = colTop + HEAD_H + maxRows[ti] * rh;
-    if (ti === 0) {
-      y += GAP * 0.5;
-      g.fillStyle = BRONZE;
-      g.fillRect(gx0, y - 1 * k, gx1 - gx0, 2 * k);
-      y += GAP * 0.5;
-    }
-  });
-
-  g.strokeStyle = INK;
-  g.lineWidth = 4 * k;
-  g.strokeRect(2 * k, 2 * k, w - 4 * k, h - 4 * k);
-}
-
-/**
- * Places the Continental Champions board on the cove's left wall, right next to the World Map
- * (toward the back corner), with clean margins to both the map frame and the cove back wall.
- */
-function placeContinentalChampions(
-  scene: THREE.Scene,
-  rings: Ring[],
-  pickables: THREE.Object3D[],
-  garbage: { maps: Set<THREE.Texture> },
-  trackGeo: TrackGeo,
-  trackMat: TrackMat,
-  maxTex: number,
-): Pt {
-  const geom = coveLeftWallGeom(rings);
-  const boardW = 2.94;
-  const boardH = 2.96;
-  const cy = 1.9;
-  // World Map outer frame ends at d = 2.67 m; leave a 0.22 m gap -> starts at d = 2.89 m,
-  // ends at 5.83 m (0.186 m margin to the back corner at 6.016 m).
-  const distFromJamb = 2.89 + boardW / 2;
-  const cx = geom.L0.x + geom.ux * distFromJamb;
-  const cz = geom.L0.z + geom.uz * distFromJamb;
-
-  const texW = Math.min(maxTex, 2940);
-  const texH = Math.min(maxTex, Math.round(texW * (boardH / boardW)));
-  const tex = canvasTexture((g, w, h) => drawContinentalChampionsBoard(g, w, h), texW, texH);
-  tex.anisotropy = 8;
-  garbage.maps.add(tex);
-
-  const shadowTex = softShadowTexture();
-  garbage.maps.add(shadowTex);
-  const shadow = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(boardW + 0.24, boardH + 0.22)),
-    trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })),
-  );
-  shadow.position.set(cx + geom.nx * 0.025, cy - 0.04, cz + geom.nz * 0.025);
-  shadow.rotation.y = geom.yaw;
-  scene.add(shadow);
-
-  const panel = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(boardW, boardH)),
-    trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })),
-  );
-  panel.position.set(cx + geom.nx * 0.05, cy, cz + geom.nz * 0.05);
-  panel.rotation.y = geom.yaw;
-  panel.name = "continentalChampionsBoard";
-  panel.userData.exhibit = "continentalChampions";
-  scene.add(panel);
-  pickables.push(panel);
-
-  return { x: panel.position.x, z: panel.position.z };
 }
 
 /** Seven iconic save murals on the right wall facing the 2000s portraits (7 = Naeher v England, 2019). Each opens its YouTube clip. */

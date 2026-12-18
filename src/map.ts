@@ -7,7 +7,7 @@ import repsJson from "./data/country_reps.json";
 import statesJson from "./data/us_states.json";
 import { data, inductees, stat } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
-import { inducteeYear } from "./champions";
+import { inducteeYear, TOURNAMENTS, type ChampEntry } from "./champions";
 
 const topology = world as unknown as Topology;
 const collection = feature(topology, topology.objects.countries as GeometryCollection);
@@ -133,6 +133,7 @@ let open = false;
 let lastFocus: HTMLElement | null = null;
 let onClose: (() => void) | null = null;
 let setView: (v: "world" | "us") => void = () => {};
+let resetConfederations: (() => void) | null = null;
 
 export function isMapOpen(): boolean {
   return open;
@@ -277,13 +278,14 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
       '<span class="map-legend-row" title="Select to open her card"><span class="map-key map-key-hall"></span><b>Hall of Fame</b></span>' +
       '<span class="map-legend-row" title="Represents her ' + (isWorld ? "country" : "state") + ' on the map; not a Hall inductee"><span class="map-key map-key-rep"></span><b>' + repLabel + '</b></span>';
     panel.innerHTML = '<h2>' + (isWorld ? "Country" : "State") + '</h2><p class="fine">Choose a shaded ' + (isWorld ? "country" : "state") + '.</p>';
+    resetConfederations?.();
   };
   bWorld.addEventListener("click", () => setView("world"));
   bUs.addEventListener("click", () => setView("us"));
   setView("world");
 
   wrap.append(legend);
-  side.append(panel);
+  side.append(panel, buildConfederations(panel));
   layout.append(wrap, side);
   sheet.append(head, layout);
   root.append(sheet);
@@ -405,4 +407,127 @@ function showCountry(panel: HTMLElement, mapId: number): void {
   list.className = "map-list";
   for (const keeper of keepers) list.append(keeperButton(keeper.year, ""));
   panel.append(h, tag, count, list);
+}
+
+/**
+ * "Continental Champions" section in the World Map's side column: six confederation
+ * buttons; picking one lists that confederation's championship winners and the
+ * goalkeeper in net, straight from the verified champions data.
+ */
+const CONFEDERATIONS: { id: string; conf: string; cup: string; region: string }[] = [
+  { id: "euro", conf: "UEFA", cup: "Euro", region: "Europe" },
+  { id: "concacaf", conf: "CONCACAF", cup: "W Championship", region: "North & Central America · Caribbean" },
+  { id: "copa", conf: "CONMEBOL", cup: "Copa América", region: "South America" },
+  { id: "afc", conf: "AFC", cup: "Asian Cup", region: "Asia" },
+  { id: "caf", conf: "CAF", cup: "WAFCON", region: "Africa" },
+  { id: "ofc", conf: "OFC", cup: "Nations Cup", region: "Oceania" },
+];
+
+function buildConfederations(panel: HTMLElement): HTMLElement {
+  const sec = document.createElement("section");
+  sec.className = "map-confed";
+  sec.setAttribute("aria-labelledby", "map-confed-title");
+  const h = document.createElement("h3");
+  h.id = "map-confed-title";
+  h.className = "map-confed-title";
+  h.textContent = "Continental Champions";
+  const hint = document.createElement("p");
+  hint.className = "fine map-confed-hint";
+  hint.textContent = "Choose a confederation to see every championship winner and the goalkeeper in net.";
+  const grid = document.createElement("div");
+  grid.className = "map-confed-grid";
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", "Confederations");
+  const out = document.createElement("div");
+  out.className = "map-confed-out";
+  out.setAttribute("aria-live", "polite");
+  const buttons: HTMLButtonElement[] = [];
+  const byId = new Map(TOURNAMENTS.map((t) => [t.id, t]));
+
+  const clear = () => {
+    buttons.forEach((b) => {
+      b.classList.remove("is-active");
+      b.setAttribute("aria-pressed", "false");
+    });
+    out.textContent = "";
+    hint.hidden = false;
+  };
+  resetConfederations = clear;
+
+  const show = (c: (typeof CONFEDERATIONS)[number], btn: HTMLButtonElement) => {
+    const t = byId.get(c.id);
+    if (!t) return;
+    clear();
+    btn.classList.add("is-active");
+    btn.setAttribute("aria-pressed", "true");
+    hint.hidden = true;
+    const head = document.createElement("div");
+    head.className = "map-confed-head";
+    const name = document.createElement("h4");
+    name.textContent = t.name.replace(/\s*\(.*\)\s*$/, "");
+    const ys = t.entries.map((e) => e.year);
+    const meta = document.createElement("p");
+    meta.className = "map-confed-meta";
+    meta.textContent = c.region + " · " + Math.min(...ys) + "–" + Math.max(...ys) + " · " + t.entries.length + " editions";
+    head.append(name, meta);
+    const table = document.createElement("table");
+    table.className = "champ-table map-confed-table";
+    table.innerHTML = "<thead><tr><th>Year</th><th>Champion</th><th>Goalkeeper</th></tr></thead>";
+    const tb = document.createElement("tbody");
+    // Stable sort, newest first (same ordering as the Champions overlay).
+    const rows = t.entries.map((e, i) => ({ e, i })).sort((a, b) => b.e.year - a.e.year || a.i - b.i).map((x) => x.e);
+    for (const e of rows as ChampEntry[]) {
+      const tr = document.createElement("tr");
+      const td = (text: string, cls: string) => {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        cell.className = cls;
+        tr.append(cell);
+        return cell;
+      };
+      td(String(e.year), "champ-year");
+      const team = td(e.winner, "champ-team");
+      if (e.finalNote) team.title = e.finalNote;
+      const gk = td("", "champ-gk");
+      const y = e.inHall ? inducteeYear(e.goalkeeper) : undefined;
+      if (y) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "champ-gk-link";
+        link.textContent = e.goalkeeper;
+        link.addEventListener("click", () => openKeeper(y));
+        gk.append(link);
+      } else gk.append(document.createTextNode(e.goalkeeper));
+      if (e.goalkeeper === "Unrecorded") gk.classList.add("is-unrecorded");
+      tb.append(tr);
+    }
+    table.append(tb);
+    out.append(head, table);
+    // Keep the country panel's pick highlight from implying the table is about that country.
+  };
+
+  for (const c of CONFEDERATIONS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "map-confed-btn";
+    b.dataset.conf = c.id;
+    b.setAttribute("aria-pressed", "false");
+    const a = document.createElement("b");
+    a.textContent = c.conf;
+    const small = document.createElement("span");
+    small.textContent = c.cup;
+    b.append(a, small);
+    b.addEventListener("click", () => {
+      if (b.classList.contains("is-active")) {
+        clear();
+        return;
+      }
+      show(c, b);
+    });
+    buttons.push(b);
+    grid.append(b);
+  }
+  sec.append(h, hint, grid, out);
+  void panel;
+  return sec;
 }
