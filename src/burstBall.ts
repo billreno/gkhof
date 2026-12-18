@@ -535,8 +535,9 @@ export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
   // Compact single-line title centred over the back-wall window bay, in the solid header band.
   const signW = 5.4;
   const signH = 2.7; // same 2:1 aspect as the 2048x1024 texture
-  const signX = -2.64;
-  const signY = 3.2;
+  // Centred on the left half of the exterior wall at a comfortable mid-wall height, balancing the ball on the right.
+  const signX = -2.55;
+  const signY = 2.18;
   const signTex = exteriorSignTexture();
   const signPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(signW, signH),

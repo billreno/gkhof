@@ -1101,120 +1101,25 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle(c.u, c.v, ISL_DEP / 2 + 0.04, ISL_LEN / 2 + 0.04, 0, true);
   });
 
-  // ---- 7b. Back wall (v = depth): solid museum wall carrying the exterior crashing ball and
-  // "Goalkeeper Hall of Fame" lettering, with two smaller architectural windows in the clear
-  // masonry gap between the facade lettering and the ball's broken-masonry ring.
+  // ---- 7b. Back wall (v = depth): fully solid museum wall. Warm plaster inside with a continuous
+  // walnut baseboard, solid sandstone outside carrying the exterior crashing ball and the single
+  // "GOALKEEPER HALL OF FAME" facade line.
   {
     const bu0 = uBackLeft;
     const bu1 = width;
-    const ewC = (bu0 + bu1) / 2; // centre of the exterior back wall = exterior burst-ball local x = 0
-    // One wide 4-pane gallery window bay across the left/centre-left of the back wall: from a
-    // clean corner margin at uBackLeft to a solid sandstone margin before the crashing ball's
-    // broken-masonry ring / cracks (which start at ewC + 0.549). The simplified exterior
-    // "GOALKEEPER HALL OF FAME" title sits on the solid header band above the bay.
-    const zone0 = bu0 + 0.6;
-    const zone1 = ewC + 0.549 - 0.45;
-    const wins: [number, number][] = [[zone0, zone1]];
-    const SILL_Y = 0.92;
-    const HEAD_Y = 2.72;
-    const PANES = 4;
     const EXT_T = 0.24;
-
-    const frameMetal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
     const extMat = trackMat(new THREE.MeshBasicMaterial({ color: EXT_WALL, side: THREE.DoubleSide }));
-    const glassTex = makeCanvasTexture(
-      256,
-      256,
-      (g, w, h) => {
-        g.fillStyle = "#cfe0e4";
-        g.fillRect(0, 0, w, h);
-        const streak = g.createLinearGradient(0, h, w, 0);
-        streak.addColorStop(0.0, "rgba(255,255,255,0)");
-        streak.addColorStop(0.38, "rgba(255,255,255,0)");
-        streak.addColorStop(0.47, "rgba(255,255,255,0.42)");
-        streak.addColorStop(0.53, "rgba(255,255,255,0.12)");
-        streak.addColorStop(0.62, "rgba(255,255,255,0)");
-        streak.addColorStop(1.0, "rgba(255,255,255,0)");
-        g.fillStyle = streak;
-        g.fillRect(0, 0, w, h);
-      },
-      garbage,
-    );
-    const winGlassMat = trackMat(
-      new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }),
-    );
-
     const addBox = (mat: THREE.Material, u0: number, u1: number, y0: number, y1: number, vC: number, t: number) => {
-      if (u1 - u0 < 1e-4 || y1 - y0 < 1e-4) return;
       const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(u1 - u0, y1 - y0, t)), mat);
       m.raycast = () => {};
       placeLocal(m, (u0 + u1) / 2, (y0 + y1) / 2, vC);
     };
-
-    // Solid back-wall pieces (skipping the two window openings), inside plaster + outside sandstone.
-    const solidPieces: [number, number, number, number][] = [];
-    let cursor = bu0;
-    for (const [w0, w1] of wins) {
-      solidPieces.push([cursor, w0, 0, CEILING]);
-      solidPieces.push([w0, w1, 0, SILL_Y]);
-      solidPieces.push([w0, w1, HEAD_Y, CEILING]);
-      cursor = w1;
-    }
-    solidPieces.push([cursor, bu1, 0, CEILING]);
-    for (const [u0, u1, y0, y1] of solidPieces) {
-      // Interior warm plaster skin (front face exactly on the v = depth wall plane)
-      addBox(wallMat, u0, u1, y0, y1, depth - 0.01, 0.02);
-      // Exterior sandstone shell
-      addBox(extMat, u0, u1, y0, y1, depth + 0.02 + EXT_T / 2, EXT_T);
-    }
-
+    // Interior warm plaster skin (front face exactly on the v = depth wall plane)
+    addBox(wallMat, bu0, bu1, 0, CEILING, depth - 0.01, 0.02);
+    // Exterior sandstone shell
+    addBox(extMat, bu0, bu1, 0, CEILING, depth + 0.02 + EXT_T / 2, EXT_T);
     // Interior walnut baseboard along the back wall (meets the side-wall baseboards at the corners)
     addBox(baseMat, bu0, bu1, 0, BASE, depth - 0.012, 0.024);
-
-    // Windows: glass, dark-bronze frames, sandstone reveals and a projecting exterior sill
-    const FR = 0.055;
-    for (const [w0, w1] of wins) {
-      const mu = (w0 + w1) / 2;
-      const ww = w1 - w0;
-      const glass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(ww - 0.02, HEAD_Y - SILL_Y - 0.02)), winGlassMat);
-      glass.renderOrder = 2;
-      glass.raycast = () => {};
-      placeLocal(glass, mu, (SILL_Y + HEAD_Y) / 2, depth + 0.1);
-
-      // Reveal linings through the wall thickness (sandstone, visible from both sides)
-      const revD = EXT_T + 0.02;
-      const revVC = depth + EXT_T / 2;
-      addBox(extMat, w0, w0 + 0.012, SILL_Y, HEAD_Y, revVC, revD);
-      addBox(extMat, w1 - 0.012, w1, SILL_Y, HEAD_Y, revVC, revD);
-      addBox(extMat, w0, w1, HEAD_Y - 0.012, HEAD_Y, revVC, revD);
-      addBox(extMat, w0, w1, SILL_Y, SILL_Y + 0.012, revVC, revD);
-
-      // Interior dark-bronze frame (just proud of the plaster face)
-      const fV = depth - 0.028;
-      addBox(frameMetal, w0 - FR, w0 + 0.01, SILL_Y - FR, HEAD_Y + FR, fV, 0.036);
-      addBox(frameMetal, w1 - 0.01, w1 + FR, SILL_Y - FR, HEAD_Y + FR, fV, 0.036);
-      addBox(frameMetal, w0 - FR, w1 + FR, HEAD_Y - 0.01, HEAD_Y + FR, fV, 0.036);
-      addBox(frameMetal, w0 - FR, w1 + FR, SILL_Y - FR, SILL_Y + 0.01, fV, 0.036);
-      for (let k = 1; k < PANES; k++) {
-        const mk = w0 + (ww * k) / PANES;
-        addBox(frameMetal, mk - 0.022, mk + 0.022, SILL_Y, HEAD_Y, depth - 0.024, 0.03);
-      }
-
-      // Exterior dark-bronze frame, flush on the sandstone face
-      const eV = depth + EXT_T + 0.034;
-      addBox(frameMetal, w0 - FR, w0 + 0.01, SILL_Y - FR, HEAD_Y + FR, eV, 0.028);
-      addBox(frameMetal, w1 - 0.01, w1 + FR, SILL_Y - FR, HEAD_Y + FR, eV, 0.028);
-      addBox(frameMetal, w0 - FR, w1 + FR, HEAD_Y - 0.01, HEAD_Y + FR, eV, 0.028);
-      addBox(frameMetal, w0 - FR, w1 + FR, SILL_Y - FR, SILL_Y + 0.01, eV, 0.028);
-      for (let k = 1; k < PANES; k++) {
-        const mk = w0 + (ww * k) / PANES;
-        addBox(frameMetal, mk - 0.022, mk + 0.022, SILL_Y, HEAD_Y, depth + EXT_T + 0.03, 0.022);
-      }
-
-      // Projecting sandstone sill under the exterior frame
-      addBox(extMat, w0 - FR - 0.04, w1 + FR + 0.04, SILL_Y - FR - 0.05, SILL_Y - FR, depth + EXT_T + 0.07, 0.12);
-    }
-    console.debug("research library back windows", { ewC, zone0, zone1, wins });
   }
 
   // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
