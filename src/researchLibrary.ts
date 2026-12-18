@@ -1122,8 +1122,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addBox(baseMat, bu0, bu1, 0, BASE, depth - 0.012, 0.024);
   }
 
-  // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
+  // ---- 7c. Mary Earps quote wall on the sage cove back wall,
   // between the World Map (cove left wall) and the glass entrance (cove right wall).
+  // Framed action shot (cropped from her 2023 penalty-save mural) on the map side,
+  // the quote painted in cream museum serif on the sage plaster toward the library entrance.
   {
     const last = coveRings[coveRings.length - 1];
     const eL = toLocal(last.left.x, last.left.z);
@@ -1132,9 +1134,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     // inward normal pointing back down the cove toward the mouth.
     let ax = eL.u - eR.u;
     let av = eL.v - eR.v;
-    const al = Math.hypot(ax, av) || 1;
-    ax /= al;
-    av /= al;
+    const wallLen = Math.hypot(ax, av) || 1;
+    ax /= wallLen;
+    av /= wallLen;
     let nu = av;
     let nv = -ax;
     const mid = { u: (eL.u + eR.u) / 2, v: (eL.v + eR.v) / 2 };
@@ -1142,32 +1144,130 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       nu = -nu;
       nv = -nv;
     }
-    // Extra yaw so local +Z points along the inward normal (nu, nv).
     const signYaw = Math.atan2(nu, nv);
-    const signW = 2.3;
-    const signH = 0.46;
-    const signY = 2.12;
-    const signTex = makeSignTexture("Research Library", null, garbage, "entrance");
-    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(signW + 0.04, signH + 0.04, 0.03)), bronzeMat);
-    {
-      const w = toWorld(mid.u + nu * 0.016, mid.v + nv * 0.016);
-      back.position.set(w.x, signY, w.z);
-      back.rotation.y = roomYaw + signYaw;
-      back.raycast = () => {};
-      group.add(back);
+    // Viewer's right when facing the wall from the cove = wall direction from map side to library side.
+    const probe = new THREE.Object3D();
+    probe.rotation.y = signYaw;
+    probe.updateMatrix();
+    const rx = probe.matrix.elements[0];
+    const rz = probe.matrix.elements[2];
+    const flip = rx * -ax + rz * -av < 0 ? -1 : 1;
+
+    const PW = Math.min(4.5, wallLen - 0.22);
+    const PH = PW * (900 / 2400);
+    const cy = 1.9;
+    const c = document.createElement("canvas");
+    const SC = 3;
+    c.width = 2400 * SC;
+    c.height = 900 * SC;
+    const g = c.getContext("2d")!;
+    g.scale(SC, SC);
+    if (flip < 0) {
+      g.translate(2400, 0);
+      g.scale(-1, 1);
     }
-    const face = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(signW, signH)),
-      trackMat(new THREE.MeshBasicMaterial({ map: signTex })),
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    garbage.maps.add(tex);
+
+    const CREAM = "#f5eddc";
+    const SERIF = '"EB Garamond", "Cormorant Garamond", Georgia, serif';
+    const paint = (img: HTMLImageElement | null) => {
+      g.save();
+      g.setTransform(SC, 0, 0, SC, 0, 0);
+      if (flip < 0) {
+        g.translate(2400, 0);
+        g.scale(-1, 1);
+      }
+      g.clearRect(0, 0, 2400, 900);
+      // Framed action shot on the left (map side)
+      const artH = 812;
+      const artW = img ? (artH * img.naturalWidth) / img.naturalHeight : artH * (945 / 650);
+      const ax0 = 30;
+      const ay0 = (900 - artH) / 2;
+      // soft shadow
+      g.save();
+      g.shadowColor = "rgba(30, 26, 18, 0.32)";
+      g.shadowBlur = 34;
+      g.shadowOffsetX = 8;
+      g.shadowOffsetY = 14;
+      g.fillStyle = "#2a2018";
+      g.fillRect(ax0 - 22, ay0 - 22, artW + 44, artH + 44);
+      g.restore();
+      // walnut frame with a slim warm inner liner
+      g.fillStyle = "#2e2118";
+      g.fillRect(ax0 - 22, ay0 - 22, artW + 44, artH + 44);
+      g.fillStyle = "#4a382a";
+      g.fillRect(ax0 - 16, ay0 - 16, artW + 32, artH + 32);
+      g.fillStyle = "#efe6d4";
+      g.fillRect(ax0 - 7, ay0 - 7, artW + 14, artH + 14);
+      if (img) g.drawImage(img, ax0, ay0, artW, artH);
+
+      // Quote on the right (library side)
+      const qx0 = ax0 + artW + 64;
+      const qx1 = 2400 - 16;
+      const qcx = (qx0 + qx1) / 2;
+      g.fillStyle = "#fbf5e8";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      const lines = ["\u201CA save should be", "celebrated in the", "same way as a goal.\u201D"];
+      let size = 176;
+      const maxW = qx1 - qx0;
+      for (;;) {
+        g.font = `600 italic ${size}px ${SERIF}`;
+        if (lines.every((l) => g.measureText(l).width <= maxW) || size < 60) break;
+        size -= 2;
+      }
+      const lh = size * 1.08;
+      const blockH = lh * lines.length + 60 + 70;
+      let y = 450 - blockH / 2 + lh / 2 - 6;
+      // opening quotation flourish
+      for (const l of lines) {
+        g.fillText(l, qcx, y);
+        y += lh;
+      }
+      y += 18;
+      // thin ochre rule
+      g.strokeStyle = "rgba(214, 170, 104, 0.9)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(qcx - 70, y);
+      g.lineTo(qcx + 70, y);
+      g.stroke();
+      y += 62;
+      g.font = `500 italic 84px ${SERIF}`;
+      g.fillStyle = "#f6ead2";
+      g.fillText("\u2014 Mary Earps", qcx, y);
+      g.restore();
+      tex.needsUpdate = true;
+    };
+    paint(null);
+    const img = new Image();
+    img.onload = () => paint(img);
+    img.src = `${import.meta.env.BASE_URL}art/murals/earps-action.jpg`;
+    if (typeof document !== "undefined" && document.fonts) {
+      Promise.all([
+        document.fonts.load(`600 italic 176px "EB Garamond"`),
+        document.fonts.load(`600 italic 84px "EB Garamond"`),
+      ])
+        .then(() => paint(img.complete && img.naturalWidth ? img : null))
+        .catch(() => undefined);
+    }
+
+    const panel = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(PW, PH)),
+      trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })),
     );
     {
-      const w = toWorld(mid.u + nu * 0.033, mid.v + nv * 0.033);
-      face.position.set(w.x, signY, w.z);
-      face.rotation.y = roomYaw + signYaw;
-      face.raycast = () => {};
-      group.add(face);
+      const w = toWorld(mid.u + nu * 0.02, mid.v + nv * 0.02);
+      panel.position.set(w.x, cy, w.z);
+      panel.rotation.y = roomYaw + signYaw;
+      panel.raycast = () => {};
+      panel.name = "earps-quote-wall";
+      group.add(panel);
     }
-    console.debug("research library sign", { eL, eR, mid, nu, nv, len: al });
+    console.debug("earps quote wall", { eL, eR, mid, nu, nv, wallLen, flip });
   }
 
   // ---- 8. Walkable bounds check for player collision ----

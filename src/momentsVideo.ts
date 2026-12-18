@@ -132,22 +132,6 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
     videoNote: "FIFA highlights; her fingertip save onto the post from Nilla Fischer is at about 0:34.",
   },
   {
-    id: "earps-2023",
-    momentIndex: 6,
-    mural: "art/murals/moment-6.jpg",
-    keeper: "Mary Earps",
-    title: "Penalty save from Jennifer Hermoso",
-    caption: "World Cup Final · Spain v England · Penalty save from Jennifer Hermoso · 20 August 2023",
-    year: 2023,
-    date: "2023-08-20",
-    youtubeUrl: "https://www.youtube.com/watch?v=SETklkU1G8Y",
-    youtubeId: "SETklkU1G8Y",
-    youtubeTitle: "Spain vs. England Highlights | 2023 FIFA Women's World Cup Final",
-    youtubeChannel: "FOX Soccer",
-    startSeconds: 185,
-    videoNote: "FOX highlights; the chapter \"Penalty drama and save\" starts at 2:39 and \"Jenni Hermoso with the strike. Saved by Earps\" is at about 3:18.",
-  },
-  {
     id: "naeher-2019-walsh",
     momentIndex: 7,
     mural: "art/murals/moment-7.jpg",
@@ -166,7 +150,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   },
 ];
 
-/** Look up a moment by id ("naeher-2019-walsh"), mural index (1-7), or keeper name / title text. */
+/** Look up a moment by id ("naeher-2019-walsh"), mural index (1-5, 7), or keeper name / title text. */
 export function getMomentVideo(idOrTitle: string | number): MomentVideo | undefined {
   if (typeof idOrTitle === "number") return ICONIC_MOMENT_VIDEOS.find((m) => m.momentIndex === idOrTitle);
   const key = idOrTitle.trim().toLowerCase();

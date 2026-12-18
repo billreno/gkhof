@@ -5894,9 +5894,10 @@ function placeChampionsSpread(
   return { x: f.right.x + f.lx * 0.1, z: f.right.z + f.lz * 0.1 };
 }
 
-/** Seven iconic save murals on the right wall facing the 2000s portraits (7 = Naeher v England, 2019). Each opens its YouTube clip. */
+/** Six iconic save murals on the right wall facing the 2000s portraits (7 = Naeher v England, 2019). Each opens its YouTube clip. */
 const MURAL_S0 = 44.75;
-const MURAL_COUNT = 7;
+const MURAL_IDS = [1, 2, 3, 4, 5, 7]; // Mary Earps 2023 penalty save moved to the sage cove quote wall
+const MURAL_COUNT = MURAL_IDS.length;
 const MURAL_S1 = 56.4;
 
 function placeMurals(
@@ -5920,6 +5921,7 @@ function placeMurals(
   const frameMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16 }));
   const spots: Pt[] = [];
   for (let i = 0; i < MURAL_COUNT; i++) {
+    const id = MURAL_IDS[i];
     const s = sAtArc(rows, a0 + ((a1 - a0) * i) / (MURAL_COUNT - 1));
     const f = frameAt(s);
     const inx = f.lx;
@@ -5941,10 +5943,10 @@ function placeMurals(
     const p2 = at(0.062);
     art.position.set(p2.x, cy, p2.z);
     art.rotation.y = yaw;
-    art.userData.moment = i + 1;
+    art.userData.moment = id;
     scene.add(art);
     pickables.push(art);
-    loader.load(ART + "murals/moment-" + (i + 1) + ".jpg", (tex) => {
+    loader.load(ART + "murals/moment-" + id + ".jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = aniso;
       mat.map = tex;
