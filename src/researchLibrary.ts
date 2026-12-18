@@ -1153,13 +1153,14 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const rz = probe.matrix.elements[2];
     const flip = rx * -ax + rz * -av < 0 ? -1 : 1;
 
-    const PW = Math.min(4.5, wallLen - 0.22);
-    const PH = PW * (900 / 2400);
+    const PW = Math.min(4.56, wallLen - 0.16);
+    const CH = 1280; // taller panel so the longer quote reads comfortably
+    const PH = PW * (CH / 2400);
     const cy = 1.9;
     const c = document.createElement("canvas");
     const SC = 3;
     c.width = 2400 * SC;
-    c.height = 900 * SC;
+    c.height = CH * SC;
     const g = c.getContext("2d")!;
     g.scale(SC, SC);
     if (flip < 0) {
@@ -1180,12 +1181,12 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         g.translate(2400, 0);
         g.scale(-1, 1);
       }
-      g.clearRect(0, 0, 2400, 900);
+      g.clearRect(0, 0, 2400, CH);
       // Framed action shot on the left (map side)
-      const artH = 812;
+      const artH = 760;
       const artW = img ? (artH * img.naturalWidth) / img.naturalHeight : artH * (945 / 650);
       const ax0 = 30;
-      const ay0 = (900 - artH) / 2;
+      const ay0 = (CH - artH) / 2;
       // soft shadow
       g.save();
       g.shadowColor = "rgba(30, 26, 18, 0.32)";
@@ -1211,17 +1212,25 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       g.fillStyle = "#fbf5e8";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      const lines = ["\u201CA save should be", "celebrated in the", "same way as a goal.\u201D"];
-      let size = 176;
+      const lines = [
+        "\u201CThey should be celebrated",
+        "and a part of our history.",
+        "It\u2019s really special for us",
+        "to now be able to see",
+        "our own names etched",
+        "into history and we can",
+        "look at that with pride.\u201D",
+      ];
+      let size = 140;
       const maxW = qx1 - qx0;
       for (;;) {
         g.font = `600 italic ${size}px ${SERIF}`;
         if (lines.every((l) => g.measureText(l).width <= maxW) || size < 60) break;
         size -= 2;
       }
-      const lh = size * 1.08;
+      const lh = size * 1.12;
       const blockH = lh * lines.length + 60 + 70;
-      let y = 450 - blockH / 2 + lh / 2 - 6;
+      let y = CH / 2 - blockH / 2 + lh / 2 - 6;
       // opening quotation flourish
       for (const l of lines) {
         g.fillText(l, qcx, y);
@@ -1248,7 +1257,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     img.src = `${import.meta.env.BASE_URL}art/murals/earps-action.jpg`;
     if (typeof document !== "undefined" && document.fonts) {
       Promise.all([
-        document.fonts.load(`600 italic 176px "EB Garamond"`),
+        document.fonts.load(`600 italic 140px "EB Garamond"`),
         document.fonts.load(`600 italic 84px "EB Garamond"`),
       ])
         .then(() => paint(img.complete && img.naturalWidth ? img : null))
