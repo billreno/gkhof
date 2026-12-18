@@ -966,28 +966,6 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     deskGroup.traverse((o) => { o.raycast = () => {}; });
     placeLocal(deskGroup, COMP_U, 0, COMP_V, compYaw);
 
-    // "TODAY'S STARS" plaque on the right wall above the workstations
-    const placardTex = makeSignTexture("Today's Stars", "Click any workstation to browse", garbage, "plaque");
-    const placardBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.4, 0.03)), bronzeMat);
-    placardBack.raycast = () => {};
-    {
-      const w = toWorld(leftWallU(COMP_V) + 0.02, COMP_V);
-      placardBack.position.set(w.x, 2.12, w.z);
-      placardBack.rotation.y = roomYaw + compYaw;
-      group.add(placardBack);
-    }
-    const placard = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(1.56, 0.34)),
-      trackMat(new THREE.MeshBasicMaterial({ map: placardTex })),
-    );
-    {
-      const w = toWorld(leftWallU(COMP_V) + 0.04, COMP_V);
-      placard.position.set(w.x, 2.12, w.z);
-      placard.rotation.y = roomYaw + compYaw;
-      placard.raycast = () => {};
-      group.add(placard);
-    }
-
     const hit = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(deskW + 0.1, 1.5, deskD + 1.1)),
       trackMat(new THREE.MeshBasicMaterial({ visible: false })),
