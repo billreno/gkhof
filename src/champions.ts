@@ -9,7 +9,7 @@ export type ChampEntry = { year: number; season?: string; league?: string; editi
 export type Tournament = { id: string; name: string; entries: ChampEntry[] };
 
 export const TOURNAMENTS = (raw as { tournaments: Tournament[] }).tournaments;
-export const TAB_NAMES: Record<string, string> = { wwc: "World Cup", oly: "Olympics", euro: "UEFA Euro", uwcl: "Champions League", concacaf: "CONCACAF W", copa: "Copa América", afc: "Asian Cup", caf: "WAFCON", ofc: "OFC Nations Cup" };
+export const TAB_NAMES: Record<string, string> = { wwc: "World Cup", oly: "Olympics", euro: "UEFA Euro", uwcl: "Champions League", uscl: "U.S. Pro Leagues", concacaf: "CONCACAF W", copa: "Copa América", afc: "Asian Cup", caf: "WAFCON", ofc: "OFC Nations Cup" };
 const FULL: Record<string, string> = {
   wwc: "FIFA Women's World Cup",
   oly: "Olympic Women's Football Tournament",
@@ -29,12 +29,14 @@ export function inducteeYear(name: string): number | undefined {
 }
 
 let modal: Modal | null = null;
+let selectTabById: ((id: string) => void) | null = null;
 
 export function isChampionsOpen(): boolean {
   return modal?.isOpen() ?? false;
 }
 
-export function openChampions(): void {
+export function openChampions(tabId?: string): void {
+  if (tabId) selectTabById?.(tabId);
   modal?.open();
 }
 
@@ -115,6 +117,10 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
     select(n);
     buttons[n].focus();
   });
+  selectTabById = (id: string) => {
+    const idx = TOURNAMENTS.findIndex((t) => t.id === id);
+    if (idx >= 0) select(idx);
+  };
   select(0);
   modal.body.append(tabs, panels);
 }
