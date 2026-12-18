@@ -80,7 +80,7 @@ function worldKind(f: Feat, c: Map<number, number>): Kind {
  * countries in burnt orange, Country Representatives in sage, with a legend.
  */
 export function mapTextureCanvas(): HTMLCanvasElement {
-  const scale = 2;
+  const scale = 3;
   const canvas = document.createElement("canvas");
   canvas.width = MAP_W * scale;
   canvas.height = MAP_H * scale;

@@ -2757,18 +2757,34 @@ function placeMapExhibit(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
 ): Pt {
-  // Relocated onto the cove's left wall (where Today's Stars used to be),
-  // leaving the cove's back wall clean warm plaster for a future wing.
-  const w = coveWall(rings, "left", 0.52);
-  const end = { x: w.x, z: w.z };
-  const nx = w.nx;
-  const nz = w.nz;
+  // Centred on the exact midpoint of the cove's left wall (jamb at the cove mouth to
+  // the back corner by the Research Library sign) and enlarged: the framed map spans
+  // about 75% of that wall, with balanced margins on both sides.
+  const L0 = rings[1].left;
+  const L1 = rings[rings.length - 1].left;
+  const wallLen = Math.hypot(L1.x - L0.x, L1.z - L0.z) || 1;
+  const end = { x: (L0.x + L1.x) / 2, z: (L0.z + L1.z) / 2 };
+  const wMid = rings[Math.floor(rings.length / 2)];
+  let nx = -(L1.z - L0.z) / wallLen;
+  let nz = (L1.x - L0.x) / wallLen;
+  if (nx * (wMid.x - end.x) + nz * (wMid.z - end.z) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
   const yaw = Math.atan2(nx, nz);
 
-  const mapW = Math.min(3.7, (w.room - 0.35) * 2);
+  const frame = 0.08;
+  const MAT = 0.2; // cream mat + dark frame beyond the map edge, total per side
+  const framedW = wallLen * MAP_WALL_FRACTION;
+  const mapW = framedW - 2 * MAT;
   const mapH = mapW * (520 / 960);
-  const frame = 0.07;
-  const cy = 1.92;
+  const framedH = mapH + 2 * MAT;
+  // Centre vertically in the space above the plaque: top margin to the ceiling equals
+  // the gap under the plaque down to the floor.
+  const LABEL_H = 0.4;
+  const LABEL_GAP = 0.14;
+  const below = LABEL_GAP + LABEL_H; // plaque block under the frame
+  const cy = (CEILING + below) / 2;
 
   const canvas = mapTextureCanvas();
   const tex = new THREE.CanvasTexture(canvas);
@@ -2789,7 +2805,7 @@ function placeMapExhibit(
   // Thin dark frame: a slightly larger dark plane behind the map, plus a narrow cream mat.
   const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x2a1e16, side: THREE.DoubleSide }));
   const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7f1e6, side: THREE.DoubleSide }));
-  const backing = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mapW + frame * 2 + 0.16, mapH + frame * 2 + 0.16)), dark);
+  const backing = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(framedW, framedH)), dark);
   backing.position.set(end.x + nx * 0.025, cy, end.z + nz * 0.025);
   backing.rotation.y = yaw;
   scene.add(backing);
@@ -2823,13 +2839,16 @@ function placeMapExhibit(
     trackGeo(new THREE.PlaneGeometry(0.78, 0.4)),
     trackMat(new THREE.MeshBasicMaterial({ map: labelTex, side: THREE.DoubleSide })),
   );
-  label.position.set(end.x + nx * 0.03, cy - mapH / 2 - 0.36, end.z + nz * 0.03);
+  label.position.set(end.x + nx * 0.03, cy - framedH / 2 - LABEL_GAP - LABEL_H / 2, end.z + nz * 0.03);
   label.rotation.y = yaw;
   scene.add(label);
 
   return { x: panel.position.x, z: panel.position.z };
 }
 
+
+/** Framed World Map width as a fraction of the cove left wall's length. */
+const MAP_WALL_FRACTION = 0.75;
 
 /**
  * "Foundations of the Game": a wall-mounted interactive screen on one side wall of the
