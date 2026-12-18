@@ -30,6 +30,8 @@ const WALL_END_S = Math.floor((ROT_S + 0.6) / RING_STEP + 1e-6) * RING_STEP;
 const ROT_R = 8.4;
 const CARD_Y_HALL = 1.7;
 const CARD_Y_ROTUNDA = 1.8;
+/** Distance (m along the wall) either side of the corridor/rotunda corner over which the band's base height eases between the two portrait heights. */
+const BASE_EASE = 3.0;
 /** How far (m, along the wall) the band's end sits inside the empty 2026 plaque's trailing edge. */
 const END_TUCK = 0.06;
 
@@ -151,6 +153,8 @@ function segNormal(rings: number[], k: number): Pt {
 function buildPath(): PathPt[][] {
   const rings = ringList();
   const out: { p: Pt; n: Pt; base: number; s: number }[] = [];
+  /** Index in `out` of the corridor left wall's last ring, where the corner return into the rotunda begins. */
+  let cornerIdx = -1;
 
   // --- Corridor left wall, on the built polyline. ---
   // Ring index range covering START_S .. WALL_END_S.
@@ -200,6 +204,7 @@ function buildPath(): PathPt[][] {
   }
   // exact end at the corridor left wall's last ring (where it meets the rotunda)
   pushAt(WALL_END_S);
+  cornerIdx = out.length - 1;
 
   // --- Rotunda frame ---
   const f = centerPath(ROT_S);
@@ -254,6 +259,20 @@ function buildPath(): PathPt[][] {
       const p = at(th, ROT_R);
       const n = norm({ x: C.x - p.x, z: C.z - p.z });
       out.push({ p, n, base: CARD_Y_ROTUNDA, s: ROT_S + 1 });
+    }
+  }
+
+  // Base height: the corridor portraits hang centred at CARD_Y_HALL and the rotunda portraits at
+  // CARD_Y_ROTUNDA. The base used to step from one to the other linearly across the short corner
+  // return (a steep ramp that read as a jump where the 2000s band meets the 2010s). It now eases
+  // smoothly (zero slope at both ends) over BASE_EASE metres of wall either side of the corner.
+  {
+    const cum: number[] = [0];
+    for (let i = 1; i < out.length; i++) cum.push(cum[i - 1] + Math.hypot(out[i].p.x - out[i - 1].p.x, out[i].p.z - out[i - 1].p.z));
+    const c0 = cum[Math.max(0, cornerIdx)];
+    for (let i = 0; i < out.length; i++) {
+      const t = smoothstep((cum[i] - (c0 - BASE_EASE)) / (2 * BASE_EASE));
+      out[i].base = CARD_Y_HALL + (CARD_Y_ROTUNDA - CARD_Y_HALL) * t;
     }
   }
 
