@@ -1174,7 +1174,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const flip = rx * -ax + rz * -av < 0 ? -1 : 1;
 
     const PW = Math.min(4.56, wallLen - 0.16);
-    const CH = 1280; // taller panel so the longer quote reads comfortably
+    const CH = 1560; // taller panel so the longer quote reads comfortably
     const PH = PW * (CH / 2400);
     const cy = 1.9;
     const c = document.createElement("canvas");
@@ -1203,7 +1203,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
       g.clearRect(0, 0, 2400, CH);
       // Framed action shot on the left (map side)
-      const artH = 760;
+      const artH = 820;
       const artW = img ? (artH * img.naturalWidth) / img.naturalHeight : artH * (945 / 650);
       const ax0 = 30;
       const ay0 = (CH - artH) / 2;
@@ -1250,7 +1250,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
       const lh = size * 1.12;
       const blockH = lh * lines.length + 60 + 70;
-      let y = CH / 2 - blockH / 2 + lh / 2 - 6;
+      let y = CH / 2 - blockH / 2 + lh / 2 - 6 - 110;
       // opening quotation flourish
       for (const l of lines) {
         g.fillText(l, qcx, y);
@@ -1268,6 +1268,24 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       g.font = `500 italic 84px ${SERIF}`;
       g.fillStyle = "#f6ead2";
       g.fillText("\u2014 Mary Earps", qcx, y);
+      // Quiet context caption: why she said it (England Football, 6 October 2022)
+      y += 96;
+      const caption = [
+        "On meeting England\u2019s 1972 pioneers,",
+        "including goalkeeper Sue Whyatt, ahead of",
+        "the 50th anniversary of England Women, 2022",
+      ];
+      let csize = 64;
+      for (;;) {
+        g.font = `600 ${csize}px ${SERIF}`;
+        if (caption.every((l) => g.measureText(l).width <= maxW) || csize < 28) break;
+        csize -= 1;
+      }
+      g.fillStyle = "#f8f0de";
+      for (const l of caption) {
+        g.fillText(l, qcx, y);
+        y += csize * 1.22;
+      }
       g.restore();
       tex.needsUpdate = true;
     };
