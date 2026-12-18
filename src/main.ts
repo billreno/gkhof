@@ -23,7 +23,7 @@ app.innerHTML = `
     <nav>
       <a href="#/hall" data-view="hall">Hall</a>
       <a href="#/cards" data-view="cards">Cards</a>
-      <button type="button" class="fs-btn" data-fullscreen hidden aria-pressed="false" title="Full screen">
+      <button type="button" class="fs-btn" data-fullscreen aria-pressed="false" title="Full screen" aria-label="Full screen">
         <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="fs-label">Full screen</span>
@@ -39,48 +39,162 @@ type FsDoc = Document & {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => void;
 };
-type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+type Orient = ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void };
 
 const fsDoc = document as FsDoc;
 const fsBtn = app.querySelector("[data-fullscreen]") as HTMLButtonElement;
-const fsSupported =
-  (document.fullscreenEnabled || fsDoc.webkitFullscreenEnabled) === true &&
-  (typeof app.requestFullscreen === "function" || typeof (app as FsEl).webkitRequestFullscreen === "function");
-if (fsSupported) fsBtn.hidden = false;
+const root = document.documentElement;
+const isTouch = () =>
+  window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || window.innerWidth < 900;
+const isStandalone = () =>
+  window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 function fsElement(): Element | null {
   return document.fullscreenElement ?? fsDoc.webkitFullscreenElement ?? null;
 }
 
-function syncFs(): void {
-  const on = fsElement() != null;
+let gameOn = false;
+let nativeEntered = false;
+
+/** Nudge layout + the Three.js renderer to the new viewport (several times, as mobile chrome settles). */
+function kickResize(): void {
+  const fire = () => window.dispatchEvent(new Event("resize"));
+  fire();
+  requestAnimationFrame(fire);
+  window.setTimeout(fire, 120);
+  window.setTimeout(fire, 450);
+}
+
+const exitBtn = document.createElement("button");
+exitBtn.type = "button";
+exitBtn.className = "fs-float-exit";
+exitBtn.hidden = true;
+exitBtn.title = "Exit full screen";
+exitBtn.setAttribute("aria-label", "Exit full screen");
+exitBtn.innerHTML =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+  '<span class="fs-float-label">Exit</span>';
+document.body.append(exitBtn);
+
+function applyGame(on: boolean): void {
+  gameOn = on;
+  root.classList.toggle("is-fullscreen-game", on);
+  document.body.classList.toggle("is-fullscreen-game", on);
+  exitBtn.hidden = !on;
   fsBtn.setAttribute("aria-pressed", on ? "true" : "false");
   fsBtn.classList.toggle("is-on", on);
   const label = fsBtn.querySelector(".fs-label");
   if (label) label.textContent = on ? "Exit full screen" : "Full screen";
   fsBtn.title = on ? "Exit full screen" : "Full screen";
-  window.dispatchEvent(new Event("resize"));
+  fsBtn.setAttribute("aria-label", fsBtn.title);
+  if (on && isTouch()) {
+    try {
+      window.scrollTo(0, 1);
+    } catch {
+      /* ignore */
+    }
+  }
+  kickResize();
+}
+
+function lockLandscape(): void {
+  if (!isTouch()) return;
+  try {
+    const p = (screen.orientation as Orient | undefined)?.lock?.("landscape");
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  } catch {
+    /* Orientation lock unsupported (iOS Safari) or refused. */
+  }
+}
+
+function unlockOrientation(): void {
+  try {
+    (screen.orientation as Orient | undefined)?.unlock?.();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Enter game-like full screen: native fullscreen where the browser allows it, plus the
+ *  edge-to-edge immersive layout everywhere (notably iPhone Safari, which blocks it). */
+function enterGame(): void {
+  applyGame(true);
+  const el = root as FsEl;
+  const done = () => {
+    if (fsElement()) {
+      nativeEntered = true;
+      lockLandscape();
+    }
+  };
+  try {
+    if (typeof el.requestFullscreen === "function") {
+      const p = el.requestFullscreen({ navigationUI: "hide" }) as Promise<void> | undefined;
+      if (p && typeof p.then === "function") p.then(done, () => {});
+      else done();
+    } else if (typeof el.webkitRequestFullscreen === "function") {
+      const p = el.webkitRequestFullscreen();
+      if (p && typeof (p as Promise<void>).then === "function") (p as Promise<void>).then(done, () => {});
+      else window.setTimeout(done, 60);
+    }
+  } catch {
+    /* Native full screen refused or blocked (iPhone Safari, iframe without allow="fullscreen");
+       the immersive edge-to-edge mode still applies. */
+  }
+}
+
+function exitGame(): void {
+  if (fsElement()) {
+    try {
+      if (document.exitFullscreen) {
+        const p = document.exitFullscreen() as Promise<void> | undefined;
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } else fsDoc.webkitExitFullscreen?.();
+    } catch {
+      /* ignore */
+    }
+  }
+  nativeEntered = false;
+  unlockOrientation();
+  applyGame(false);
 }
 
 fsBtn.addEventListener("click", () => {
-  if (fsElement()) {
-    if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});
-    else fsDoc.webkitExitFullscreen?.();
-    return;
-  }
-  const el = app as FsEl;
-  try {
-    if (typeof el.requestFullscreen === "function") {
-      void el.requestFullscreen().catch(() => {});
-    } else {
-      el.webkitRequestFullscreen?.();
-    }
-  } catch {
-    /* Full screen refused; the page stays as it is. */
-  }
+  if (gameOn || fsElement()) exitGame();
+  else enterGame();
 });
+exitBtn.addEventListener("click", () => exitGame());
+
+function syncFs(): void {
+  if (fsElement()) {
+    nativeEntered = true;
+    if (!gameOn) applyGame(true);
+    lockLandscape();
+  } else if (nativeEntered) {
+    // User left native full screen (swipe, Back, Esc): leave game mode too.
+    nativeEntered = false;
+    unlockOrientation();
+    if (gameOn) applyGame(false);
+  }
+  kickResize();
+}
 document.addEventListener("fullscreenchange", syncFs);
 document.addEventListener("webkitfullscreenchange", syncFs);
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && gameOn && !fsElement()) exitGame();
+});
+
+// Keep the renderer crisp through rotation and mobile browser-chrome collapse.
+window.addEventListener("orientationchange", () => window.setTimeout(kickResize, 250));
+window.visualViewport?.addEventListener("resize", () => window.dispatchEvent(new Event("resize")));
+
+// Launched from the Home Screen as a web app: chrome-free already, start in game mode.
+if (isStandalone()) {
+  root.classList.add("is-standalone");
+  applyGame(true);
+}
 
 const view = document.querySelector("#view") as HTMLElement;
 let unmount: (() => void) | null = null;
@@ -178,6 +292,7 @@ function mountGlassDoorsGate(): void {
   btn.addEventListener("click", async () => {
     gate.classList.add("is-leaving");
     window.setTimeout(() => gate.remove(), 480);
+    applyGame(true);
     try {
       const el = document.documentElement as FsEl;
       if (typeof el.requestFullscreen === "function") await el.requestFullscreen();
