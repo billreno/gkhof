@@ -527,7 +527,7 @@ export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
   const bg = buildClippedBall(R, ballZ, new THREE.Euler(0.32, -0.28, 0.14), BACK_CLIP_Z);
   const seams = new THREE.Mesh(
     bg.seams,
-    new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.95, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.95 }),
   );
   const hex = new THREE.Mesh(bg.hex, matte(0xf4efe4, 0.82));
   const pent = new THREE.Mesh(bg.pent, matte(0x261e1a, 0.88));
@@ -548,7 +548,7 @@ export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
   const br = buildBurst(holeR, burstBounds);
   const cavity = new THREE.Mesh(
     br.cavity,
-    new THREE.MeshBasicMaterial({ color: 0x1a1410, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x1a1410 }),
   );
   // Match exterior sandstone tone while keeping crisp 3D faceted shading
   const plaster = new THREE.Mesh(br.plaster, matte(wall.wallColor, 0.92));

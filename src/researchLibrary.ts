@@ -507,8 +507,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   for (let i = 0; i < leftChainLocal.length - 1; i++) {
     pushWallSeg(leftChainLocal[i], leftChainLocal[i + 1]);
   }
-  // Back wall (v = depth)
-  pushWallSeg({ u: uBackLeft, v: depth }, { u: width, v: depth });
+  // Back wall (v = depth) is a floor-to-ceiling glass curtain wall overlooking the fields (built in section 7b).
   // Right wall (u = width)
   pushWallSeg({ u: width, v: depth }, { u: width, v: 0 });
 
@@ -535,8 +534,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const copMat = trackMat(new THREE.MeshBasicMaterial({ color: EXT_COPING, side: THREE.DoubleSide }));
 
     const eBackW = width - uBackLeft + 0.4;
-    const eBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(eBackW, CEILING + 0.56, 0.24)), extMat);
-    placeLocal(eBack, (uBackLeft + width) / 2, (CEILING + 0.56) / 2, depth + 0.14);
+    // Upper parapet band only above the ceiling plane, leaving y = 0..CEILING completely open for the glass curtain wall
+    const eBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(eBackW, 0.56, 0.24)), extMat);
+    placeLocal(eBack, (uBackLeft + width) / 2, CEILING + 0.28, depth + 0.14);
     eBack.raycast = () => {};
 
     const eRight = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, CEILING + 0.56, depth + 0.4)), extMat);
@@ -695,15 +695,18 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle((DOOR_U1 + width) / 2, 0, (width - DOOR_U1) / 2 - 0.06, 0.09, 0, false);
   }
 
-  // ---- 5. STATION 1: Shelves of Yearbooks (Right Wall, u = width - 0.28, v = 2.0 .. 7.6) ----
+  // ---- 5. STATION 1: Shelves of Yearbooks (Full width of the u = width wall, clear of entrance door & back glass mullion) ----
   const SHELVES_U = width - 0.26;
-  const SHELVES_V = 4.8;
+  const shelfV0 = 0.24; // clean clearance behind the open right sliding glass door leaf & rail
+  const shelfV1 = depth - 0.16; // clean architectural corner clearance before the back glass curtain wall post
+  const SHELVES_V = (shelfV0 + shelfV1) / 2;
   {
     const shelfGroup = new THREE.Group();
-    const totalW = 5.4;
+    const totalW = Math.max(5.4, shelfV1 - shelfV0);
     const totalH = 2.66;
     const shelfD = 0.44;
-    const bays = 3;
+    const bays = 5;
+    const centerBay = Math.floor(bays / 2);
     const bayW = totalW / bays;
 
     // Back panel
@@ -752,7 +755,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       for (let si = 0; si < shelfYs.length; si++) {
         const sy = shelfYs[si] + 0.016;
         const maxH = (si < shelfYs.length - 1 ? shelfYs[si + 1] - shelfYs[si] : totalH - shelfYs[si]) - 0.06;
-        if (b === 1 && si === 2) {
+        if (b === centerBay && si === 2) {
           // Center showcase niche: angled walnut book cradle + open hardcover College Yearbook!
           const cradle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.04, 0.34)), walnutDarkMat);
           cradle.position.set((bx0 + bx1) / 2, sy + 0.08, 0.02);
@@ -796,13 +799,18 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
     }
 
-    // Refined bronze gallery plaque mounted above the center bookcase bay
+    // Refined bronze gallery plaque centered above the full-width bookcase
+    const plaqueW = 1.82;
+    const plaqueH = 0.34;
     const plaqueTex = makeSignTexture("College Yearbooks", "Click shelves to open the yearbook", garbage, "plaque");
+    const plaqueBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plaqueW + 0.04, plaqueH + 0.04, 0.028)), bronzeMat);
+    plaqueBack.position.set(0, totalH + 0.32, -shelfD / 2 + 0.036);
+    shelfGroup.add(plaqueBack);
     const plaque = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(1.38, 0.26)),
+      trackGeo(new THREE.PlaneGeometry(plaqueW, plaqueH)),
       trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })),
     );
-    plaque.position.set(0, totalH + 0.26, -shelfD / 2 + 0.05);
+    plaque.position.set(0, totalH + 0.32, -shelfD / 2 + 0.052);
     shelfGroup.add(plaque);
 
     shelfGroup.traverse((o) => { o.raycast = () => {}; });
@@ -1084,23 +1092,71 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle(c.u, c.v, ISL_DEP / 2 + 0.04, ISL_LEN / 2 + 0.04, 0, true);
   });
 
-  // ---- 7b. Back wall: quiet architectural framing (walnut pilasters + slim bronze rail) ----
+  // ---- 7b. Back wall (v = depth): floor-to-ceiling glass curtain wall overlooking the outdoor fields ----
   {
     const bu0 = uBackLeft;
     const bu1 = width;
     const span = bu1 - bu0;
-    const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span - 0.1, 0.035, 0.03)), bronzeMat);
-    placeLocal(rail, (bu0 + bu1) / 2, 2.62, depth - 0.02);
-    rail.raycast = () => {};
-    const dado = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span - 0.1, 0.05, 0.035)), walnutMat);
-    placeLocal(dado, (bu0 + bu1) / 2, 0.98, depth - 0.022);
-    dado.raycast = () => {};
-    const nP = 5;
-    for (let i = 0; i <= nP; i++) {
-      const pu = bu0 + 0.25 + ((span - 0.5) * i) / nP;
-      const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, CEILING - 0.2, 0.035)), walnutMat);
-      placeLocal(pil, pu, (CEILING - 0.2) / 2 + 0.05, depth - 0.022);
-      pil.raycast = () => {};
+    const midU = (bu0 + bu1) / 2;
+    const curtainMetal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
+
+    // Subtle low-iron architectural glass with soft diagonal sheen (matches hall.ts placeGlassWall)
+    const nBays = Math.max(4, Math.round(span / 1.9));
+    const curtainGlassTex = makeCanvasTexture(
+      256,
+      256,
+      (g, w, h) => {
+        g.fillStyle = "#cfe0e4";
+        g.fillRect(0, 0, w, h);
+        const streak = g.createLinearGradient(0, h, w, 0);
+        streak.addColorStop(0.0, "rgba(255,255,255,0)");
+        streak.addColorStop(0.38, "rgba(255,255,255,0)");
+        streak.addColorStop(0.47, "rgba(255,255,255,0.42)");
+        streak.addColorStop(0.53, "rgba(255,255,255,0.12)");
+        streak.addColorStop(0.62, "rgba(255,255,255,0)");
+        streak.addColorStop(1.0, "rgba(255,255,255,0)");
+        g.fillStyle = streak;
+        g.fillRect(0, 0, w, h);
+      },
+      garbage,
+    );
+    curtainGlassTex.wrapS = THREE.RepeatWrapping;
+    curtainGlassTex.repeat.set(nBays, 1);
+
+    const curtainGlassMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: curtainGlassTex,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+
+    const pane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(span - 0.04, CEILING - 0.06)), curtainGlassMat);
+    pane.renderOrder = 2;
+    pane.raycast = () => {};
+    placeLocal(pane, midU, CEILING / 2, depth);
+
+    // Dark-bronze / charcoal head & sill rails meeting ceiling and floor cleanly
+    const headRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span + 0.04, 0.075, 0.09)), curtainMetal);
+    headRail.raycast = () => {};
+    placeLocal(headRail, midU, CEILING - 0.0375, depth);
+
+    const sillRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span + 0.04, 0.065, 0.09)), curtainMetal);
+    sillRail.raycast = () => {};
+    placeLocal(sillRail, midU, 0.0325, depth);
+
+    // Vertical mullions (~1.9 m rhythm) plus end closing posts at both side walls
+    for (let i = 0; i <= nBays; i++) {
+      const isEnd = i === 0 || i === nBays;
+      const mu = i === 0 ? bu0 + 0.035 : i === nBays ? bu1 - 0.035 : bu0 + (span * i) / nBays;
+      const mull = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(isEnd ? 0.07 : 0.06, CEILING, isEnd ? 0.095 : 0.085)),
+        curtainMetal,
+      );
+      mull.raycast = () => {};
+      placeLocal(mull, mu, CEILING / 2, depth);
     }
   }
 
