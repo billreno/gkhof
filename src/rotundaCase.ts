@@ -246,7 +246,7 @@ export function showRotundaCaseModal(host: HTMLElement): void {
     el.className = "rotunda-modal";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
-    el.setAttribute("aria-label", "Rotunda Curiosities");
+    el.setAttribute("aria-label", "From the Vault");
     const card = document.createElement("div");
     card.className = "rotunda-modal-card";
     const close = document.createElement("button");
@@ -254,14 +254,8 @@ export function showRotundaCaseModal(host: HTMLElement): void {
     close.className = "rotunda-modal-close";
     close.setAttribute("aria-label", "Close");
     close.textContent = "\u00d7";
-    const kicker = document.createElement("p");
-    kicker.className = "rotunda-modal-kicker";
-    kicker.textContent = "Rotunda Vitrine \u00b7 Curiosities, Not Artifacts";
     const h2 = document.createElement("h2");
-    h2.textContent = "The Curiosities Case";
-    const sub = document.createElement("p");
-    sub.className = "rotunda-modal-sub";
-    sub.textContent = "Seven small, slightly odd keepsakes from the history of women's goalkeeping.";
+    h2.textContent = "From the Vault";
     const ol = document.createElement("ol");
     for (const c of ROTUNDA_CURIOSITIES) {
       const li = document.createElement("li");
@@ -276,7 +270,7 @@ export function showRotundaCaseModal(host: HTMLElement): void {
       li.append(n, txt);
       ol.append(li);
     }
-    card.append(close, kicker, h2, sub, ol);
+    card.append(close, h2, ol);
     el.append(card);
     host.append(el);
     const node = el;
@@ -775,38 +769,5 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
   // visitorKeepOut: the walking museum visitors (visitors.ts) steer around this footprint too.
   d.obstacles.push({ x: C.x, z: C.z, hx: W / 2 + 0.08, hz: D / 2 + 0.08, yaw, visitorKeepOut: true });
 
-  // Click target: invisible volume around the whole vitrine.
-  const hit = new THREE.Mesh(
-    new THREE.BoxGeometry(W + 0.04, DECK + GH + 0.05, D + 0.04),
-    new THREE.MeshBasicMaterial({ visible: false }),
-  );
-  hit.position.set(C.x, (DECK + GH + 0.05) / 2, C.z);
-  hit.rotation.y = yaw;
-  hit.userData.rotundaCase = true;
-  scene.add(hit);
-  d.pickables.push(hit);
-
-  // Click handling without touching hall.ts's click router: a capture-phase
-  // listener on the hall root raycasts the case before the hall's own handler.
-  let ray: THREE.Raycaster | null = null;
-  const ptr = new THREE.Vector2();
-  let down: { x: number; y: number; id: number } | null = null;
-  d.root.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId }; }, true);
-  d.root.addEventListener("pointerup", (e) => {
-    if (!down || down.id !== e.pointerId) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    down = null;
-    if (moved > 4) return;
-    if ((e.target as HTMLElement | null)?.closest?.("button, a, input, .overlay, .modal")) return;
-    const canvas = d.root.querySelector("canvas");
-    const camera = d.camera;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const locked = document.pointerLockElement === canvas;
-    if (locked) ptr.set(0, 0);
-    else ptr.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-    ray ??= new THREE.Raycaster();
-    ray.setFromCamera(ptr, camera);
-    if (ray.intersectObject(hit, false).length) showRotundaCaseModal(d.root);
-  }, true);
+  // Display-only: the case is not clickable and opens no info pop-up.
 }
