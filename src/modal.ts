@@ -26,9 +26,12 @@ export function makeModal(parent: HTMLElement, id: string, title: string, sub: s
   const h2 = document.createElement("h2");
   h2.id = id + "-title";
   h2.textContent = title;
-  const p = document.createElement("p");
-  p.textContent = sub;
-  h.append(h2, p);
+  h.append(h2);
+  if (sub) {
+    const p = document.createElement("p");
+    p.textContent = sub;
+    h.append(p);
+  }
   const close = document.createElement("button");
   close.type = "button";
   close.className = "close";

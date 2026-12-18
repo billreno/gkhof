@@ -1,13 +1,15 @@
 // "Today's Stars": opened from the Research Library computer workstations, where
-// visitors browse all 12 active goalkeepers with upgraded editorial action shots.
+// visitors browse all 12 active goalkeepers with live looping highlight clips.
 import raw from "./data/future_hof.json";
 import { makeModal, type Modal } from "./modal";
+import { drawStarClip } from "./starClips";
 
 export type Star = {
   order: number;
   name: string;
   country: string;
   code: string;
+  club: string;
   birthYear: number;
   seniorSpan: string;
   status: string;
@@ -35,6 +37,7 @@ export function starArtUrl(name: string): string {
 let modal: Modal | null = null;
 let pick: (i: number) => void = () => {};
 let currentIndex = 0;
+let startAnim: () => void = () => {};
 
 export function isStarsOpen(): boolean {
   return modal?.isOpen() ?? false;
@@ -44,6 +47,7 @@ export function openStars(index = 0): void {
   if (!modal) return;
   pick(index);
   modal.open();
+  startAnim();
 }
 
 export function mountStarsOverlay(parent: HTMLElement): void {
@@ -51,7 +55,7 @@ export function mountStarsOverlay(parent: HTMLElement): void {
     parent,
     "stars",
     "Today's Stars",
-    "Active goalkeepers of today whose careers could one day earn a place in the Hall.",
+    "",
     "stars-overlay",
   );
 
@@ -84,7 +88,7 @@ export function mountStarsOverlay(parent: HTMLElement): void {
     nameEl.textContent = s.name;
     const codeEl = document.createElement("span");
     codeEl.className = "stars-code";
-    codeEl.textContent = s.country;
+    codeEl.textContent = `${s.country} · ${s.club}`;
     meta.append(nameEl, codeEl);
 
     b.append(thumb, meta);
@@ -99,10 +103,92 @@ export function mountStarsOverlay(parent: HTMLElement): void {
   nextPrompt.textContent = "Who's next?";
   list.append(nextPrompt);
 
+  // Persistent canvas + card DOM for silky 60fps looping clip playback
+  const stage = document.createElement("div");
+  stage.className = "stars-stage";
+
+  const frame = document.createElement("figure");
+  frame.className = "stars-art-frame";
+  const canvas = document.createElement("canvas");
+  canvas.className = "stars-art-canvas";
+  canvas.width = 480;
+  canvas.height = 640;
+  canvas.setAttribute("role", "img");
+  frame.append(canvas);
+
+  const copy = document.createElement("div");
+  copy.className = "stars-copy";
+
+  const h = document.createElement("h3");
+
+  const dl = document.createElement("dl");
+  dl.className = "stars-facts";
+  const makeFact = (label: string) => {
+    const d = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    d.append(dt, dd);
+    dl.append(d);
+    return dd;
+  };
+  const natVal = makeFact("Nationality");
+  const clubVal = makeFact("Club");
+
+  const nav = document.createElement("div");
+  nav.className = "stars-nav";
+  const prev = document.createElement("button");
+  prev.type = "button";
+  prev.className = "btn";
+  prev.textContent = "← Previous";
+  prev.addEventListener("click", () => pick(currentIndex - 1));
+
+  const count = document.createElement("span");
+
+  const nx = document.createElement("button");
+  nx.type = "button";
+  nx.className = "btn";
+  nx.textContent = "Next →";
+  nx.addEventListener("click", () => pick(currentIndex + 1));
+
+  nav.append(prev, count, nx);
+  copy.append(h, dl, nav);
+  stage.append(frame, copy);
+  detail.append(stage);
+
+  const ctx = canvas.getContext("2d");
+  let activeSlug = starSlug(STARS[0].name);
+  let clipStartMs = performance.now();
+  let rafId = 0;
+
+  const renderFrame = (now: number) => {
+    if (!ctx) return;
+    const tSec = (now - clipStartMs) / 1000;
+    drawStarClip(ctx, activeSlug, tSec, 0, 0, canvas.width, canvas.height);
+  };
+
+  const loop = (now: number) => {
+    if (!isStarsOpen()) {
+      rafId = 0;
+      return;
+    }
+    renderFrame(now);
+    rafId = requestAnimationFrame(loop);
+  };
+
+  startAnim = () => {
+    clipStartMs = performance.now();
+    renderFrame(clipStartMs);
+    if (!rafId) rafId = requestAnimationFrame(loop);
+  };
+
   pick = (i: number) => {
     const idx = ((i % STARS.length) + STARS.length) % STARS.length;
     currentIndex = idx;
     const s = STARS[idx];
+    activeSlug = starSlug(s.name);
+    clipStartMs = performance.now();
+
     buttons.forEach((b, j) => {
       b.classList.toggle("is-active", j === idx);
       if (j === idx) b.setAttribute("aria-current", "true");
@@ -110,73 +196,13 @@ export function mountStarsOverlay(parent: HTMLElement): void {
     });
     buttons[idx]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 
-    detail.textContent = "";
-
-    const stage = document.createElement("div");
-    stage.className = "stars-stage";
-
-    const frame = document.createElement("figure");
-    frame.className = "stars-art-frame";
-    const img = document.createElement("img");
-    img.className = "stars-art-img";
-    img.src = starArtUrl(s.name);
-    img.alt = `Action illustration of ${s.name} (${s.country})`;
-    frame.append(img);
-
-    const copy = document.createElement("div");
-    copy.className = "stars-copy";
-
-    const kick = document.createElement("p");
-    kick.className = "foundations-years";
-    kick.textContent = `${s.country} · ${s.status === "retired" ? "Retired" : "Active"}`;
-
-    const h = document.createElement("h3");
+    canvas.setAttribute("aria-label", `Animated goalkeeper action clip of ${s.name} (${s.country}, ${s.club})`);
     h.textContent = s.name;
-
-    const head = document.createElement("p");
-    head.className = "stars-headline";
-    head.textContent = s.headline;
-
-    const dl = document.createElement("dl");
-    dl.className = "stars-facts";
-    const fact = (k: string, v: string) => {
-      const d = document.createElement("div");
-      const dt = document.createElement("dt");
-      dt.textContent = k;
-      const dd = document.createElement("dd");
-      dd.textContent = v;
-      d.append(dt, dd);
-      dl.append(d);
-    };
-    fact("Country", s.country);
-    fact("Born", String(s.birthYear));
-    fact("Senior career", s.seniorSpan);
-
-    const bio = document.createElement("p");
-    bio.className = "stars-bio";
-    bio.textContent = s.bio;
-
-    const nav = document.createElement("div");
-    nav.className = "stars-nav";
-    const prev = document.createElement("button");
-    prev.type = "button";
-    prev.className = "btn";
-    prev.textContent = "← Previous";
-    prev.addEventListener("click", () => pick(idx - 1));
-
-    const count = document.createElement("span");
+    natVal.textContent = s.country;
+    clubVal.textContent = s.club;
     count.textContent = `${idx + 1} of ${STARS.length}`;
-
-    const nx = document.createElement("button");
-    nx.type = "button";
-    nx.className = "btn";
-    nx.textContent = "Next →";
-    nx.addEventListener("click", () => pick(idx + 1));
-
-    nav.append(prev, count, nx);
-    copy.append(kick, h, head, dl, bio, nav);
-    stage.append(frame, copy);
-    detail.append(stage);
+    renderFrame(clipStartMs);
+    if (isStarsOpen() && !rafId) rafId = requestAnimationFrame(loop);
   };
 
   window.addEventListener("keydown", (e) => {

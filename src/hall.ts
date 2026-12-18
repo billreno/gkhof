@@ -976,6 +976,7 @@ async function boot(
     updateXZoom(dt);
     outsideUpdate(now / 1000);
     visitors.update(now / 1000, dt);
+    library.update(now / 1000, camera.position.x, camera.position.z);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };

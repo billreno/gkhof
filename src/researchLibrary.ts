@@ -5,6 +5,7 @@
 //   2. Archival Filing Cabinets    -> International Matches / Records
 //   3. Computer Workstations       -> Today's Stars interactive action-shot viewer
 import * as THREE from "three";
+import { drawStarClip } from "./starClips";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -49,6 +50,8 @@ export interface ResearchLibraryResult {
   frame: { origin: Pt; ux: number; uz: number; vx: number; vz: number; width: number; depth: number };
   /** Outer face of the back exterior sandstone wall (visible through the curved hall glass windows). */
   exteriorWall: { center: Pt; width: number; height: number; normal: Pt; yaw: number; wallColor: number };
+  /** Ticks live animated Today's Stars clips on the workstation monitors when nearby. */
+  update: (tSec: number, camX: number, camZ: number) => void;
 }
 
 export interface ResearchLibraryDeps {
@@ -185,18 +188,23 @@ function makeSignTexture(
   );
 }
 
+interface AnimatedMonitorScreen {
+  tex: THREE.CanvasTexture;
+  update: (tSec: number) => void;
+}
+
 function makeMonitorScreenTexture(
   featuredIndex: number,
   garbage: { maps: Set<THREE.Texture> },
-): THREE.CanvasTexture {
+): AnimatedMonitorScreen {
   const BASE_URL = import.meta.env.BASE_URL;
   const slugs = [
-    ["kailen-sheridan", "KAILEN SHERIDAN", "CANADA"],
-    ["ann-katrin-berger", "ANN-KATRIN BERGER", "GERMANY"],
-    ["hannah-hampton", "HANNAH HAMPTON", "ENGLAND"],
-    ["christiane-endler", "CHRISTIANE ENDLER", "CHILE"],
-    ["cata-coll", "CATA COLL", "SPAIN"],
-    ["ayaka-yamashita", "AYAKA YAMASHITA", "JAPAN"],
+    ["kailen-sheridan", "KAILEN SHERIDAN", "CANADA · NC COURAGE"],
+    ["ann-katrin-berger", "ANN-KATRIN BERGER", "GERMANY · GOTHAM FC"],
+    ["hannah-hampton", "HANNAH HAMPTON", "ENGLAND · CHELSEA"],
+    ["christiane-endler", "CHRISTIANE ENDLER", "CHILE · OLYMPIQUE LYONNAIS"],
+    ["cata-coll", "CATA COLL", "SPAIN · FC BARCELONA"],
+    ["ayaka-yamashita", "AYAKA YAMASHITA", "JAPAN · MANCHESTER CITY"],
   ];
 
   const c = document.createElement("canvas");
@@ -209,8 +217,11 @@ function makeMonitorScreenTexture(
   garbage.maps.add(tex);
 
   const loaded: (HTMLImageElement | null)[] = slugs.map(() => null);
+  const feat = slugs[featuredIndex % slugs.length];
+  const fx = 34, fy = 118, fw = 320, fh = 426;
+  const phaseOffset = featuredIndex * 0.95;
 
-  const paint = () => {
+  const paintStaticChrome = () => {
     // Warm museum terminal interface
     g.fillStyle = "#f7f1e6";
     g.fillRect(0, 0, 1024, 640);
@@ -225,36 +236,27 @@ function makeMonitorScreenTexture(
     g.textAlign = "left";
     g.textBaseline = "middle";
     g.font = '600 44px "Barlow Condensed", Teko, sans-serif';
-    g.fillText("TODAY'S STARS  ·  ACTIVE GOALKEEPERS", 34, 46);
+    g.fillText("TODAY'S STARS", 34, 46);
 
     g.fillStyle = "#d9c5a5";
     g.textAlign = "right";
     g.font = '500 24px "Barlow Condensed", sans-serif';
     g.fillText("CLICK TO BROWSE ALL 12 KEEPERS", 990, 46);
 
-    // Featured keeper card on left
-    const feat = slugs[featuredIndex % slugs.length];
-    const fx = 34, fy = 118, fw = 320, fh = 426;
+    // Featured keeper frame border
     g.fillStyle = "#2a1e16";
     g.fillRect(fx - 6, fy - 6, fw + 12, fh + 12);
-    g.fillStyle = "#efe5d3";
-    g.fillRect(fx, fy, fw, fh);
-    const featImg = loaded[featuredIndex % slugs.length];
-    if (featImg) {
-      g.drawImage(featImg, fx, fy, fw, fh);
-    }
 
     // Featured caption bar
     g.fillStyle = "#231912";
     g.fillRect(fx - 6, fy + fh + 14, fw + 12, 54);
     g.fillStyle = "#f7f1e6";
     g.textAlign = "left";
-    g.font = '600 30px "Barlow Condensed", Teko, sans-serif';
-    g.fillText(feat[1], fx + 10, fy + fh + 42);
+    g.font = '600 26px "Barlow Condensed", Teko, sans-serif';
+    g.fillText(feat[1], fx + 10, fy + fh + 32);
     g.fillStyle = "#e8902f";
-    g.textAlign = "right";
-    g.font = '600 22px "Barlow Condensed", sans-serif';
-    g.fillText(feat[2], fx + fw - 8, fy + fh + 42);
+    g.font = '600 17px "Barlow Condensed", sans-serif';
+    g.fillText(feat[2], fx + 10, fy + fh + 54);
 
     // 3x2 gallery grid on right
     const gx0 = 392, gy0 = 118, cw = 186, ch = 228, gapX = 18, gapY = 20;
@@ -277,22 +279,27 @@ function makeMonitorScreenTexture(
       g.font = '600 20px "Barlow Condensed", Teko, sans-serif';
       g.fillText(slugs[i][1].split(" ").slice(-1)[0], x + cw / 2, y + ch - 16);
     }
+  };
 
+  const paintFeatured = (tSec: number) => {
+    drawStarClip(g, feat[0], tSec + phaseOffset, fx, fy, fw, fh);
     tex.needsUpdate = true;
   };
 
-  paint();
+  paintStaticChrome();
+  paintFeatured(0);
   slugs.forEach(([slug], idx) => {
     const im = new Image();
     im.crossOrigin = "anonymous";
     im.onload = () => {
       loaded[idx] = im;
-      paint();
+      paintStaticChrome();
+      paintFeatured(0);
     };
     im.src = `${BASE_URL}art/stars/${slug}.jpg`;
   });
 
-  return tex;
+  return { tex, update: paintFeatured };
 }
 
 export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibraryResult {
@@ -301,6 +308,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   const group = new THREE.Group();
   group.name = "research-library";
   scene.add(group);
+  const monitorScreens: AnimatedMonitorScreen[] = [];
 
   // ---- 1. Coordinate system along the cove's right wall (R0 -> R1) ----
   const R0: Pt = { x: coveRings[1].right.x, z: coveRings[1].right.z };
@@ -887,10 +895,11 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       bezel.position.set(0, 0.35, 0);
       mon.add(bezel);
 
-      const scrTex = makeMonitorScreenTexture(idx, garbage);
+      const scrAnim = makeMonitorScreenTexture(idx, garbage);
+      monitorScreens.push(scrAnim);
       const scr = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(sw, sh)),
-        trackMat(new THREE.MeshBasicMaterial({ map: scrTex })),
+        trackMat(new THREE.MeshBasicMaterial({ map: scrAnim.tex })),
       );
       scr.position.set(0, 0.35, 0.015);
       mon.add(scr);
@@ -1262,13 +1271,23 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     return true;
   };
 
+  const computerSpot = toWorld(COMP_U + DESK_D / 2 + 1.3, COMP_V);
+  let lastMonPaint = -1;
+  const update = (tSec: number, camX: number, camZ: number) => {
+    const dist = Math.hypot(computerSpot.x - camX, computerSpot.z - camZ);
+    if (dist > 18) return;
+    if (lastMonPaint >= 0 && tSec - lastMonPaint < 1 / 24) return;
+    lastMonPaint = tSec;
+    for (const scr of monitorScreens) scr.update(tSec);
+  };
+
   return {
     walkable,
     spots: {
       entrance: toWorld((DOOR_U0 + DOOR_U1) / 2, 0),
       shelves: toWorld(SHELVES_U - 0.35, SHELVES_V),
       cabinets: toWorld(3.8, 5.0),
-      computers: toWorld(COMP_U + DESK_D / 2 + 1.3, COMP_V),
+      computers: computerSpot,
     },
     toWorld,
     frame: { origin: R0, ux, uz, vx, vz, width, depth },
@@ -1280,5 +1299,6 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       yaw: roomYaw,
       wallColor: EXT_WALL,
     },
+    update,
   };
 }

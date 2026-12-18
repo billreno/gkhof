@@ -970,14 +970,14 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
   font-family: Teko, sans-serif; font-size: 22px; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .stars-detail { overflow: auto; padding-right: 6px; }
-.stars-stage { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; gap: 26px; align-items: start; }
+.stars-stage { display: grid; grid-template-columns: minmax(270px, 390px) 1fr; gap: 32px; align-items: center; }
 .stars-art-frame {
   margin: 0; padding: 10px; background: #f7f1e6;
   border: 3px solid #2a1e16; box-shadow: 0 10px 26px rgba(42, 30, 22, 0.16);
 }
-.stars-art-img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+.stars-art-img, .stars-art-canvas { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
 .stars-copy { min-width: 0; }
-.stars-detail h3 { font-family: Teko, sans-serif; font-weight: 600; font-size: 50px; letter-spacing: 0.02em; text-transform: uppercase; margin: 0; line-height: 0.95; }
+.stars-detail h3 { font-family: Teko, sans-serif; font-weight: 600; font-size: 58px; letter-spacing: 0.02em; text-transform: uppercase; margin: 0 0 18px; line-height: 0.95; }
 .stars-headline { margin: 6px 0 14px; font-weight: 600; font-size: 16px; }
 .stars-facts { display: flex; flex-wrap: wrap; gap: 24px; margin: 0 0 14px; padding: 10px 0; border-top: 1px solid #e2d3bc; border-bottom: 1px solid #e2d3bc; }
 .stars-facts dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
