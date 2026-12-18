@@ -315,13 +315,29 @@ async function boot(
   hall.append(bubble);
   const bubblePos = new THREE.Vector3();
   let hostPinned = false;
-  /** Okay, the x button, Enter or Esc closes the welcome for good, until the visitor clicks the host again. */
+  /** Okay, the x button, Enter or Esc closes the welcome. */
   let hostDismissed = false;
+  /**
+   * The welcome bubble never opens by itself: the visitor starts the conversation by pressing
+   * Enter (or tapping the prompt pill) while the host prompt is showing. It closes again on
+   * Okay / x / Enter / Esc, or when the visitor walks away from the desk.
+   */
+  let hostTalking = false;
+  /** True while the "Press Enter to speak with the host" prompt is on screen. */
+  let hostPromptOn = false;
+  const startHostTalk = () => {
+    hostTalking = true;
+    hostDismissed = false;
+    hostPromptOn = false;
+    prompt.classList.remove("is-host-talk");
+    prompt.textContent = "";
+  };
   /** Brief thank-you bubble after signing the guest book (performance.now() deadline). */
   let thanksUntil = 0;
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
   const dismissBubble = () => {
     hostDismissed = true;
+    hostTalking = false;
     hostPinned = false;
     thanksUntil = 0;
     bubble.hidden = true;
@@ -343,6 +359,7 @@ async function boot(
     bubble.classList.add("is-thanks");
     bubble.innerHTML = `<button type="button" class="host-x" data-ok aria-label="Close the welcome message" title="Close (Esc)">&times;</button><p>Thank you${first ? ", " + escapeHtml(first) : ""}! Your note is in the guest book. It will appear once our staff has read it. Enjoy the hall!</p><div class="host-actions"><button type="button" class="btn" data-ok>Okay</button></div>`;
     hostDismissed = false;
+    hostTalking = true;
     hostPinned = true;
     thanksUntil = performance.now() + 6500;
   };
@@ -398,10 +415,19 @@ async function boot(
     "keydown",
     (event) => {
       if ((event.key !== "Enter" && event.key !== "Escape") || event.repeat) return;
-      if (bubble.hidden || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      dismissBubble();
+      if (isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+      if (!bubble.hidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        dismissBubble();
+        return;
+      }
+      // Enter while the host prompt is showing starts the conversation.
+      if (event.key === "Enter" && hostPromptOn) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        startHostTalk();
+      }
     },
     { signal: ac.signal, capture: true },
   );
@@ -614,6 +640,17 @@ async function boot(
     canvas.style.cursor = "";
     openHostDialog({ actions: hostActions() });
   };
+  // Touch screens have no Enter key: tapping the "Tap to speak with the host" prompt pill
+  // starts the conversation (on desktop, clicking the pill does the same as pressing Enter).
+  prompt.addEventListener(
+    "click",
+    (event) => {
+      if (!hostPromptOn || isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+      event.stopPropagation();
+      startHostTalk();
+    },
+    opt,
+  );
   const hostHover = createHostHoverHint();
   const hoverRay = new THREE.Raycaster();
   const hoverPt = new THREE.Vector2();
@@ -779,12 +816,13 @@ async function boot(
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const hostD = Math.hypot(host.x - camera.position.x, host.z - camera.position.z);
-    // Once dismissed, the welcome stays closed (no auto-reopen); clicking the host shows it again.
     if (hostD > 6.5) hostPinned = false;
     const hostNear = hostD < 5.6;
+    // Walking away from the desk ends the conversation; coming back asks for Enter again.
+    if (!hostNear && !hostPinned) hostTalking = false;
     host.update(now / 1000, hostNear || hostPinned, dt);
     if (thanksUntil && now > thanksUntil && !exhibitOpen()) dismissBubble();
-    const showBubble = (hostNear || hostPinned) && !hostDismissed && !isOverlayOpen() && !exhibitOpen() && list.hidden;
+    const showBubble = hostTalking && (hostNear || hostPinned) && !hostDismissed && !isOverlayOpen() && !exhibitOpen() && list.hidden;
     if (showBubble) {
       bubblePos.set(host.x, 2.05, host.z).project(camera);
       const inFront = bubblePos.z < 1 && Math.abs(bubblePos.x) < 1.3;
@@ -808,7 +846,17 @@ async function boot(
     else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) prompt.textContent = "College Yearbook Shelves";
     else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets)) prompt.textContent = "International Match Archives";
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers)) prompt.textContent = "Today's Stars Computers";
+    else if (
+      !blocked &&
+      !hostTalking &&
+      bubble.hidden &&
+      hostD < HOST_TALK_RANGE &&
+      facing(camera, host, HOST_TALK_DOT)
+    )
+      prompt.textContent = coarse ? "Tap to speak with the host" : "Press Enter to speak with the host";
     else prompt.textContent = "";
+    hostPromptOn = !blocked && list.hidden && prompt.textContent.endsWith("speak with the host");
+    prompt.classList.toggle("is-host-talk", hostPromptOn);
     if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
       hoverPt.set(0, 0);
       hoverRay.setFromCamera(hoverPt, camera);
@@ -3270,6 +3318,11 @@ function facing(camera: THREE.Camera, p: Pt, minDot = 0.45): boolean {
   if (fl < 1e-4 || dl < 1e-4) return true;
   return (_fwd.x * dx + _fwd.z * dz) / (fl * dl) > minDot;
 }
+
+/** Host prompt: show "Press Enter to speak with the host" within this range while looking toward the desk. */
+const HOST_TALK_RANGE = 5.6;
+/** Camera forward vs. direction to the host: >= 0.45 is within ~63 degrees of the centre of view. */
+const HOST_TALK_DOT = 0.45;
 
 /** Name prompt for portraits: max distance (unchanged), and how directly the visitor must look. */
 const PORTRAIT_PROMPT_RANGE = 3.1;
