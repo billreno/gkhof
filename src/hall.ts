@@ -314,6 +314,79 @@ async function boot(
   });
   pickables.push(host.hit);
 
+  // ---- Solid-wall occlusion for exhibit picking ----
+  // Exhibits must not be clickable / hoverable / promptable through solid opaque walls
+  // (hall walls, Research Library walls, Museum Shop walls, partitions). Transparent glass
+  // panes (library glass entrance, curved hall glass) stay see-through and click-through.
+  const occluders: THREE.Mesh[] = [];
+  const pickSet = new Set<THREE.Object3D>(pickables);
+  {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const size = new THREE.Vector3();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+      if (pickSet.has(m)) return;
+      for (let a: THREE.Object3D | null = m; a; a = a.parent) if (!a.visible) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (!mats.length || mats.some((mm) => !mm || mm.visible === false)) return;
+      // Glass / translucent surfaces do not block.
+      if (mats.some((mm) => mm.transparent && mm.opacity < 0.9)) return;
+      const t = m.geometry.type;
+      if (t === "SphereGeometry" || t === "CylinderGeometry") return; // trees, columns, sky dome
+      let anc: THREE.Object3D | null = m;
+      while (anc) {
+        if (anc.name === "scenic-landscape" || anc.name === "exteriorRoof" || anc.name === "visitors") return;
+        anc = anc.parent;
+      }
+      box.setFromObject(m);
+      box.getSize(size);
+      if (size.y < 2.0) return; // furniture, counters, desks
+      const span = Math.max(size.x, size.z);
+      if (span < 2.2 || span > 90) return; // small props / distant scenery
+      // Flat horizontal slabs (floors, ceilings, roof decks) are not walls.
+      if (size.y < 0.3) return;
+      occluders.push(m);
+    });
+  }
+  const occRay = new THREE.Raycaster();
+  const promptPt = new THREE.Vector3();
+  const occHits: THREE.Intersection[] = [];
+  /** Distance from the ray origin to the nearest solid wall along the ray (Infinity if none). */
+  const nearestOccluder = (ray: THREE.Raycaster): number => {
+    occRay.ray.copy(ray.ray);
+    occRay.near = ray.near;
+    occRay.far = ray.far;
+    let best = Infinity;
+    for (const m of occluders) {
+      occHits.length = 0;
+      // Many wall meshes disable their own raycast; use the standard mesh test directly.
+      THREE.Mesh.prototype.raycast.call(m, occRay, occHits);
+      for (const h of occHits) if (h.distance < best) best = h.distance;
+    }
+    return best;
+  };
+  /** Nearest exhibit hit that is not hidden behind a solid wall. */
+  const OCCLUSION_EPS = 0.04;
+  const pickExhibit = (ray: THREE.Raycaster): THREE.Intersection | undefined => {
+    const hits = ray.intersectObjects(pickables, false);
+    if (!hits.length) return undefined;
+    const wall = nearestOccluder(ray);
+    for (const h of hits) if (h.distance <= wall + OCCLUSION_EPS) return h;
+    return undefined;
+  };
+  /** True when a solid wall lies between the camera and a world point. */
+  const occludedFrom = (from: THREE.Vector3, to: THREE.Vector3): boolean => {
+    const dir = to.clone().sub(from);
+    const dist = dir.length();
+    if (dist < 1e-4) return false;
+    occRay.set(from, dir.normalize());
+    occRay.near = 0;
+    occRay.far = dist;
+    return nearestOccluder(occRay) < dist - OCCLUSION_EPS;
+  };
+
   const bubble = document.createElement("div");
   bubble.className = "host-bubble";
   bubble.hidden = true;
@@ -648,7 +721,7 @@ async function boot(
   const openAt = (nx: number, ny: number) => {
     pointer.set(nx, ny);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(pickables, false)[0];
+    const hit = pickExhibit(raycaster);
     if (!hit) return;
     if (hit.object.userData.host) {
       openHostChat();
@@ -746,7 +819,7 @@ async function boot(
       const rect = canvas.getBoundingClientRect();
       hoverPt.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       hoverRay.setFromCamera(hoverPt, camera);
-      const hit = hoverRay.intersectObjects(pickables, false)[0];
+      const hit = pickExhibit(hoverRay);
       if (hit?.object.userData.host) {
         canvas.style.cursor = "pointer";
         hostHover.show(event.clientX, event.clientY);
@@ -941,26 +1014,29 @@ async function boot(
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
-    const keeper = year ? findKeeper(year) : undefined;
+    const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;
+    const keeper = year && !(keeperSpot && occludedFrom(camera.position, promptPt.set(keeperSpot.x, 1.7, keeperSpot.z))) ? findKeeper(year) : undefined;
+    const seen = (p: Pt, y = 1.4) => !occludedFrom(camera.position, promptPt.set(p.x, y, p.z));
     const dMap = Math.hypot(mapSpot.x - camera.position.x, mapSpot.z - camera.position.z);
     const dChamp = Math.hypot(champSpot.x - camera.position.x, champSpot.z - camera.position.z);
-    const nearMap = !blocked && dMap < 4.6 && facing(camera, mapSpot);
+    const nearMap = !blocked && dMap < 4.6 && facing(camera, mapSpot) && seen(mapSpot, 1.9);
     const blockedAll = blocked || !list.hidden;
     type PromptSpec = { key: string; text: string; run: () => void };
     let spec: PromptSpec | null = null;
     if (blockedAll) spec = null;
     else if (keeper) spec = { key: `keeper-${year}`, text: `View ${keeper.name}`, run: () => openKeeper(keeper.year) };
     else if (nearMap) spec = { key: "map", text: "Open the World Map", run: () => openMap() };
-    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
-    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
-    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
-    else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
+    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
+    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves) && seen(library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
+    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
+    else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (
       !blocked &&
       !hostTalking &&
       bubble.hidden &&
       hostD < HOST_TALK_RANGE &&
-      facing(camera, host, HOST_TALK_DOT)
+      facing(camera, host, HOST_TALK_DOT) &&
+      !occludedFrom(camera.position, promptPt.set(host.x, 1.3, host.z))
     )
       spec = { key: "host", text: "Speak with the host", run: () => startHostTalk() };
     setPrompt(spec);
@@ -969,7 +1045,7 @@ async function boot(
     if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
       hoverPt.set(0, 0);
       hoverRay.setFromCamera(hoverPt, camera);
-      const hh = hoverRay.intersectObjects(pickables, false)[0];
+      const hh = pickExhibit(hoverRay);
       if (hh?.object.userData.host) hostHover.show(hall.clientWidth / 2, hall.clientHeight / 2 - 6);
       else hostHover.hide();
     }
