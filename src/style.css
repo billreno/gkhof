@@ -850,7 +850,7 @@ select, .btn, .text-btn {
 .honor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .honor-card { border: 1.5px solid #d9cdb8; background: #fbf7ee; padding: 8px 10px; }
 .honor-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.honor-card ul, .honor-col ul { list-style: none; margin: 0; padding: 0; }
+.honor-card ul { list-style: none; margin: 0; padding: 0; }
 .honor-card li { font-size: 13px; line-height: 1.5; }
 .honor-name { font-family: Teko, sans-serif; font-weight: 600; font-size: 22px; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1; color: var(--ink); }
 button.honor-link { background: none; border: 0; padding: 0; cursor: pointer; color: #d4651a; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
@@ -858,12 +858,7 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .honor-nation { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .honor-nation .flag { width: 20px; height: 15px; border: 1px solid rgba(42,30,22,0.35); }
 .honor-year { display: inline-block; min-width: 36px; font-weight: 700; color: #8a6a3a; font-variant-numeric: tabular-nums; }
-.honor-awards { margin-top: 18px; }
-.honor-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.honor-col h4 { font-family: Teko, sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 22px; margin: 0 0 6px; color: #d4651a; }
-.honor-col li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid #e6dcc8; }
-.honor-col li .honor-nation { margin-left: auto; }
-@media (max-width: 800px) { .honor-cols { grid-template-columns: 1fr; } .honor-overlay { padding: 8px; } }
+@media (max-width: 800px) { .honor-overlay { padding: 8px; } }
 
 .foundations-overlay { display: grid; place-items: center; padding: 16px; background: rgba(42, 30, 22, 0.55); }
 .foundations-sheet { height: min(88vh, 680px); flex-direction: column; padding: 22px 26px; }

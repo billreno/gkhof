@@ -6,7 +6,6 @@ type Honor = { award: string; year: number; event: string };
 type HonorKeeper = { name: string; nation: string; honors: Honor[] };
 
 const KEEPERS = (honorsData as { keepers: HonorKeeper[] }).keepers;
-const AWARDS = ["Golden Glove", "World Cup All-Star Team", "FIFA Best Goalkeeper"];
 const NATION_FLAGS: Record<string, string> = {
   China: "cn",
   USA: "us",
@@ -94,35 +93,7 @@ export function mountHonorOverlay(parent: HTMLElement): void {
   }
   byKeeper.append(grid);
 
-  const byAward = document.createElement("section");
-  byAward.className = "honor-awards";
-  byAward.innerHTML = "<h3>By award</h3>";
-  const cols = document.createElement("div");
-  cols.className = "honor-cols";
-  for (const award of AWARDS) {
-    const col = document.createElement("div");
-    col.className = "honor-col";
-    const h = document.createElement("h4");
-    h.textContent = award;
-    col.append(h);
-    const rows: { year: number; k: HonorKeeper }[] = [];
-    for (const k of KEEPERS) for (const x of k.honors) if (x.award === award) rows.push({ year: x.year, k });
-    rows.sort((a, b) => a.year - b.year);
-    const ul = document.createElement("ul");
-    for (const r of rows) {
-      const li = document.createElement("li");
-      const y = document.createElement("span");
-      y.className = "honor-year";
-      y.textContent = String(r.year);
-      li.append(y, nameEl(r.k), flagEl(r.k));
-      ul.append(li);
-    }
-    col.append(ul);
-    cols.append(col);
-  }
-  byAward.append(cols);
-
-  body.append(byKeeper, byAward);
+  body.append(byKeeper);
   sheet.append(head, body);
   root.append(sheet);
   parent.append(root);
