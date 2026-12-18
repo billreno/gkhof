@@ -8,7 +8,7 @@ import * as THREE from "three";
  * square-cut end just after the alcove (before the first 2000s portrait), so the alcove
  * and its sunburst arch stay clear; then along the 2000s portraits, and on around the rotunda wall behind the 2010s/2020s
  * portraits to the empty 2026 frame, ending just behind that frame's trailing edge. A razor-thin brushed-brass hairline is inset just
- * below its top edge. The wave is a gentle, low-amplitude curve.
+ * below its top edge. The wave is a noticeable, flowing ribbon wave (raised amplitude, still easing flat into the Golden Gloves painted band).
  *
  * Layering (distance in front of the wall surface):
  *   gloves alcove mural 0.012 (plus polygon offset)  <  band front 0.019  <  brass hairline 0.0194
@@ -71,9 +71,9 @@ const HAIRLINE_H = 0.0045;
 /** Hairline centre, inset below the band's top edge. */
 const HAIRLINE_INSET = 0.017;
 /** Wave: gentle, low-amplitude swell plus a very subtle second harmonic. */
-const WAVE_LEN = 6.0;
-const WAVE_AMP = 0.075;
-const HARM_AMP = 0.016;
+const WAVE_LEN = 5.6;
+const WAVE_AMP = 0.17;
+const HARM_AMP = 0.035;
 
 const CHARCOAL = 0x1e1c1a;
 const CHARCOAL_EDGE = 0x151311;
