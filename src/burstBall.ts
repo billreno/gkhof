@@ -1,69 +1,40 @@
 import * as THREE from "three";
 
 /**
- * Entrance burst-ball: a scaled-down 3D version of the Oneonta National Soccer
- * Hall of Fame black-and-white ball bursting half out of the wall, mounted on
- * the entrance wall on the glass (right lobby wall) side of the glass doors,
- * with a commemorative opening plaque directly underneath.
- *
- * Self-contained: positions itself in world space, so hall.ts only needs
- *   import { buildEntranceBurstBall } from "./burstBall";
- *   scene.add(buildEntranceBurstBall());
+ * Monumental exterior crashing soccer ball + stylized "Goalkeeper Hall of Fame"
+ * facade lettering, inspired by the iconic Oneonta National Soccer Hall of Fame
+ * exterior wall. Mounted on the Research Library wing's exterior sandstone wall
+ * facing the curved hall's glass curtain wall and outdoor soccer field.
  *
  * Local frame of the returned group:
- *   origin  = point on the entrance wall plane (s = 0) at floor level,
- *   local +z = into the hall (wall's inward normal),
- *   local +x = along the wall, toward the right-hand (glass wall) corner as
- *              seen by a visitor looking back at the doors,
- *   local +y = up.
+ *   origin   = centre of the exterior wall's outer face at ground level (y = 0)
+ *   local +Z = outward normal pointing toward the glass wall & soccer lawn
+ *   local +X = viewer-right when facing the exterior wall (toward the soccer field)
+ *   local +Y = up (0 to wall.height)
+ *
+ * All ball and masonry geometry is strictly clipped to z >= -0.04 m so nothing
+ * can ever bleed through into the Research Library interior behind the wall.
  */
 
-// ---- Hall constants mirrored from hall.ts (read-only) ----
-const HALF_W = 4.55; // lobby half width at s = 0
-const DOOR_W = 3.3; // doorway opening
-const DOOR_JAMB = 0.07; // outer frame jamb, centred on the opening edge
-const WALL_COLOR = 0xe3d5be; // lobby sandstone (hall.ts WALL_TONES.lobby)
-
-// ---- Design parameters ----
-export const BALL_RADIUS = 0.24; // 0.48 m diameter
-/** Fraction of the ball's diameter that protrudes into the hall. */
-const PROTRUDE = 0.575;
-/**
- * Distance from the door centre, along the wall. Positive is toward the left
- * (Museum Shop) corner, negative toward the right (glass wall) corner. Moved to
- * the glass-wall side of the main doors at Billy's request.
- */
-export const WALL_OFFSET = -3.1;
-export const BALL_CENTER_Y = 2.02;
-
-const PLAQUE_W = 0.8;
-const PLAQUE_H = 0.4;
-const PLAQUE_TOP_Y = 1.5;
-
-/** Entrance frame at s = 0, same formulas as hall.ts frameAt(0). */
-function entranceFrame() {
-  const dx = 8.4 / 15.5 + 2.6 / 7.4;
-  const dz = -1;
-  const len = Math.hypot(dx, dz);
-  const tx = dx / len;
-  const tz = dz / len;
-  return { tx, tz, lx: tz, lz: -tx };
+export interface ExteriorWallMount {
+  center: { x: number; z: number };
+  width: number;
+  height: number;
+  normal: { x: number; z: number };
+  yaw: number;
+  wallColor: number;
 }
 
-/** World-space placement info (handy for hall.ts / debugging). */
-export function entranceBurstBallPlacement() {
-  const f = entranceFrame();
-  const wall = { x: f.lx * WALL_OFFSET, z: f.lz * WALL_OFFSET };
-  const doorEdge = DOOR_W / 2 + DOOR_JAMB / 2;
-  return {
-    wall,
-    normal: { x: f.tx, z: f.tz },
-    yaw: Math.atan2(f.tx, f.tz),
-    ballCenter: { x: wall.x + f.tx * BALL_RADIUS * (2 * PROTRUDE - 1), y: BALL_CENTER_Y, z: wall.z + f.tz * BALL_RADIUS * (2 * PROTRUDE - 1) },
-    doorFrameOuterOffset: doorEdge,
-    cornerOffset: HALF_W,
-  };
-}
+// ---- Design parameters (floor-to-ceiling scale on the ~12 m x 4.24 m wall) ----
+export const BALL_RADIUS = 1.56; // 3.12 m diameter soccer ball
+/** Fraction of the ball's diameter protruding outward from the exterior wall. */
+const PROTRUDE = 0.56;
+/** Horizontal offset of the ball centre along the wall (+X is right, toward the soccer field). */
+export const BALL_OFFSET_X = 2.75;
+/** Vertical centre of the ball (mid-height of the 4.24 m exterior wall). */
+export const BALL_CENTER_Y = 2.12;
+/** Back-clip plane inside the 0.24 m exterior shell so nothing enters the library interior. */
+const BACK_CLIP_Z = -0.04;
 
 // ---------------------------------------------------------------- soccer ball
 
@@ -78,7 +49,6 @@ function icosahedron(): { verts: V3[]; faces: [number, number, number][] } {
   ];
   const verts = raw.map((p) => new THREE.Vector3(...p).normalize());
   const faces: [number, number, number][] = [];
-  // Edge length on the unit icosahedron.
   let minD = Infinity;
   for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) minD = Math.min(minD, verts[i].distanceTo(verts[j]));
   const adj = (i: number, j: number) => Math.abs(verts[i].distanceTo(verts[j]) - minD) < 1e-4;
@@ -94,7 +64,6 @@ function neighbors(v: number, faces: [number, number, number][]): number[] {
   return [...s];
 }
 
-/** Order points around their centroid, viewed from outside (normal n). */
 function orderAround(pts: V3[], n: V3): V3[] {
   const c = new THREE.Vector3();
   pts.forEach((p) => c.add(p));
@@ -111,30 +80,26 @@ type Panel = { pts: V3[]; pent: boolean };
 
 function soccerPanels(): Panel[] {
   const { verts, faces } = icosahedron();
-  // Truncation points: 1/3 along each directed edge.
   const cut = new Map<string, V3>();
   const key = (a: number, b: number) => a + ":" + b;
   for (let i = 0; i < 12; i++)
     for (const j of neighbors(i, faces)) cut.set(key(i, j), new THREE.Vector3().copy(verts[i]).lerp(verts[j], 1 / 3).normalize());
 
   const panels: Panel[] = [];
-  // Pentagons: around each original vertex.
   for (let i = 0; i < 12; i++) {
     const pts = neighbors(i, faces).map((j) => cut.get(key(i, j))!.clone());
     panels.push({ pts: orderAround(pts, verts[i]), pent: true });
   }
-  // Hexagons: on each original face, alternating the two cut points per edge.
   for (const [a, b, c] of faces) {
     const n = new THREE.Vector3().add(verts[a]).add(verts[b]).add(verts[c]).normalize();
-    // Keep consistent winding.
-    const tri = [a, b, c];
+    const triIdx = [a, b, c];
     const e1 = new THREE.Vector3().subVectors(verts[b], verts[a]);
     const e2 = new THREE.Vector3().subVectors(verts[c], verts[a]);
-    if (new THREE.Vector3().crossVectors(e1, e2).dot(n) < 0) tri.reverse();
+    if (new THREE.Vector3().crossVectors(e1, e2).dot(n) < 0) triIdx.reverse();
     const pts: V3[] = [];
     for (let k = 0; k < 3; k++) {
-      const p = tri[k];
-      const q = tri[(k + 1) % 3];
+      const p = triIdx[k];
+      const q = triIdx[(k + 1) % 3];
       pts.push(cut.get(key(p, q))!.clone(), cut.get(key(q, p))!.clone());
     }
     panels.push({ pts, pent: false });
@@ -142,15 +107,27 @@ function soccerPanels(): Panel[] {
   return panels;
 }
 
-/** Push a flat triangle with a flat normal. */
 function tri(pos: number[], a: V3, b: V3, c: V3) {
   pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
 }
 
-function fan(pos: number[], pts: V3[], flip = false) {
-  for (let i = 1; i < pts.length - 1; i++) {
-    if (flip) tri(pos, pts[0], pts[i + 1], pts[i]);
-    else tri(pos, pts[0], pts[i], pts[i + 1]);
+/** Clip triangle (a, b, c) to keep only the half-space z >= minZ. */
+function triClipZ(pos: number[], a: V3, b: V3, c: V3, minZ: number) {
+  const poly = [a, b, c];
+  const out: V3[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const nxt = poly[(i + 1) % poly.length];
+    const curIn = cur.z >= minZ;
+    const nxtIn = nxt.z >= minZ;
+    if (curIn) out.push(cur);
+    if (curIn !== nxtIn) {
+      const t = (minZ - cur.z) / (nxt.z - cur.z);
+      out.push(new THREE.Vector3().lerpVectors(cur, nxt, t));
+    }
+  }
+  for (let i = 1; i < out.length - 1; i++) {
+    tri(pos, out[0], out[i], out[i + 1]);
   }
 }
 
@@ -161,34 +138,53 @@ function geoFrom(pos: number[]): THREE.BufferGeometry {
   return g;
 }
 
-function buildBall(radius: number): { hex: THREE.BufferGeometry; pent: THREE.BufferGeometry; seams: THREE.BufferGeometry } {
+/**
+ * Build the classic 32-panel black-and-white soccer ball already rotated into
+ * wall-local space and clipped at z >= minZ so the rear hemisphere never enters
+ * the Research Library interior.
+ */
+function buildClippedBall(
+  radius: number,
+  ballZ: number,
+  rotEuler: THREE.Euler,
+  minZ: number,
+): { hex: THREE.BufferGeometry; pent: THREE.BufferGeometry; seams: THREE.BufferGeometry } {
   const panels = soccerPanels();
   const hexPos: number[] = [];
   const pentPos: number[] = [];
   const seamPos: number[] = [];
-  const INSET = 0.055; // seam width as a fraction toward the panel centre
+  const INSET = 0.055;
+  const qRot = new THREE.Quaternion().setFromEuler(rotEuler);
+  const xf = (v: V3) => {
+    const out = v.clone().applyQuaternion(qRot);
+    out.z += ballZ;
+    return out;
+  };
+
   for (const p of panels) {
     const c = new THREE.Vector3();
     p.pts.forEach((q) => c.add(q));
     c.divideScalar(p.pts.length).normalize();
-    // Ensure outward winding.
     let pts = p.pts;
-    const nrm = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(pts[1], pts[0]), new THREE.Vector3().subVectors(pts[2], pts[0]));
+    const nrm = new THREE.Vector3().crossVectors(
+      new THREE.Vector3().subVectors(pts[1], pts[0]),
+      new THREE.Vector3().subVectors(pts[2], pts[0]),
+    );
     if (nrm.dot(c) < 0) pts = pts.slice().reverse();
-    const outer = pts.map((q) => q.clone().multiplyScalar(radius));
-    const inner = pts.map((q) => new THREE.Vector3().copy(q).lerp(c, INSET).normalize().multiplyScalar(radius * 1.0015));
-    // Seam border: dark band between outer edge and inset panel.
+
+    const outer = pts.map((q) => xf(q.clone().multiplyScalar(radius)));
+    const inner = pts.map((q) => xf(new THREE.Vector3().copy(q).lerp(c, INSET).normalize().multiplyScalar(radius * 1.0015)));
+    const mid = xf(c.clone().multiplyScalar(radius * 1.015));
+
     for (let i = 0; i < pts.length; i++) {
       const j = (i + 1) % pts.length;
-      tri(seamPos, outer[i], outer[j], inner[j]);
-      tri(seamPos, outer[i], inner[j], inner[i]);
+      triClipZ(seamPos, outer[i], outer[j], inner[j], minZ);
+      triClipZ(seamPos, outer[i], inner[j], inner[i], minZ);
     }
-    // Panel face: slightly domed toward its centre for a leather look.
-    const mid = c.clone().multiplyScalar(radius * 1.012);
     const target = p.pent ? pentPos : hexPos;
     for (let i = 0; i < pts.length; i++) {
       const j = (i + 1) % pts.length;
-      tri(target, inner[i], inner[j], mid);
+      triClipZ(target, inner[i], inner[j], mid, minZ);
     }
   }
   return { hex: geoFrom(hexPos), pent: geoFrom(pentPos), seams: geoFrom(seamPos) };
@@ -208,42 +204,52 @@ function mulberry(seed: number) {
 }
 
 /**
- * Cracked plaster ring: jagged shards flaring out of the wall around the hole,
- * like the broken cinder-block ring of the Oneonta original. Built in the
- * local XY plane around the ball axis; z measured from the wall plane.
+ * Monumental cracked sandstone/plaster ring bursting outward around the giant
+ * soccer ball. Clamped strictly inside [minY, maxY] and [minX, maxX] relative
+ * to the ball centre so nothing clips through the ground, parapet roof, or
+ * exterior wall edges.
  */
-function buildBurst(holeR: number, ballR: number, ballZ: number) {
+function buildBurst(
+  holeR: number,
+  bounds: { minX: number; maxX: number; minY: number; maxY: number },
+) {
   const rnd = mulberry(2026);
-  const plaster: number[] = []; // cream front faces
-  const broken: number[] = []; // shaded broken edges, slightly darker plaster
-  const N = 16;
+  const plaster: number[] = [];
+  const broken: number[] = [];
   const baseAng = rnd() * Math.PI * 2;
-  const P = (r: number, a: number, z: number) => new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z);
+  const clampPt = (x: number, y: number, z: number) =>
+    new THREE.Vector3(
+      Math.max(bounds.minX, Math.min(bounds.maxX, x)),
+      Math.max(bounds.minY, Math.min(bounds.maxY, y)),
+      Math.max(BACK_CLIP_Z, z),
+    );
+  const P = (r: number, a: number, z: number) => clampPt(Math.cos(a) * r, Math.sin(a) * r, z);
 
   type Blk = { a0: number; a1: number; rIn0: number; rIn1: number; rOut0: number; rOut1: number; hIn: number; hOut: number; tilt: number };
   const blocks: Blk[] = [];
-  // Two staggered courses of broken masonry, like the block ring around the Oneonta ball.
+
+  // Two staggered courses of fractured sandstone masonry scaled to holeR.
   const courses = [
-    { n: 11, in0: 0.9, out0: 1.2, out1: 1.36, hIn: 0.05, gap: 0.1 },
-    { n: 13, in0: 1.24, out0: 1.42, out1: 1.62, hIn: 0.026, gap: 0.16 },
+    { n: 14, in0: 0.93, out0: 1.12, out1: 1.24, hIn: holeR * 0.16, gap: 0.09 },
+    { n: 16, in0: 1.16, out0: 1.24, out1: 1.34, hIn: holeR * 0.08, gap: 0.15 },
   ];
   for (const c of courses) {
     const span = (Math.PI * 2) / c.n;
     const off = rnd() * span;
     for (let i = 0; i < c.n; i++) {
-      if (c.gap > 0.12 && rnd() < 0.18) continue; // missing block: irregular outer edge
+      if (c.gap > 0.12 && rnd() < 0.2) continue;
       const a0 = baseAng + off + i * span + span * c.gap * 0.5;
       const a1 = baseAng + off + (i + 1) * span - span * c.gap * 0.5;
       blocks.push({
         a0,
         a1,
-        rIn0: holeR * (c.in0 + rnd() * 0.04),
-        rIn1: holeR * (c.in0 + rnd() * 0.04),
+        rIn0: holeR * (c.in0 + rnd() * 0.035),
+        rIn1: holeR * (c.in0 + rnd() * 0.035),
         rOut0: holeR * (c.out0 + rnd() * (c.out1 - c.out0)),
         rOut1: holeR * (c.out0 + rnd() * (c.out1 - c.out0)),
-        hIn: c.hIn + rnd() * 0.025,
-        hOut: c.hIn * 0.45 + rnd() * 0.012,
-        tilt: (rnd() - 0.5) * 0.012,
+        hIn: c.hIn + rnd() * (holeR * 0.07),
+        hOut: c.hIn * 0.36 + rnd() * (holeR * 0.025),
+        tilt: (rnd() - 0.5) * (holeR * 0.045),
       });
     }
   }
@@ -255,41 +261,35 @@ function buildBurst(holeR: number, ballR: number, ballZ: number) {
   };
 
   for (const b of blocks) {
-    // Front face corners: inner edge lifted (pushed out by the ball), outer edge near the wall.
     const i0 = P(b.rIn0, b.a0, b.hIn);
     const i1 = P(b.rIn1, b.a1, b.hIn + b.tilt);
     const o1 = P(b.rOut1, b.a1, b.hOut);
     const o0 = P(b.rOut0, b.a0, b.hOut + b.tilt * 0.5);
-    // Crack notch on the outer edge.
-    const am = (b.a0 + b.a1) / 2 + (rnd() - 0.5) * 0.08;
+    const am = (b.a0 + b.a1) / 2 + (rnd() - 0.5) * 0.07;
     const om = P(((b.rOut0 + b.rOut1) / 2) * (0.985 + rnd() * 0.03), am, b.hOut * 0.9);
-    const im = P(((b.rIn0 + b.rIn1) / 2) * (0.97 + rnd() * 0.05), am + (rnd() - 0.5) * 0.05, b.hIn * 1.02);
+    const im = P(((b.rIn0 + b.rIn1) / 2) * (0.97 + rnd() * 0.045), am + (rnd() - 0.5) * 0.04, b.hIn * 1.03);
     const front = [i0, o0, om, o1, i1, im];
     const cen = new THREE.Vector3();
     front.forEach((p) => cen.add(p));
     cen.divideScalar(front.length);
     for (let k = 0; k < front.length; k++) addTri(plaster, cen, front[k], front[(k + 1) % front.length], new THREE.Vector3(0, 0, 1));
 
-    // Back corners on / just behind the wall plane.
-    const back = (p: THREE.Vector3, r: number) => {
-      const a = Math.atan2(p.y, p.x);
-      return P(r, a, -0.006);
-    };
-    const bi0 = back(i0, b.rIn0 * 0.98);
-    const bi1 = back(i1, b.rIn1 * 0.98);
-    // Inner broken face: drops into the cavity toward the ball.
-    addTri(broken, i0, i1, bi1, P(1, am, 0).negate());
-    addTri(broken, i0, bi1, bi0, P(1, am, 0).negate());
-    // Outer and side broken edges.
-    const bo0 = back(o0, b.rOut0);
-    const bo1 = back(o1, b.rOut1);
-    const bom = back(om, Math.hypot(om.x, om.y));
-    const outDir = P(1, am, 0);
+    const back = (p: THREE.Vector3) => clampPt(p.x, p.y, -0.015);
+    const bi0 = back(i0);
+    const bi1 = back(i1);
+    addTri(broken, i0, i1, bi1, new THREE.Vector3(-Math.cos(am), -Math.sin(am), 0));
+    addTri(broken, i0, bi1, bi0, new THREE.Vector3(-Math.cos(am), -Math.sin(am), 0));
+
+    const bo0 = back(o0);
+    const bo1 = back(o1);
+    const bom = back(om);
+    const outDir = new THREE.Vector3(Math.cos(am), Math.sin(am), 0);
     addTri(broken, o0, om, bom, outDir);
     addTri(broken, o0, bom, bo0, outDir);
     addTri(broken, om, o1, bo1, outDir);
     addTri(broken, om, bo1, bom, outDir);
-    const side0 = new THREE.Vector3(-Math.sin(b.a0), Math.cos(b.a0), 0).negate();
+
+    const side0 = new THREE.Vector3(Math.sin(b.a0), -Math.cos(b.a0), 0);
     addTri(broken, i0, o0, bo0, side0);
     addTri(broken, i0, bo0, bi0, side0);
     const side1 = new THREE.Vector3(-Math.sin(b.a1), Math.cos(b.a1), 0);
@@ -297,134 +297,204 @@ function buildBurst(holeR: number, ballR: number, ballZ: number) {
     addTri(broken, i1, bo1, bi1, side1);
   }
 
-  // A few loose plaster chips and hairline crack bits scattered on the wall.
-  for (let k = 0; k < 6; k++) {
+  // Scattered loose sandstone chips around the fracture perimeter.
+  for (let k = 0; k < 10; k++) {
     const a = rnd() * Math.PI * 2;
-    const r = holeR * (1.6 + rnd() * 0.32);
-    const sz = 0.014 + rnd() * 0.016;
+    const r = holeR * (1.32 + rnd() * 0.14);
     const cx = Math.cos(a) * r;
     const cy = Math.sin(a) * r;
+    if (cx < bounds.minX + 0.15 || cx > bounds.maxX - 0.15 || cy < bounds.minY + 0.15 || cy > bounds.maxY - 0.15) continue;
+    const sz = 0.055 + rnd() * 0.065;
     const pts: THREE.Vector3[] = [];
     const m = 5;
     const rot = rnd() * 6;
     for (let i = 0; i < m; i++) {
       const aa = rot + (i / m) * Math.PI * 2;
       const rr = sz * (0.7 + rnd() * 0.5);
-      pts.push(new THREE.Vector3(cx + Math.cos(aa) * rr * 1.3, cy + Math.sin(aa) * rr, 0.007));
+      pts.push(clampPt(cx + Math.cos(aa) * rr * 1.25, cy + Math.sin(aa) * rr, 0.015));
     }
-    const top = new THREE.Vector3(cx, cy, 0.016);
+    const top = clampPt(cx, cy, 0.055 + rnd() * 0.03);
     for (let i = 0; i < m; i++) tri(plaster, top, pts[i], pts[(i + 1) % m]);
   }
 
-  // Dark interior cavity: shadowed gap between the ball and the broken rim.
+  // Dark interior cavity shadow ring tucked immediately behind the ball/rim.
   const cav: number[] = [];
-  const SEG = 48;
+  const SEG = 56;
   for (let i = 0; i < SEG; i++) {
     const a0 = (i / SEG) * Math.PI * 2;
     const a1 = ((i + 1) / SEG) * Math.PI * 2;
-    const ri = holeR * 0.55;
-    const zi = -0.03;
-    tri(cav, P(ri, a0, zi), P(holeR * 1.0, a0, -0.004), P(holeR * 1.0, a1, -0.004));
-    tri(cav, P(ri, a0, zi), P(holeR * 1.0, a1, -0.004), P(ri, a1, zi));
+    const ri = holeR * 0.62;
+    const zi = -0.025;
+    tri(cav, P(ri, a0, zi), P(holeR * 1.01, a0, 0.008), P(holeR * 1.01, a1, 0.008));
+    tri(cav, P(ri, a0, zi), P(holeR * 1.01, a1, 0.008), P(ri, a1, zi));
   }
+
   return { plaster: geoFrom(plaster), broken: geoFrom(broken), cavity: geoFrom(cav) };
 }
 
-// ------------------------------------------------------------------ plaque
+// --------------------------------------------------- radiating wall cracks
 
-function plaqueTexture(): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 512;
+function fractureDecalTexture(): THREE.CanvasTexture {
+  const S = 1024;
+  const c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  const g = c.getContext("2d")!;
+  g.clearRect(0, 0, S, S);
+  const cx = S / 2;
+  const cy = S / 2;
+  const rnd = mulberry(90210);
+
+  // Subtle ambient shadow halo around the burst opening
+  const halo = g.createRadialGradient(cx, cy, S * 0.25, cx, cy, S * 0.44);
+  halo.addColorStop(0, "rgba(38, 28, 20, 0.38)");
+  halo.addColorStop(0.55, "rgba(52, 39, 28, 0.14)");
+  halo.addColorStop(1, "rgba(52, 39, 28, 0)");
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(cx, cy, S * 0.44, 0, Math.PI * 2);
+  g.fill();
+
+  // Radiating architectural fracture cracks shooting outward from the burst ring
+  const numCracks = 18;
+  for (let i = 0; i < numCracks; i++) {
+    const baseA = (i / numCracks) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
+    const len = S * (0.14 + rnd() * 0.15);
+    let r = S * 0.28;
+    let a = baseA;
+    let x = cx + Math.cos(a) * r;
+    let y = cy + Math.sin(a) * r;
+
+    g.beginPath();
+    g.moveTo(x, y);
+    const steps = 6;
+    for (let s = 1; s <= steps; s++) {
+      r += len / steps;
+      a += (rnd() - 0.5) * 0.13;
+      x = cx + Math.cos(a) * r;
+      y = cy + Math.sin(a) * r;
+      g.lineTo(x, y);
+
+      // Occasional fine branch crack
+      if (s === 2 && rnd() > 0.45) {
+        const ba = a + (rnd() > 0.5 ? 0.45 : -0.45);
+        const bx = x + Math.cos(ba) * (S * 0.045);
+        const by = y + Math.sin(ba) * (S * 0.045);
+        g.save();
+        g.strokeStyle = "rgba(44, 33, 24, 0.42)";
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(bx, by);
+        g.stroke();
+        g.restore();
+      }
+    }
+    g.strokeStyle = "rgba(38, 28, 20, 0.58)";
+    g.lineWidth = 3.2 - (i % 3) * 0.5;
+    g.lineCap = "round";
+    g.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// ----------------------------------------- stylized "Goalkeeper Hall of Fame"
+
+function exteriorSignTexture(): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 1024;
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
   const g = c.getContext("2d")!;
-  const draw = () => {
-    // Warm cream / brushed brass face.
-    const bg = g.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#f3ead6");
-    bg.addColorStop(0.5, "#e9dcbf");
-    bg.addColorStop(1, "#dfcfae");
-    g.fillStyle = bg;
-    g.fillRect(0, 0, W, H);
-    // Brushed horizontal grain.
-    g.globalAlpha = 0.06;
-    for (let y = 0; y < H; y += 3) {
-      g.fillStyle = y % 6 === 0 ? "#6b4f2a" : "#fffaf0";
-      g.fillRect(0, y, W, 1);
+
+  const setFont = (weight: number, px: number, sp: number, family = '"Barlow Condensed", Teko, "Arial Narrow", sans-serif') => {
+    g.font = `${weight} ${px}px ${family}`;
+    try {
+      (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${sp}px`;
+    } catch {
+      /* older canvas */
     }
-    g.globalAlpha = 1;
-    // Inset engraved border lines.
-    g.strokeStyle = "#5a3b22";
-    g.lineWidth = 5;
-    g.strokeRect(26, 26, W - 52, H - 52);
-    g.strokeStyle = "#a8763d";
-    g.lineWidth = 2;
-    g.strokeRect(38, 38, W - 76, H - 76);
-    // Corner screws.
-    for (const [x, y] of [[52, 52], [W - 52, 52], [52, H - 52], [W - 52, H - 52]]) {
-      g.fillStyle = "#6b4a2c";
-      g.beginPath();
-      g.arc(x, y, 7, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const font = (w: number, px: number, sp: number) => {
-      g.font = w + " " + px + 'px "Barlow Condensed", Teko, "Arial Narrow", sans-serif';
-      try {
-        (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = sp + "px";
-      } catch {
-        /* older canvas */
-      }
-    };
-    g.fillStyle = "#2a1e16";
-    font(700, 92, 6);
-    g.fillText("WOMEN'S GOALKEEPER", W / 2, 118);
-    font(700, 112, 10);
-    g.fillText("HALL OF FAME", W / 2, 214);
-    // Orange rule, matching the Hall's signage accent.
-    g.fillStyle = "#d96b27";
-    g.fillRect(W / 2 - 150, 282, 300, 7);
-    g.fillStyle = "#3a2a1e";
-    font(600, 50, 7);
-    g.fillText("INAUGURAL EXHIBITION  ·  EST. 2026", W / 2, 330);
-    font(500, 38, 4);
-    // Fit the long dedication line inside the engraved border.
-    const line = "HONORING THE PIONEERS, CHAMPIONS & GUARDIANS OF THE GAME";
-    let px = 38;
-    font(500, px, 4);
-    while (g.measureText(line).width > W - 150 && px > 20) {
-      px -= 1;
-      font(500, px, 3);
-    }
-    g.fillText(line, W / 2, 388);
-    g.fillStyle = "#7a4a24";
-    font(600, 36, 9);
-    g.fillText("CURATED BY EVERYBODY SOCCER", W / 2, 444);
   };
+
+  const draw = () => {
+    g.clearRect(0, 0, W, H);
+
+    const leftX = 110;
+
+    // Architectural vertical terracotta-and-bronze accent bar on the left edge
+    g.fillStyle = "#c85d22";
+    g.fillRect(leftX - 54, 152, 18, 696);
+    g.fillStyle = "#2b211a";
+    g.fillRect(leftX - 28, 152, 6, 696);
+
+    // Subtle eyebrow tagline above the hero title
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    setFont(600, 56, 14);
+    g.fillStyle = "#6c482c";
+    g.fillText("WOMEN'S SOCCER MUSEUM  ·  EST. 2026", leftX, 208);
+
+    // Hero Line 1: GOALKEEPER — monumental bold dimensional lettering with subtle cast shadow
+    setFont(700, 292, 10);
+    g.fillStyle = "rgba(35, 25, 18, 0.22)";
+    g.fillText("GOALKEEPER", leftX + 8, 476 + 10);
+    g.fillStyle = "#231a14";
+    g.fillText("GOALKEEPER", leftX, 476);
+
+    // Bold architectural terracotta divider bar with warm bronze hairline
+    const ruleY = 526;
+    g.fillStyle = "#d96b27";
+    g.fillRect(leftX, ruleY, 540, 14);
+    g.fillStyle = "#4b392b";
+    g.fillRect(leftX + 566, ruleY + 5, 860, 4);
+
+    // Hero Line 2: HALL OF FAME — bold architectural contrast in deep espresso & warm terracotta-bronze
+    setFont(700, 236, 14);
+    const hallText = "HALL OF ";
+    const hallW = g.measureText(hallText).width;
+    // Subtle dimensional cast shadow
+    g.fillStyle = "rgba(35, 25, 18, 0.20)";
+    g.fillText("HALL OF FAME", leftX + 7, 756 + 9);
+    g.fillStyle = "#2a1f18";
+    g.fillText(hallText, leftX, 756);
+    g.fillStyle = "#b8511c";
+    g.fillText("FAME", leftX + hallW, 756);
+
+    // Refined bottom architectural baseline & dedication
+    g.fillStyle = "rgba(43, 33, 26, 0.55)";
+    g.fillRect(leftX, 804, 1426, 4);
+    setFont(600, 48, 12);
+    g.fillStyle = "#4a382b";
+    g.fillText("PIONEERS  ·  CHAMPIONS  ·  GUARDIANS OF THE GAME", leftX, 864);
+  };
+
   draw();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  // Barlow Condensed may still be loading; redraw once it is available.
+
   if (typeof document !== "undefined" && document.fonts) {
     Promise.all([
-      document.fonts.load('700 92px "Barlow Condensed"'),
-      document.fonts.load('600 50px "Barlow Condensed"'),
-      document.fonts.load('500 38px "Barlow Condensed"'),
+      document.fonts.load('700 292px "Barlow Condensed"'),
+      document.fonts.load('700 236px "Barlow Condensed"'),
+      document.fonts.load('600 56px "Barlow Condensed"'),
     ])
       .then(() => {
         draw();
         tex.needsUpdate = true;
       })
       .catch(() => undefined);
-    if (!document.fonts.check('700 92px "Barlow Condensed"')) {
+    if (!document.fonts.check('700 292px "Barlow Condensed"')) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap";
       link.onload = () => {
-        document.fonts.load('700 92px "Barlow Condensed"').then(() => {
+        document.fonts.load('700 292px "Barlow Condensed"').then(() => {
           draw();
           tex.needsUpdate = true;
         });
@@ -437,65 +507,91 @@ function plaqueTexture(): THREE.CanvasTexture {
 
 // ------------------------------------------------------------------- build
 
-export function buildEntranceBurstBall(): THREE.Group {
-  const place = entranceBurstBallPlacement();
+export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
   const root = new THREE.Group();
-  root.name = "entranceBurstBall";
-  root.position.set(place.wall.x, 0, place.wall.z);
-  root.rotation.y = place.yaw;
+  root.name = "exteriorBurstBall";
+  root.position.set(wall.center.x, 0, wall.center.z);
+  root.rotation.y = wall.yaw;
 
   const R = BALL_RADIUS;
-  const ballZ = R * (2 * PROTRUDE - 1); // centre offset in front of the wall plane
-  const holeR = Math.sqrt(Math.max(0.0001, R * R - ballZ * ballZ)); // ball/wall intersection radius
+  const ballZ = R * (2 * PROTRUDE - 1);
+  const holeR = Math.sqrt(Math.max(0.0001, R * R - ballZ * ballZ));
 
-  const matte = (color: number, roughness = 0.92) =>
+  const matte = (color: number, roughness = 0.88) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.0, flatShading: true });
 
-  // Ball, slightly turned so a pentagon faces the visitor.
+  // 1. Giant floor-to-ceiling crashing soccer ball (clipped at z >= BACK_CLIP_Z)
   const ball = new THREE.Group();
   ball.name = "burstBall";
-  ball.position.set(0, BALL_CENTER_Y, ballZ);
-  ball.rotation.set(0.35, 0.2, 0.15);
-  const bg = buildBall(R);
-  const seams = new THREE.Mesh(bg.seams, new THREE.MeshStandardMaterial({ color: 0x1c1613, roughness: 0.95, side: THREE.DoubleSide }));
-  const hex = new THREE.Mesh(bg.hex, matte(0xf1ece1));
-  const pent = new THREE.Mesh(bg.pent, matte(0x2b211c));
+  ball.position.set(BALL_OFFSET_X, BALL_CENTER_Y, 0);
+  const bg = buildClippedBall(R, ballZ, new THREE.Euler(0.32, -0.28, 0.14), BACK_CLIP_Z);
+  const seams = new THREE.Mesh(
+    bg.seams,
+    new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.95, side: THREE.DoubleSide }),
+  );
+  const hex = new THREE.Mesh(bg.hex, matte(0xf4efe4, 0.82));
+  const pent = new THREE.Mesh(bg.pent, matte(0x261e1a, 0.88));
   ball.add(seams, hex, pent);
   root.add(ball);
 
-  // Burst ring.
+  // 2. Jagged broken sandstone burst ring around the ball, clamped to wall bounds
+  const halfW = wall.width / 2;
+  const burstBounds = {
+    minX: -halfW + 0.12 - BALL_OFFSET_X,
+    maxX: halfW - 0.12 - BALL_OFFSET_X,
+    minY: 0.03 - BALL_CENTER_Y,
+    maxY: wall.height - 0.04 - BALL_CENTER_Y,
+  };
   const burst = new THREE.Group();
   burst.name = "burstRing";
-  burst.position.set(0, BALL_CENTER_Y, 0);
-  const br = buildBurst(holeR, R, ballZ);
-  const cavity = new THREE.Mesh(br.cavity, new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1, side: THREE.DoubleSide }));
-  const plaster = new THREE.Mesh(br.plaster, matte(WALL_COLOR));
-  const broken = new THREE.Mesh(br.broken, matte(0xd9cfbd));
+  burst.position.set(BALL_OFFSET_X, BALL_CENTER_Y, 0);
+  const br = buildBurst(holeR, burstBounds);
+  const cavity = new THREE.Mesh(
+    br.cavity,
+    new THREE.MeshBasicMaterial({ color: 0x1a1410, side: THREE.DoubleSide }),
+  );
+  // Match exterior sandstone tone while keeping crisp 3D faceted shading
+  const plaster = new THREE.Mesh(br.plaster, matte(wall.wallColor, 0.92));
+  const broken = new THREE.Mesh(br.broken, matte(0xb3a48d, 0.96));
   burst.add(cavity, plaster, broken);
   root.add(burst);
 
-  // Plaque directly underneath.
-  const plaque = new THREE.Group();
-  plaque.name = "openingPlaque";
-  const cy = PLAQUE_TOP_Y - PLAQUE_H / 2;
-  plaque.position.set(0, cy, 0);
-  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.55, metalness: 0.35 });
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(PLAQUE_W, PLAQUE_H, 0.03), bezelMat);
-  bezel.position.z = 0.015;
-  const face = new THREE.Mesh(
-    new THREE.PlaneGeometry(PLAQUE_W - 0.05, PLAQUE_H - 0.05),
-    new THREE.MeshStandardMaterial({ map: plaqueTexture(), roughness: 0.6, metalness: 0.15 }),
+  // 3. Radiating fracture crack decal flush on the sandstone facade behind the burst shards
+  const decalSize = Math.min(wall.height - 0.08, holeR * 2.85);
+  const decal = new THREE.Mesh(
+    new THREE.PlaneGeometry(decalSize, decalSize),
+    new THREE.MeshBasicMaterial({
+      map: fractureDecalTexture(),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
   );
-  face.position.z = 0.0305;
-  plaque.add(bezel, face);
-  root.add(plaque);
+  decal.name = "burstCracks";
+  decal.position.set(BALL_OFFSET_X, BALL_CENTER_Y, 0.012);
+  root.add(decal);
+
+  // 4. Stylized "Goalkeeper Hall of Fame" architectural lettering on the left side of the wall
+  const signW = 5.65;
+  const signH = 2.825;
+  const signX = -2.55;
+  const signY = 2.18;
+  const signTex = exteriorSignTexture();
+  const signPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(signW, signH),
+    new THREE.MeshBasicMaterial({
+      map: signTex,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  signPlane.name = "exteriorHallTitle";
+  signPlane.position.set(signX, signY, 0.025);
+  root.add(signPlane);
 
   root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh) {
-      m.castShadow = false;
-      m.receiveShadow = false;
-    }
+    o.raycast = () => {};
   });
   return root;
 }

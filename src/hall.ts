@@ -19,7 +19,7 @@ import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
 import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
-import { buildEntranceBurstBall } from "./burstBall";
+import { buildExteriorBurstBall } from "./burstBall";
 import { buildCollegeBookPedestal } from "./collegeBookPedestal";
 import { isCollegeBookOpen, openCollegeBook } from "./collegeBook";
 import { buildGuestBookProp } from "./guestBookProp";
@@ -266,7 +266,7 @@ async function boot(
   scene.add(adopt(buildScenicLandscape(), garbage));
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
-  scene.add(adopt(buildEntranceBurstBall(), garbage));
+  scene.add(adopt(buildExteriorBurstBall(library.exteriorWall), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
   placePortraitThread(scene);

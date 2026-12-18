@@ -47,6 +47,8 @@ export interface ResearchLibraryResult {
   toWorld: (u: number, v: number) => Pt;
   /** Library local frame vectors for camera placement / tests. */
   frame: { origin: Pt; ux: number; uz: number; vx: number; vz: number; width: number; depth: number };
+  /** Outer face of the back exterior sandstone wall (visible through the curved hall glass windows). */
+  exteriorWall: { center: Pt; width: number; height: number; normal: Pt; yaw: number; wallColor: number };
 }
 
 export interface ResearchLibraryDeps {
@@ -1170,5 +1172,13 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     },
     toWorld,
     frame: { origin: R0, ux, uz, vx, vz, width, depth },
+    exteriorWall: {
+      center: toWorld((uBackLeft + width) / 2, depth + 0.26),
+      width: width - uBackLeft + 0.4,
+      height: CEILING + 0.56,
+      normal: { x: vx, z: vz },
+      yaw: roomYaw,
+      wallColor: EXT_WALL,
+    },
   };
 }
