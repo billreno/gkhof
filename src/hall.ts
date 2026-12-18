@@ -476,11 +476,67 @@ async function boot(
     if (pts.length < 2) return 0;
     return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   };
+  let fovTarget = DEFAULT_FOV;
   const setFov = (fov: number) => {
     const next = Math.max(MIN_FOV, Math.min(MAX_FOV, fov));
+    fovTarget = next;
     if (Math.abs(next - camera.fov) < 1e-4) return;
     camera.fov = next;
     camera.updateProjectionMatrix();
+  };
+  // ---- Hold X to zoom in (desktop) ----
+  // Holding X eases the camera toward X_ZOOM_FOV; releasing X (or losing window focus) eases back to the default FOV.
+  const X_ZOOM_FOV = 28;
+  let xZoomHeld = false;
+  let xZoomEngaged = false;
+  const isTypingTarget = (t: EventTarget | null) => {
+    if (!(t instanceof HTMLElement)) return false;
+    const tag = t.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable;
+  };
+  const releaseXZoom = () => {
+    xZoomHeld = false;
+  };
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.code !== "KeyX" && event.key.toLowerCase() !== "x") return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.repeat) return;
+      if (isOverlayOpen() || exhibitOpen() || !list.hidden) return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      event.preventDefault();
+      xZoomHeld = true;
+    },
+    opt,
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.code === "KeyX" || event.key.toLowerCase() === "x") releaseXZoom();
+    },
+    opt,
+  );
+  window.addEventListener("blur", releaseXZoom, opt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseXZoom(); }, opt);
+  const updateXZoom = (dt: number) => {
+    if (xZoomHeld && (isOverlayOpen() || exhibitOpen() || !list.hidden)) xZoomHeld = false;
+    if (xZoomHeld) {
+      xZoomEngaged = true;
+      fovTarget = X_ZOOM_FOV;
+    } else if (xZoomEngaged) {
+      // Released: glide back to the default view, then hand control back to pinch zoom.
+      fovTarget = DEFAULT_FOV;
+    }
+    if (!xZoomEngaged) return;
+    const k = 1 - Math.exp(-dt * 7.5);
+    let next = camera.fov + (fovTarget - camera.fov) * k;
+    if (Math.abs(fovTarget - next) < 0.02) next = fovTarget;
+    if (next !== camera.fov) {
+      camera.fov = next;
+      camera.updateProjectionMatrix();
+    }
+    if (!xZoomHeld && camera.fov === DEFAULT_FOV) xZoomEngaged = false;
   };
   const touchOpt = { signal: ac.signal, passive: false };
   canvas.addEventListener(
@@ -875,6 +931,7 @@ async function boot(
       if (hh?.object.userData.host) hostHover.show(hall.clientWidth / 2, hall.clientHeight / 2 - 6);
       else hostHover.hide();
     }
+    updateXZoom(dt);
     outsideUpdate(now / 1000);
     visitors.update(now / 1000, dt);
     renderer.render(scene, camera);
@@ -895,6 +952,7 @@ async function boot(
       cam: camera,
       fov: () => camera.fov,
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
+      xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
