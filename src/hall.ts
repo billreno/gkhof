@@ -5633,7 +5633,7 @@ function champRows(entries: ChampRow[], includeLeagueHeads = true): (ChampRow | 
 /**
  * Draws the main Champions Wall (World Cups & Olympics only) on a canvas of size w x h.
  * Three monumental, evenly balanced columns: Pre-1991 World Cups, FIFA Women's World Cup,
- * and Olympic Games — each row showing year, champion, goalkeeper, and final score.
+ * and Olympic Games — each row showing year, champion, and goalkeeper (no final scores).
  */
 function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
   const k = h / 1000;
@@ -5793,7 +5793,8 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
         g.fillRect(x + ew + 14 * k, ly - fs * 0.34, Math.max(0, innerW - ew - 14 * k), 2 * k);
         return;
       }
-      const primaryY = yTop + colRh * 0.48;
+      // Single line per row (scorelines removed): centre it vertically between the row rules.
+      const primaryY = yTop + colRh * 0.5 + fs * 0.36;
       font(600, fs * 1.32, "Teko");
       g.fillStyle = INK;
       g.fillText(String(row.year), x, primaryY);
@@ -5806,15 +5807,6 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
       font(500, fs, "Montserrat");
       g.fillStyle = unknown ? FAINT : "#4a3a2e";
       g.fillText(row.goalkeeper, x + yearW + teamW, primaryY);
-
-      if (row.finalNote) {
-        let ns = fs * 0.7;
-        font(500, ns, "Montserrat");
-        const maxNoteW = innerW - yearW;
-        while (g.measureText(row.finalNote).width > maxNoteW && ns > 10) font(500, (ns -= 0.5), "Montserrat");
-        g.fillStyle = MUTED;
-        g.fillText(row.finalNote, x + yearW, primaryY + fs * 1.05);
-      }
 
       if (ri < col.rows.length - 1) {
         g.fillStyle = ROW_RULE;

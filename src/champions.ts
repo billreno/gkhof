@@ -79,7 +79,12 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
     sub.textContent = Math.min(...ys) + "–" + Math.max(...ys) + " · " + t.entries.length + " finals";
     const table = document.createElement("table");
     table.className = "champ-table";
-    table.innerHTML = "<thead><tr><th>Year</th><th>Champion</th><th>Final</th><th>Goalkeeper in net</th></tr></thead>";
+    // The World Cup and Olympics tabs (the World & Olympic Champions board) list no final scorelines.
+    const noScores = t.id === "wwc" || t.id === "oly";
+    table.innerHTML = noScores
+      ? "<thead><tr><th>Year</th><th>Champion</th><th>Goalkeeper in net</th></tr></thead>"
+      : "<thead><tr><th>Year</th><th>Champion</th><th>Final</th><th>Goalkeeper in net</th></tr></thead>";
+    if (noScores) table.classList.add("champ-table-noscore");
     const tb = document.createElement("tbody");
     for (const e of [...t.entries].sort((a, b) => b.year - a.year)) {
       const tr = document.createElement("tr");
@@ -91,8 +96,16 @@ export function mountChampionsOverlay(parent: HTMLElement): void {
         return c;
       };
       td(String(e.year), "champ-year");
-      td(e.winner, "champ-team");
-      td(e.edition ? e.edition + " · " + e.finalNote : e.finalNote, "champ-note");
+      const team = td(e.winner, "champ-team");
+      if (noScores) {
+        // Keep the pre-1991 edition name (tournament/host), which is not a scoreline.
+        if (e.edition) {
+          const ed = document.createElement("span");
+          ed.className = "champ-edition";
+          ed.textContent = e.edition;
+          team.append(ed);
+        }
+      } else td(e.edition ? e.edition + " · " + e.finalNote : e.finalNote, "champ-note");
       const gk = td("", "champ-gk");
       const y = e.inHall ? inducteeYear(e.goalkeeper) : undefined;
       if (y) {

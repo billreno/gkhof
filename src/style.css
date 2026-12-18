@@ -938,6 +938,11 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 .champ-year { font-family: Teko, sans-serif; font-size: 24px; line-height: 1; width: 64px; }
 .champ-team { font-weight: 600; }
 .champ-note { color: var(--muted); font-size: 14px; }
+/* World Cup & Olympics tabs without the Final (scoreline) column: balanced Year / Champion / Goalkeeper. */
+.champ-table-noscore .champ-year { width: 16%; }
+.champ-table-noscore .champ-team { width: 42%; }
+.champ-table-noscore .champ-gk { width: 42%; }
+.champ-edition { display: block; font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 1px; }
 .champ-table tr.is-hall { background: #f3eadb; }
 .champ-table tr.is-hall .champ-year { color: #2a1e16; }
 .champ-gk-link {
