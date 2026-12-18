@@ -2158,14 +2158,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const shirts: { kind: TeeKind; cloth: number; collar: number }[] = [
       { kind: "crest", cloth: 0x35447a, collar: 0x2c3968 },
       { kind: "cleansheet", cloth: C.navy, collar: 0x283554 },
-      { kind: "stoptheshot", cloth: C.sage, collar: 0x7f8c6b },
       { kind: "gkhof", cloth: C.espresso, collar: 0x221811 },
     ];
     const nT = shirts.length;
     const shirtBottom = 1.17;
     const S = 1.12; // ~1.3x larger: realistic adult tee proportions
     shirts.forEach((sh, i) => {
-      const tz = TEE_Z0 + 0.255 + (i * (TEE_Z1 - TEE_Z0 - 0.51)) / (nT - 1);
+      // Three shirts spread evenly across the rail that is actually visible: the back-wall
+      // bookcase (depth ~0.35) hides the rail's back end, so start clear of it at z = 0.5.
+      const visZ0 = 0.5;
+      const tz = visZ0 + 0.27 + (i * (TEE_Z1 - visZ0 - 0.54)) / (nT - 1);
       // Extruded t-shirt silhouette, face-out toward the shop (-x).
       const body = new THREE.ExtrudeGeometry(teeShape(), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 12 });
       const bm = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: sh.cloth, roughness: 0.92 }));
@@ -2212,7 +2214,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     obstaclesLocal.push([L - 0.3, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
     itemHit(
       "Museum Shop Tees",
-      "Face-out tees on wooden hangers: the navy heather Everybody Soccer crest tee, plus Clean Sheet, Stop the Shot and GKHOF.",
+      "Face-out tees on wooden hangers: the navy heather Everybody Soccer crest tee, plus Clean Sheet and GKHOF.",
       L - 0.32, L, 1.1, 2.05, TEE_Z0, TEE_Z1,
     );
   }
