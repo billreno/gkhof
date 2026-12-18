@@ -241,6 +241,11 @@ async function boot(
   });
   const foundationsSpot = library.spots.entrance;
   const lectern = library.spots.shelves;
+  // Foundations of the Game lobby poster (left lobby wall, between the Museum Shop front
+  // and PIONEERS). It is built inside placeFoundationsScreen, whose call was dropped when
+  // the Research Library replaced the cove screens; restore just the lobby poster here
+  // without re-adding the old cove Women's Int'l Soccer screen.
+  placeFoundationsLobby(scene, pickables, garbage, trackGeo, trackMat, drawFoundationsPoster(), "foundations");
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
