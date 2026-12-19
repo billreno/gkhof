@@ -1,7 +1,8 @@
-// Research Library right wall: "Before 1991 — International Tournaments on the Road to the First World Cup"
-// Framed archival museum poster with a winding dotted path marking 15 verified pre-1991
-// women's international tournaments (1969–1991). Clicking the poster in 3D (or pressing Enter
-// nearby) opens an interactive winding-path modal where every stop is clickable.
+// Research Library right wall: "Pathway to the 1991 World Cup"
+// Framed archival scrapbook poster with a winding dotted path marking 23 verified pre-1991
+// women's international tournaments (1957–1991) plus the Nov 1991 destination (24 unique
+// archival pieces in a 4x6 serpentine layout, zero repeats). Both the 3D Research Library
+// wall CanvasTexture and the interactive modal render the exact same high-resolution SVG.
 import * as THREE from "three";
 import { makeModal, type Modal } from "./modal";
 
@@ -21,17 +22,42 @@ export interface Pre1991Stop {
   runnerUp?: string;
   significance: string;
   goalkeeperNote?: string;
-  /** Normalized poster coordinates (0..1, origin top-left) shared by 3D canvas, UV hit-test & modal SVG. */
+  /** Normalized poster coordinates (0..1, origin top-left) shared by 3D UV hit-test & SVG. */
   x: number;
   y: number;
-  /** Whether the compact poster label sits above or below the stop node. */
-  labelPos: "above" | "below";
 }
 
-export const PRE1991_STOPS: Pre1991Stop[] = [
+const VB_W = 1600;
+const VB_H = 1000;
+
+// 4 rows x 6 columns serpentine grid centers
+const COLS = [190, 434, 678, 922, 1166, 1410] as const;
+const ROWS = [256, 446, 636, 826] as const;
+
+function gridCenter(index0: number): [number, number] {
+  const row = Math.floor(index0 / 6);
+  const colInRow = index0 % 6;
+  const col = row % 2 === 0 ? colInRow : 5 - colInRow;
+  return [COLS[col], ROWS[row]];
+}
+
+const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
+  {
+    id: "1957-ilfa",
+    year: "1957",
+    shortLabel: "ILFA European Cup",
+    subLabel: "West Berlin · 4 teams",
+    officialName: "1957 ILFA European Cup (Damen-Fußball-Europameisterschaft)",
+    host: "West Berlin (Post-Stadion)",
+    dates: "2–3 November 1957",
+    teams: "4 teams (England [Manchester Corinthian LFC], West Germany, Netherlands, Austria)",
+    champion: "England (Manchester Corinthian LFC)",
+    runnerUp: "West Germany (4–0)",
+    significance:
+      "Organized by the short-lived International Ladies Football Association at Berlin's 1936 Olympic Post-Stadion, this four-nation prelude predated the 1969 Coppa Europa by twelve years. Manchester Corinthian LFC, representing England, beat the Netherlands 2–1 and routed West Germany 4–0 in the final.",
+  },
   {
     id: "1969-coppa-europa",
-    num: 1,
     year: "1969",
     shortLabel: "Coppa Europa",
     subLabel: "Italy · 4 teams",
@@ -43,13 +69,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     runnerUp: "Denmark (3–1)",
     significance:
       "Organized by the Federazione Italiana Calcio Femminile (FICF), this four-nation invitational was Europe's first cross-border women's international tournament and laid the groundwork for the FIEFF World Cups that followed the next summer.",
-    x: 0.13,
-    y: 0.33,
-    labelPos: "above",
   },
   {
     id: "1970-wwc",
-    num: 2,
     year: "1970",
     shortLabel: "Coppa del Mondo",
     subLabel: "Italy · FIEFF",
@@ -62,13 +84,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "Organized by the Federation of Independent European Female Football (FIEFF), this was the first tournament staged under the name 'Women's World Cup,' bringing seven national sides together across Italy.",
     goalkeeperNote: "Jytta Termansen kept a clean sheet in goal for Denmark in the 2–0 final win over hosts Italy in Turin.",
-    x: 0.31,
-    y: 0.30,
-    labelPos: "below",
   },
   {
     id: "1971-wwc",
-    num: 3,
     year: "1971",
     shortLabel: "Mundial 1971",
     subLabel: "Mexico · Azteca",
@@ -81,13 +99,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "The first major women's international tournament hosted in Latin America. Denmark defended its title before 110,000 spectators at Estadio Azteca, while European qualifying produced the April 1971 France–Netherlands match—the first FIFA-recognized women's international.",
     goalkeeperNote: "Birte Kjems stood in net for Denmark, shutting out hosts Mexico 3–0 in front of 110,000 at Estadio Azteca.",
-    x: 0.49,
-    y: 0.33,
-    labelPos: "above",
   },
   {
     id: "1974-nordic",
-    num: 4,
     year: "1974–82",
     shortLabel: "Nordic Championship",
     subLabel: "9 annual editions",
@@ -98,13 +112,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     champion: "Sweden (5 titles) · Denmark (4 titles)",
     significance:
       "Held every summer for nine straight years before UEFA launched its own competition, the Nordic Championship gave Scandinavian nations regular, high-level international competition and built the competitive foundation for early European and world play.",
-    x: 0.67,
-    y: 0.30,
-    labelPos: "below",
   },
   {
     id: "1975-afc",
-    num: 5,
     year: "1975",
     shortLabel: "AFC Asian Cup",
     subLabel: "Hong Kong · 1st confed.",
@@ -116,13 +126,23 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     runnerUp: "Thailand (3–1)",
     significance:
       "The world's first confederation-level women's championship—predating UEFA's official tournament by nearly a decade. Subsequent pre-1991 editions were won by Taiwan (1977, 1980, 1981), Thailand (1983), and China PR (1986, 1989, 1991).",
-    x: 0.85,
-    y: 0.33,
-    labelPos: "above",
+  },
+  {
+    id: "1978-abruzzo",
+    year: "1978",
+    shortLabel: "Abruzzo Cup",
+    subLabel: "Italy · 6 nations",
+    officialName: "1978 Abruzzo Cup (Women's Tournament)",
+    host: "Italy (Pescara, Atri, Francavilla & L'Aquila)",
+    dates: "28 July – 5 August 1978",
+    teams: "6 nations (Italy, Scotland, Belgium, Yugoslavia, Switzerland, Wales)",
+    champion: "Italy",
+    runnerUp: "Scotland (4–1 in Pescara)",
+    significance:
+      "Played across Italy's Abruzzo region between the 1971 FIEFF Mundial and the 1979 Unofficial Euro, this six-nation tournament bridged a quiet stretch in European women's international play, with Italy defeating Scotland 4–1 in the Pescara final and Belgium edging Yugoslavia 1–0 for third.",
   },
   {
     id: "1978-taiwan",
-    num: 6,
     year: "1978–87",
     shortLabel: "Chunghua Cup",
     subLabel: "Taipei · 4 editions",
@@ -133,13 +153,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     champion: "Reims FF & HJK Helsinki (1978) · SSG Bergisch Gladbach (1981, 1984) · Taiwan WNFT (1987)",
     significance:
       "Organized by the Chinese Taipei Football Association, this prestigious global invitational brought together national teams and powerhouse clubs across continents—helping build sustained pressure on FIFA to create an official women's World Cup.",
-    x: 0.84,
-    y: 0.58,
-    labelPos: "below",
   },
   {
     id: "1979-euro",
-    num: 7,
     year: "1979",
     shortLabel: "Unofficial Euro",
     subLabel: "Italy · 12 teams",
@@ -151,13 +167,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     runnerUp: "Italy (2–0 at Stadio San Paolo)",
     significance:
       "Tripling the field of 1969's Coppa Europa to twelve European nations, the 1979 tournament proved women's international football had taken root across Europe and directly spurred UEFA to launch its own European competition.",
-    x: 0.67,
-    y: 0.55,
-    labelPos: "above",
   },
   {
     id: "1981-mundialito",
-    num: 8,
     year: "1981–88",
     shortLabel: "Mundialito",
     subLabel: "Japan & Italy · 5 eds.",
@@ -170,32 +182,38 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
       "Nicknamed the 'Little World Cup,' Mundialito was the premier global national-team showcase of the 1980s. Its 1985 edition in Italy also hosted the first-ever international matches of the United States women's national team.",
     goalkeeperNote:
       "Verified winning goalkeepers include Daniela Sogliani (Italy, 1981), Eva Russo (Italy, 1984), and Theresa Wiseman (England, 1988, 2–1 a.e.t. vs Italy).",
-    x: 0.49,
-    y: 0.58,
-    labelPos: "below",
+  },
+  {
+    id: "1982-asean",
+    year: "1982 & 1985",
+    shortLabel: "ASEAN Championship",
+    subLabel: "Bangkok & Kuala Lumpur",
+    officialName: "ASEAN Women's Championship (1982 & 1985)",
+    host: "Thailand (Bangkok & Chaiyaphum, 1982) · Malaysia (Kuala Lumpur, 1985)",
+    dates: "23–28 March 1982 & 9–16 February 1985",
+    teams: "4 nations in 1982 · 5 nations in 1985 (Thailand, Indonesia, Singapore, Malaysia; Philippines added in 1985)",
+    champion: "Thailand (1982 & 1985)",
+    runnerUp: "Indonesia (4–1 in 1982; 1–0 in 1985)",
+    significance:
+      "Southeast Asia's regional women's championship gave ASEAN nations regular tournament play alongside the AFC Asian Cup. Thailand went unbeaten across both editions, beating Indonesia 4–1 in Bangkok and 1–0 at Kuala Lumpur's Mindef Stadium.",
   },
   {
     id: "1983-ofc",
-    num: 9,
-    year: "1983",
+    year: "1983–89",
     shortLabel: "OFC Championship",
-    subLabel: "New Caledonia · 1st",
-    officialName: "1983 OFC Women's Championship",
-    host: "New Caledonia (Nouméa) — followed by 1986, 1989 & 1991 editions",
-    dates: "28 November – 4 December 1983",
-    teams: "4 nations (New Zealand, Australia, New Caledonia, Fiji)",
-    champion: "New Zealand",
-    runnerUp: "Australia (3–2 a.e.t.)",
+    subLabel: "Nouméa · Christchurch · Brisbane",
+    officialName: "OFC Women's Championship (1983–1989)",
+    host: "Nouméa, New Caledonia (1983) · Christchurch, New Zealand (1986) · Brisbane, Australia (1989)",
+    dates: "1983, 1986 & 1989 (3 pre-1991 editions; 1991 doubled as WWC qualifying)",
+    teams: "4–5 sides per edition (New Zealand, Australia, Chinese Taipei, New Caledonia, Fiji, Papua New Guinea)",
+    champion: "New Zealand (1983) · Chinese Taipei (1986, 1989)",
+    runnerUp: "Australia (1983, 1986) · New Zealand (1989)",
     significance:
-      "Oceania's inaugural confederation women's championship established regular regional competition across the South Pacific (with Taiwan winning the 1986 and 1989 editions before New Zealand reclaimed the title in 1991).",
-    goalkeeperNote: "Angela Hall guarded the net for New Zealand in the 3–2 extra-time final win over Australia.",
-    x: 0.31,
-    y: 0.55,
-    labelPos: "above",
+      "Oceania's confederation championship established regular South Pacific competition. New Zealand won the 1983 inaugural final 3–2 a.e.t. over Australia, before invited powerhouse Chinese Taipei captured back-to-back titles in Christchurch (4–1 vs Australia) and Brisbane (1–0 vs New Zealand).",
+    goalkeeperNote: "Angela Hall guarded the net for New Zealand in the 1983 inaugural 3–2 extra-time final win over Australia.",
   },
   {
     id: "1984-uefa",
-    num: 10,
     year: "1984",
     shortLabel: "UEFA Euro 1984",
     subLabel: "1st UEFA comp.",
@@ -209,13 +227,23 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
       "UEFA's first women's European competition brought the continent's national teams under official confederation governance, played with 35-minute halves and culminating in a dramatic two-legged final.",
     goalkeeperNote:
       "Elisabeth Leidinge anchored Sweden through both final legs and the decisive 4–3 penalty shootout at Kenilworth Road in Luton.",
-    x: 0.14,
-    y: 0.58,
-    labelPos: "below",
+  },
+  {
+    id: "1984-xian",
+    year: "1984",
+    shortLabel: "Xi'an Tournament",
+    subLabel: "China · Sting SC U-19",
+    officialName: "1984 Xi'an Women's Tournament",
+    host: "Xi'an, Shaanxi Province, China (with one opening match in Beijing)",
+    dates: "14–24 October 1984",
+    teams: "8 teams (Italy, Australia, Japan, Dallas Sting SC U-19 [USA], plus 4 Chinese provincial sides)",
+    champion: "Sting SC U-19 (USA)",
+    runnerUp: "Australia (1–0 in final; Italy 3rd)",
+    significance:
+      "Ten months before the official USWNT debuted, Dallas-area club Sting SC U-19 represented the United States in China—stunning powerhouse Italy 3–2 in the semifinals and edging Australia 1–0 on Toni Catchings' 65th-minute goal to win an international tournament abroad.",
   },
   {
     id: "1985-cabo-frio",
-    num: 11,
     year: "1985",
     shortLabel: "Mundialito Cabo Frio",
     subLabel: "Brazil · clubs & nations",
@@ -229,13 +257,9 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
       "Staged to open a new stadium in Cabo Frio and promoted by the Rio de Janeiro football federation (FERJ) with CBF and FIFA authorization, this pioneering invitational mixed foreign clubs with national teams. Ajax, representing the United States, went 4–1 and finished second by one point; its only defeat was 2–1 to West Germany, while Radar drew Frankfurt 1–1 and beat Argentina 9–0.",
     goalkeeperNote:
       "Lori Farber kept goal for Ajax. On 8 February 1985 Ajax beat EC Radar 1–0 (Robin Queen scoring from a Heidi Redner assist), ending Radar's 80-match unbeaten run—one of only two international defeats Radar suffered.",
-    x: 0.14,
-    y: 0.83,
-    labelPos: "above",
   },
   {
     id: "1987-uefa",
-    num: 12,
     year: "1987",
     shortLabel: "UEFA Euro 1987",
     subLabel: "Norway · 1st finals host",
@@ -248,13 +272,23 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "The first UEFA women's finals staged in a single host nation rather than home-and-away legs. Hosts Norway defeated defending champions Sweden in Oslo, marking Norway's arrival among the world's elite.",
     goalkeeperNote: "Janne Andreassen kept goal for Norway in the 2–1 final victory over Sweden.",
-    x: 0.295,
-    y: 0.80,
-    labelPos: "below",
+  },
+  {
+    id: "1987-north-america",
+    year: "1987 & 1990",
+    shortLabel: "North America Cup",
+    subLabel: "Blaine, Minnesota",
+    officialName: "North America Cup (1987 & 1990)",
+    host: "Blaine, Minnesota, USA",
+    dates: "5–11 July 1987 & 5–11 August 1990",
+    teams: "6 teams in 1987 (Sweden, USA, USA U-19, Norway, Canada, Changchun) · 5 teams in 1990 (USA, West Germany, England, USSR, USA B)",
+    champion: "Sweden (1987) · USA (1990)",
+    runnerUp: "USA U-19 (1987, 5–1) · West Germany (1990, round-robin)",
+    significance:
+      "Among the earliest U.S.-hosted international women's tournaments, Blaine's North America Cup brought top European and Asian sides to Minnesota. Sweden claimed the 1987 final 5–1, while the USWNT swept the 1990 edition 14–0 on aggregate ahead of West Germany, England, and the Soviet Union.",
   },
   {
     id: "1988-fifa-pilot",
-    num: 13,
     year: "1988",
     shortLabel: "FIFA Pilot Cup",
     subLabel: "China · 12 nations",
@@ -267,13 +301,23 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "FIFA's official test event to determine whether a global Women's World Cup was viable. Its six-confederation field and strong crowds in Guangdong convinced FIFA to greenlight the first Women's World Cup in China three years later.",
     goalkeeperNote: "Hege Ludvigsen kept a clean sheet for Norway in the 1–0 final win over Sweden in Guangzhou.",
-    x: 0.45,
-    y: 0.83,
-    labelPos: "above",
+  },
+  {
+    id: "1988-varna",
+    year: "1988–91",
+    shortLabel: "Grand Hotel Varna Cup",
+    subLabel: "Varna, Bulgaria · Albena",
+    officialName: "Grand Hotel Varna Tournament (Albena Cup, 1988–1991)",
+    host: "Varna & Albena region, Bulgaria",
+    dates: "Annual spring tournament (1988–89 indoor; 1990–91 outdoor)",
+    teams: "8–13 national teams and invited clubs from Europe, Asia & North America",
+    champion: "Norway (1988, 1989) · China PR (1990) · USA (1991)",
+    runnerUp: "Renova Budapest (1988, 1989) · France (1990) · Soviet Union (1991, 5–0)",
+    significance:
+      "Launched as an indoor event in Varna before moving outdoors across northeastern Bulgaria, the tournament became a key spring testing ground for World Cup contenders—culminating in April 1991 when the USWNT beat the Soviet Union 5–0 in the final.",
   },
   {
     id: "1989-uefa",
-    num: 14,
     year: "1989",
     shortLabel: "UEFA Euro 1989",
     subLabel: "West Germany",
@@ -286,89 +330,62 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "Drawing 35,500 spectators across four matches, West Germany's breakthrough European title raised the tournament's media profile across Europe and launched Germany's long-standing international dynasty.",
     goalkeeperNote: "Marion Isbert was in goal for West Germany in the 4–1 final victory over defending champions Norway.",
-    x: 0.605,
-    y: 0.80,
-    labelPos: "below",
+  },
+  {
+    id: "1990-asian-games",
+    year: "1990",
+    shortLabel: "Asian Games",
+    subLabel: "Beijing · 1st edition",
+    officialName: "1990 Asian Games Women's Football Tournament",
+    host: "Beijing, China",
+    dates: "27 September – 6 October 1990",
+    teams: "6 nations (China PR, Japan, North Korea, Chinese Taipei, South Korea, Hong Kong)",
+    champion: "China PR (Gold)",
+    runnerUp: "Japan (Silver) · North Korea (Bronze)",
+    significance:
+      "The first women's football tournament ever staged at the Asian Games. Hosts China PR swept all five round-robin matches without conceding a goal (26–0), beating Japan 5–0 and North Korea 2–0 to showcase Asian football's readiness one year before the 1991 World Cup.",
+  },
+  {
+    id: "1991-uefa",
+    year: "1991",
+    shortLabel: "UEFA Euro 1991",
+    subLabel: "Denmark · 1st official",
+    officialName: "1991 UEFA Women's Championship",
+    host: "Denmark (Aalborg, Hjørring & Frederikshavn)",
+    dates: "10–14 July 1991",
+    teams: "4 finalists (Germany, Norway, Denmark, Italy)",
+    champion: "Germany",
+    runnerUp: "Norway (3–1 a.e.t. in Aalborg)",
+    significance:
+      "The first edition played under the official UEFA Women's Championship banner, also serving as Europe's qualifying showcase for China 1991. Reunified Germany retained its title by defeating Norway 3–1 after extra time in Aalborg.",
+    goalkeeperNote: "Marion Isbert guarded the net for Germany in their 1991 UEFA Women's Championship title run.",
   },
   {
     id: "1991-qualifiers",
-    num: 15,
     year: "1991",
     shortLabel: "Continental Qualifiers",
-    subLabel: "All 6 confederations",
-    officialName: "1991 Pre-World Cup Continental Championships & Qualifiers",
-    host: "Haiti (CONCACAF) · Brazil (CONMEBOL) · Home/Away (CAF) · Denmark (UEFA) · plus AFC & OFC",
-    dates: "February – July 1991",
-    teams: "All 6 FIFA confederations contesting 12 World Cup berths",
-    champion: "USA (CONCACAF) · Brazil (CONMEBOL) · Nigeria (CAF) · Germany (UEFA) · China PR (AFC) · New Zealand (OFC)",
+    subLabel: "CONCACAF · CONMEBOL · CAF · AFC · OFC",
+    officialName: "1991 Continental World Cup Qualifiers",
+    host: "Haiti (CONCACAF) · Maringá, Brazil (CONMEBOL) · Home/Away (CAF) · Fukuoka, Japan (AFC) · Sydney (OFC)",
+    dates: "February – June 1991",
+    teams: "5 confederations joining UEFA's 5 finalists to complete the 12-team World Cup field",
+    champion: "USA (CONCACAF) · Brazil (CONMEBOL) · Nigeria (CAF) · China PR (AFC) · New Zealand (OFC)",
     significance:
-      "In the spring and summer of 1991, South America, CONCACAF, and Africa staged their inaugural women's championships alongside UEFA, AFC, and OFC—completing the global qualifying road to the inaugural November 1991 FIFA Women's World Cup in China.",
+      "In the spring of 1991, South America, CONCACAF, and Africa staged their inaugural women's championships alongside AFC and OFC—completing the global qualifying road to the inaugural November 1991 FIFA Women's World Cup in China.",
     goalkeeperNote:
-      "Title-winning keepers included Kimberlee Maslin-Kammerdeiner (USA, CONCACAF), Margarete Pioresan (Brazil, CONMEBOL), and Marion Isbert (Germany, UEFA).",
-    x: 0.76,
-    y: 0.83,
-    labelPos: "above",
+      "Title-winning keepers included Kimberlee Maslin-Kammerdeiner (USA, CONCACAF) and Margarete Pioresan (Brazil, CONMEBOL).",
   },
 ];
 
-/** Destination marker at the end of the winding dotted path. */
-const GOAL_NODE = { x: 0.905, y: 0.81 };
-
-/** Build a smooth cubic-Bezier serpentine path passing through all 15 stops and ending at GOAL_NODE. */
-function buildPathSegments(): { d: string; points: { x: number; y: number }[] } {
-  const pts = [...PRE1991_STOPS.map((s) => ({ x: s.x, y: s.y })), GOAL_NODE];
-  // Scale to a 1000 x 620 SVG viewBox for crispness
-  const W = 1000;
-  const H = 620;
-  const P = (i: number) => ({ x: pts[i].x * W, y: pts[i].y * H });
-
-  const segs: string[] = [];
-  segs.push(`M ${P(0).x.toFixed(1)} ${P(0).y.toFixed(1)}`);
-
-  // Row 1: stops 0 -> 4 (left to right)
-  for (let i = 0; i < 4; i++) {
-    const a = P(i);
-    const b = P(i + 1);
-    const mx = (a.x + b.x) / 2;
-    segs.push(`C ${mx.toFixed(1)} ${a.y.toFixed(1)}, ${mx.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
-  }
-
-  // Right-side U-turn: stop 4 (index 4) -> stop 5 (index 5)
-  {
-    const a = P(4);
-    const b = P(5);
-    const bulgeX = Math.max(a.x, b.x) + 108;
-    segs.push(`C ${bulgeX.toFixed(1)} ${a.y.toFixed(1)}, ${bulgeX.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
-  }
-
-  // Row 2: stops 5 -> 9 (right to left)
-  for (let i = 5; i < 9; i++) {
-    const a = P(i);
-    const b = P(i + 1);
-    const mx = (a.x + b.x) / 2;
-    segs.push(`C ${mx.toFixed(1)} ${a.y.toFixed(1)}, ${mx.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
-  }
-
-  // Left-side U-turn: stop 9 -> stop 10
-  {
-    const a = P(9);
-    const b = P(10);
-    const bulgeX = Math.min(a.x, b.x) - 102;
-    segs.push(`C ${bulgeX.toFixed(1)} ${a.y.toFixed(1)}, ${bulgeX.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
-  }
-
-  // Row 3: stops 10 -> 13 -> GOAL_NODE (left to right)
-  for (let i = 10; i < pts.length - 1; i++) {
-    const a = P(i);
-    const b = P(i + 1);
-    const mx = (a.x + b.x) / 2;
-    segs.push(`C ${mx.toFixed(1)} ${a.y.toFixed(1)}, ${mx.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
-  }
-
-  return { d: segs.join(" "), points: pts };
-}
-
-const PATH_DATA = buildPathSegments();
+export const PRE1991_STOPS: Pre1991Stop[] = STOP_DATA.map((item, idx) => {
+  const [cx, cy] = gridCenter(idx);
+  return {
+    ...item,
+    num: idx + 1,
+    x: cx / VB_W,
+    y: cy / VB_H,
+  };
+});
 
 /** Map a 3D PlaneGeometry UV (u: 0..1 left-to-right, v: 0..1 bottom-to-top) to the closest tournament stop. */
 export function nearestStopFromUV(u: number, v: number): number {
@@ -384,218 +401,774 @@ export function nearestStopFromUV(u: number, v: number): number {
       bestIdx = i;
     }
   }
-  return bestDist < 0.11 ? bestIdx : 0;
+  return bestIdx;
 }
 
-// ---- High-resolution archival wall poster CanvasTexture ----
+// =============================================================================
+// Shared Archival Scrapbook SVG Generator (24 distinct pieces, zero repeats)
+// =============================================================================
+const INK = "#3b2a1e";
+const SEP = "#6b4a2e";
+const VERM = "#a63d2a";
+const NAVY = "#24364f";
+const GREEN = "#2a4f3a";
+const BRASS = "#b8924c";
 
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+// System font stacks render identically in SVG-as-Image (3D CanvasTexture) and inline DOM SVG
+const SER = "Georgia, 'Times New Roman', serif";
+const LB = "Georgia, 'Palatino Linotype', serif";
+const BC = "'Arial Narrow', 'Liberation Sans Narrow', 'Helvetica Neue', Arial, sans-serif";
+const OSW = "'Arial Narrow', 'Helvetica Neue', Arial, sans-serif";
+const TW = "'Courier New', 'Liberation Mono', Courier, monospace";
+
+interface TextOpts {
+  a?: "start" | "middle" | "end";
+  f?: string;
+  s?: number;
+  w?: number | string;
+  i?: boolean;
+  ls?: number;
+  c?: string;
+  op?: number;
 }
 
-function drawPosterCanvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  const r = rng(199107);
+function T(x: number, y: number, txt: string, o: TextOpts = {}): string {
+  return (
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}"` +
+    (o.a ? ` text-anchor="${o.a}"` : "") +
+    ` font-family="${o.f || LB}" font-size="${o.s || 12}"` +
+    (o.w ? ` font-weight="${o.w}"` : "") +
+    (o.i ? ` font-style="italic"` : "") +
+    (o.ls ? ` letter-spacing="${o.ls}"` : "") +
+    ` fill="${o.c || INK}"` +
+    (o.op !== undefined ? ` opacity="${o.op}"` : "") +
+    `>${txt}</text>`
+  );
+}
 
-  // Archival warm parchment / linen background
-  const bg = g.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, "#f5eee0");
-  bg.addColorStop(0.5, "#f0e6d3");
-  bg.addColorStop(1, "#e9dcc5");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, w, h);
+function numTag(cx: number, cy: number, n: number | string, color: string): string {
+  return (
+    `<g pointer-events="none">` +
+    `<circle cx="${(cx + 1.2).toFixed(1)}" cy="${(cy + 2).toFixed(1)}" r="13.5" fill="#000" opacity=".26"/>` +
+    `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="13.5" fill="${color}" stroke="#f3e8d2" stroke-width="2.4"/>` +
+    T(cx, cy + 4.5, String(n), { a: "middle", f: BC, w: 700, s: 13, c: "#f8efdc" }) +
+    `</g>`
+  );
+}
 
-  // Subtle paper fiber texture
-  for (let i = 0; i < 18000; i++) {
-    const x = r() * w;
-    const y = r() * h;
-    g.fillStyle = r() > 0.5 ? `rgba(120, 92, 60, ${0.014 + r() * 0.025})` : `rgba(255, 252, 245, ${0.02 + r() * 0.03})`;
-    g.fillRect(x, y, 1 + r() * 2.4, 1 + r() * 1.4);
-  }
+function tack(x: number, y: number): string {
+  return (
+    `<g>` +
+    `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="8" fill="#000" opacity=".35"/>` +
+    `<circle cx="${x}" cy="${y}" r="8" fill="url(#p91-brass)" stroke="#5c421e" stroke-width="1"/>` +
+    `<circle cx="${x - 2}" cy="${y - 2}" r="2.5" fill="#fff6d4" opacity=".6"/>` +
+    `</g>`
+  );
+}
 
-  // Soft cartographic latitude/longitude hairlines in background
-  g.strokeStyle = "rgba(138, 108, 72, 0.09)";
-  g.lineWidth = 1.5;
-  for (let gx = 160; gx < w - 120; gx += 220) {
-    g.beginPath();
-    g.moveTo(gx, 96);
-    g.lineTo(gx, h - 96);
-    g.stroke();
-  }
-  for (let gy = 260; gy < h - 100; gy += 190) {
-    g.beginPath();
-    g.moveTo(96, gy);
-    g.lineTo(w - 96, gy);
-    g.stroke();
-  }
-
-  // Double museum hairline border with brass corner brackets
-  g.strokeStyle = "rgba(74, 49, 29, 0.35)";
-  g.lineWidth = 3;
-  g.strokeRect(46, 46, w - 92, h - 92);
-  g.strokeStyle = "rgba(184, 146, 84, 0.55)";
-  g.lineWidth = 1.5;
-  g.strokeRect(60, 60, w - 120, h - 120);
-
-  // Header typography
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#8a5a2b";
-  g.font = '600 26px "Montserrat", "Helvetica Neue", Arial, sans-serif';
-  g.fillText("RESEARCH LIBRARY · INTERNATIONAL ARCHIVES", w / 2, 106);
-
-  g.fillStyle = "#2b1e16";
-  g.font = '700 84px "EB Garamond", Georgia, serif';
-  g.fillText("BEFORE 1991", w / 2, 174);
-
-  g.fillStyle = "#5c4634";
-  g.font = '500 29px "Montserrat", "Helvetica Neue", Arial, sans-serif';
-  g.fillText("International Women's Tournaments on the Road to the First World Cup", w / 2, 232);
-
-  // Thin ornamental rule under title
-  g.strokeStyle = "rgba(184, 146, 84, 0.7)";
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(w * 0.28, 264);
-  g.lineTo(w * 0.72, 264);
-  g.stroke();
-
-  // Draw the winding dotted path using Path2D scaled from 1000 x 620 -> w x h
-  g.save();
-  g.scale(w / 1000, h / 620);
-  const path2d = new Path2D(PATH_DATA.d);
-
-  // Soft warm parchment shadow under dotted path
-  g.strokeStyle = "rgba(184, 146, 84, 0.28)";
-  g.lineWidth = 11;
-  g.lineCap = "round";
-  g.setLineDash([]);
-  g.stroke(path2d);
-
-  // Crisp winding dotted trail
-  g.strokeStyle = "#b55a26";
-  g.lineWidth = 5;
-  g.lineCap = "round";
-  g.setLineDash([2, 15]);
-  g.stroke(path2d);
-  g.restore();
-
-  // Draw each of the 15 tournament stops
-  for (const stop of PRE1991_STOPS) {
-    const cx = stop.x * w;
-    const cy = stop.y * h;
-
-    // Outer cream halo
-    g.beginPath();
-    g.arc(cx, cy, 34, 0, Math.PI * 2);
-    g.fillStyle = "#f4ecdc";
-    g.fill();
-
-    // Terracotta / espresso stop ring
-    g.beginPath();
-    g.arc(cx, cy, 27, 0, Math.PI * 2);
-    g.fillStyle = "#2d221b";
-    g.fill();
-    g.lineWidth = 4;
-    g.strokeStyle = "#c86a2a";
-    g.stroke();
-
-    // Stop number inside node
-    g.fillStyle = "#f6efe2";
-    g.font = '700 24px "Montserrat", sans-serif';
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(String(stop.num), cx, cy + 1);
-
-    // Year + tournament label above or below (always top-to-bottom: year, title, sublabel)
-    const isAbove = stop.labelPos === "above";
-    const yearY = isAbove ? cy - 120 : cy + 62;
-    const titleY = isAbove ? cy - 86 : cy + 96;
-    const subY = isAbove ? cy - 58 : cy + 124;
-
-    // Year badge
-    g.fillStyle = "#c86a2a";
-    g.font = '700 30px "Montserrat", sans-serif';
-    g.fillText(stop.year, cx, yearY);
-
-    // Tournament short name
-    g.fillStyle = "#2a1e16";
-    g.font = '700 26px "EB Garamond", Georgia, serif';
-    g.fillText(stop.shortLabel, cx, titleY);
-
-    // Sub-caption
-    g.fillStyle = "#6c5643";
-    g.font = '500 20px "Montserrat", sans-serif';
-    g.fillText(stop.subLabel, cx, subY);
-  }
-
-  // Destination star medallion: NOV 1991 FIRST FIFA WOMEN'S WORLD CUP
-  {
-    const gx = GOAL_NODE.x * w;
-    const gy = GOAL_NODE.y * h;
-    g.beginPath();
-    g.arc(gx, gy, 44, 0, Math.PI * 2);
-    g.fillStyle = "#c86a2a";
-    g.fill();
-    g.lineWidth = 5;
-    g.strokeStyle = "#f5eee0";
-    g.stroke();
-    g.beginPath();
-    g.arc(gx, gy, 50, 0, Math.PI * 2);
-    g.lineWidth = 2.5;
-    g.strokeStyle = "#c86a2a";
-    g.stroke();
-
-    // Small 5-point star inside medallion
-    g.fillStyle = "#fbf6ec";
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rad = i % 2 === 0 ? 20 : 8.5;
-      const sx = gx + Math.cos(ang) * rad;
-      const sy = gy + Math.sin(ang) * rad;
-      if (i === 0) g.moveTo(sx, sy);
-      else g.lineTo(sx, sy);
+function buildSerpentinePath(): string {
+  const segs: string[] = [];
+  const [x0, y0] = gridCenter(0);
+  segs.push(`M ${x0} ${y0}`);
+  for (let i = 0; i < 23; i++) {
+    const [ax, ay] = gridCenter(i);
+    const [bx, by] = gridCenter(i + 1);
+    if (ay === by) {
+      segs.push(`L ${bx} ${by}`);
+    } else {
+      // Smooth U-turn at row ends (right edge for rows 0->1 and 2->3, left edge for row 1->2)
+      const isRight = ax > VB_W / 2;
+      const bulge = isRight ? 1516 : 84;
+      segs.push(`C ${bulge} ${ay}, ${bulge} ${by}, ${bx} ${by}`);
     }
-    g.closePath();
-    g.fill();
-
-    g.textAlign = "center";
-    g.fillStyle = "#9b491c";
-    g.font = '700 26px "Montserrat", sans-serif';
-    g.fillText("NOV 1991", gx, gy - 76);
-    g.fillStyle = "#2b1e16";
-    g.font = '700 24px "EB Garamond", Georgia, serif';
-    g.fillText("1st FIFA World Cup", gx, gy + 74);
-    g.fillStyle = "#6c5643";
-    g.font = '500 19px "Montserrat", sans-serif';
-    g.fillText("China · 12 teams", gx, gy + 100);
   }
-
-  // Footer interactive cue
-  g.fillStyle = "#6f5842";
-  g.font = '600 22px "Montserrat", sans-serif';
-  g.textAlign = "center";
-  g.fillText("CLICK ANY STOP ALONG THE PATH TO EXPLORE EACH TOURNAMENT", w / 2, h - 76);
-
-  return c;
+  return segs.join(" ");
 }
 
-// ---- 3D Research Library Right-Wall Mount ----
+function wrapStop(
+  idx: number,
+  rot: number,
+  inner: string,
+  tagPos: [number, number],
+  tagColor: string,
+  interactive: boolean,
+  activeIdx: number,
+): string {
+  const [cx, cy] = gridCenter(idx);
+  const stop = PRE1991_STOPS[idx];
+  const isActive = interactive && idx === activeIdx;
+  const hitW = 216;
+  const hitH = 166;
+  const ring = interactive
+    ? `<rect class="pre1991-stop-ring" x="${cx - hitW / 2}" y="${cy - hitH / 2}" width="${hitW}" height="${hitH}" rx="12" fill="#d97724" fill-opacity="0.10" stroke="#c85a1e" stroke-width="3.2" stroke-dasharray="8 4"/>`
+    : "";
+  const openTag = interactive
+    ? `<g class="pre1991-stop${isActive ? " is-active" : ""}" data-idx="${idx}" tabindex="0" role="button" aria-label="Stop ${stop.num}: ${stop.year} ${stop.shortLabel}" aria-pressed="${isActive ? "true" : "false"}">`
+    : `<g>`;
+  return (
+    openTag +
+    ring +
+    `<g transform="rotate(${rot} ${cx} ${cy})" filter="url(#p91-ds)">${inner}</g>` +
+    numTag(tagPos[0], tagPos[1], stop.num, tagColor) +
+    `</g>`
+  );
+}
+
+// ---------- 1. 1957 ILFA European Cup — Vintage Edmondson railway/ferry ticket ----------
+function piece0(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(0);
+  const W = 198, H = 114, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="3" fill="#e5c896" stroke="#7d5d33" stroke-width="1.3"/>` +
+    `<rect x="${x + 6}" y="${y + 6}" width="${W - 12}" height="${H - 12}" fill="none" stroke="#7d5d33" stroke-width="0.9"/>` +
+    // Edmondson side notches
+    `<circle cx="${x}" cy="${cy}" r="7" fill="#e9dcc0" stroke="#7d5d33" stroke-width="1"/>` +
+    `<circle cx="${x + W}" cy="${cy}" r="7" fill="#e9dcc0" stroke="#7d5d33" stroke-width="1"/>` +
+    // Top burgundy header strip
+    `<rect x="${x + 9}" y="${y + 9}" width="${W - 18}" height="20" fill="#5c2824"/>` +
+    T(cx, y + 22.5, "BERLIN · POST-STADION", { a: "middle", f: BC, w: 700, s: 9.8, ls: 1.1, c: "#f4e6cc" }) +
+    T(x + 16, y + 43, "№ 0057", { f: TW, w: 700, s: 10.5, c: "#8f2c22" }) +
+    T(x + W - 16, y + 43, "KLASSE I", { a: "end", f: BC, w: 700, s: 10, ls: 1.2, c: "#5c4328" }) +
+    T(cx, y + 69, "1957", { a: "middle", f: SER, w: 700, s: 30, c: INK }) +
+    `<line x1="${x + 18}" y1="${y + 77}" x2="${x + W - 18}" y2="${y + 77}" stroke="#7d5d33" stroke-width="0.8"/>` +
+    T(cx, y + 91, "ILFA European Cup", { a: "middle", w: 700, s: 12, c: INK }) +
+    T(cx, y + 104, "West Berlin · 4 teams", { a: "middle", i: true, s: 9.5, c: SEP });
+  return wrapStop(0, -1.8, inner, [x - 4, y - 4], "#5c2824", interactive, activeIdx);
+}
+
+// ---------- 2. 1969 Coppa Europa — Circular crimson ink passport stamp ----------
+function piece1(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(1);
+  const R = 64, col = "#9c3a2c";
+  const inner =
+    `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#efe3ca" fill-opacity=".42"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${col}" stroke-width="3.2"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R - 6}" fill="none" stroke="${col}" stroke-width="1"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R - 23}" fill="none" stroke="${col}" stroke-width="0.9" stroke-dasharray="2 3"/>` +
+    `<defs><path id="p91-s1t" d="M${cx - (R - 14)},${cy} A${R - 14},${R - 14} 0 0 1 ${cx + (R - 14)},${cy}"/>` +
+    `<path id="p91-s1b" d="M${cx - (R - 14)},${cy} A${R - 14},${R - 14} 0 0 0 ${cx + (R - 14)},${cy}"/></defs>` +
+    `<text font-family="${BC}" font-weight="700" font-size="13.5" letter-spacing="2.8" fill="${col}"><textPath href="#p91-s1t" startOffset="50%" text-anchor="middle">TORINO · ITALY</textPath></text>` +
+    `<text font-family="${BC}" font-weight="600" font-size="11" letter-spacing="2.2" fill="${col}"><textPath href="#p91-s1b" startOffset="50%" text-anchor="middle">FEDERAZIONE · 1969</textPath></text>` +
+    T(cx, cy - 4, "1969", { a: "middle", f: SER, w: 700, s: 27, c: col }) +
+    `<line x1="${cx - 28}" y1="${cy + 4}" x2="${cx + 28}" y2="${cy + 4}" stroke="${col}" stroke-width="0.9"/>` +
+    T(cx, cy + 20, "Coppa Europa", { a: "middle", w: 700, s: 11, c: col }) +
+    `<g fill="#efe3ca" opacity=".55"><circle cx="${cx + 38}" cy="${cy - 48}" r="2.1"/><circle cx="${cx - 50}" cy="${cy + 26}" r="1.7"/></g>`;
+  return wrapStop(1, -6, inner, [cx - R + 6, cy - R + 8], col, interactive, activeIdx);
+}
+
+// ---------- 3. 1970 Coppa del Mondo — Torn newspaper clipping ----------
+function piece2(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(2);
+  const W = 204, H = 136, x = cx - W / 2, y = cy - H / 2;
+  let p = `M${x},${y + 2}`;
+  for (let i = 0; i <= 12; i++) p += ` L${(x + (W * i) / 12).toFixed(1)},${(y + (i % 2 ? 3.2 : 0) + (i % 3 ? 0.8 : 0)).toFixed(1)}`;
+  for (let i = 1; i <= 8; i++) p += ` L${(x + W - (i % 2 ? 3.5 : 0) - (i % 3 ? 1.2 : 0)).toFixed(1)},${(y + (H * i) / 8).toFixed(1)}`;
+  for (let i = 11; i >= 0; i--) p += ` L${(x + (W * i) / 12).toFixed(1)},${(y + H - (i % 2 ? 2.8 : 0)).toFixed(1)}`;
+  p += " Z";
+  let cols = "";
+  for (let c = 0; c < 2; c++) {
+    const x0 = x + 13 + c * 92;
+    for (let l = 0; l < 7; l++) {
+      const yy = y + 81 + l * 6.2;
+      const w = (l === 6 ? 54 : 84) - ((l * 7 + c * 3) % 5) * 3;
+      cols += `<rect x="${x0}" y="${yy.toFixed(1)}" width="${w}" height="2" fill="#5b4a3a" opacity=".55"/>`;
+    }
+  }
+  const inner =
+    `<path d="${p}" fill="#f1eadb" stroke="#c9bda3" stroke-width="0.7"/>` +
+    T(cx, y + 20, "LA GAZZETTA · SPORT", { a: "middle", f: BC, w: 700, s: 10, ls: 2.2, c: "#4a3c2f" }) +
+    `<line x1="${x + 12}" y1="${y + 25}" x2="${x + W - 12}" y2="${y + 25}" stroke="#3b2a1e" stroke-width="1.3"/>` +
+    `<line x1="${x + 12}" y1="${y + 28}" x2="${x + W - 12}" y2="${y + 28}" stroke="#3b2a1e" stroke-width="0.5"/>` +
+    T(cx, y + 48, "MONDIALE DONNE", { a: "middle", f: SER, w: 700, s: 17.5, c: "#231a14" }) +
+    T(x + 14, y + 68, "1970", { f: SER, w: 700, s: 20, c: "#231a14" }) +
+    T(x + 68, y + 67, "Coppa del Mondo · Italy", { i: true, s: 10.5, c: SEP }) +
+    `<line x1="${x + 12}" y1="${y + 74}" x2="${x + W - 12}" y2="${y + 74}" stroke="#8c7a62" stroke-width="0.6"/>` +
+    cols;
+  return wrapStop(2, 1.8, inner, [x + 6, y + 4], "#3b2a1e", interactive, activeIdx);
+}
+
+// ---------- 4. 1971 Mundial 1971 — Serrated stadium match ticket ----------
+function piece3(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(3);
+  const W = 204, H = 114, x = cx - W / 2, y = cy - H / 2;
+  const stubX = x + W - 40;
+  let serL = "", serR = "", perf = "";
+  for (let yy = y + 8; yy < y + H - 4; yy += 11) {
+    serL += `<circle cx="${x}" cy="${yy}" r="3.2" fill="#e9dcc0"/>`;
+    serR += `<circle cx="${x + W}" cy="${yy}" r="3.2" fill="#e9dcc0"/>`;
+  }
+  for (let yy = y + 6; yy < y + H - 4; yy += 7) {
+    perf += `<circle cx="${stubX}" cy="${yy}" r="1.4" fill="#9a6b48"/>`;
+  }
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f6ebd6" stroke="#c89056" stroke-width="1"/>` +
+    `<rect x="${x}" y="${y}" width="${W}" height="21" fill="#d37a3a"/>` +
+    T(x + (stubX - x) / 2, y + 14.5, "ESTADIO AZTECA · MÉXICO", { a: "middle", f: BC, w: 700, s: 9.2, ls: 0.9, c: "#fff5df" }) +
+    `<rect x="${stubX}" y="${y}" width="${x + W - stubX}" height="${H}" fill="#c85c2d"/>` +
+    `<text x="${stubX + 20}" y="${cy + 4}" text-anchor="middle" font-family="${BC}" font-weight="700" font-size="13" letter-spacing="2.8" fill="#fcecd2" transform="rotate(90 ${stubX + 20} ${cy})">AZTECA</text>` +
+    serL + serR + perf +
+    T(x + 14, y + 58, "1971", { f: SER, w: 700, s: 30, c: INK }) +
+    `<g transform="rotate(-8 ${x + 124} ${y + 50})"><rect x="${x + 98}" y="${y + 39}" width="52" height="19" fill="none" stroke="#8a3822" stroke-width="1.3"/>` +
+    T(x + 124, y + 52, "GATE 7", { a: "middle", f: BC, w: 700, s: 11, ls: 1.4, c: "#8a3822" }) + `</g>` +
+    T(x + 14, y + 80, "Mundial 1971", { w: 700, s: 13, c: INK }) +
+    T(x + 14, y + 97, "México · 110,000 final", { i: true, s: 10, c: SEP });
+  return wrapStop(3, -1.6, inner, [x - 4, y - 4], "#c85c2d", interactive, activeIdx);
+}
+
+// ---------- 5. 1974–82 Nordic Championship — Green felt triangular pennant ----------
+function piece4(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(4);
+  const W = 208, H = 122, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<polygon points="${x},${y} ${x + W},${cy} ${x},${y + H}" fill="#1f4d36" stroke="#133322" stroke-width="1.2"/>` +
+    `<polygon points="${x + 10},${y + 9} ${x + W - 16},${cy} ${x + 10},${y + H - 9}" fill="none" stroke="#e8dec6" stroke-width="1.1" stroke-dasharray="4 3" opacity=".8"/>` +
+    `<rect x="${x}" y="${y}" width="11" height="${H}" fill="#173828"/>` +
+    `<circle cx="${x + 5.5}" cy="${y + 14}" r="2.5" fill="#e9dcc0"/>` +
+    `<circle cx="${x + 5.5}" cy="${y + H - 14}" r="2.5" fill="#e9dcc0"/>` +
+    T(x + 20, cy - 6, "1974–82", { f: SER, w: 700, s: 23, c: "#f7eed8" }) +
+    T(x + 20, cy + 12, "NORDIC CHAMPIONSHIP", { f: BC, w: 700, s: 9.6, ls: 0.4, c: "#e6d8b8" }) +
+    T(x + 20, cy + 27, "Scandinavia · 9 eds.", { i: true, s: 8.8, c: "#c2d4c6" });
+  return wrapStop(4, 2.0, inner, [x - 4, y - 2], GREEN, interactive, activeIdx);
+}
+
+// ---------- 6. 1975 AFC Asian Cup — Illustrated Matchday magazine cover ----------
+function piece5(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(5);
+  const W = 136, H = 160, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f5ecd6" stroke="#8c7a5c" stroke-width="1"/>` +
+    `<rect x="${x}" y="${y}" width="${W}" height="28" fill="#a83226"/>` +
+    T(cx, y + 19.5, "MATCHDAY", { a: "middle", f: OSW, w: 700, s: 15.5, ls: 1.5, c: "#fbf3e0" }) +
+    T(x + 8, y + 39, "VOL. 1975 · ASIA", { f: BC, w: 700, s: 8.5, ls: 1.2, c: SEP }) +
+    // Pitch cover art
+    `<rect x="${x + 12}" y="${y + 44}" width="${W - 24}" height="56" fill="#215740"/>` +
+    `<line x1="${x + 12}" y1="${y + 72}" x2="${x + W - 12}" y2="${y + 72}" stroke="#87b59a" stroke-width="0.9" opacity=".6"/>` +
+    `<circle cx="${cx}" cy="${y + 72}" r="18" fill="#e6b843"/>` +
+    `<polygon points="${cx},${y + 65} ${cx + 6},${y + 70} ${cx + 4},${y + 77} ${cx - 4},${y + 77} ${cx - 6},${y + 70}" fill="#2b2118"/>` +
+    T(cx, y + 123, "1975", { a: "middle", f: SER, w: 700, s: 25, c: INK }) +
+    T(cx, y + 139, "AFC Asian Cup", { a: "middle", w: 700, s: 11.5, c: INK }) +
+    T(cx, y + 152, "Hong Kong · 1st confed.", { a: "middle", i: true, s: 9, c: SEP });
+  return wrapStop(5, -2.2, inner, [x - 4, y - 4], "#a83226", interactive, activeIdx);
+}
+
+// ---------- 7. 1978 Abruzzo Cup — Perforated postage-stamp souvenir sheet ----------
+function piece6(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(6);
+  const W = 180, H = 136, x = cx - W / 2, y = cy - H / 2;
+  let perfs = "";
+  for (let xx = x + 6; xx <= x + W - 6; xx += 10) {
+    perfs += `<circle cx="${xx}" cy="${y}" r="3.4" fill="#e9dcc0"/>` +
+             `<circle cx="${xx}" cy="${y + H}" r="3.4" fill="#e9dcc0"/>`;
+  }
+  for (let yy = y + 6; yy <= y + H - 6; yy += 10) {
+    perfs += `<circle cx="${x}" cy="${yy}" r="3.4" fill="#e9dcc0"/>` +
+             `<circle cx="${x + W}" cy="${yy}" r="3.4" fill="#e9dcc0"/>`;
+  }
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f6eedb" stroke="#9e8a6c" stroke-width="0.9"/>` +
+    perfs +
+    `<rect x="${x + 10}" y="${y + 10}" width="${W - 20}" height="${H - 20}" fill="#235c6b"/>` +
+    `<rect x="${x + 14}" y="${y + 14}" width="${W - 28}" height="${H - 28}" fill="none" stroke="#e8cfa0" stroke-width="1"/>` +
+    T(x + 19, y + 29, "POSTE ITALIANE", { f: BC, w: 700, s: 8.5, ls: 0.9, c: "#e8cfa0" }) +
+    T(x + W - 19, y + 29, "L. 170", { a: "end", f: SER, w: 700, s: 9.5, c: "#f4d898" }) +
+    // Adriatic arch emblem
+    `<path d="M${cx - 38},${y + 62} Q${cx},${y + 34} ${cx + 38},${y + 62}" fill="none" stroke="#d97a4a" stroke-width="2.2"/>` +
+    T(cx, y + 76, "1978", { a: "middle", f: SER, w: 700, s: 30, c: "#fcf3df" }) +
+    T(cx, y + 95, "Abruzzo Cup", { a: "middle", w: 700, s: 13, c: "#f4d898" }) +
+    T(cx, y + 111, "Pescara, Italy · 6 nations", { a: "middle", i: true, s: 9.5, c: "#d4e6ea" });
+  return wrapStop(6, 2.2, inner, [x + 6, y + 6], "#235c6b", interactive, activeIdx);
+}
+
+// ---------- 8. 1978–87 Chunghua Cup — Airmail postcard ----------
+function piece7(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(7);
+  const W = 204, H = 128, x = cx - W / 2, y = cy - H / 2;
+  let stripes = "";
+  for (let i = 0; i < 15; i++) {
+    const c = i % 2 ? "#2b4d82" : "#b83b2c";
+    stripes += `<rect x="${x + 2 + i * 13.4}" y="${y + 2}" width="9" height="6" fill="${c}"/>` +
+               `<rect x="${x + 2 + i * 13.4}" y="${y + H - 8}" width="9" height="6" fill="${c}"/>`;
+  }
+  for (let i = 0; i < 9; i++) {
+    const c = i % 2 ? "#b83b2c" : "#2b4d82";
+    stripes += `<rect x="${x + 2}" y="${y + 8 + i * 12.6}" width="6" height="8.5" fill="${c}"/>` +
+               `<rect x="${x + W - 8}" y="${y + 8 + i * 12.6}" width="6" height="8.5" fill="${c}"/>`;
+  }
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f7efe0" stroke="#9e8a6c" stroke-width="1"/>` +
+    stripes +
+    `<rect x="${x + 9}" y="${y + 9}" width="${W - 18}" height="${H - 18}" fill="#f7efe0"/>` +
+    T(x + 16, y + 25, "PAR AVION · AIR MAIL", { f: BC, w: 700, s: 8.6, ls: 1.0, c: "#2b4d82" }) +
+    // Mini Taipei stamp + cancel wave
+    `<rect x="${x + W - 44}" y="${y + 15}" width="26" height="30" fill="#2d6b45" stroke="#efe6cf" stroke-width="1.5"/>` +
+    `<circle cx="${x + W - 31}" cy="${y + 30}" r="7" fill="#f2d26b"/>` +
+    `<path d="M${x + W - 78},${y + 23} q7,-3 14,0 t14,0 M${x + W - 78},${y + 30} q7,-3 14,0 t14,0" fill="none" stroke="#4a4035" stroke-width="1" opacity=".6"/>` +
+    T(x + 16, y + 63, "1978–87", { f: SER, w: 700, s: 27, c: INK }) +
+    T(x + 16, y + 83, "Chunghua Cup", { w: 700, s: 13, c: INK }) +
+    T(x + 16, y + 99, "Taipei · 4 editions", { i: true, s: 10, c: SEP }) +
+    `<line x1="${x + 124}" y1="${y + 78}" x2="${x + W - 16}" y2="${y + 78}" stroke="#b8a586" stroke-width="0.7"/>` +
+    `<line x1="${x + 124}" y1="${y + 92}" x2="${x + W - 16}" y2="${y + 92}" stroke="#b8a586" stroke-width="0.7"/>` +
+    `<line x1="${x + 124}" y1="${y + 106}" x2="${x + W - 16}" y2="${y + 106}" stroke="#b8a586" stroke-width="0.7"/>`;
+  return wrapStop(7, -1.6, inner, [x + 6, y + 6], "#2b4d82", interactive, activeIdx);
+}
+
+// ---------- 9. 1979 Unofficial Euro — Retro modernist mini exhibition poster ----------
+function piece8(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(8);
+  const W = 148, H = 158, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f3e8d2" stroke="#8c7a5c" stroke-width="1"/>` +
+    `<rect x="${x + 5}" y="${y + 5}" width="${W - 10}" height="${H - 10}" fill="none" stroke="#24364f" stroke-width="1"/>` +
+    T(cx, y + 19.5, "CALCIO FEMMINILE", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.0, c: NAVY }) +
+    // Bauhaus geometric graphic
+    `<rect x="${x + 12}" y="${y + 26}" width="${W - 24}" height="62" fill="#d9a646"/>` +
+    `<polygon points="${x + 54},${y + 26} ${x + 74},${y + 26} ${x + 36},${y + 88} ${x + 16},${y + 88}" fill="#1f3758"/>` +
+    `<circle cx="${x + W - 36}" cy="${y + 56}" r="20" fill="#b83b2c"/>` +
+    `<circle cx="${x + 30}" cy="${y + 54}" r="6" fill="#f7eed8"/>` +
+    T(cx, y + 115, "1979", { a: "middle", f: OSW, w: 700, s: 28, c: NAVY }) +
+    T(cx, y + 132, "UNOFFICIAL EURO", { a: "middle", f: BC, w: 700, s: 12.5, ls: 1, c: "#b83b2c" }) +
+    T(cx, y + 146, "Italia · Naples &amp; Rimini", { a: "middle", i: true, s: 9.2, c: SEP });
+  return wrapStop(8, 1.5, inner, [x - 4, y - 4], NAVY, interactive, activeIdx);
+}
+
+// ---------- 10. 1981–88 Mundialito — Official programme booklet ----------
+function piece9(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(9);
+  const W = 152, H = 158, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f4ead4" stroke="#8a7456" stroke-width="1"/>` +
+    // Navy book spine
+    `<rect x="${x}" y="${y}" width="16" height="${H}" fill="#24364f"/>` +
+    `<line x1="${x + 16}" y1="${y}" x2="${x + 16}" y2="${y + H}" stroke="#d9c39a" stroke-width="1"/>` +
+    T(cx + 8, y + 20, "OFFICIAL PROGRAMME", { a: "middle", f: BC, w: 700, s: 8.8, ls: 0.7, c: NAVY }) +
+    `<rect x="${x + 26}" y="${y + 27}" width="${W - 36}" height="52" fill="#b6402c"/>` +
+    `<circle cx="${cx + 8}" cy="${y + 53}" r="18" fill="#f4ead4"/>` +
+    `<circle cx="${cx + 8}" cy="${y + 53}" r="11" fill="#b6402c"/>` +
+    T(cx + 8, y + 106, "1981–88", { a: "middle", f: SER, w: 700, s: 25, c: INK }) +
+    T(cx + 8, y + 123, "Mundialito", { a: "middle", w: 700, s: 13, c: INK }) +
+    T(cx + 8, y + 137, "Japan &amp; Italy", { a: "middle", i: true, s: 10, c: SEP }) +
+    `<line x1="${x + 30}" y1="${y + 143}" x2="${x + W - 14}" y2="${y + 143}" stroke="#b39a72" stroke-width="0.7"/>` +
+    T(cx + 8, y + 153, "5 EDITIONS · 1981–88", { a: "middle", f: BC, w: 600, s: 8.2, ls: 0.7, c: SEP });
+  return wrapStop(9, -1.8, inner, [x - 4, y - 4], NAVY, interactive, activeIdx);
+}
+
+// ---------- 11. 1982 & 1985 ASEAN Championship — Folded fixture / bracket card ----------
+function piece10(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(10);
+  const W = 204, H = 128, x = cx - W / 2, y = cy - H / 2;
+  const mid = x + W * 0.57;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f3ebd8" stroke="#4a6e54" stroke-width="1.2"/>` +
+    // Center fold crease
+    `<line x1="${mid}" y1="${y}" x2="${mid}" y2="${y + H}" stroke="#b8a684" stroke-width="1.2" stroke-dasharray="3 2"/>` +
+    `<rect x="${x}" y="${y}" width="${W}" height="22" fill="#1e5945"/>` +
+    T(cx, y + 15, "FIXTURES · ASEAN CUP", { a: "middle", f: BC, w: 700, s: 10, ls: 1.2, c: "#f6ecd4" }) +
+    // Left half text
+    T(x + 12, y + 54, "1982 &amp; 85", { f: SER, w: 700, s: 22, c: "#1e5945" }) +
+    T(x + 12, y + 74, "ASEAN Cup", { w: 700, s: 12.5, c: INK }) +
+    T(x + 12, y + 90, "Bangkok · KL", { i: true, s: 10, c: SEP }) +
+    T(x + 12, y + 112, "Thailand 2× Winner", { f: BC, w: 700, s: 10, ls: 0.6, c: "#1e5945" }) +
+    // Right half mini tournament bracket graphic
+    `<g stroke="#2a6049" stroke-width="1.2" fill="none">` +
+    `<path d="M${mid + 10},${y + 40} h24 v22 h-24 M${mid + 34},${y + 51} h14"/>` +
+    `<path d="M${mid + 10},${y + 82} h24 v22 h-24 M${mid + 34},${y + 93} h14"/>` +
+    `<path d="M${mid + 48},${y + 51} v42 M${mid + 48},${y + 72} h24"/>` +
+    `</g>` +
+    T(mid + 10, y + 37, "THA", { f: TW, w: 700, s: 8.5, c: INK }) +
+    T(mid + 10, y + 59, "SGP", { f: TW, s: 8.5, c: SEP }) +
+    T(mid + 10, y + 79, "IDN", { f: TW, w: 700, s: 8.5, c: INK }) +
+    T(mid + 10, y + 101, "MAS", { f: TW, s: 8.5, c: SEP }) +
+    T(mid + 52, y + 68, "THA", { f: TW, w: 700, s: 9, c: "#9c3a2c" });
+  return wrapStop(10, 1.4, inner, [x - 4, y - 4], "#1e5945", interactive, activeIdx);
+}
+
+// ---------- 12. 1983–89 OFC Championship — Chamfered luggage tag on string ----------
+function piece11(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(11);
+  const W = 200, H = 122, x = cx - W / 2, y = cy - H / 2, ch = 15;
+  const d = `M${x + ch},${y} H${x + W - ch} L${x + W},${y + ch} V${y + H - ch} L${x + W - ch},${y + H} H${x + ch} L${x},${y + H - ch} V${y + ch} Z`;
+  const inner =
+    `<path d="${d}" fill="#efe5cc" stroke="#7a6242" stroke-width="1.3"/>` +
+    `<path d="M${x + ch + 4},${y + 5} H${x + W - ch - 4} L${x + W - 5},${y + ch + 4} V${y + H - ch - 4} L${x + W - ch - 4},${y + H - 5} H${x + ch + 4} L${x + 5},${y + H - ch - 4} V${y + ch + 4} Z" fill="none" stroke="#2d6a6a" stroke-width="0.9"/>` +
+    `<path d="M${cx - 2},${y + 13} C${cx - 10},${y - 9} ${cx - 28},${y - 14} ${cx - 44},${y - 6}" fill="none" stroke="#8a6a42" stroke-width="1.6"/>` +
+    `<circle cx="${cx}" cy="${y + 15}" r="5.5" fill="#2a221c" stroke="${BRASS}" stroke-width="2.8"/>` +
+    `<rect x="${x + 14}" y="${y + 28}" width="${W - 28}" height="21" fill="#2d6a6a"/>` +
+    T(cx, y + 43, "OCEANIA · OFC", { a: "middle", f: BC, w: 700, s: 13, ls: 2.6, c: "#f3ead2" }) +
+    T(cx, y + 79, "1983–89", { a: "middle", f: SER, w: 700, s: 27, c: INK }) +
+    T(cx, y + 97, "OFC Championship", { a: "middle", w: 700, s: 12, c: INK }) +
+    T(cx, y + 111, "Nouméa · Christchurch · Brisbane", { a: "middle", i: true, s: 9.2, c: SEP });
+  return wrapStop(11, -1.8, inner, [x + 6, y + 6], "#2d6a6a", interactive, activeIdx);
+}
+
+// ---------- 13. 1984 UEFA Euro 1984 — Lanyard press accreditation pass ----------
+function piece12(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(12);
+  const W = 200, H = 126, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<path d="M${cx - 13},${y - 1} C${cx - 28},${y - 22} ${cx + 28},${y - 22} ${cx + 13},${y - 1}" fill="none" stroke="#3a3028" stroke-width="2.8"/>` +
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="8" fill="#f5eeda" stroke="#9c8766" stroke-width="1.2"/>` +
+    `<rect x="${cx - 15}" y="${y + 6}" width="30" height="6.5" rx="3.2" fill="#2a221c"/>` +
+    `<rect x="${x + 9}" y="${y + 20}" width="${W - 18}" height="21" fill="#b23a2c"/>` +
+    T(cx, y + 35, "PRESS · 1984", { a: "middle", f: BC, w: 700, s: 13.5, ls: 3.2, c: "#fbeed6" }) +
+    `<rect x="${x + 13}" y="${y + 50}" width="44" height="60" fill="#d9ccb0" stroke="#9c8766" stroke-width="1"/>` +
+    `<circle cx="${x + 35}" cy="${y + 72}" r="9.5" fill="#a8957a"/>` +
+    `<path d="M${x + 19},${y + 108} C${x + 21},${y + 88} ${x + 49},${y + 88} ${x + 51},${y + 108} Z" fill="#a8957a"/>` +
+    T(x + 67, y + 76, "1984", { f: SER, w: 700, s: 28, c: INK }) +
+    T(x + 67, y + 95, "UEFA Euro 1984", { w: 700, s: 12.5, c: INK }) +
+    T(x + 67, y + 110, "Europe · Home &amp; away", { i: true, s: 9.8, c: SEP });
+  return wrapStop(12, 1.5, inner, [x + 6, y + 6], "#b23a2c", interactive, activeIdx);
+}
+
+// ---------- 14. 1984 Xi'an Tournament — Sepia Polaroid archival snapshot ----------
+function piece13(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(13);
+  const W = 148, H = 158, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="2" fill="#fbf7ee" stroke="#c2b49a" stroke-width="1"/>` +
+    // Sepia photograph window
+    `<rect x="${x + 10}" y="${y + 10}" width="${W - 20}" height="96" fill="#5e4b3a"/>` +
+    // Distant pagoda-like stadium roofline & pitch
+    `<rect x="${x + 10}" y="${y + 62}" width="${W - 20}" height="44" fill="#7a654f"/>` +
+    `<path d="M${x + 10},${y + 62} L${x + 36},${y + 46} L${x + W - 36},${y + 46} L${x + W - 10},${y + 62} Z" fill="#46372a"/>` +
+    // Minimalist goalpost silhouette
+    `<path d="M${cx - 24},${y + 84} V${y + 60} H${cx + 24} V${y + 84}" fill="none" stroke="#efe4cc" stroke-width="2.2"/>` +
+    `<line x1="${x + 16}" y1="${y + 84}" x2="${x + W - 16}" y2="${y + 84}" stroke="#efe4cc" stroke-width="1" opacity=".7"/>` +
+    `<circle cx="${cx + 14}" cy="${y + 74}" r="4" fill="#f7eed8"/>` +
+    // Polaroid bottom handwritten-style caption
+    T(cx, y + 126, "1984 · Xi’an, China", { a: "middle", f: SER, w: 700, s: 13.5, c: INK }) +
+    T(cx, y + 143, "Sting SC U-19 (USA)", { a: "middle", i: true, s: 10.5, c: SEP });
+  return wrapStop(13, -2.4, inner, [x + 4, y + 4], "#5e4b3a", interactive, activeIdx);
+}
+
+// ---------- 15. 1985 Mundialito de Cabo Frio — Placar-style Brazilian magazine cover ----------
+function piece14(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(14);
+  const W = 138, H = 160, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f2c230" stroke="#b39a30" stroke-width="1"/>` +
+    `<rect x="${x}" y="${y}" width="${W}" height="27" fill="#1f7a3e"/>` +
+    T(cx, y + 20, "PLACAR", { a: "middle", f: OSW, w: 700, s: 20, ls: 2.5, c: "#f7e7a0" }) +
+    T(x + 7, y + 38, "FEV. 1985 · RIO", { f: BC, w: 700, s: 8.8, ls: 1.2, c: "#2c4a2a" }) +
+    `<rect x="${x + 10}" y="${y + 43}" width="${W - 20}" height="52" fill="#1d3b4f"/>` +
+    `<path d="M${x + 10},${y + 80} Q${cx},${y + 64} ${x + W - 10},${y + 80} V${y + 95} H${x + 10} Z" fill="#2f6b45"/>` +
+    `<ellipse cx="${cx}" cy="${y + 86}" rx="36" ry="6" fill="#3f8a55"/>` +
+    `<circle cx="${x + W - 28}" cy="${y + 56}" r="7.5" fill="#f2c230"/>` +
+    T(cx, y + 122, "1985", { a: "middle", f: OSW, w: 700, s: 30, c: "#1f3a24" }) +
+    T(cx, y + 137, "MUNDIALITO", { a: "middle", f: BC, w: 700, s: 13.5, ls: 1.4, c: "#1f7a3e" }) +
+    T(cx, y + 150, "Cabo Frio · Correião", { a: "middle", w: 700, s: 9.8, c: "#2c3a22" });
+  return wrapStop(14, 2.2, inner, [x + 4, y + 4], "#1f7a3e", interactive, activeIdx);
+}
+
+// ---------- 16. 1987 UEFA Euro 1987 — Embroidered navy & gold shield patch ----------
+function piece15(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(15);
+  const W = 136, H = 152, x = cx - W / 2, y = cy - H / 2;
+  const sh = `M${x},${y} H${x + W} V${y + H * 0.55} C${x + W},${y + H * 0.86} ${cx + W * 0.25},${y + H * 0.96} ${cx},${y + H} C${cx - W * 0.25},${y + H * 0.96} ${x},${y + H * 0.86} ${x},${y + H * 0.55} Z`;
+  const inner =
+    `<path d="${sh}" fill="#c9a24e"/>` +
+    `<path d="M${x + 4},${y + 4} H${x + W - 4} V${y + H * 0.55} C${x + W - 4},${y + H * 0.84} ${cx + W * 0.24},${y + H * 0.93} ${cx},${y + H - 5} C${cx - W * 0.24},${y + H * 0.93} ${x + 4},${y + H * 0.84} ${x + 4},${y + H * 0.55} Z" fill="#1f3354"/>` +
+    `<path d="M${x + 9},${y + 9} H${x + W - 9} V${y + H * 0.54} C${x + W - 9},${y + H * 0.81} ${cx + W * 0.22},${y + H * 0.89} ${cx},${y + H - 11} C${cx - W * 0.22},${y + H * 0.89} ${x + 9},${y + H * 0.81} ${x + 9},${y + H * 0.54} Z" fill="none" stroke="#e9d3a2" stroke-width="1.1" stroke-dasharray="3 2.2"/>` +
+    `<rect x="${x + 15}" y="${y + 82}" width="${W - 30}" height="8" fill="#a8323a"/>` +
+    `<rect x="${x + 15}" y="${y + 84.5}" width="${W - 30}" height="3" fill="#1f3354"/>` +
+    T(cx, y + 30, "UEFA · NORGE", { a: "middle", f: BC, w: 700, s: 10.5, ls: 2.2, c: "#e9d3a2" }) +
+    T(cx, y + 69, "1987", { a: "middle", f: SER, w: 700, s: 32, c: "#f6ead0" }) +
+    T(cx, y + 108, "UEFA EURO 1987", { a: "middle", f: BC, w: 700, s: 11.2, ls: 0.6, c: "#f6ead0" }) +
+    T(cx, y + 126, "Oslo · Norway", { a: "middle", i: true, s: 10, c: "#dcc79a" });
+  return wrapStop(15, -2.0, inner, [x + 6, y + 6], "#1f3354", interactive, activeIdx);
+}
+
+// ---------- 17. 1987 & 1990 North America Cup — Vintage stadium scoreboard tally card ----------
+function piece16(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(16);
+  const W = 204, H = 128, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="4" fill="#22352c" stroke="#8a744e" stroke-width="2.2"/>` +
+    `<rect x="${x + 6}" y="${y + 6}" width="${W - 12}" height="${H - 12}" fill="none" stroke="#c8b07a" stroke-width="0.9" opacity=".75"/>` +
+    // Corner rivets
+    `<circle cx="${x + 11}" cy="${y + 11}" r="2.2" fill="#c8b07a"/>` +
+    `<circle cx="${x + W - 11}" cy="${y + 11}" r="2.2" fill="#c8b07a"/>` +
+    `<circle cx="${x + 11}" cy="${y + H - 11}" r="2.2" fill="#c8b07a"/>` +
+    `<circle cx="${x + W - 11}" cy="${y + H - 11}" r="2.2" fill="#c8b07a"/>` +
+    T(cx, y + 24.5, "SCOREBOARD · BLAINE, MN", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.0, c: "#e6cf98" }) +
+    `<line x1="${x + 14}" y1="${y + 32}" x2="${x + W - 14}" y2="${y + 32}" stroke="#c8b07a" stroke-width="0.8" opacity=".6"/>` +
+    T(cx, y + 61, "1987 &amp; 1990", { a: "middle", f: SER, w: 700, s: 24, c: "#f7f0dc" }) +
+    T(cx, y + 81, "North America Cup", { a: "middle", w: 700, s: 12.5, c: "#e6cf98" }) +
+    // Chalk tally boxes
+    `<rect x="${x + 16}" y="${y + 92}" width="82" height="22" fill="#182620" stroke="#7a9484" stroke-width="0.8"/>` +
+    `<rect x="${x + 106}" y="${y + 92}" width="82" height="22" fill="#182620" stroke="#7a9484" stroke-width="0.8"/>` +
+    T(x + 57, y + 107, "87: SWE 5–1", { a: "middle", f: TW, w: 700, s: 10, c: "#f0e8d4" }) +
+    T(x + 147, y + 107, "90: USA 3–0", { a: "middle", f: TW, w: 700, s: 10, c: "#f0e8d4" });
+  return wrapStop(16, 1.4, inner, [x - 4, y - 4], "#22352c", interactive, activeIdx);
+}
+
+// ---------- 18. 1988 FIFA Pilot Cup — Yellow perforated FIFA telex slip ----------
+function piece17(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(17);
+  const W = 204, H = 132, x = cx - W / 2, y = cy - H / 2;
+  let perf = "";
+  for (let yy = y + 7; yy < y + H - 2; yy += 9) {
+    perf += `<circle cx="${x + 10}" cy="${yy}" r="2.2" fill="#e9dcc0"/>`;
+  }
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#f1df9e" stroke="#c2a85e" stroke-width="1"/>` +
+    perf +
+    `<rect x="${x + 20}" y="${y + 9}" width="${W - 30}" height="18" fill="none" stroke="#3a3020" stroke-width="1"/>` +
+    T(x + 26, y + 22, "FIFA · TELEX GUANGDONG", { f: TW, w: 700, s: 10.5, c: "#2e2818" }) +
+    T(x + 24, y + 57, "1988", { f: TW, w: 700, s: 26, c: "#2a2416" }) +
+    T(x + 98, y + 46, "FIFA PILOT CUP", { f: TW, w: 700, s: 10.5, c: "#2a2416" }) +
+    T(x + 98, y + 60, "INVITATIONAL", { f: TW, s: 9.5, c: "#2a2416" }) +
+    `<line x1="${x + 22}" y1="${y + 70}" x2="${x + W - 12}" y2="${y + 70}" stroke="#6a5a30" stroke-width="0.6" stroke-dasharray="3 2"/>` +
+    T(x + 24, y + 87, "TO: ALL MEMBER ASSNS", { f: TW, s: 9.8, c: "#3a3220" }) +
+    T(x + 24, y + 102, "CHINA · 12 TEAMS · 6 CONF.", { f: TW, s: 9.5, c: "#3a3220" }) +
+    T(x + 24, y + 117, "JUNE 1988 · STOP", { f: TW, s: 9.8, c: "#3a3220" });
+  return wrapStop(17, -1.2, inner, [x + 4, y + 4], "#6a5520", interactive, activeIdx);
+}
+
+// ---------- 19. 1988–91 Grand Hotel Varna / Albena Cup — Embossed gold-foil federation invitation ----------
+function piece18(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(18);
+  const W = 200, H = 128, x = cx - W / 2, y = cy - H / 2;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="4" fill="#5e2129" stroke="#d4af64" stroke-width="1.6"/>` +
+    // Scalloped cream inner panel
+    `<rect x="${x + 10}" y="${y + 10}" width="${W - 20}" height="${H - 20}" rx="8" fill="#f7efdd" stroke="#c89e52" stroke-width="1.2"/>` +
+    `<rect x="${x + 14}" y="${y + 14}" width="${W - 28}" height="${H - 28}" rx="5" fill="none" stroke="#c89e52" stroke-width="0.6"/>` +
+    // Corner gold dots
+    `<circle cx="${x + 18}" cy="${y + 18}" r="2" fill="#c89e52"/>` +
+    `<circle cx="${x + W - 18}" cy="${y + 18}" r="2" fill="#c89e52"/>` +
+    `<circle cx="${x + 18}" cy="${y + H - 18}" r="2" fill="#c89e52"/>` +
+    `<circle cx="${x + W - 18}" cy="${y + H - 18}" r="2" fill="#c89e52"/>` +
+    T(cx, y + 31, "VARNA · BULGARIA", { a: "middle", f: BC, w: 700, s: 9.6, ls: 1.4, c: "#6e2a32" }) +
+    T(cx, y + 66, "1988–91", { a: "middle", f: SER, w: 700, s: 27, c: "#4a1b22" }) +
+    `<line x1="${cx - 48}" y1="${y + 74}" x2="${cx + 48}" y2="${y + 74}" stroke="#c89e52" stroke-width="0.9"/>` +
+    T(cx, y + 90, "Grand Hotel Varna", { a: "middle", w: 700, s: 12, c: INK }) +
+    T(cx, y + 104, "Albena Cup · Indoor &amp; Outdoor", { a: "middle", i: true, s: 9.2, c: SEP });
+  return wrapStop(18, 1.8, inner, [x - 4, y - 4], "#5e2129", interactive, activeIdx);
+}
+
+// ---------- 20. 1989 UEFA Euro 1989 — Perforated stub-and-counterfoil admission pass ----------
+function piece19(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(19);
+  const W = 204, H = 114, x = cx - W / 2, y = cy - H / 2;
+  const px = x + W - 56;
+  let perf = "", sc = "";
+  for (let yy = y + 6; yy < y + H - 2; yy += 7) perf += `<circle cx="${px}" cy="${yy}" r="1.4" fill="#8a7456"/>`;
+  for (let yy = y + 8; yy < y + H; yy += 12) sc += `<circle cx="${x}" cy="${yy}" r="2.8" fill="#e9dcc0"/>`;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#ece6d6" stroke="#9a876a" stroke-width="1"/>` +
+    sc +
+    `<rect x="${x}" y="${y}" width="${px - x}" height="10" fill="#1d1d1b"/>` +
+    `<rect x="${x}" y="${y + 10}" width="${px - x}" height="4" fill="#c9a02e"/>` +
+    `<rect x="${x}" y="${y + 14}" width="${px - x}" height="4" fill="#b23a2c"/>` +
+    T(x + 14, y + 49, "1989", { f: OSW, w: 700, s: 30, c: "#1d1d1b" }) +
+    T(x + 14, y + 71, "UEFA EURO 1989", { f: OSW, w: 700, s: 14, ls: 0.9, c: "#1d1d1b" }) +
+    T(x + 14, y + 89, "West Germany", { i: true, s: 10, c: "#4a4034" }) +
+    T(x + 14, y + 103, "Osnabrück &amp; Siegen", { i: true, s: 9.5, c: "#4a4034" }) +
+    perf +
+    `<circle cx="${px}" cy="${y}" r="4.5" fill="#e9dcc0" stroke="#9a876a" stroke-width="0.6"/>` +
+    `<circle cx="${px}" cy="${y + H}" r="4.5" fill="#e9dcc0" stroke="#9a876a" stroke-width="0.6"/>` +
+    `<rect x="${px + 1}" y="${y}" width="${x + W - px - 1}" height="${H}" fill="#ddd4c0"/>` +
+    T(px + 28, y + 21, "STUB", { a: "middle", f: OSW, w: 700, s: 9.5, ls: 1.6, c: "#4a4034" }) +
+    T(px + 28, y + 58, "№ 1989", { a: "middle", f: OSW, w: 700, s: 15, c: "#1d1d1b" }) +
+    T(px + 28, y + 80, "EINTRITT", { a: "middle", f: OSW, w: 600, s: 10, ls: 1.4, c: "#4a4034" }) +
+    T(px + 28, y + 96, "BRD", { a: "middle", f: OSW, w: 600, s: 10, ls: 1.4, c: "#4a4034" });
+  return wrapStop(19, -1.5, inner, [x + 4, y + 4], "#1d1d1b", interactive, activeIdx);
+}
+
+// ---------- 21. 1990 Asian Games — Brass & enamel lapel-pin display card ----------
+function piece20(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(20);
+  const W = 200, H = 126, x = cx - W / 2, y = cy - H / 2;
+  const pinX = x + 46, pinY = cy;
+  const inner =
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="#2b2628" stroke="#c29c52" stroke-width="1.6"/>` +
+    `<rect x="${x + 6}" y="${y + 6}" width="${W - 12}" height="${H - 12}" rx="3" fill="none" stroke="#c29c52" stroke-width="0.7" opacity=".7"/>` +
+    // Round enamel lapel pin on left
+    `<circle cx="${pinX + 1.5}" cy="${pinY + 2.5}" r="30" fill="#000" opacity=".4"/>` +
+    `<circle cx="${pinX}" cy="${pinY}" r="30" fill="url(#p91-brass)"/>` +
+    `<circle cx="${pinX}" cy="${pinY}" r="25" fill="#9e2622" stroke="#f5d98a" stroke-width="1.4"/>` +
+    `<circle cx="${pinX}" cy="${pinY}" r="18" fill="none" stroke="#f5d98a" stroke-width="0.8" stroke-dasharray="2.5 2"/>` +
+    T(pinX, pinY - 3, "XI", { a: "middle", f: SER, w: 700, s: 15, c: "#f7e5b0" }) +
+    T(pinX, pinY + 11, "BEIJING", { a: "middle", f: BC, w: 700, s: 8.5, ls: 1, c: "#f7e5b0" }) +
+    // Right text on velvet card
+    T(x + 88, y + 32, "COMMEMORATIVE PIN", { f: BC, w: 700, s: 8.2, ls: 0.8, c: "#d9ba74" }) +
+    T(x + 88, y + 66, "1990", { f: SER, w: 700, s: 29, c: "#fbf3df" }) +
+    T(x + 88, y + 86, "Asian Games", { w: 700, s: 13, c: "#f2d896" }) +
+    T(x + 88, y + 103, "Beijing · China Gold", { i: true, s: 9.8, c: "#d0c2ae" });
+  return wrapStop(20, 1.4, inner, [x + 4, y + 4], "#9e2622", interactive, activeIdx);
+}
+
+// ---------- 22. 1991 UEFA Women's Championship — Woven striped cloth scarf-end swatch ----------
+function piece21(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(21);
+  const W = 190, H = 122, x = cx - W / 2, y = cy - H / 2;
+  let fringe = "";
+  for (let yy = y + 6; yy <= y + H - 6; yy += 7) {
+    fringe += `<line x1="${x - 10}" y1="${yy}" x2="${x}" y2="${yy}" stroke="#d8cdb4" stroke-width="1.8" stroke-linecap="round"/>` +
+              `<line x1="${x + W}" y1="${yy}" x2="${x + W + 10}" y2="${yy}" stroke="#d8cdb4" stroke-width="1.8" stroke-linecap="round"/>`;
+  }
+  const inner =
+    fringe +
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="#a8282b" stroke="#751c1e" stroke-width="1"/>` +
+    // Danish crimson & cream woven horizontal bars
+    `<rect x="${x}" y="${y + 12}" width="${W}" height="10" fill="#f3ebd8"/>` +
+    `<rect x="${x}" y="${y + H - 22}" width="${W}" height="10" fill="#f3ebd8"/>` +
+    // Stitched center woven patch label
+    `<rect x="${x + 18}" y="${y + 28}" width="${W - 36}" height="${H - 56}" rx="3" fill="#f7efde" stroke="#8a2225" stroke-width="1.2"/>` +
+    `<rect x="${x + 22}" y="${y + 32}" width="${W - 44}" height="${H - 64}" rx="2" fill="none" stroke="#c89e52" stroke-width="0.8" stroke-dasharray="3 2"/>` +
+    T(cx, y + 58, "1991", { a: "middle", f: SER, w: 700, s: 25, c: "#8a2225" }) +
+    T(cx, y + 74, "UEFA Women’s Euro", { a: "middle", w: 700, s: 11.5, c: INK }) +
+    T(cx, y + 87, "Denmark · 1st official", { a: "middle", i: true, s: 9.2, c: SEP });
+  return wrapStop(21, -1.6, inner, [x + 2, y + 4], "#a8282b", interactive, activeIdx);
+}
+
+// ---------- 23. 1991 Continental Qualifiers — Tabbed manila archive dossier card ----------
+function piece22(interactive: boolean, activeIdx: number): string {
+  const [cx, cy] = gridCenter(22);
+  const W = 200, H = 124, x = cx - W / 2, y = cy - H / 2 + 8;
+  const tabW = 110, tabH = 19;
+  const conf = [
+    ["CONCACAF", "CONMEBOL"],
+    ["CAF", "AFC · OFC"],
+  ];
+  let rows = "";
+  for (let r = 0; r < 2; r++) {
+    const yy = y + 66 + r * 22;
+    rows += `<line x1="${x + 14}" y1="${yy + 5}" x2="${x + W - 14}" y2="${yy + 5}" stroke="#8a6a42" stroke-width="0.7" opacity=".8"/>`;
+    rows += T(x + 16, yy, conf[r][0], { f: TW, w: 700, s: 10.5, c: "#3a2c1c" });
+    rows += T(x + 108, yy, conf[r][1], { f: TW, w: 700, s: 10.5, c: "#3a2c1c" });
+  }
+  const inner =
+    `<path d="M${x + 8},${y} V${y - tabH + 5} Q${x + 8},${y - tabH} ${x + 13},${y - tabH} H${x + tabW - 5} Q${x + tabW},${y - tabH} ${x + tabW},${y - tabH + 5} V${y} Z" fill="#d2b27e" stroke="#9c8050" stroke-width="1"/>` +
+    T(x + 18, y - 5, "1991 QUALIFIERS", { f: BC, w: 700, s: 9.8, ls: 1.0, c: "#4a3620" }) +
+    `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="3" fill="#e2c99a" stroke="#9c8050" stroke-width="1.2"/>` +
+    `<circle cx="${x + W - 16}" cy="${y + 13}" r="3.8" fill="#efe3ca" stroke="#9c8050" stroke-width="1"/>` +
+    T(x + 14, y + 36, "1991", { f: SER, w: 700, s: 26, c: INK }) +
+    T(x + 82, y + 25, "Continental", { w: 700, s: 12.5, c: INK }) +
+    T(x + 82, y + 40, "Qualifiers", { w: 700, s: 12.5, c: INK }) +
+    rows +
+    T(x + 14, y + 112, "Road to China · 12-team field", { i: true, s: 9.8, c: "#5a4028" });
+  return wrapStop(22, 1.3, inner, [x - 4, y - tabH - 2], "#7a5a30", interactive, activeIdx);
+}
+
+// ---------- ★ Destination: Nov 1991 — Scalloped crimson & gold wax-seal ribbon ----------
+function pieceDest(): string {
+  const [cx, cy] = gridCenter(23);
+  const R = 64;
+  let scallops = "";
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    scallops += `<circle cx="${(Math.cos(a) * (R - 2)).toFixed(1)}" cy="${(Math.sin(a) * (R - 2)).toFixed(1)}" r="6" fill="#7d2b20"/>`;
+  }
+  return (
+    `<g transform="translate(${cx},${cy - 10})" filter="url(#p91-ds)">` +
+    // Twin ribbon tails
+    `<path d="M-34,34 L-50,104 L-32,90 L-18,106 L-6,44 Z" fill="#8f2c22" stroke="#e6c98a" stroke-width="0.7" stroke-opacity=".6"/>` +
+    `<path d="M34,34 L50,104 L32,90 L18,106 L6,44 Z" fill="#7d261d" stroke="#e6c98a" stroke-width="0.7" stroke-opacity=".6"/>` +
+    scallops +
+    `<circle r="${R - 2}" fill="#8a3024"/>` +
+    `<circle r="${R - 9}" fill="#7d2b20" stroke="#e6c98a" stroke-width="2"/>` +
+    `<circle r="${R - 14}" fill="none" stroke="#e6c98a" stroke-width="0.8" stroke-dasharray="2.5 2.5"/>` +
+    T(0, -22, "DESTINATION", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.8, c: "#e6c98a" }) +
+    T(0, 0, "NOV 1991", { a: "middle", f: SER, w: 700, s: 19.5, c: "#f8ecd0" }) +
+    T(0, 16, "1ST FIFA WOMEN’S", { a: "middle", f: BC, w: 700, s: 9.5, ls: 0.6, c: "#f3e2bf" }) +
+    T(0, 28, "WORLD CUP", { a: "middle", f: BC, w: 700, s: 9.5, ls: 0.6, c: "#f3e2bf" }) +
+    T(0, 41, "China · 12 teams", { a: "middle", i: true, s: 8.5, c: "#e6c98a" }) +
+    `</g>` +
+    numTag(cx - R + 6, cy - R - 2, "★", "#5a4224")
+  );
+}
+
+const PIECE_RENDERERS = [
+  piece0, piece1, piece2, piece3, piece4, piece5,
+  piece6, piece7, piece8, piece9, piece10, piece11,
+  piece12, piece13, piece14, piece15, piece16, piece17,
+  piece18, piece19, piece20, piece21, piece22,
+];
+
+/** Build the complete scrapbook SVG string. Shared verbatim by 3D wall texture and interactive modal. */
+export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?: number } = {}): string {
+  const interactive = Boolean(opts.interactive);
+  const activeIdx = opts.activeIdx ?? 0;
+  const trailD = buildSerpentinePath();
+  const pieces = PIECE_RENDERERS.map((fn) => fn(interactive, activeIdx)).join("");
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB_W} ${VB_H}" class="pre1991-svg" role="img" aria-label="Pathway to the 1991 World Cup archival scrapbook poster">` +
+    `<defs>` +
+    `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
+    `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
+    `<radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
+    `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
+    `<filter id="p91-sheet" x="-5%" y="-5%" width="110%" height="114%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.52"/></filter>` +
+    `<filter id="p91-fiber" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.045 0.14" numOctaves="3" seed="7" result="n"/><feColorMatrix type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.44  0 0 0 0 0.30  0 0 0 0.08 0"/></filter>` +
+    `</defs>` +
+    // Dark walnut-linen outer mat
+    `<rect width="${VB_W}" height="${VB_H}" fill="url(#p91-wal)"/>` +
+    // Pinned parchment sheet
+    `<g filter="url(#p91-sheet)"><rect x="46" y="40" width="${VB_W - 92}" height="${VB_H - 80}" fill="url(#p91-parch)"/></g>` +
+    `<rect x="46" y="40" width="${VB_W - 92}" height="${VB_H - 80}" filter="url(#p91-fiber)"/>` +
+    // Double border frame & 4 brass corner tacks
+    `<rect x="62" y="56" width="${VB_W - 124}" height="${VB_H - 112}" fill="none" stroke="#8a6a42" stroke-width="1.3" opacity=".72"/>` +
+    `<rect x="68" y="62" width="${VB_W - 136}" height="${VB_H - 124}" fill="none" stroke="#8a6a42" stroke-width="0.6" opacity=".6"/>` +
+    tack(64, 58) + tack(VB_W - 64, 58) + tack(64, VB_H - 58) + tack(VB_W - 64, VB_H - 58) +
+    // Single-line heading ONLY (no eyebrow above, no subtitle below)
+    `<g stroke="#8a6a42" stroke-width="1" opacity=".75"><line x1="112" y1="111" x2="365" y2="111"/><line x1="1235" y1="111" x2="1488" y2="111"/></g>` +
+    T(VB_W / 2, 125, "Pathway to the 1991 World Cup", { a: "middle", f: SER, w: 700, s: 52, ls: 1.5, c: INK }) +
+    // Serpentine dotted vermilion trail
+    `<path d="${trailD}" fill="none" stroke="${VERM}" stroke-width="3.2" stroke-dasharray="1 11" stroke-linecap="round" opacity=".9"/>` +
+    pieces +
+    pieceDest() +
+    `</svg>`
+  );
+}
+
+// =============================================================================
+// 3D Research Library Wall Poster (renders the exact same SVG onto CanvasTexture)
+// =============================================================================
+function createPosterCanvasTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 1280;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+
+  // Immediate warm parchment + walnut mat fallback so there is never a black frame
+  ctx.fillStyle = "#2b211a";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#e9dcc0";
+  ctx.fillRect(Math.round(W * 0.03), Math.round(H * 0.04), Math.round(W * 0.94), Math.round(H * 0.92));
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  garbage.maps.add(tex);
+
+  const svgStr = buildPathwayPosterSVG({ interactive: false });
+  const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+    tex.needsUpdate = true;
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+
+  return tex;
+}
 
 export interface Pre1991Poster3DDeps {
   group: THREE.Group;
   pickables: THREE.Object3D[];
   garbage: { maps: Set<THREE.Texture> };
-  trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T;
-  trackMat: <T extends THREE.Material>(mat: T) => T;
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
+  trackMat: <T extends THREE.Material>(m: T) => T;
   toWorld: (u: number, v: number) => Pt;
   roomYaw: number;
   leftWallU: (v: number) => number;
@@ -605,11 +1178,9 @@ export interface Pre1991Poster3DDeps {
 export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   const { group, pickables, garbage, trackGeo, trackMat, toWorld, roomYaw, leftWallU, depth } = deps;
 
-  // Mount cleanly in the open bay on the Research Library RIGHT wall (Champions-back wall, u = leftWallU(v))
-  // between the computer workstation desk (which ends at v = 7.05) and the back chalkboard wall (v = depth ~ 10.2).
   const POSTER_W = 2.42;
   const POSTER_H = 1.50;
-  const POSTER_Y = 1.76; // comfortable gallery eye level (bottom ~1.01m, top ~2.51m)
+  const POSTER_Y = 1.76;
   const bayStart = 7.05;
   const POSTER_V = Math.min(depth - POSTER_W / 2 - 0.28, Math.max(bayStart + POSTER_W / 2 + 0.28, (bayStart + depth) / 2));
 
@@ -618,188 +1189,148 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   const u0 = leftWallU(v0);
   const uMid = leftWallU(POSTER_V);
   const u1 = leftWallU(v1);
-  // Wall slope along v; local +Z faces inward into the library (+u)
   const wallAngle = Math.atan2(u1 - u0, v1 - v0);
   const posterYaw = Math.PI / 2 + wallAngle;
 
-  // Compute max inward wall bulge along the poster span so the frame sits cleanly proud of the plaster
   const chordMid = (u0 + u1) / 2;
   const bulge = Math.max(0, uMid - chordMid);
   const mountU = chordMid + bulge + 0.022;
 
-  const posterCanvas = drawPosterCanvas(2560, 1580);
-  const tex = new THREE.CanvasTexture(posterCanvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  garbage.maps.add(tex);
+  const tex = createPosterCanvasTexture(garbage);
 
   const frameGroup = new THREE.Group();
   const walnutMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x4c301c }));
   const walnutDarkMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x331f12 }));
   const brassMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb89254 }));
 
-  const frameT = 0.055; // walnut moulding width
-  const frameD = 0.042; // frame depth off the wall
+  const frameT = 0.055;
+  const frameD = 0.044;
 
-  // Recessed dark backing
-  const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(POSTER_W + frameT * 2, POSTER_H + frameT * 2, 0.014)), walnutDarkMat);
-  back.position.set(0, 0, 0.007);
-  back.raycast = () => {};
-  frameGroup.add(back);
+  const backBoard = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(POSTER_W + frameT * 2, POSTER_H + frameT * 2, 0.016)),
+    walnutDarkMat,
+  );
+  backBoard.position.set(0, 0, 0.008);
+  frameGroup.add(backBoard);
 
-  // Walnut frame rails (top, bottom, left, right)
-  const topRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(POSTER_W + frameT * 2, frameT, frameD)), walnutMat);
-  topRail.position.set(0, POSTER_H / 2 + frameT / 2, frameD / 2);
-  topRail.raycast = () => {};
-  frameGroup.add(topRail);
+  const hBarGeo = trackGeo(new THREE.BoxGeometry(POSTER_W + frameT * 2, frameT, frameD));
+  const vBarGeo = trackGeo(new THREE.BoxGeometry(frameT, POSTER_H, frameD));
+  const topBar = new THREE.Mesh(hBarGeo, walnutMat);
+  topBar.position.set(0, POSTER_H / 2 + frameT / 2, frameD / 2);
+  const botBar = new THREE.Mesh(hBarGeo, walnutMat);
+  botBar.position.set(0, -POSTER_H / 2 - frameT / 2, frameD / 2);
+  const leftBar = new THREE.Mesh(vBarGeo, walnutMat);
+  leftBar.position.set(-POSTER_W / 2 - frameT / 2, 0, frameD / 2);
+  const rightBar = new THREE.Mesh(vBarGeo, walnutMat);
+  rightBar.position.set(POSTER_W / 2 + frameT / 2, 0, frameD / 2);
+  frameGroup.add(topBar, botBar, leftBar, rightBar);
 
-  const botRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(POSTER_W + frameT * 2, frameT, frameD)), walnutMat);
-  botRail.position.set(0, -(POSTER_H / 2 + frameT / 2), frameD / 2);
-  botRail.raycast = () => {};
-  frameGroup.add(botRail);
-
-  const leftRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(frameT, POSTER_H, frameD)), walnutMat);
-  leftRail.position.set(-(POSTER_W / 2 + frameT / 2), 0, frameD / 2);
-  leftRail.raycast = () => {};
-  frameGroup.add(leftRail);
-
-  const rightRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(frameT, POSTER_H, frameD)), walnutMat);
-  rightRail.position.set(POSTER_W / 2 + frameT / 2, 0, frameD / 2);
-  rightRail.raycast = () => {};
-  frameGroup.add(rightRail);
-
-  // Slim brushed-brass museum picture light above the frame
-  const lampY = POSTER_H / 2 + frameT + 0.09;
-  const lampBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 12)), brassMat);
-  lampBar.rotation.z = Math.PI / 2;
-  lampBar.position.set(0, lampY, 0.14);
-  lampBar.raycast = () => {};
-  frameGroup.add(lampBar);
-
-  for (const sx of [-0.22, 0.22]) {
-    const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.016, 0.016, 0.14)), brassMat);
-    arm.position.set(sx, lampY, 0.07);
-    arm.raycast = () => {};
-    frameGroup.add(arm);
+  const brassW = 0.009;
+  const bhGeo = trackGeo(new THREE.BoxGeometry(POSTER_W + brassW * 2, brassW, 0.008));
+  const bvGeo = trackGeo(new THREE.BoxGeometry(brassW, POSTER_H, 0.008));
+  for (const sy of [-1, 1]) {
+    const b = new THREE.Mesh(bhGeo, brassMat);
+    b.position.set(0, sy * (POSTER_H / 2 + brassW / 2), 0.028);
+    frameGroup.add(b);
+  }
+  for (const sx of [-1, 1]) {
+    const b = new THREE.Mesh(bvGeo, brassMat);
+    b.position.set(sx * (POSTER_W / 2 + brassW / 2), 0, 0.028);
+    frameGroup.add(b);
   }
 
-  // Clickable poster face (keeps UV so clicking a specific stop opens directly to that tournament)
   const posterMesh = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(POSTER_W, POSTER_H)),
     trackMat(new THREE.MeshBasicMaterial({ map: tex })),
   );
-  posterMesh.position.set(0, 0, 0.022);
-  posterMesh.userData.exhibit = "pre1991";
+  posterMesh.position.set(0, 0, 0.024);
+  posterMesh.userData = { exhibit: "pre1991" };
+  posterMesh.name = "pre1991-tournaments-poster";
   frameGroup.add(posterMesh);
   pickables.push(posterMesh);
 
-  const worldPos = toWorld(mountU, POSTER_V);
-  frameGroup.position.set(worldPos.x, POSTER_Y, worldPos.z);
+  const wPos = toWorld(mountU, POSTER_V);
+  frameGroup.position.set(wPos.x, POSTER_Y, wPos.z);
   frameGroup.rotation.y = roomYaw + posterYaw;
+  frameGroup.name = "pre1991-tournaments-frame";
   group.add(frameGroup);
 
-  // Viewing spot ~1.6m in front of the poster for the grounded bottom-center action prompt
-  return { spot: toWorld(mountU + 1.55, POSTER_V) };
+  const spot = toWorld(mountU + 0.05, POSTER_V);
+  return { spot };
 }
 
-// ---- Interactive Click-to-Explore Modal ----
-
+// =============================================================================
+// Interactive Modal Overlay
+// =============================================================================
 let modal: Modal | null = null;
-let selectedIndex = 0;
 let selectStopFn: ((idx: number) => void) | null = null;
 
 export function isPre1991OverlayOpen(): boolean {
   return modal?.isOpen() ?? false;
 }
 
-export function openPre1991Overlay(stopIndex = 0): void {
+export function openPre1991Overlay(initialIndex = 0): void {
   if (!modal) return;
-  const clamped = Math.max(0, Math.min(PRE1991_STOPS.length - 1, stopIndex));
+  const clamped = Math.max(0, Math.min(PRE1991_STOPS.length - 1, initialIndex));
   selectStopFn?.(clamped);
   modal.open();
 }
 
-export function mountPre1991Overlay(parent: HTMLElement): void {
+export function mountPre1991Overlay(host: HTMLElement): void {
+  if (modal) return;
+
   modal = makeModal(
-    parent,
+    host,
     "pre1991",
-    "Before 1991: International Tournaments",
-    "Click any stop along the winding path to explore the tournaments that led to the first FIFA Women's World Cup.",
+    "Pathway to the 1991 World Cup",
+    "23 verified international tournaments (1957–1991) on the road to China — click any archival piece to inspect.",
     "pre1991-overlay",
   );
 
   const layout = document.createElement("div");
   layout.className = "pre1991-layout";
 
-  // Left / top: Interactive winding dotted-path poster (SVG)
-  const posterWrap = document.createElement("div");
-  posterWrap.className = "pre1991-poster-wrap";
+  const mapWrap = document.createElement("div");
+  mapWrap.className = "pre1991-poster-wrap";
+  mapWrap.innerHTML = buildPathwayPosterSVG({ interactive: true, activeIdx: 0 });
 
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 1000 620");
-  svg.setAttribute("class", "pre1991-svg");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Interactive winding dotted-path timeline of pre-1991 women's international football tournaments");
+  const detail = document.createElement("div");
+  detail.className = "pre1991-detail";
 
-  // Subtle parchment background + border + header inside SVG poster
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="pre1991-bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#f6efe2"/>
-        <stop offset="100%" stop-color="#e9dcc5"/>
-      </linearGradient>
-    </defs>
-    <rect x="0" y="0" width="1000" height="620" rx="4" fill="url(#pre1991-bg)"/>
-    <rect x="18" y="18" width="964" height="584" fill="none" stroke="#4a311d" stroke-opacity="0.32" stroke-width="1.5"/>
-    <rect x="24" y="24" width="952" height="572" fill="none" stroke="#b89254" stroke-opacity="0.55" stroke-width="1"/>
-    <text x="500" y="54" text-anchor="middle" class="pre1991-svg-kicker">RESEARCH LIBRARY · ROAD TO CHINA 1991</text>
-    <text x="500" y="88" text-anchor="middle" class="pre1991-svg-title">BEFORE 1991</text>
-    <line x1="300" y1="103" x2="700" y2="103" stroke="#b89254" stroke-opacity="0.7" stroke-width="1.2"/>
-    <path d="${PATH_DATA.d}" fill="none" stroke="#b89254" stroke-opacity="0.28" stroke-width="10" stroke-linecap="round"/>
-    <path d="${PATH_DATA.d}" fill="none" stroke="#b55a26" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="2 13"/>
-  `;
+  const stepMeta = document.createElement("div");
+  stepMeta.className = "pre1991-step-meta";
+  const titleEl = document.createElement("h3");
+  titleEl.className = "pre1991-detail-title";
+  const factsEl = document.createElement("dl");
+  factsEl.className = "pre1991-facts";
+  const sigEl = document.createElement("p");
+  sigEl.className = "pre1991-significance";
+  const gkEl = document.createElement("div");
+  gkEl.className = "pre1991-gk-note";
 
-  // Destination 1991 World Cup medallion
-  const gx = GOAL_NODE.x * 1000;
-  const gy = GOAL_NODE.y * 620;
-  const goalG = document.createElementNS(SVG_NS, "g");
-  goalG.setAttribute("class", "pre1991-goal-node");
-  goalG.innerHTML = `
-    <circle cx="${gx}" cy="${gy}" r="22" fill="none" stroke="#c86a2a" stroke-width="1.5"/>
-    <circle cx="${gx}" cy="${gy}" r="18" fill="#c86a2a" stroke="#f6efe2" stroke-width="2.5"/>
-    <text x="${gx}" y="${gy + 5}" text-anchor="middle" fill="#fbf6ec" font-size="14" font-weight="700">★</text>
-    <text x="${gx}" y="${gy - 30}" text-anchor="middle" class="pre1991-node-year">NOV 1991</text>
-    <text x="${gx}" y="${gy + 34}" text-anchor="middle" class="pre1991-node-label">1st FIFA WWC</text>
-    <text x="${gx}" y="${gy + 48}" text-anchor="middle" class="pre1991-node-sub">China · 12 teams</text>
-  `;
-  svg.append(goalG);
+  const nav = document.createElement("div");
+  nav.className = "pre1991-nav";
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "pre1991-nav-btn";
+  prevBtn.textContent = "← Previous";
+  const counterEl = document.createElement("span");
+  counterEl.className = "pre1991-counter";
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "pre1991-nav-btn";
+  nextBtn.textContent = "Next →";
+  nav.append(prevBtn, counterEl, nextBtn);
 
-  // Interactive clickable stop nodes along the dotted path
-  const nodeGroups: SVGGElement[] = [];
-  PRE1991_STOPS.forEach((stop, idx) => {
-    const cx = stop.x * 1000;
-    const cy = stop.y * 620;
-    const isAbove = stop.labelPos === "above";
-    const yearY = isAbove ? cy - 44 : cy + 31;
-    const labelY = isAbove ? cy - 28 : cy + 47;
+  detail.append(stepMeta, titleEl, factsEl, sigEl, gkEl, nav);
+  layout.append(mapWrap, detail);
+  modal.body.append(layout);
 
-    const g = document.createElementNS(SVG_NS, "g");
-    g.setAttribute("class", "pre1991-node");
-    g.setAttribute("role", "button");
-    g.setAttribute("tabindex", "0");
-    g.setAttribute("aria-label", `${stop.year} ${stop.officialName}`);
-    g.dataset.index = String(idx);
+  let selectedIndex = 0;
 
-    g.innerHTML = `
-      <circle cx="${cx}" cy="${cy}" r="28" fill="transparent"/>
-      <circle cx="${cx}" cy="${cy}" r="18" class="pre1991-node-halo"/>
-      <circle cx="${cx}" cy="${cy}" r="13.5" class="pre1991-node-dot"/>
-      <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="pre1991-node-num">${stop.num}</text>
-      <text x="${cx}" y="${yearY}" text-anchor="middle" class="pre1991-node-year">${stop.year}</text>
-      <text x="${cx}" y="${labelY}" text-anchor="middle" class="pre1991-node-label">${stop.shortLabel}</text>
-    `;
-
+  const stopGroups = Array.from(mapWrap.querySelectorAll<SVGGElement>(".pre1991-stop"));
+  for (const g of stopGroups) {
+    const idx = Number(g.dataset.idx);
     g.addEventListener("click", () => selectStop(idx));
     g.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -807,57 +1338,16 @@ export function mountPre1991Overlay(parent: HTMLElement): void {
         selectStop(idx);
       }
     });
-    svg.append(g);
-    nodeGroups.push(g);
+  }
+
+  prevBtn.addEventListener("click", () => {
+    selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length);
+  });
+  nextBtn.addEventListener("click", () => {
+    selectStop((selectedIndex + 1) % PRE1991_STOPS.length);
   });
 
-  posterWrap.append(svg);
-
-  // Right / bottom: Detail card for the selected tournament stop
-  const detail = document.createElement("aside");
-  detail.className = "pre1991-detail";
-  detail.setAttribute("aria-live", "polite");
-
-  const stepMeta = document.createElement("div");
-  stepMeta.className = "pre1991-step-meta";
-
-  const titleEl = document.createElement("h3");
-  titleEl.className = "pre1991-detail-title";
-
-  const factsEl = document.createElement("dl");
-  factsEl.className = "pre1991-facts";
-
-  const sigEl = document.createElement("p");
-  sigEl.className = "pre1991-significance";
-
-  const gkEl = document.createElement("div");
-  gkEl.className = "pre1991-gk-note";
-
-  const navBar = document.createElement("div");
-  navBar.className = "pre1991-nav";
-
-  const prevBtn = document.createElement("button");
-  prevBtn.type = "button";
-  prevBtn.className = "pre1991-nav-btn";
-  prevBtn.textContent = "← Previous";
-  prevBtn.addEventListener("click", () => selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length));
-
-  const counterEl = document.createElement("span");
-  counterEl.className = "pre1991-counter";
-
-  const nextBtn = document.createElement("button");
-  nextBtn.type = "button";
-  nextBtn.className = "pre1991-nav-btn";
-  nextBtn.textContent = "Next →";
-  nextBtn.addEventListener("click", () => selectStop((selectedIndex + 1) % PRE1991_STOPS.length));
-
-  navBar.append(prevBtn, counterEl, nextBtn);
-  detail.append(stepMeta, titleEl, factsEl, sigEl, gkEl, navBar);
-
-  layout.append(posterWrap, detail);
-  modal.body.append(layout);
-
-  const addFact = (label: string, value: string) => {
+  function addFact(label: string, value: string): void {
     const row = document.createElement("div");
     row.className = "pre1991-fact-row";
     const dt = document.createElement("dt");
@@ -866,26 +1356,16 @@ export function mountPre1991Overlay(parent: HTMLElement): void {
     dd.textContent = value;
     row.append(dt, dd);
     factsEl.append(row);
-  };
+  }
 
-  function selectStop(idx: number) {
+  function selectStop(idx: number): void {
     selectedIndex = idx;
     const stop = PRE1991_STOPS[idx];
-    nodeGroups.forEach((g, i) => {
+
+    stopGroups.forEach((g, i) => {
       const active = i === idx;
-      g.setAttribute("class", active ? "pre1991-node is-active" : "pre1991-node");
+      g.classList.toggle("is-active", active);
       g.setAttribute("aria-pressed", active ? "true" : "false");
-      const halo = g.querySelector(".pre1991-node-halo");
-      const dot = g.querySelector(".pre1991-node-dot");
-      if (halo) {
-        halo.setAttribute("fill", active ? "#fff8ea" : "#f5eee0");
-        halo.setAttribute("stroke", active ? "#c86a2a" : "none");
-      }
-      if (dot) {
-        dot.setAttribute("fill", active ? "#c86a2a" : "#2d221b");
-        dot.setAttribute("stroke", active ? "#2b1e16" : "#c86a2a");
-        dot.setAttribute("stroke-width", active ? "3" : "2.4");
-      }
     });
 
     stepMeta.textContent = `STOP ${stop.num} OF ${PRE1991_STOPS.length} · ${stop.year}`;
@@ -917,7 +1397,6 @@ export function mountPre1991Overlay(parent: HTMLElement): void {
   selectStopFn = selectStop;
   selectStop(0);
 
-  // Left / Right arrow keys navigate along the winding path while the modal is open
   window.addEventListener("keydown", (e) => {
     if (!modal?.isOpen()) return;
     if (e.key === "ArrowRight") {
