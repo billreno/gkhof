@@ -1075,12 +1075,16 @@ function destHalo(): string {
   }
   return (
     // soft warm glow just outside the disc
-    `<circle cx="${cx}" cy="${cy}" r="116" fill="url(#p91-halo)"/>` +
-    // rich warm antique-ochre disc so the target separates cleanly from the pale parchment
+    `<circle cx="${cx}" cy="${cy}" r="126" fill="url(#p91-halo)"/>` +
+    // luminous sunlit-amber disc so the target feels gently backlit on the parchment
     `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="url(#p91-disc)"/>` +
-    // bold dark-espresso outer ring + crisp burnished-gold inner ring
-    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#4a2e16" stroke-width="3.2" opacity=".95"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${R1}" fill="none" stroke="#9b6c22" stroke-width="1.8" opacity=".95"/>` +
+    // dark-espresso outer ring giving the glowing gold tube crisp contrast
+    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#3c2210" stroke-width="4.4" opacity=".96"/>` +
+    // bright luminous warm-gold ring with layered amber bloom (vintage marquee glow)
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#ffd75a" stroke-width="2.6" filter="url(#targetGlow)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#fff1b8" stroke-width="1.1"/>` +
+    // inner burnished-gold ring
+    `<circle cx="${cx}" cy="${cy}" r="${R1 - 4}" fill="none" stroke="#c8902e" stroke-width="1.4" opacity=".9"/>` +
     ticks
   );
 }
@@ -1118,11 +1122,11 @@ function pieceDest(): string {
     scallops +
     `<circle r="${R - 2}" fill="#9b2c22"/>` +
     // Burnished-gold double rim
-    `<circle r="${R - 9}" fill="#962a20" stroke="#e6c068" stroke-width="2.2"/>` +
-    `<circle r="${R - 13.5}" fill="none" stroke="#c8963e" stroke-width="1.1"/>` +
+    `<circle r="${R - 9}" fill="#962a20" stroke="#ffe08a" stroke-width="2.4"/>` +
+    `<circle r="${R - 13.5}" fill="none" stroke="#f2c862" stroke-width="1.1"/>` +
     `<circle r="${R - 16.5}" fill="none" stroke="#e6c068" stroke-width="0.7" stroke-dasharray="2.5 2.5" opacity=".8"/>` +
     T(0, -25, "DESTINATION", { a: "middle", f: BC, w: 700, s: 8.6, ls: 2.2, c: "#f0d28a" }) +
-    T(0, 3, "1991", { a: "middle", f: SER, w: 700, s: 30, c: "#fff8e6" }) +
+    T(0, 3, "1991", { a: "middle", f: SER, w: 700, s: 30, c: "#fff8e1" }) +
     T(0, 16, "NOV · CHINA", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.6, c: "#f6e3b4" }) +
     T(0, 30, "1ST FIFA WOMEN’S", { a: "middle", f: BC, w: 700, s: 8.6, ls: 0.6, c: "#f8ebca" }) +
     T(0, 40.5, "WORLD CUP", { a: "middle", f: BC, w: 700, s: 8.6, ls: 0.6, c: "#f8ebca" }) +
@@ -1150,8 +1154,9 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     `<defs>` +
     `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
     `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
-    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e0b258" stop-opacity="0.62"/><stop offset="70%" stop-color="#d9a94e" stop-opacity="0.52"/><stop offset="100%" stop-color="#d4a84f" stop-opacity="0.42"/></radialGradient>
-    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#c9943a" stop-opacity="0.36"/><stop offset="62%" stop-color="#c9943a" stop-opacity="0.25"/><stop offset="100%" stop-color="#ce9c3e" stop-opacity="0"/></radialGradient>
+    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff6cc" stop-opacity="0.92"/><stop offset="55%" stop-color="#ffd75e" stop-opacity="0.72"/><stop offset="100%" stop-color="#f0ad32" stop-opacity="0.55"/></radialGradient>
+    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffd257" stop-opacity="0.55"/><stop offset="80%" stop-color="#ffc94a" stop-opacity="0.34"/><stop offset="100%" stop-color="#ffc94a" stop-opacity="0"/></radialGradient>
+    <filter id="targetGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceGraphic" stdDeviation="9" result="wide"/><feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="tight"/><feMerge><feMergeNode in="wide"/><feMergeNode in="wide"/><feMergeNode in="tight"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
     `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
     `<filter id="p91-sheet" x="-5%" y="-5%" width="110%" height="114%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.52"/></filter>` +
