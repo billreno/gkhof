@@ -1051,31 +1051,73 @@ function piece22(interactive: boolean, activeIdx: number): string {
   return wrapStop(22, 1.3, inner, [x - 4, y - tabH - 2], "#7a5a30", interactive, activeIdx);
 }
 
-// ---------- ★ Destination: Nov 1991 — Scalloped crimson & gold wax-seal ribbon ----------
+// ---------- ★ Destination: Nov 1991 — Scalloped crimson & gold wax-seal ribbon on a cartographic target halo ----------
+const DEST_SCALE = 1.11;
+
+/** Cartographic target / compass halo drawn BEHIND the wax seal (warm ochre wash, brass hairline rings, N/S/E/W ticks). */
+function destHalo(): string {
+  const [cx, cy0] = gridCenter(23);
+  const cy = cy0 - 8;
+  const R1 = 92, R2 = 100;
+  const brass = "#b68534";
+  let ticks = "";
+  for (const a of [0, 90, 180, 270]) {
+    const t = (a * Math.PI) / 180;
+    const x1 = cx + Math.cos(t) * (R2 + 1), y1 = cy + Math.sin(t) * (R2 + 1);
+    const x2 = cx + Math.cos(t) * (R2 + 9), y2 = cy + Math.sin(t) * (R2 + 9);
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${brass}" stroke-width="1.6" stroke-linecap="round"/>`;
+  }
+  return (
+    `<circle cx="${cx}" cy="${cy}" r="110" fill="url(#p91-halo)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="${brass}" stroke-width="1.3" opacity=".85"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R1}" fill="none" stroke="${brass}" stroke-width="0.8" stroke-dasharray="3 3" opacity=".75"/>` +
+    ticks
+  );
+}
+
+/** Vermilion/gold arrival arrowhead on the dotted trail where it reaches the right side of the target ring. */
+function destArrow(): string {
+  const [cx, cy0] = gridCenter(23);
+  const cy = cy0 - 8;
+  const tipX = cx + 103;
+  return (
+    `<g filter="url(#p91-ds)">` +
+    `<path d="M${tipX},${cy} L${tipX + 19},${cy - 9.5} L${tipX + 15},${cy} L${tipX + 19},${cy + 9.5} Z" fill="${VERM}" stroke="#e6c068" stroke-width="1.1" stroke-linejoin="round"/>` +
+    `</g>`
+  );
+}
+
 function pieceDest(): string {
-  const [cx, cy] = gridCenter(23);
+  const [cx, cy0] = gridCenter(23);
+  const cy = cy0 - 8;
   const R = 64;
   let scallops = "";
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * Math.PI * 2;
-    scallops += `<circle cx="${(Math.cos(a) * (R - 2)).toFixed(1)}" cy="${(Math.sin(a) * (R - 2)).toFixed(1)}" r="6" fill="#7d2b20"/>`;
+    scallops += `<circle cx="${(Math.cos(a) * (R - 2)).toFixed(1)}" cy="${(Math.sin(a) * (R - 2)).toFixed(1)}" r="6" fill="#8a2820"/>`;
   }
+  // Star badge sits just outside the halo, upper-left, clear of the target rings
+  const sa = (222 * Math.PI) / 180;
+  const starX = cx + Math.cos(sa) * 118;
+  const starY = cy + Math.sin(sa) * 118;
   return (
-    `<g transform="translate(${cx},${cy - 10})" filter="url(#p91-ds)">` +
+    `<g transform="translate(${cx},${cy}) scale(${DEST_SCALE})" filter="url(#p91-ds)">` +
     // Twin ribbon tails
-    `<path d="M-34,34 L-50,104 L-32,90 L-18,106 L-6,44 Z" fill="#8f2c22" stroke="#e6c98a" stroke-width="0.7" stroke-opacity=".6"/>` +
-    `<path d="M34,34 L50,104 L32,90 L18,106 L6,44 Z" fill="#7d261d" stroke="#e6c98a" stroke-width="0.7" stroke-opacity=".6"/>` +
+    `<path d="M-34,34 L-50,104 L-32,90 L-18,106 L-6,44 Z" fill="#8f2c22" stroke="#e6c068" stroke-width="0.7" stroke-opacity=".65"/>` +
+    `<path d="M34,34 L50,104 L32,90 L18,106 L6,44 Z" fill="#7d261d" stroke="#e6c068" stroke-width="0.7" stroke-opacity=".65"/>` +
     scallops +
-    `<circle r="${R - 2}" fill="#8a3024"/>` +
-    `<circle r="${R - 9}" fill="#7d2b20" stroke="#e6c98a" stroke-width="2"/>` +
-    `<circle r="${R - 14}" fill="none" stroke="#e6c98a" stroke-width="0.8" stroke-dasharray="2.5 2.5"/>` +
-    T(0, -22, "DESTINATION", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.8, c: "#e6c98a" }) +
-    T(0, 0, "NOV 1991", { a: "middle", f: SER, w: 700, s: 19.5, c: "#f8ecd0" }) +
-    T(0, 16, "1ST FIFA WOMEN’S", { a: "middle", f: BC, w: 700, s: 9.5, ls: 0.6, c: "#f3e2bf" }) +
-    T(0, 28, "WORLD CUP", { a: "middle", f: BC, w: 700, s: 9.5, ls: 0.6, c: "#f3e2bf" }) +
-    T(0, 41, "China · 12 teams", { a: "middle", i: true, s: 8.5, c: "#e6c98a" }) +
+    `<circle r="${R - 2}" fill="#9b2c22"/>` +
+    // Burnished-gold double rim
+    `<circle r="${R - 9}" fill="#962a20" stroke="#e6c068" stroke-width="2.2"/>` +
+    `<circle r="${R - 13.5}" fill="none" stroke="#c8963e" stroke-width="1.1"/>` +
+    `<circle r="${R - 16.5}" fill="none" stroke="#e6c068" stroke-width="0.7" stroke-dasharray="2.5 2.5" opacity=".8"/>` +
+    T(0, -25, "DESTINATION", { a: "middle", f: BC, w: 700, s: 8.6, ls: 2.2, c: "#f0d28a" }) +
+    T(0, 3, "1991", { a: "middle", f: SER, w: 700, s: 30, c: "#fff8e6" }) +
+    T(0, 16, "NOV · CHINA", { a: "middle", f: BC, w: 700, s: 9.2, ls: 1.6, c: "#f6e3b4" }) +
+    T(0, 30, "1ST FIFA WOMEN’S", { a: "middle", f: BC, w: 700, s: 8.6, ls: 0.6, c: "#f8ebca" }) +
+    T(0, 40.5, "WORLD CUP", { a: "middle", f: BC, w: 700, s: 8.6, ls: 0.6, c: "#f8ebca" }) +
     `</g>` +
-    numTag(cx - R + 6, cy - R - 2, "★", "#5a4224")
+    numTag(starX, starY, "★", "#5a4224")
   );
 }
 
@@ -1098,7 +1140,8 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     `<defs>` +
     `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
     `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
-    `<radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
+    `<radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ce9c3e" stop-opacity="0.24"/><stop offset="62%" stop-color="#ce9c3e" stop-opacity="0.16"/><stop offset="100%" stop-color="#ce9c3e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
     `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
     `<filter id="p91-sheet" x="-5%" y="-5%" width="110%" height="114%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.52"/></filter>` +
     `<filter id="p91-fiber" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.045 0.14" numOctaves="3" seed="7" result="n"/><feColorMatrix type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.44  0 0 0 0 0.30  0 0 0 0.08 0"/></filter>` +
@@ -1117,8 +1160,10 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     T(VB_W / 2, 125, "Pathway to the 1991 World Cup", { a: "middle", f: SER, w: 700, s: 52, ls: 1.5, c: INK }) +
     // Serpentine dotted vermilion trail
     `<path d="${trailD}" fill="none" stroke="${VERM}" stroke-width="3.2" stroke-dasharray="1 11" stroke-linecap="round" opacity=".9"/>` +
+    destHalo() +
     pieces +
     pieceDest() +
+    destArrow() +
     `</svg>`
   );
 }
