@@ -1059,18 +1059,28 @@ function destHalo(): string {
   const [cx, cy0] = gridCenter(23);
   const cy = cy0 - 8;
   const R1 = 92, R2 = 100;
-  const brass = "#8f6219";
   let ticks = "";
   for (const a of [0, 90, 180, 270]) {
     const t = (a * Math.PI) / 180;
-    const x1 = cx + Math.cos(t) * (R2 + 1), y1 = cy + Math.sin(t) * (R2 + 1);
-    const x2 = cx + Math.cos(t) * (R2 + 9), y2 = cy + Math.sin(t) * (R2 + 9);
-    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#845a16" stroke-width="2.6" stroke-linecap="round"/>`;
+    const ux = Math.cos(t), uy = Math.sin(t);
+    const x1 = cx + ux * (R2 + 1), y1 = cy + uy * (R2 + 1);
+    const x2 = cx + ux * (R2 + 9), y2 = cy + uy * (R2 + 9);
+    // tiny diamond tip at the outer end of each cardinal tick
+    const dx = cx + ux * (R2 + 12), dy = cy + uy * (R2 + 12);
+    const px = -uy * 3.4, py = ux * 3.4;
+    const d = `M${(dx + ux * 4).toFixed(1)},${(dy + uy * 4).toFixed(1)} L${(dx + px).toFixed(1)},${(dy + py).toFixed(1)} L${(dx - ux * 4).toFixed(1)},${(dy - uy * 4).toFixed(1)} L${(dx - px).toFixed(1)},${(dy - py).toFixed(1)} Z`;
+    ticks +=
+      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#4a2e16" stroke-width="3.2" stroke-linecap="round"/>` +
+      `<path d="${d}" fill="#4a2e16" stroke="#e0b85e" stroke-width="0.8" stroke-linejoin="round"/>`;
   }
   return (
-    `<circle cx="${cx}" cy="${cy}" r="110" fill="url(#p91-halo)"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#9b6c22" stroke-width="2.2" opacity=".92"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${R1}" fill="none" stroke="#8a5d1c" stroke-width="1.4" stroke-dasharray="4 3" opacity=".88"/>` +
+    // soft warm glow just outside the disc
+    `<circle cx="${cx}" cy="${cy}" r="116" fill="url(#p91-halo)"/>` +
+    // rich warm antique-ochre disc so the target separates cleanly from the pale parchment
+    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="url(#p91-disc)"/>` +
+    // bold dark-espresso outer ring + crisp burnished-gold inner ring
+    `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#4a2e16" stroke-width="3.2" opacity=".95"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R1}" fill="none" stroke="#9b6c22" stroke-width="1.8" opacity=".95"/>` +
     ticks
   );
 }
@@ -1079,10 +1089,10 @@ function destHalo(): string {
 function destArrow(): string {
   const [cx, cy0] = gridCenter(23);
   const cy = cy0 - 8;
-  const tipX = cx + 103;
+  const tipX = cx + 104;
   return (
     `<g filter="url(#p91-ds)">` +
-    `<path d="M${tipX},${cy} L${tipX + 19},${cy - 9.5} L${tipX + 15},${cy} L${tipX + 19},${cy + 9.5} Z" fill="${VERM}" stroke="#e6c068" stroke-width="1.1" stroke-linejoin="round"/>` +
+    `<path d="M${tipX},${cy} L${tipX + 23},${cy - 11.5} L${tipX + 18},${cy} L${tipX + 23},${cy + 11.5} Z" fill="#9b2c22" stroke="#4a2e16" stroke-width="1.4" stroke-linejoin="round"/>` +
     `</g>`
   );
 }
@@ -1140,7 +1150,8 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     `<defs>` +
     `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
     `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
-    `<radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#c9943a" stop-opacity="0.36"/><stop offset="62%" stop-color="#c9943a" stop-opacity="0.25"/><stop offset="100%" stop-color="#ce9c3e" stop-opacity="0"/></radialGradient>
+    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e0b258" stop-opacity="0.62"/><stop offset="70%" stop-color="#d9a94e" stop-opacity="0.52"/><stop offset="100%" stop-color="#d4a84f" stop-opacity="0.42"/></radialGradient>
+    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#c9943a" stop-opacity="0.36"/><stop offset="62%" stop-color="#c9943a" stop-opacity="0.25"/><stop offset="100%" stop-color="#ce9c3e" stop-opacity="0"/></radialGradient>
     <radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
     `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
     `<filter id="p91-sheet" x="-5%" y="-5%" width="110%" height="114%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.52"/></filter>` +
