@@ -1,5 +1,5 @@
 // Research Library right wall: "Before 1991 — International Tournaments on the Road to the First World Cup"
-// Framed archival museum poster with a winding dotted path marking 14 verified pre-1991
+// Framed archival museum poster with a winding dotted path marking 15 verified pre-1991
 // women's international tournaments (1969–1991). Clicking the poster in 3D (or pressing Enter
 // nearby) opens an interactive winding-path modal where every stop is clickable.
 import * as THREE from "three";
@@ -214,8 +214,28 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     labelPos: "below",
   },
   {
-    id: "1987-uefa",
+    id: "1985-cabo-frio",
     num: 11,
+    year: "1985",
+    shortLabel: "Mundialito Cabo Frio",
+    subLabel: "Brazil · clubs & nations",
+    officialName: "1985 Torneio Internacional de Futebol Feminino (Mundialito de Cabo Frio)",
+    host: "Cabo Frio, Rio de Janeiro, Brazil (Estádio do Correião, opened by the tournament)",
+    dates: "Late January – early February 1985",
+    teams: "6 teams in a round-robin: FSV Frankfurt (West Germany), Ajax Soccer Club (USA), EC Radar (Brazil), Argentina, Chile & Suriname",
+    champion: "FSV Frankfurt (West Germany)",
+    runnerUp: "Ajax Soccer Club of Manhattan Beach, California (USA) — second, one point back · EC Radar (Brazil) third",
+    significance:
+      "Staged to open a new stadium in Cabo Frio and promoted by the Rio de Janeiro football federation (FERJ) with CBF and FIFA authorization, this pioneering invitational mixed foreign clubs with national teams. Ajax, representing the United States, went 4–1 and finished second by one point; its only defeat was 2–1 to West Germany, while Radar drew Frankfurt 1–1 and beat Argentina 9–0.",
+    goalkeeperNote:
+      "Lori Farber kept goal for Ajax. On 8 February 1985 Ajax beat EC Radar 1–0 (Robin Queen scoring from a Heidi Redner assist), ending Radar's 80-match unbeaten run—one of only two international defeats Radar suffered.",
+    x: 0.14,
+    y: 0.83,
+    labelPos: "above",
+  },
+  {
+    id: "1987-uefa",
+    num: 12,
     year: "1987",
     shortLabel: "UEFA Euro 1987",
     subLabel: "Norway · 1st finals host",
@@ -228,13 +248,13 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "The first UEFA women's finals staged in a single host nation rather than home-and-away legs. Hosts Norway defeated defending champions Sweden in Oslo, marking Norway's arrival among the world's elite.",
     goalkeeperNote: "Janne Andreassen kept goal for Norway in the 2–1 final victory over Sweden.",
-    x: 0.15,
-    y: 0.83,
-    labelPos: "above",
+    x: 0.295,
+    y: 0.80,
+    labelPos: "below",
   },
   {
     id: "1988-fifa-pilot",
-    num: 12,
+    num: 13,
     year: "1988",
     shortLabel: "FIFA Pilot Cup",
     subLabel: "China · 12 nations",
@@ -247,13 +267,13 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "FIFA's official test event to determine whether a global Women's World Cup was viable. Its six-confederation field and strong crowds in Guangdong convinced FIFA to greenlight the first Women's World Cup in China three years later.",
     goalkeeperNote: "Hege Ludvigsen kept a clean sheet for Norway in the 1–0 final win over Sweden in Guangzhou.",
-    x: 0.34,
-    y: 0.80,
-    labelPos: "below",
+    x: 0.45,
+    y: 0.83,
+    labelPos: "above",
   },
   {
     id: "1989-uefa",
-    num: 13,
+    num: 14,
     year: "1989",
     shortLabel: "UEFA Euro 1989",
     subLabel: "West Germany",
@@ -266,13 +286,13 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
     significance:
       "Drawing 35,500 spectators across four matches, West Germany's breakthrough European title raised the tournament's media profile across Europe and launched Germany's long-standing international dynasty.",
     goalkeeperNote: "Marion Isbert was in goal for West Germany in the 4–1 final victory over defending champions Norway.",
-    x: 0.53,
-    y: 0.83,
-    labelPos: "above",
+    x: 0.605,
+    y: 0.80,
+    labelPos: "below",
   },
   {
     id: "1991-qualifiers",
-    num: 14,
+    num: 15,
     year: "1991",
     shortLabel: "Continental Qualifiers",
     subLabel: "All 6 confederations",
@@ -285,16 +305,16 @@ export const PRE1991_STOPS: Pre1991Stop[] = [
       "In the spring and summer of 1991, South America, CONCACAF, and Africa staged their inaugural women's championships alongside UEFA, AFC, and OFC—completing the global qualifying road to the inaugural November 1991 FIFA Women's World Cup in China.",
     goalkeeperNote:
       "Title-winning keepers included Kimberlee Maslin-Kammerdeiner (USA, CONCACAF), Margarete Pioresan (Brazil, CONMEBOL), and Marion Isbert (Germany, UEFA).",
-    x: 0.72,
-    y: 0.80,
-    labelPos: "below",
+    x: 0.76,
+    y: 0.83,
+    labelPos: "above",
   },
 ];
 
 /** Destination marker at the end of the winding dotted path. */
-const GOAL_NODE = { x: 0.89, y: 0.82 };
+const GOAL_NODE = { x: 0.905, y: 0.81 };
 
-/** Build a smooth cubic-Bezier serpentine path passing through all 14 stops and ending at GOAL_NODE. */
+/** Build a smooth cubic-Bezier serpentine path passing through all 15 stops and ending at GOAL_NODE. */
 function buildPathSegments(): { d: string; points: { x: number; y: number }[] } {
   const pts = [...PRE1991_STOPS.map((s) => ({ x: s.x, y: s.y })), GOAL_NODE];
   // Scale to a 1000 x 620 SVG viewBox for crispness
@@ -467,7 +487,7 @@ function drawPosterCanvas(w: number, h: number): HTMLCanvasElement {
   g.stroke(path2d);
   g.restore();
 
-  // Draw each of the 14 tournament stops
+  // Draw each of the 15 tournament stops
   for (const stop of PRE1991_STOPS) {
     const cx = stop.x * w;
     const cy = stop.y * h;
