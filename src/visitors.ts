@@ -654,9 +654,12 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   const R: Stop[][] = [];
   const W = (p: Pt): Stop => ({ p, look: p, dwell: 0 });
 
-  // Route 1: lobby -> portraits -> statue -> champions -> murals -> rotunda
+  // Route 1: lobby -> Dick, Kerr Ladies wall -> left entry loop -> portraits -> statue -> champions -> murals -> rotunda
   R.push([
     W(at(3.2, 1.3)),
+    stop(at(5.0, 0.55), d.spots.foundations, 5),
+    W(at(5.8, 3.0)),
+    W(at(7.6, 3.2)),
     stop(at(10.5, 1.1), portraitL(10.5), 6),
     stop(at(19.5, 1.05), portraitL(19.5), 5),
     W(at(28.5, 1.4)),
@@ -668,10 +671,11 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     stop(rotPt(-1.3, 5.0), rotPt(-1.3, 8.4), 7),
     stop(rotPt(0.4, 5.2), rotPt(0.4, 8.4), 6),
   ]);
-  // Route 2: lobby (other side) -> glass side -> champions wall -> cove (stars, map, foundations) -> back
+  // Route 2: lobby (glass return lane) -> glass side -> champions wall -> cove -> back
   R.push([
-    W(at(4.0, 0.2)),
-    W(at(9.0, -0.9)),
+    W(at(4.0, -1.6)),
+    W(at(6.8, -1.9)),
+    W(at(9.0, -1.4)),
     stop(at(15.5, 1.0), portraitL(15.5), 5),
     stop(at(24.0, 1.0), portraitL(24.0), 6),
     stop(at(31.0, -0.9), wallPoint(31.5, -1), 7),
@@ -700,7 +704,7 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     stop(at(33.5, 1.8), honorLook, 7),
     stop(at(22.0, 1.0), portraitL(22.0), 5),
     stop(at(12.5, 1.0), portraitL(12.5), 6),
-    W(at(6.5, 1.4)),
+    W(at(7.6, 3.1)),
   ]);
   // Route 4: cove loop (stars, map)
   R.push([
@@ -716,9 +720,10 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     W(at(26.0, 0.6)),
     stop(at(17.0, 1.0), portraitL(17.0), 5),
   ]);
-  // Route 5: family route, lobby to rotunda on the left-of-centre lane
+  // Route 5: family route, lobby to rotunda around the widened left entry loop
   R.push([
-    W(at(5.0, 0.9)),
+    W(at(5.0, 2.4)),
+    W(at(7.2, 3.3)),
     stop(at(13.5, 1.15), portraitL(13.5), 6),
     W(at(25.0, 1.0)),
     stop(at(31.6, 2.0), honorLook, 8),

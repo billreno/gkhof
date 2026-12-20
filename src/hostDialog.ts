@@ -35,7 +35,7 @@ const TOPICS: Topic[] = [
     num: "01",
     label: "Foundations of the Game",
     tag: "Start here",
-    desc: "The Dick, Kerr Ladies, the FA's 1921 ban on women's football, and how the club carried on in spite of it. It's the gallery bay on your left, between the Museum Shop and the Pioneers.",
+    desc: "The Dick, Kerr Ladies, the FA's 1921 ban on women's football, and how the club carried on in spite of it. It's the freestanding feature wall right ahead past my desk — read it first, then loop around its left side into the galleries.",
   },
   {
     id: "galleries",

@@ -9,7 +9,7 @@ import { byEra, cardFile, eraLabel, eraRange, findKeeper, inductees, type Era } 
 import { isOverlayOpen, openKeeper } from "./overlay";
 import { isMapOpen, mapTextureCanvas, openMap } from "./map";
 import { isFoundationsOpen, openFoundations } from "./foundations";
-import { buildFoundationsGallery } from "./foundationsGallery";
+import { buildFoundationsFeatureWall } from "./foundationsGallery";
 import { isMilestonePosterOpen, openMilestonePoster } from "./milestonePosters";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
@@ -259,9 +259,9 @@ async function boot(
   mountChalkboardInspect(hall, library.chalkboardCanvases);
   mountPre1991Overlay(hall);
   const lectern = library.spots.shelves;
-  // Widened architectural "01 · Start Here — Foundations: Dick, Kerr Ladies" gallery bay
-  // recessed behind the left lobby wall between the Museum Shop (s = 5.46) and PIONEERS (s = 8.40).
-  const foundationsSpot = placeFoundationsGalleryBay(scene, obstacles, pickables, garbage);
+  // Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies" feature wall
+  // behind the host desk, with the left wall widened outward and inlaid left-entry / right-exit flooring cues.
+  const foundationsSpot = placeFoundationsFeatureWall(scene, obstacles, pickables, garbage);
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
@@ -896,7 +896,7 @@ async function boot(
   const hostActions = (): HostDialogOptions["actions"] => ({
     foundations: [
       { label: "Open Foundations of the Game", run: () => openFoundations() },
-      { label: "Take me there", run: () => goToPath(6.6, "left") },
+      { label: "Take me there", run: () => goToPath(4.55, "ahead", 0.55) },
     ],
     galleries: [{ label: "Take me there", run: () => goToPath(9.0, "ahead") }],
     stars: [
@@ -974,7 +974,7 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || foundationsWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1211,6 +1211,14 @@ function baseHalf(s: number): number {
 
 function halfFor(s: number, side: 1 | -1): number {
   let h = baseHalf(s);
+  // Widen the left corridor wall outward past the Museum Shop (s = 5.46..9.50) to create
+  // a spacious gallery entry lane around the freestanding Foundations feature wall.
+  if (side === 1 && s > 5.46 && s < 9.5) {
+    const mid = (5.46 + 9.5) / 2;
+    const w = (9.5 - 5.46) / 2;
+    const c = Math.cos((((s - mid) / w) * Math.PI) / 2);
+    h += 2.55 * c * c;
+  }
   for (const bay of ALCOVE_BAYS) {
     if (bay.side !== side) continue;
     const mid = (bay.s0 + bay.s1) / 2;
@@ -1740,7 +1748,7 @@ function addRibbon(
     pushQuad(floor, floorIdx, at(a.left, 0), at(a.right, 0), at(b.right, 0), at(b.left, 0));
     pushQuad(ceil, ceilIdx, at(a.left, CEILING), at(b.left, CEILING), at(b.right, CEILING), at(a.right, CEILING));
     const mid = (a.s + b.s) / 2;
-    const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid) || foundationsOpen(1, mid));
+    const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid));
     const openR = !capEnds || mouthOpen(-1, mid);
     if (!openL) {
       band(wall, wallIdx, base, baseIdx, a.left, b.left);
@@ -6317,41 +6325,19 @@ function shopOpen(side: 1 | -1, mid: number): boolean {
 /** Walkable floor inside the Museum Shop (set by placeGiftShop). */
 let shopWalkable: (x: number, z: number) => boolean = () => false;
 
-/** Widened Foundations: Dick, Kerr Ladies gallery bay recessed behind the left lobby wall (exact ring boundaries 5.46..8.40). */
-const FOUNDATIONS_S0 = SHOP_S1;
-const FOUNDATIONS_S1 = 8.40;
-function foundationsOpen(side: 1 | -1, mid: number): boolean {
-  return side === 1 && mid > FOUNDATIONS_S0 && mid < FOUNDATIONS_S1;
-}
-let foundationsWalkable: (x: number, z: number) => boolean = () => false;
-function placeFoundationsGalleryBay(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
-  const fa = frameAt(FOUNDATIONS_S0);
-  const fb = frameAt(FOUNDATIONS_S1);
-  const a: Pt = fa.left;
-  const b: Pt = fb.left;
-  const ux = b.x - a.x;
-  const uz = b.z - a.z;
-  const ul = Math.hypot(ux, uz) || 1;
-  let nx = -uz / ul;
-  let nz = ux / ul;
-  const mid = frameAt((FOUNDATIONS_S0 + FOUNDATIONS_S1) / 2);
-  if (nx * (mid.x - a.x) + nz * (mid.z - a.z) < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  const sp = frameAt(1.05);
-  const bay = buildFoundationsGallery({
-    a,
-    b,
-    inward: { x: nx, z: nz },
-    ceiling: CEILING - 0.004,
-    spawn: { x: sp.x, z: sp.z },
+/** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
+const FOUNDATIONS_WALL_S = 6.8;
+const FOUNDATIONS_WALL_LAT = 0.55;
+function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
+  const wall = buildFoundationsFeatureWall({
+    frame: frameAt(FOUNDATIONS_WALL_S),
+    frameAt,
+    lat: FOUNDATIONS_WALL_LAT,
   });
-  scene.add(adopt(bay.group, garbage));
-  obstacles.push(...bay.obstacles);
-  foundationsWalkable = bay.walkable;
-  pickables.push(...bay.pickables);
-  return bay.spot;
+  scene.add(adopt(wall.group, garbage));
+  obstacles.push(...wall.obstacles.map((o) => ({ ...o, visitorKeepOut: true })));
+  pickables.push(...wall.pickables);
+  return wall.spot;
 }
 function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): void {
   const fa = frameAt(SHOP_S0);
