@@ -39,8 +39,11 @@ export interface FoundationsBay {
 }
 
 const DEPTH = 2.15;
-const HEADER_H = 0.54;
-const PILASTER_W = 0.16;
+/** Museum Shop fascia band elevation — the Foundations frieze shares it exactly. */
+const FRIEZE_Y0 = 2.6;
+const FRIEZE_Y1 = 3.02;
+/** Top of the recessed opening (plaster header wall above, carrying the frieze). */
+const OPEN_TOP = 2.5;
 const BASE_H = 0.16;
 
 function makeCanvasTex(
@@ -87,46 +90,44 @@ function wrapText(
   return cy;
 }
 
-/** Architectural walnut-and-brass entrance lintel: "01 · START HERE — FOUNDATIONS · DICK, KERR LADIES". */
-function drawLintelSign(): THREE.CanvasTexture {
-  return makeCanvasTex(2048, 300, (g, w, h) => {
+/** Slim header frieze sign, styled exactly like the Museum Shop fascia sign. */
+function drawFriezeSign(): THREE.CanvasTexture {
+  return makeCanvasTex(2048, 256, (g, w, h) => {
     const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-    const SER = '"EB Garamond", Georgia, serif';
-    // Deep espresso walnut backing
-    g.fillStyle = "#261b14";
+    g.fillStyle = "#2e2119";
     g.fillRect(0, 0, w, h);
-    // Warm subtle brass top & bottom hairline rules
-    g.fillStyle = "#c89f56";
-    g.fillRect(32, 20, w - 64, 5);
-    g.fillRect(32, h - 25, w - 64, 5);
-
-    // Left badge: "01 · START HERE"
-    const bx = 56;
-    const by = 58;
-    const bw = 390;
-    const bh = h - 116;
-    g.fillStyle = "#c89f56";
-    g.fillRect(bx, by, bw, bh);
-    g.fillStyle = "#231811";
-    g.font = "700 58px " + F;
-    g.textAlign = "center";
+    g.strokeStyle = "#b8914a";
+    g.lineWidth = 5;
+    g.strokeRect(14, 14, w - 28, h - 28);
     g.textBaseline = "middle";
-    g.fillText("01  ·  START HERE", bx + bw / 2, by + bh / 2 + 3);
-
-    // Vertical brass divider
-    g.fillStyle = "rgba(200, 159, 86, 0.45)";
-    g.fillRect(bx + bw + 36, 62, 3, h - 124);
-
-    // Main title
-    const tx = bx + bw + 76;
     g.textAlign = "left";
-    g.fillStyle = "#e6c380";
-    g.font = "600 40px " + F;
-    g.fillText("FOUNDATIONS OF THE GAME", tx, 100);
-
-    g.fillStyle = "#faf3e6";
-    g.font = "700 94px " + SER;
-    g.fillText("Dick, Kerr Ladies (1917–1965)", tx, 206);
+    const ls = (v: string) => {
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
+    };
+    const left = "01  \u00b7  START HERE";
+    const right = "FOUNDATIONS: DICK, KERR LADIES";
+    const gap = 170;
+    // Fit the single line inside the brass border, counting letter-spacing.
+    let size = 124;
+    let wl = 0;
+    let wr = 0;
+    for (;;) {
+      ls("10px");
+      g.font = "600 " + size + "px " + F;
+      wl = g.measureText(left).width;
+      wr = g.measureText(right).width;
+      if (wl + gap + wr <= w - 140 || size < 40) break;
+      size -= 4;
+    }
+    const total = wl + gap + wr;
+    const x = (w - total) / 2;
+    g.fillStyle = "#d9b36a";
+    g.fillText(left, x, h / 2 + 6);
+    g.fillStyle = "#b8914a";
+    g.fillRect(x + wl + gap / 2 - 44, h / 2 - 2, 88, 4);
+    g.fillStyle = "#ead3a0";
+    g.fillText(right, x + wl + gap, h / 2 + 6);
+    ls("0px");
   });
 }
 
@@ -463,8 +464,8 @@ export function buildFoundationsGallery(p: FoundationsBayPlacement): Foundations
 
   // Side walls (x = 0 and x = lxOf(L))
   for (const sx of [lxOf(-0.07), lxOf(L + 0.07)]) {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, H, DEPTH + 0.16), wallMat);
-    sw.position.set(sx, H / 2, DEPTH / 2);
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, H, DEPTH + 0.08), wallMat);
+    sw.position.set(sx, H / 2, (DEPTH - 0.08) / 2);
     group.add(sw);
   }
 
@@ -478,40 +479,40 @@ export function buildFoundationsGallery(p: FoundationsBayPlacement): Foundations
     group.add(sb);
   }
 
-  // ---- 2. Portal Frame, Walnut Pilasters & "01 · START HERE" Architectural Lintel ----
-  // Left and right portal pilasters at z = DEPTH — extended slightly outward to lap cleanly
-  // over both the Museum Shop end jamb and the PIONEERS plaster wall with zero corner seam.
-  for (const [sx, lapX] of [[lxOf(PILASTER_W / 2 - 0.08), lxOf(PILASTER_W / 2)], [lxOf(L - PILASTER_W / 2 + 0.08), lxOf(L - PILASTER_W / 2)]]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(PILASTER_W + 0.18, H, 0.24), walnutMat);
-    pil.position.set(sx, H / 2, DEPTH - 0.04);
-    group.add(pil);
-    // Slim brass reveal inlay on the lobby-facing front of each pilaster
-    const inlay = new THREE.Mesh(new THREE.BoxGeometry(0.018, H - HEADER_H - 0.1, 0.012), brassMat);
-    inlay.position.set(lapX, (H - HEADER_H) / 2, DEPTH + 0.082);
-    group.add(inlay);
-  }
-
-  // Upper lintel beam spanning the entire opening
-  const lintelY = H - HEADER_H / 2;
-  const lintelBeam = new THREE.Mesh(new THREE.BoxGeometry(L + 0.34, HEADER_H, 0.24), walnutMat);
-  lintelBeam.position.set(xCenter, lintelY, DEPTH - 0.04);
-  group.add(lintelBeam);
-
-  // Brass cornice trim along bottom of lintel
-  const lintelTrim = new THREE.Mesh(new THREE.BoxGeometry(L + 0.36, 0.028, 0.26), brassMat);
-  lintelTrim.position.set(xCenter, H - HEADER_H, DEPTH - 0.03);
-  group.add(lintelTrim);
-
-  // Lobby-facing lintel sign plaque ("01 · START HERE — FOUNDATIONS · DICK, KERR LADIES")
-  const signW = L - 0.14;
-  const signH = HEADER_H - 0.08;
-  const lintelTex = drawLintelSign();
-  const lintelSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(signW, signH),
-    new THREE.MeshBasicMaterial({ map: lintelTex }),
+  // ---- 2. Flush plaster header wall + slim frieze (matching the Museum Shop) ----
+  // Lobby-facing sandstone plaster, the same tone as the corridor wall (hall.ts WALL_TONES.lobby).
+  const lobbyPlasterMat = new THREE.MeshBasicMaterial({ color: 0xe3d5be, side: THREE.DoubleSide });
+  const friezeMat = new THREE.MeshBasicMaterial({ color: 0x33231a });
+  // Header wall from just above the opening up to the ceiling, its lobby face a hair proud of
+  // the hall wall plane so it meets the neighbouring plaster cleanly with no coplanar faces.
+  const headerFront = DEPTH + 0.006;
+  const headerBack = DEPTH - 0.16;
+  const header = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 0.02, H - OPEN_TOP + 0.01, headerFront - headerBack),
+    lobbyPlasterMat,
   );
-  lintelSign.position.set(xCenter, lintelY + 0.01, DEPTH + 0.084);
-  group.add(lintelSign);
+  header.position.set(xCenter, (OPEN_TOP + H + 0.01) / 2, (headerFront + headerBack) / 2);
+  group.add(header);
+  // Underside (soffit) of the opening: same bay plaster as the side reveals.
+  const soffit = new THREE.Mesh(new THREE.PlaneGeometry(L, DEPTH - 0.02), wallMat);
+  soffit.rotation.x = Math.PI / 2;
+  soffit.position.set(xCenter, OPEN_TOP - 0.002, DEPTH / 2 - 0.01);
+  group.add(soffit);
+
+  // Slim dark-walnut frieze band across the header, at the Museum Shop fascia height.
+  const friezeH = FRIEZE_Y1 - FRIEZE_Y0;
+  const frieze = new THREE.Mesh(new THREE.BoxGeometry(L + 0.02, friezeH, 0.018), friezeMat);
+  frieze.position.set(xCenter, (FRIEZE_Y0 + FRIEZE_Y1) / 2, headerFront + 0.009);
+  group.add(frieze);
+  const signAspect = 2048 / 256;
+  const signH = friezeH - 0.07;
+  const signW = Math.min(L - 0.16, signH * signAspect);
+  const friezeSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(signW, signH),
+    new THREE.MeshBasicMaterial({ map: drawFriezeSign() }),
+  );
+  friezeSign.position.set(xCenter, (FRIEZE_Y0 + FRIEZE_Y1) / 2, headerFront + 0.019);
+  group.add(friezeSign);
 
   // ---- 3. Inlaid Brass & Dark-Oak Floor Threshold + Foyer Directional Floor Plaque ----
   // Wide dark-oak & brass threshold strip across the entire widened opening
