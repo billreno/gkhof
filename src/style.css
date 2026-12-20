@@ -1537,3 +1537,120 @@ html.is-fullscreen-game .keeper-list {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+   Goalkeeper Wars Tournament Overlay & Live 3v3 Spectator Broadcast HUD
+   ============================================================================ */
+.gkw-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(20, 17, 13, 0.72); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto;
+}
+.gkw-overlay[hidden] { display: none; }
+.gkw-card {
+  position: relative; width: min(1040px, 100%); max-height: 92vh; overflow-y: auto;
+  background: #f6f0e4; color: #211c17; border: 2px solid #b58d46; border-radius: 14px;
+  padding: 28px 30px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); font-family: "Montserrat", sans-serif;
+}
+.gkw-close {
+  position: absolute; top: 16px; right: 18px; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid rgba(33, 28, 23, 0.22); background: #fbf8f1; color: #211c17; font-size: 22px; line-height: 1; cursor: pointer;
+}
+.gkw-close:hover { background: #eadec8; }
+.gkw-eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #8c6a2b; text-transform: uppercase; }
+.gkw-title { margin: 0 0 10px; font-family: "Teko", sans-serif; font-size: 42px; line-height: 0.96; letter-spacing: 0.02em; color: #1d1813; }
+.gkw-lead { margin: 0 0 20px; font-size: 14.5px; line-height: 1.55; color: #3d352c; }
+.gkw-rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.gkw-rule { background: #fbf8f1; border: 1px solid rgba(181, 141, 70, 0.35); border-radius: 10px; padding: 14px 16px; }
+.gkw-rule h3 { margin: 0 0 6px; font-family: "Teko", sans-serif; font-size: 22px; line-height: 1.05; color: #221c16; }
+.gkw-rule p { margin: 0; font-size: 12.5px; line-height: 1.48; color: #4d4338; }
+.gkw-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.gkw-btn {
+  border-radius: 8px; padding: 11px 22px; font-family: "Montserrat", sans-serif; font-size: 13.5px; font-weight: 700;
+  cursor: pointer; border: 1.5px solid transparent; transition: transform 0.12s ease, background 0.12s ease;
+}
+.gkw-btn:hover { transform: translateY(-1px); }
+.gkw-btn-primary { background: #233b54; color: #f8f2e6; border-color: #b58d46; }
+.gkw-btn-primary:hover { background: #1a2d42; }
+.gkw-btn-ghost { background: transparent; color: #2c251d; border-color: rgba(33, 28, 23, 0.28); }
+.gkw-btn-ghost:hover { background: rgba(33, 28, 23, 0.06); }
+.gkw-btn-sm { padding: 7px 14px; font-size: 12.5px; }
+.gkw-draft-head, .gkw-bracket-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; padding-right: 36px; }
+.gkw-draft-note { margin: 0; font-size: 12.5px; color: #6a5b48; }
+.gkw-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+.gkw-slot {
+  display: flex; align-items: center; gap: 8px; background: #ede4d2; border: 1.5px dashed rgba(140, 106, 43, 0.45);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #6e604f;
+}
+.gkw-slot.is-current { border-style: solid; border-color: #b58d46; background: #fbf5e6; color: #211c17; font-weight: 600; }
+.gkw-slot.is-filled { border-style: solid; border-color: #233b54; background: #233b54; color: #f7f0e2; font-weight: 600; }
+.gkw-slot-num { width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.gkw-slot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gkw-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 10px; }
+.gkw-pick-card {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 5px; padding: 13px 14px;
+  background: #fbf8f1; border: 1.5px solid rgba(33, 28, 23, 0.16); border-radius: 10px; cursor: pointer;
+  color: #211c17; font-family: "Montserrat", sans-serif; transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+.gkw-pick-card:hover { border-color: #b58d46; transform: translateY(-2px); box-shadow: 0 8px 20px rgba(33, 28, 23, 0.12); }
+.gkw-pick-name { font-size: 14.5px; font-weight: 700; line-height: 1.25; }
+.gkw-pick-detail { font-size: 11.5px; color: #5b4f41; line-height: 1.35; }
+.gkw-pick-hidden { margin-top: auto; padding-top: 4px; font-size: 10.5px; font-style: italic; color: #8c7a62; }
+.gkw-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.gkw-badge-hof { background: #e8cf94; color: #473208; }
+.gkw-badge-stars { background: #d4e4f7; color: #16385c; }
+.gkw-badge-top100 { background: #dcebd9; color: #1e4620; }
+.gkw-badge-enc { background: #e8dfed; color: #422552; }
+.gkw-badge-col { background: #ece5d8; color: #544736; }
+.gkw-bracket-grid { display: grid; grid-template-columns: repeat(4, minmax(175px, 1fr)); gap: 12px; margin-bottom: 14px; overflow-x: auto; }
+.gkw-b-col-title { font-family: "Teko", sans-serif; font-size: 20px; letter-spacing: 0.04em; color: #7c5c23; text-transform: uppercase; margin-bottom: 8px; }
+.gkw-b-col-list { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; height: calc(100% - 28px); }
+.gkw-b-match { background: #fbf8f1; border: 1px solid rgba(33, 28, 23, 0.16); border-radius: 8px; overflow: hidden; }
+.gkw-b-match.is-next { border: 2px solid #b58d46; box-shadow: 0 0 0 3px rgba(181, 141, 70, 0.2); }
+.gkw-b-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 9px; font-size: 11.5px; border-bottom: 1px solid rgba(33, 28, 23, 0.08); }
+.gkw-b-row:last-child { border-bottom: none; }
+.gkw-b-row.is-user { background: rgba(184, 132, 31, 0.16); font-weight: 700; }
+.gkw-b-row.is-winner { font-weight: 700; color: #19324d; }
+.gkw-b-row.is-tbd { color: #9a8c79; }
+.gkw-b-name { display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gkw-b-score { font-weight: 700; margin-left: 8px; }
+.gkw-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.gkw-roster-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; background: #ede4d2; border-radius: 8px; font-size: 12px; }
+.gkw-roster-strip span { background: #fbf8f1; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(33, 28, 23, 0.12); }
+.gkw-hud { position: fixed; top: 62px; left: 0; right: 0; bottom: 0; z-index: 55; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 20px; font-family: "Montserrat", sans-serif; }
+.gkw-hud[hidden] { display: none; }
+.gkw-hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: auto; }
+.gkw-scoreboard { background: rgba(24, 20, 16, 0.9); color: #f8f2e4; border: 1.5px solid #c49c56; border-radius: 12px; padding: 10px 20px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.gkw-sb-round { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #d8b56b; margin-bottom: 3px; }
+.gkw-sb-teams { display: flex; align-items: center; gap: 16px; }
+.gkw-sb-name { display: inline-flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 700; }
+.gkw-sb-score { font-family: "Teko", sans-serif; font-size: 36px; line-height: 0.95; color: #f3d285; min-width: 68px; text-align: center; }
+.gkw-hud-controls { display: flex; align-items: center; gap: 8px; }
+.gkw-speed-btn { padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(196, 156, 86, 0.65); background: rgba(24, 20, 16, 0.85); color: #f3ead7; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.gkw-speed-btn.is-active { background: #c49c56; color: #1c1712; }
+.gkw-hud-bottom { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(260px, 1.5fr) minmax(210px, 1fr); gap: 12px; align-items: end; }
+.gkw-hud-team { background: rgba(24, 20, 16, 0.86); color: #f5eee0; border: 1px solid rgba(196, 156, 86, 0.45); border-radius: 10px; padding: 10px 12px; font-size: 11.5px; }
+.gkw-hud-team.is-deficit { border-color: #e05a47; box-shadow: 0 0 0 2px rgba(224, 90, 71, 0.35); }
+.gkw-hud-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.gkw-deficit-pill { margin-left: auto; background: #c93b2b; color: #fff; font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px; }
+.gkw-hud-lineup { display: flex; flex-direction: column; gap: 3px; margin-bottom: 5px; }
+.gkw-hud-player { display: flex; align-items: center; gap: 6px; }
+.gkw-role { display: inline-block; width: 26px; text-align: center; font-size: 9.5px; font-weight: 800; background: rgba(196, 156, 86, 0.25); color: #f0cf82; border-radius: 4px; padding: 1px 0; }
+.gkw-hud-bench { font-size: 10.5px; color: #bdb19d; border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 4px; }
+.gkw-hud-bench span { color: #d8b56b; font-weight: 600; }
+.gkw-pbp { background: rgba(24, 20, 16, 0.9); color: #f8f2e4; border: 1.5px solid #c49c56; border-radius: 10px; padding: 11px 16px; text-align: center; }
+.gkw-pbp-tag { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: #d8b56b; margin-bottom: 4px; }
+.gkw-pbp p { margin: 0; font-size: 13px; line-height: 1.4; }
+.gkw-section-h { margin: 18px 0 8px; font-family: "Teko", sans-serif; font-size: 24px; color: #211c17; }
+.gkw-table { width: 100%; border-collapse: collapse; font-size: 12.5px; background: #fbf8f1; border: 1px solid rgba(33, 28, 23, 0.15); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+.gkw-table th, .gkw-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid rgba(33, 28, 23, 0.08); }
+.gkw-table th { background: #ede4d2; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #544635; }
+.gkw-table tr.is-user-row { background: rgba(184, 132, 31, 0.16); }
+.gkw-rating-cell { font-family: "Teko", sans-serif; font-size: 24px; font-weight: 700; color: #1f3954; text-align: right; }
+.gkw-roster-mini { font-size: 11px; color: #544736; }
+.gkw-table-scroll { max-height: 240px; overflow-y: auto; margin-bottom: 18px; border-radius: 8px; }
+@media (max-width: 780px) {
+  .gkw-slots { grid-template-columns: repeat(2, 1fr); }
+  .gkw-hud-bottom { grid-template-columns: 1fr; }
+}

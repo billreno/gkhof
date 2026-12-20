@@ -1,0 +1,460 @@
+import {
+  completeCurrentRound,
+  createDraftRounds,
+  createTournament,
+  getUserMatchForRound,
+  GK_POOL,
+  ROUND_NAMES,
+  type GkPlayer,
+  type GkTeam,
+  type TournamentState,
+} from "./gkWarsEngine";
+import type { MatchHudSnapshot } from "./gkWarsMatch3d";
+
+export interface GkWarsControllerHooks {
+  onStartLiveMatch: (
+    teamA: GkTeam,
+    teamB: GkTeam,
+    onHudUpdate: (snap: MatchHudSnapshot) => void,
+  ) => void;
+  onStopLiveMatch: () => void;
+  onSetSpeed: (mult: 1 | 2) => void;
+}
+
+type ViewMode = "closed" | "intro" | "draft" | "bracket" | "live" | "reveal";
+
+let mode: ViewMode = "closed";
+let overlayEl: HTMLDivElement | null = null;
+let hudEl: HTMLDivElement | null = null;
+let hooksRef: GkWarsControllerHooks | null = null;
+
+let draftRounds: GkPlayer[][] = [];
+let draftStep = 0;
+let userPicks: GkPlayer[] = [];
+let tournament: TournamentState | null = null;
+let matchSpeed: 1 | 2 = 1;
+let lastSnap: MatchHudSnapshot | null = null;
+
+export function isGkWarsOpen(): boolean {
+  return mode !== "closed";
+}
+
+export function isGkWarsLiveMatch(): boolean {
+  return mode === "live";
+}
+
+export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks): void {
+  hooksRef = hooks;
+
+  overlayEl = document.createElement("div");
+  overlayEl.className = "gkw-overlay";
+  overlayEl.hidden = true;
+  overlayEl.setAttribute("role", "dialog");
+  overlayEl.setAttribute("aria-modal", "true");
+  overlayEl.setAttribute("aria-label", "Goalkeeper Wars Tournament");
+  parent.append(overlayEl);
+
+  hudEl = document.createElement("div");
+  hudEl.className = "gkw-hud";
+  hudEl.hidden = true;
+  parent.append(hudEl);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mode !== "closed" && mode !== "live") {
+      e.preventDefault();
+      closeGkWars();
+    }
+  });
+}
+
+export function openGkWars(): void {
+  if (!overlayEl) return;
+  if (mode === "closed") {
+    mode = tournament && !tournament.finished ? "bracket" : "intro";
+  }
+  render();
+}
+
+export function closeGkWars(): void {
+  if (mode === "live") {
+    hooksRef?.onStopLiveMatch();
+  }
+  mode = "closed";
+  if (overlayEl) overlayEl.hidden = true;
+  if (hudEl) hudEl.hidden = true;
+}
+
+function startNewDraft(): void {
+  draftRounds = createDraftRounds();
+  draftStep = 0;
+  userPicks = [];
+  tournament = null;
+  lastSnap = null;
+  mode = "draft";
+  render();
+}
+
+function pickKeeper(player: GkPlayer): void {
+  if (userPicks.some((p) => p.id === player.id)) return;
+  userPicks.push(player);
+  if (userPicks.length >= 5) {
+    tournament = createTournament(userPicks);
+    mode = "bracket";
+  } else {
+    draftStep = userPicks.length;
+  }
+  render();
+}
+
+function launchNextUserMatch(): void {
+  if (!tournament || tournament.finished) return;
+  const m = getUserMatchForRound(tournament);
+  if (!m || !m.teamA || !m.teamB) return;
+
+  mode = "live";
+  lastSnap = null;
+  if (overlayEl) overlayEl.hidden = true;
+  if (hudEl) hudEl.hidden = false;
+
+  hooksRef?.onSetSpeed(matchSpeed);
+  hooksRef?.onStartLiveMatch(m.teamA, m.teamB, (snap) => {
+    lastSnap = snap;
+    renderLiveHud(snap);
+  });
+}
+
+function finishLiveMatch(): void {
+  if (!tournament || !lastSnap || !lastSnap.finished) return;
+  hooksRef?.onStopLiveMatch();
+  completeCurrentRound(tournament, lastSnap.stateA.score, lastSnap.stateB.score);
+  mode = tournament.finished ? "reveal" : "bracket";
+  render();
+}
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function badgeClass(badge: string): string {
+  if (badge === "Hall of Fame") return "gkw-badge-hof";
+  if (badge === "Today's Stars") return "gkw-badge-stars";
+  if (badge === "Top 100") return "gkw-badge-top100";
+  if (badge === "Encyclopedia") return "gkw-badge-enc";
+  return "gkw-badge-col";
+}
+
+function render(): void {
+  if (!overlayEl || !hudEl) return;
+
+  if (mode === "closed") {
+    overlayEl.hidden = true;
+    hudEl.hidden = true;
+    return;
+  }
+  if (mode === "live") {
+    overlayEl.hidden = true;
+    hudEl.hidden = false;
+    if (lastSnap) renderLiveHud(lastSnap);
+    return;
+  }
+
+  hudEl.hidden = true;
+  overlayEl.hidden = false;
+
+  if (mode === "intro") renderIntro();
+  else if (mode === "draft") renderDraft();
+  else if (mode === "bracket") renderBracket();
+  else if (mode === "reveal") renderReveal();
+}
+
+function renderIntro(): void {
+  if (!overlayEl) return;
+  overlayEl.innerHTML = `
+    <div class="gkw-card gkw-intro">
+      <button type="button" class="gkw-close" data-close aria-label="Close">×</button>
+      <p class="gkw-eyebrow">OUTDOOR GROUNDS · 3v3 SPECTATOR TOURNAMENT</p>
+      <h2 class="gkw-title">Goalkeeper Wars</h2>
+      <p class="gkw-lead">
+        Step up to the clipboard and draft a 5-goalkeeper squad from <strong>${GK_POOL.length} real goalkeepers</strong>
+        spanning the Hall of Fame, Today's Stars, the U.S. Top 100 &amp; Encyclopedia, and the College Encyclopedia.
+      </p>
+      <div class="gkw-rules-grid">
+        <div class="gkw-rule">
+          <h3>5-Round Blind Draft</h3>
+          <p>Choose 1 of 10 unique goalkeepers each round (no repeats). Every GK has a hidden permanent 0–100 rating revealed only after the tournament.</p>
+        </div>
+        <div class="gkw-rule">
+          <h3>16-Team Seeded Bracket</h3>
+          <p>Your 5-GK team enters a 16-team bracket seeded so the opposition grows tougher every round from the Round of 16 to the Final.</p>
+        </div>
+        <div class="gkw-rule">
+          <h3>3v3 Live Spectator Play</h3>
+          <p>First to 5 points in a 1-1-1 setup (GK · SW · ST). No movement with the ball in hand; dribble &amp; kick or throw. Miss the frame and you sprint off-field to chase the ball, leaving your side 2v3!</p>
+        </div>
+        <div class="gkw-rule">
+          <h3>Exact Lineup &amp; Sub Rule</h3>
+          <p>Your 1st, 4th, and 5th best GKs start. After every point scored by either team, the GK on the field longest subs out (weakest breaks ties).</p>
+        </div>
+      </div>
+      <div class="gkw-actions">
+        <button type="button" class="gkw-btn gkw-btn-primary" data-start-draft>Begin 5-Round Draft</button>
+        <button type="button" class="gkw-btn gkw-btn-ghost" data-close>Return to Grounds</button>
+      </div>
+    </div>
+  `;
+  overlayEl.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeGkWars));
+  overlayEl.querySelector("[data-start-draft]")?.addEventListener("click", startNewDraft);
+}
+
+function renderDraft(): void {
+  if (!overlayEl) return;
+  const candidates = draftRounds[draftStep] ?? [];
+  const slotsHtml = Array.from({ length: 5 }, (_, i) => {
+    const p = userPicks[i];
+    if (p) {
+      return `<div class="gkw-slot is-filled"><span class="gkw-slot-num">${i + 1}</span><span class="gkw-slot-name">${esc(p.name)}</span></div>`;
+    }
+    return `<div class="gkw-slot ${i === draftStep ? "is-current" : ""}"><span class="gkw-slot-num">${i + 1}</span><span class="gkw-slot-name">${i === draftStep ? "Picking now..." : "Open slot"}</span></div>`;
+  }).join("");
+
+  const cardsHtml = candidates
+    .map(
+      (g, idx) => `
+      <button type="button" class="gkw-pick-card" data-pick-idx="${idx}">
+        <span class="gkw-badge ${badgeClass(g.badge)}">${esc(g.badge)}</span>
+        <span class="gkw-pick-name">${esc(g.name)}</span>
+        <span class="gkw-pick-detail">${esc(g.detail)}</span>
+        <span class="gkw-pick-hidden">Rating hidden until finale</span>
+      </button>
+    `,
+    )
+    .join("");
+
+  overlayEl.innerHTML = `
+    <div class="gkw-card gkw-draft">
+      <button type="button" class="gkw-close" data-close aria-label="Close">×</button>
+      <div class="gkw-draft-head">
+        <div>
+          <p class="gkw-eyebrow">BLIND DRAFT · ROUND ${draftStep + 1} OF 5</p>
+          <h2 class="gkw-title">Select Goalkeeper #${draftStep + 1}</h2>
+        </div>
+        <p class="gkw-draft-note">10 unique keepers · no repeats · ratings stay hidden until tournament end</p>
+      </div>
+      <div class="gkw-slots">${slotsHtml}</div>
+      <div class="gkw-pick-grid">${cardsHtml}</div>
+    </div>
+  `;
+
+  overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
+  overlayEl.querySelectorAll<HTMLButtonElement>("[data-pick-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.pickIdx);
+      const gk = candidates[idx];
+      if (gk) pickKeeper(gk);
+    });
+  });
+}
+
+function renderBracket(): void {
+  if (!overlayEl || !tournament) return;
+  const userMatch = getUserMatchForRound(tournament);
+  const roundName = ROUND_NAMES[tournament.currentRound];
+  const opp = userMatch ? (userMatch.teamA?.isUser ? userMatch.teamB : userMatch.teamA) : null;
+
+  const colsHtml = tournament.rounds
+    .map((matches, rIdx) => {
+      const items = matches
+        .map((m) => {
+          const a = m.teamA;
+          const b = m.teamB;
+          const row = (t: GkTeam | null, score: number | null) => {
+            if (!t) return `<div class="gkw-b-row is-tbd"><span>TBD</span><span>–</span></div>`;
+            const isWin = m.completed && m.winner?.id === t.id;
+            return `
+              <div class="gkw-b-row ${t.isUser ? "is-user" : ""} ${isWin ? "is-winner" : ""}">
+                <span class="gkw-b-name"><i class="gkw-dot" style="background:${t.cssColor}"></i>${esc(t.name)}</span>
+                <span class="gkw-b-score">${score !== null ? score : "–"}</span>
+              </div>
+            `;
+          };
+          const isCurrentUser =
+            rIdx === tournament!.currentRound && (a?.isUser || b?.isUser) && !m.completed;
+          return `<div class="gkw-b-match ${isCurrentUser ? "is-next" : ""}">${row(a, m.scoreA)}${row(b, m.scoreB)}</div>`;
+        })
+        .join("");
+      return `
+        <div class="gkw-b-col">
+          <div class="gkw-b-col-title">${ROUND_NAMES[rIdx]}</div>
+          <div class="gkw-b-col-list">${items}</div>
+        </div>
+      `;
+    })
+    .join("");
+
+  overlayEl.innerHTML = `
+    <div class="gkw-card gkw-bracket-card">
+      <button type="button" class="gkw-close" data-close aria-label="Close">×</button>
+      <div class="gkw-bracket-head">
+        <div>
+          <p class="gkw-eyebrow">16-TEAM SEEDED BRACKET · ${roundName.toUpperCase()}</p>
+          <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"}</h2>
+          <p class="gkw-draft-note">All team &amp; player ratings remain hidden until the tournament concludes.</p>
+        </div>
+        <div class="gkw-actions">
+          <button type="button" class="gkw-btn gkw-btn-primary" data-watch-match>Watch ${roundName} Live (3v3)</button>
+        </div>
+      </div>
+      <div class="gkw-bracket-grid">${colsHtml}</div>
+      <div class="gkw-roster-strip">
+        <strong>Your 5-GK Squad:</strong>
+        ${tournament.userTeam.roster.map((g) => `<span>${esc(g.name)}</span>`).join("")}
+      </div>
+    </div>
+  `;
+
+  overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
+  overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
+}
+
+function renderLiveHud(snap: MatchHudSnapshot): void {
+  if (!hudEl || !tournament) return;
+  const roundName = ROUND_NAMES[tournament.currentRound];
+
+  const teamPanel = (st: typeof snap.stateA, isDeficit: boolean) => `
+    <div class="gkw-hud-team ${isDeficit ? "is-deficit" : ""}">
+      <div class="gkw-hud-team-head">
+        <span class="gkw-dot" style="background:${st.team.cssColor}"></span>
+        <strong>${esc(st.team.name)}</strong>
+        ${isDeficit ? '<span class="gkw-deficit-pill">2v3 DEFICIT</span>' : ""}
+      </div>
+      <div class="gkw-hud-lineup">
+        ${st.onField
+          .map(
+            (slot) => `
+          <div class="gkw-hud-player">
+            <span class="gkw-role">${slot.role}</span>
+            <span>${esc(slot.player.name)}</span>
+          </div>
+        `,
+          )
+          .join("")}
+      </div>
+      <div class="gkw-hud-bench">
+        <span>Bench:</span> ${st.bench.map((b) => esc(b.name)).join(" · ")}
+      </div>
+    </div>
+  `;
+
+  hudEl.innerHTML = `
+    <div class="gkw-hud-top">
+      <div class="gkw-scoreboard">
+        <span class="gkw-sb-round">${roundName} · First to 5</span>
+        <div class="gkw-sb-teams">
+          <span class="gkw-sb-name"><i class="gkw-dot" style="background:${snap.stateA.team.cssColor}"></i>${esc(snap.stateA.team.name)}</span>
+          <span class="gkw-sb-score">${snap.stateA.score} – ${snap.stateB.score}</span>
+          <span class="gkw-sb-name">${esc(snap.stateB.team.name)}<i class="gkw-dot" style="background:${snap.stateB.team.cssColor}"></i></span>
+        </div>
+      </div>
+      <div class="gkw-hud-controls">
+        <button type="button" class="gkw-speed-btn ${matchSpeed === 1 ? "is-active" : ""}" data-speed="1">1×</button>
+        <button type="button" class="gkw-speed-btn ${matchSpeed === 2 ? "is-active" : ""}" data-speed="2">2×</button>
+        ${
+          snap.finished
+            ? '<button type="button" class="gkw-btn gkw-btn-primary gkw-btn-sm" data-finish-match>Continue to Bracket</button>'
+            : ""
+        }
+      </div>
+    </div>
+    <div class="gkw-hud-bottom">
+      ${teamPanel(snap.stateA, snap.deficitSide === "A")}
+      <div class="gkw-pbp">
+        <span class="gkw-pbp-tag">LIVE SPECTATOR · 1-1-1</span>
+        <p>${esc(snap.playByPlay)}</p>
+      </div>
+      ${teamPanel(snap.stateB, snap.deficitSide === "B")}
+    </div>
+  `;
+
+  hudEl.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      matchSpeed = btn.dataset.speed === "2" ? 2 : 1;
+      hooksRef?.onSetSpeed(matchSpeed);
+      if (lastSnap) renderLiveHud(lastSnap);
+    });
+  });
+  hudEl.querySelector("[data-finish-match]")?.addEventListener("click", finishLiveMatch);
+}
+
+function renderReveal(): void {
+  if (!overlayEl || !tournament) return;
+  const wonTitle = tournament.champion?.isUser;
+  const sortedTeams = tournament.allTeams
+    .slice()
+    .sort((a, b) => b.overallRating - a.overallRating);
+
+  const userRosterRows = tournament.userTeam.roster
+    .slice()
+    .sort((a, b) => b.rating - a.rating)
+    .map(
+      (g, i) => `
+      <tr>
+        <td>#${i + 1}</td>
+        <td><strong>${esc(g.name)}</strong></td>
+        <td><span class="gkw-badge ${badgeClass(g.badge)}">${esc(g.badge)}</span></td>
+        <td>${esc(g.detail)}</td>
+        <td class="gkw-rating-cell">${g.rating}</td>
+      </tr>
+    `,
+    )
+    .join("");
+
+  const teamRows = sortedTeams
+    .map(
+      (t, i) => `
+      <tr class="${t.isUser ? "is-user-row" : ""}">
+        <td>#${i + 1}</td>
+        <td><i class="gkw-dot" style="background:${t.cssColor}"></i><strong>${esc(t.name)}</strong> ${tournament!.champion?.id === t.id ? "🏆" : ""}</td>
+        <td class="gkw-roster-mini">${t.roster.map((g) => `${esc(g.name)} (${g.rating})`).join(", ")}</td>
+        <td class="gkw-rating-cell">${t.overallRating.toFixed(1)}</td>
+      </tr>
+    `,
+    )
+    .join("");
+
+  overlayEl.innerHTML = `
+    <div class="gkw-card gkw-reveal">
+      <button type="button" class="gkw-close" data-close aria-label="Close">×</button>
+      <p class="gkw-eyebrow">TOURNAMENT COMPLETE · FULL RATINGS REVEAL</p>
+      <h2 class="gkw-title">${wonTitle ? "🏆 Goalkeeper Wars Champion!" : `Eliminated · Champion: ${esc(tournament.champion?.name ?? "")}`}</h2>
+      <p class="gkw-lead">
+        Your Squad's True Overall Rating: <strong>${tournament.userTeam.overallRating.toFixed(1)} / 100</strong>
+      </p>
+
+      <h3 class="gkw-section-h">Your 5 Drafted Goalkeepers (True 0–100 Ratings)</h3>
+      <table class="gkw-table">
+        <thead><tr><th>Rank</th><th>Goalkeeper</th><th>Source</th><th>Context</th><th>Rating</th></tr></thead>
+        <tbody>${userRosterRows}</tbody>
+      </table>
+
+      <h3 class="gkw-section-h">All 16 Bracket Teams (Ranked by Overall Rating)</h3>
+      <div class="gkw-table-scroll">
+        <table class="gkw-table">
+          <thead><tr><th>Seed</th><th>Team</th><th>Roster (Individual Ratings)</th><th>Overall</th></tr></thead>
+          <tbody>${teamRows}</tbody>
+        </table>
+      </div>
+
+      <div class="gkw-actions">
+        <button type="button" class="gkw-btn gkw-btn-primary" data-draft-again>Draft Again</button>
+        <button type="button" class="gkw-btn gkw-btn-ghost" data-close>Return to Grounds</button>
+      </div>
+    </div>
+  `;
+
+  overlayEl.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeGkWars));
+  overlayEl.querySelector("[data-draft-again]")?.addEventListener("click", startNewDraft);
+}

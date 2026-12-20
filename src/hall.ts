@@ -38,11 +38,14 @@ import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
 import { addFountainWater } from "./fountainWater";
+import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
+import { GkWarsMatch3D } from "./gkWarsMatch3d";
+import { isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
 import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
-  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen();
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen();
 }
 
 const EYE = 1.62;
@@ -266,7 +269,7 @@ async function boot(
     // and now reaches the entrance wall, so the barrier must not cross into it.
     // (collision padding is RADIUS * 0.72 along local x, which runs toward the left wall)
     const bL = 4.55 - RADIUS * 0.72;
-    const bR = 12;
+    const bR = 4.55;
     obstacles.push({
       x: fb.x - fb.lx * ((bR - bL) / 2),
       z: fb.z - fb.lz * ((bR - bL) / 2),
@@ -275,7 +278,36 @@ async function boot(
       yaw: Math.atan2(-fb.lz, fb.lx),
     });
   }
-  const outsideUpdate = placeGlassWall(scene, trackGeo, trackMat, garbage);
+  const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
+  const outsideUpdate = outside.update;
+  const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame);
+  scene.add(adopt(gkOutdoor.group, garbage));
+  pickables.push(gkOutdoor.organizerHit);
+  const gkMatch = new GkWarsMatch3D(outside.outFrame);
+  scene.add(gkMatch.group);
+  let savedCamBeforeMatch: { x: number; y: number; z: number; yaw: number } | null = null;
+  mountGkWarsUi(hall, {
+    onStartLiveMatch: (teamA, teamB, onHudUpdate) => {
+      savedCamBeforeMatch = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: mobileYaw };
+      if (controls.isLocked) controls.unlock();
+      outside.setTrainingVisible(false);
+      gkMatch.startMatch(teamA, teamB, onHudUpdate);
+      const pose = gkMatch.getSpectatorCameraPose();
+      camera.position.copy(pose.pos);
+      camera.lookAt(pose.lookAt);
+    },
+    onStopLiveMatch: () => {
+      gkMatch.stopMatch();
+      outside.setTrainingVisible(true);
+      if (savedCamBeforeMatch) {
+        camera.position.set(savedCamBeforeMatch.x, savedCamBeforeMatch.y, savedCamBeforeMatch.z);
+        mobileYaw = savedCamBeforeMatch.yaw;
+        applyLook(mobileYaw, 0);
+        savedCamBeforeMatch = null;
+      }
+    },
+    onSetSpeed: (mult) => gkMatch.setSpeed(mult),
+  });
   scene.add(adopt(buildScenicLandscape(), garbage));
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
@@ -795,6 +827,10 @@ async function boot(
       openMilestonePoster("dallasSting");
       return;
     }
+    if (hit.object.userData.exhibit === "gkWars") {
+      openGkWars();
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -938,7 +974,7 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || foundationsWalkable(x, z) || library.walkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || foundationsWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1045,6 +1081,7 @@ async function boot(
     else if (!blocked && Math.hypot(library.dallasStingSpot.x - camera.position.x, library.dallasStingSpot.z - camera.position.z) < 3.2 && facing(camera, library.dallasStingSpot) && seen(library.dallasStingSpot, 1.76)) spec = { key: "dallasSting", text: "Read: Dallas Sting Women's Youth Teams", run: () => openMilestonePoster("dallasSting") };
     else if (!blocked && Math.hypot(library.pre1991PosterSpot.x - camera.position.x, library.pre1991PosterSpot.z - camera.position.z) < 3.6 && facing(camera, library.pre1991PosterSpot) && seen(library.pre1991PosterSpot, 1.76)) spec = { key: "pre1991", text: "Open Pathway to the 1991 World Cup", run: () => openPre1991Overlay(0) };
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
+    else if (!blocked && Math.hypot(gkOutdoor.organizerPos.x - camera.position.x, gkOutdoor.organizerPos.z - camera.position.z) < 4.8 && facing(camera, gkOutdoor.organizerPos, 0.35)) spec = { key: "gkWars", text: "Speak with Goalkeeper Wars Organizer", run: () => openGkWars() };
     else if (
       !blocked &&
       !hostTalking &&
@@ -1059,6 +1096,16 @@ async function boot(
     prompt.classList.toggle("is-host-talk", hostPromptOn);
     updateXZoom(dt);
     outsideUpdate(now / 1000);
+    gkOutdoor.update(now / 1000, camera.position);
+    const liveMatch = isGkWarsLiveMatch();
+    keysEl.style.visibility = liveMatch ? "hidden" : "";
+    pad.style.visibility = liveMatch ? "hidden" : "";
+    if (liveMatch) {
+      gkMatch.update(dt, now / 1000);
+      const pose = gkMatch.getSpectatorCameraPose();
+      camera.position.copy(pose.pos);
+      camera.lookAt(pose.lookAt);
+    }
     visitors.update(now / 1000, dt);
     library.update(now / 1000, camera.position.x, camera.position.z);
     renderer.render(scene, camera);
@@ -1080,7 +1127,8 @@ async function boot(
       fov: () => camera.fov,
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
-      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot },
+      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot, gkOrganizer: gkOutdoor.organizerPos },
+      gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,
@@ -4587,7 +4635,7 @@ function placeGlassWall(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
   garbage: { maps: Set<THREE.Texture> },
-): (t: number) => void {
+): { update: (t: number) => void; setTrainingVisible: (visible: boolean) => void; outFrame: OutdoorFrame } {
   const metal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
   const S0 = 0.02;
   const S1 = GLASS_END_S;
@@ -4598,16 +4646,21 @@ function placeGlassWall(
   // the final pane short of the wall with an open sliver.
   const RING = 0.42;
   const GS1 = Math.ceil(GLASS_END_S / RING - 0.5) * RING;
-  // Sample the right wall line, always including the exact end point.
+  // Sample the right wall line, including exact doorway boundaries (DOOR_S0, DOOR_S1) and end point.
+  const sampleS: number[] = [];
+  for (let s = S0; s < GS1 - 0.05; s += 0.35) sampleS.push(s);
+  sampleS.push(DOOR_S0, DOOR_S1, GS1);
+  sampleS.sort((a, b) => a - b);
   const pts: { s: number; x: number; z: number; ox: number; oz: number }[] = [];
-  for (let s = S0; s < GS1 - 0.05; s += 0.35) {
+  for (const s of sampleS) {
+    if (pts.length && Math.abs(pts[pts.length - 1].s - s) < 0.02) continue;
     const f = frameAt(s);
     pts.push({ s, x: f.right.x, z: f.right.z, ox: -f.lx, oz: -f.lz });
   }
-  {
-    const f = frameAt(GS1);
-    pts.push({ s: GS1, x: f.right.x, z: f.right.z, ox: -f.lx, oz: -f.lz });
-  }
+  const inDoorGap = (sA: number, sB: number) => {
+    const m = (sA + sB) * 0.5;
+    return m > DOOR_S0 && m < DOOR_S1;
+  };
 
   // Glass panes: slightly tinted, a little transparent, with soft reflection streaks.
   const glassTex = canvasTexture((g, w, h) => {
@@ -4638,6 +4691,7 @@ function placeGlassWall(
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
+    if (inDoorGap(a.s, b.s)) continue;
     pushQuad(pos, idx, { x: a.x, y: 0, z: a.z }, { x: b.x, y: 0, z: b.z }, { x: b.x, y: CEILING, z: b.z }, { x: a.x, y: CEILING, z: a.z });
   }
   const ggeo = trackGeo(new THREE.BufferGeometry());
@@ -4655,11 +4709,12 @@ function placeGlassWall(
     scene.add(m);
     return m;
   };
-  // Head and sill rails.
+  // Head and sill rails (skip bottom sill rail across the open double glass doors).
   for (const y of [CEILING - 0.035, 0.03]) {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
+      if (y < 0.5 && inDoorGap(a.s, b.s)) continue;
       const m = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.07, 0.07, Math.hypot(b.x - a.x, b.z - a.z) + 0.01)),
         metal,
@@ -4678,7 +4733,10 @@ function placeGlassWall(
     scene.add(m);
   };
   mull(S0 + 0.03);
-  for (let s = 2.0; s < GS1 - 0.6; s += 1.9) mull(s);
+  for (let s = 2.0; s < GS1 - 0.6; s += 1.9) {
+    if (s > DOOR_S0 - 0.15 && s < DOOR_S1 + 0.15) continue;
+    mull(s);
+  }
   mull(GS1 - 0.03);
   void bar;
 
@@ -5484,9 +5542,41 @@ function placeGlassWall(
     void gx;
   };
 
-  return (t: number) => {
-    for (const gr of groups) animateGroup(gr, t);
-    fountainWater.update(t);
+  const outYaw = out.rotation.y;
+  const cYaw = Math.cos(outYaw);
+  const sYaw = Math.sin(outYaw);
+  const outFrame: OutdoorFrame = {
+    origin: { x: mid.right.x, z: mid.right.z },
+    yaw: outYaw,
+    toWorld: (lx, lz) => ({
+      x: mid.right.x + lx * cYaw + lz * sYaw,
+      z: mid.right.z - lx * sYaw + lz * cYaw,
+    }),
+    toLocal: (wx, wz) => {
+      const dx = wx - mid.right.x;
+      const dz = wz - mid.right.z;
+      return { x: dx * cYaw - dz * sYaw, z: dx * sYaw + dz * cYaw };
+    },
+  };
+  let trainingVisible = true;
+  const setTrainingVisible = (visible: boolean) => {
+    trainingVisible = visible;
+    for (const gr of groups) {
+      gr.keeper.g.visible = visible;
+      gr.waiting.forEach((w) => { w.g.visible = visible; });
+      gr.coaches.forEach((c) => { c.g.visible = visible; });
+      gr.ball.visible = visible;
+    }
+  };
+  return {
+    update: (t: number) => {
+      if (trainingVisible) {
+        for (const gr of groups) animateGroup(gr, t);
+      }
+      fountainWater.update(t);
+    },
+    setTrainingVisible,
+    outFrame,
   };
 }
 
