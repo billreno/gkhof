@@ -38,7 +38,7 @@ import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
 import { addFountainWater } from "./fountainWater";
-import { createHostHoverHint, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
+import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
@@ -412,7 +412,9 @@ async function boot(
   /** True while the "Press Enter to speak with the host" prompt is on screen. */
   let hostPromptOn = false;
   const startHostTalk = () => {
-    hostTalking = true;
+    // Enter / tapping the host prompt opens the host's welcome guide (same as clicking the host).
+    openHostChat();
+    hostTalking = false;
     hostDismissed = false;
     hostPromptOn = false;
     prompt.classList.remove("is-host-talk");
@@ -800,7 +802,6 @@ async function boot(
   const openHostChat = () => {
     host.thankYou?.();
     dismissBubble();
-    hostHover.hide();
     canvas.style.cursor = "";
     openHostDialog({ actions: hostActions() });
   };
@@ -825,14 +826,12 @@ async function boot(
     opt,
   );
   prompt.addEventListener("pointerdown", (event) => event.stopPropagation(), opt);
-  const hostHover = createHostHoverHint();
   const hoverRay = new THREE.Raycaster();
   const hoverPt = new THREE.Vector2();
   canvas.addEventListener(
     "pointermove",
     (event) => {
       if (controls.isLocked || event.pointerType === "touch" || lookId !== -1 || isOverlayOpen() || exhibitOpen()) {
-        hostHover.hide();
         if (!controls.isLocked) canvas.style.cursor = "";
         return;
       }
@@ -842,18 +841,14 @@ async function boot(
       const hit = pickExhibit(hoverRay);
       if (hit?.object.userData.host) {
         canvas.style.cursor = "pointer";
-        hostHover.show(event.clientX, event.clientY);
       } else if (hit?.object.userData.exhibit) {
         canvas.style.cursor = "pointer";
-        hostHover.hide();
       } else {
         canvas.style.cursor = "";
-        hostHover.hide();
       }
     },
     opt,
   );
-  canvas.addEventListener("pointerleave", () => hostHover.hide(), opt);
   /** Stand on the hall centre line at path distance s, facing ahead / left / right / back. */
   const goToPath = (s: number, face: "ahead" | "left" | "right" | "back", lat = 0) => {
     const f = frameAt(s);
@@ -863,28 +858,23 @@ async function boot(
     applyLook(mobileYaw, 0);
   };
   const hostActions = (): HostDialogOptions["actions"] => ({
-    galleries: [{ label: "Take me there", run: () => goToPath(5.9, "ahead") }],
-    yearbook: [
-      { label: "Open the Yearbook", run: () => openCollegeBook() },
+    foundations: [
+      { label: "Open Foundations of the Game", run: () => openFoundations() },
+      { label: "Take me there", run: () => goToPath(6.6, "left") },
+    ],
+    galleries: [{ label: "Take me there", run: () => goToPath(9.0, "ahead") }],
+    stars: [
+      { label: "Open Today's Stars", run: () => openStars(0) },
       { label: "Take me to the Research Library", run: () => goToPath(40.5, "right") },
     ],
-    gloves: [
-      { label: "Take me to the Golden Gloves", run: () => goToPath(31.8, "left") },
-      { label: "Take me to Moments of Greatness", run: () => goToPath(50.6, "right") },
-    ],
+    library: [{ label: "Take me to the Research Library", run: () => goToPath(40.5, "right") }],
     champions: [
       { label: "Take me to the Champions Wall", run: () => goToPath(32.3, "right", 1.3) },
-      { label: "Take me to the Rotunda", run: () => goToPath(55.6, "ahead") },
-    ],
-    international: [
-      { label: "Open the World Map", run: () => openMap() },
-      { label: "Open Int'l Soccer", run: () => openIntlSoccer() },
     ],
     shop: [
       { label: "Take me to the Shop", run: () => goToPath(2.7, "left") },
       { label: "Sign the Guest Book", run: () => openGuestBook({ onSigned: (name: string) => { host.thankYou?.(); showThanks(name); } }) },
     ],
-    pitch: [{ label: "Take me to the windows", run: () => goToPath(13.5, "right") }],
   });
   const endLook = (event: PointerEvent) => {
     touchPtrs.delete(event.pointerId);
@@ -1067,13 +1057,6 @@ async function boot(
     setPrompt(spec);
     hostPromptOn = !!spec && spec.key === "host";
     prompt.classList.toggle("is-host-talk", hostPromptOn);
-    if (controls.isLocked && !isOverlayOpen() && !exhibitOpen()) {
-      hoverPt.set(0, 0);
-      hoverRay.setFromCamera(hoverPt, camera);
-      const hh = pickExhibit(hoverRay);
-      if (hh?.object.userData.host) hostHover.show(hall.clientWidth / 2, hall.clientHeight / 2 - 6);
-      else hostHover.hide();
-    }
     updateXZoom(dt);
     outsideUpdate(now / 1000);
     visitors.update(now / 1000, dt);
