@@ -40,7 +40,7 @@ const END_TUCK = 0.06;
  * Start tucked behind Annie Hastie's frame (1990 card at s = 8.0; her walnut plaque spans s ~7.25 .. 8.75),
  * so the wall to her left, including the vertical PIONEERS letters, stays clean plaster.
  */
-const START_S = 7.37;
+const START_S = 8.97;
 /**
  * Gap across the Golden Gloves alcove: the band ends just past the right edge of the
  * 1999 plaque (s 26.9 + 0.75) at the mural's left edge, and resumes just past the

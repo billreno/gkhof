@@ -32,7 +32,7 @@ const TOPICS: Topic[] = [
     id: "galleries",
     label: "The Inductee Galleries",
     answer:
-      "Follow the hall from Foundations of the Game and the Pioneers, on through the 2000s, 2010s, 2020s and Today's Stars at the end. Click any portrait plaque and her full card flips open. Take your time, every one of them earned a clean sheet or ten.",
+      "Start right on your left in Foundations of the Game — our widened Dick, Kerr Ladies gallery — then follow the hall into the Pioneers, 2000s, 2010s, 2020s, and the Research Library. Click any portrait or exhibition panel to read its full story.",
   },
   {
     id: "yearbook",

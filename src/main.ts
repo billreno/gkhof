@@ -7,6 +7,7 @@ import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
 import { mountHonorOverlay } from "./honors";
 import { mountFoundationsOverlay } from "./foundations";
+import { mountMilestonePosterOverlay } from "./milestonePosters";
 import { mountChampionsOverlay } from "./champions";
 import { mountStarsOverlay } from "./stars";
 import { mountCards } from "./cards";
@@ -201,6 +202,7 @@ let unmount: (() => void) | null = null;
 mountMapOverlay(app);
 mountHonorOverlay(app);
 mountFoundationsOverlay(app);
+mountMilestonePosterOverlay(app);
 mountChampionsOverlay(app);
 mountStarsOverlay(app);
 

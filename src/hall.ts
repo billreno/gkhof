@@ -9,6 +9,8 @@ import { byEra, cardFile, eraLabel, eraRange, findKeeper, inductees, type Era } 
 import { isOverlayOpen, openKeeper } from "./overlay";
 import { isMapOpen, mapTextureCanvas, openMap } from "./map";
 import { isFoundationsOpen, openFoundations } from "./foundations";
+import { buildFoundationsGallery } from "./foundationsGallery";
+import { isMilestonePosterOpen, openMilestonePoster } from "./milestonePosters";
 import { isHonorOpen, openHonors } from "./honors";
 import honorsJson from "./data/honors.json";
 import { isChampionsOpen, openChampions, TOURNAMENTS } from "./champions";
@@ -40,7 +42,7 @@ import { createHostHoverHint, isHostDialogOpen, openHostDialog, type HostDialogO
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 function exhibitOpen(): boolean {
-  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen();
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen();
 }
 
 const EYE = 1.62;
@@ -51,10 +53,10 @@ const TURN = 1.7;
 const CARD_H = 2.05;
 const CARD_W = CARD_H * (700 / 954);
 /** Open wall between neighboring frames on one wall. Keep this at or under one card width. */
-const FRAME_GAP = 0.7;
+const FRAME_GAP = 0.5;
 const CEILING = 3.68;
-/** First portrait center, leaving the left wall before it free for the title. */
-const FIRST_CARD_S = 8.0;
+/** First portrait center, leaving the left lobby wall free for the widened Foundations gallery & PIONEERS title. */
+const FIRST_CARD_S = 9.6;
 /** Right wall of the first section (entrance to the statue alcove) is glass. */
 const GLASS_END_S = 26.9;
 const BASE = 0.16;
@@ -253,13 +255,10 @@ async function boot(
   });
   mountChalkboardInspect(hall, library.chalkboardCanvases);
   mountPre1991Overlay(hall);
-  const foundationsSpot = library.spots.entrance;
   const lectern = library.spots.shelves;
-  // Foundations of the Game lobby poster (left lobby wall, between the Museum Shop front
-  // and PIONEERS). It is built inside placeFoundationsScreen, whose call was dropped when
-  // the Research Library replaced the cove screens; restore just the lobby poster here
-  // without re-adding the old cove Women's Int'l Soccer screen.
-  placeFoundationsLobby(scene, pickables, garbage, trackGeo, trackMat, drawFoundationsPoster(), "foundations");
+  // Widened architectural "01 · Start Here — Foundations: Dick, Kerr Ladies" gallery bay
+  // recessed behind the left lobby wall between the Museum Shop (s = 5.46) and PIONEERS (s = 8.40).
+  const foundationsSpot = placeFoundationsGalleryBay(scene, obstacles, pickables, garbage);
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
     const fb = frameAt(0.45);
@@ -786,6 +785,14 @@ async function boot(
       openFoundations();
       return;
     }
+    if (hit.object.userData.exhibit === "titleIx") {
+      openMilestonePoster("titleIx");
+      return;
+    }
+    if (hit.object.userData.exhibit === "dallasSting") {
+      openMilestonePoster("dallasSting");
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -941,7 +948,7 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || foundationsWalkable(x, z) || library.walkable(x, z)) && !hitObstacle(obstacles, x, z);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1043,6 +1050,9 @@ async function boot(
     else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves) && seen(library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
     else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
     else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study the Set-Piece Chalkboards", run: () => openChalkboardInspect(0) };
+    else if (!blocked && Math.hypot(foundationsSpot.x - camera.position.x, foundationsSpot.z - camera.position.z) < 4.2 && facing(camera, foundationsSpot) && seen(foundationsSpot, 1.74)) spec = { key: "foundations", text: "Read: Dick, Kerr Ladies & the 1921 FA Ban", run: () => openFoundations() };
+    else if (!blocked && Math.hypot(library.titleIxSpot.x - camera.position.x, library.titleIxSpot.z - camera.position.z) < 3.2 && facing(camera, library.titleIxSpot) && seen(library.titleIxSpot, 1.76)) spec = { key: "titleIx", text: "Read: Title IX (1972)", run: () => openMilestonePoster("titleIx") };
+    else if (!blocked && Math.hypot(library.dallasStingSpot.x - camera.position.x, library.dallasStingSpot.z - camera.position.z) < 3.2 && facing(camera, library.dallasStingSpot) && seen(library.dallasStingSpot, 1.76)) spec = { key: "dallasSting", text: "Read: Dallas Sting Women's Youth Teams", run: () => openMilestonePoster("dallasSting") };
     else if (!blocked && Math.hypot(library.pre1991PosterSpot.x - camera.position.x, library.pre1991PosterSpot.z - camera.position.z) < 3.6 && facing(camera, library.pre1991PosterSpot) && seen(library.pre1991PosterSpot, 1.76)) spec = { key: "pre1991", text: "Open Pathway to the 1991 World Cup", run: () => openPre1991Overlay(0) };
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (
@@ -1087,7 +1097,7 @@ async function boot(
       fov: () => camera.fov,
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
-      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots },
+      spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,
@@ -1699,7 +1709,7 @@ function addRibbon(
     pushQuad(floor, floorIdx, at(a.left, 0), at(a.right, 0), at(b.right, 0), at(b.left, 0));
     pushQuad(ceil, ceilIdx, at(a.left, CEILING), at(b.left, CEILING), at(b.right, CEILING), at(a.right, CEILING));
     const mid = (a.s + b.s) / 2;
-    const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid));
+    const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid) || foundationsOpen(1, mid));
     const openR = !capEnds || mouthOpen(-1, mid);
     if (!openL) {
       band(wall, wallIdx, base, baseIdx, a.left, b.left);
@@ -6215,6 +6225,43 @@ function shopOpen(side: 1 | -1, mid: number): boolean {
 }
 /** Walkable floor inside the Museum Shop (set by placeGiftShop). */
 let shopWalkable: (x: number, z: number) => boolean = () => false;
+
+/** Widened Foundations: Dick, Kerr Ladies gallery bay recessed behind the left lobby wall (exact ring boundaries 5.46..8.40). */
+const FOUNDATIONS_S0 = SHOP_S1;
+const FOUNDATIONS_S1 = 8.40;
+function foundationsOpen(side: 1 | -1, mid: number): boolean {
+  return side === 1 && mid > FOUNDATIONS_S0 && mid < FOUNDATIONS_S1;
+}
+let foundationsWalkable: (x: number, z: number) => boolean = () => false;
+function placeFoundationsGalleryBay(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
+  const fa = frameAt(FOUNDATIONS_S0);
+  const fb = frameAt(FOUNDATIONS_S1);
+  const a: Pt = fa.left;
+  const b: Pt = fb.left;
+  const ux = b.x - a.x;
+  const uz = b.z - a.z;
+  const ul = Math.hypot(ux, uz) || 1;
+  let nx = -uz / ul;
+  let nz = ux / ul;
+  const mid = frameAt((FOUNDATIONS_S0 + FOUNDATIONS_S1) / 2);
+  if (nx * (mid.x - a.x) + nz * (mid.z - a.z) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const sp = frameAt(1.05);
+  const bay = buildFoundationsGallery({
+    a,
+    b,
+    inward: { x: nx, z: nz },
+    ceiling: CEILING - 0.004,
+    spawn: { x: sp.x, z: sp.z },
+  });
+  scene.add(adopt(bay.group, garbage));
+  obstacles.push(...bay.obstacles);
+  foundationsWalkable = bay.walkable;
+  pickables.push(...bay.pickables);
+  return bay.spot;
+}
 function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): void {
   const fa = frameAt(SHOP_S0);
   const fb = frameAt(SHOP_S1);

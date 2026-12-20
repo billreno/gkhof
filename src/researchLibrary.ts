@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { drawStarClip } from "./starClips";
 import { mountLibraryChalkboards } from "./libraryChalkboards";
 import { mountPre1991Poster3D } from "./pre1991Tournaments";
+import { mountMilestonePosters3D } from "./milestonePosters";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -56,6 +57,10 @@ export interface ResearchLibraryResult {
   chalkboardSpot: Pt;
   /** Viewing spot in front of the Pre-1991 Tournaments poster on the right wall. */
   pre1991PosterSpot: Pt;
+  /** Standalone Title IX (1972) poster spot on the right wall. */
+  titleIxSpot: Pt;
+  /** Standalone Dallas Sting poster spot on the right wall. */
+  dallasStingSpot: Pt;
   /** High-res chalkboard canvases (for the inspection overlay). */
   chalkboardCanvases: HTMLCanvasElement[];
   /** Ticks live animated Today's Stars clips on the workstation monitors when nearby. */
@@ -1136,6 +1141,18 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     depth,
   });
 
+  // ---- 7b-iv. Standalone Title IX (1972) & Dallas Sting posters on the open right-wall plaster bay ----
+  const milestonePosters = mountMilestonePosters3D({
+    group,
+    pickables,
+    garbage,
+    trackGeo,
+    trackMat,
+    toWorld,
+    roomYaw,
+    leftWallU,
+  });
+
   // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
   // between the World Map (cove left wall) and the glass entrance (cove right wall).
   // Framed action shot (cropped from her 2023 penalty-save mural) on the map side,
@@ -1334,6 +1351,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   return {
     chalkboardSpot: chalkboards.spot,
     pre1991PosterSpot: pre1991Poster.spot,
+    titleIxSpot: milestonePosters.titleIxSpot,
+    dallasStingSpot: milestonePosters.dallasStingSpot,
     chalkboardCanvases: chalkboards.canvases,
     walkable,
     spots: {
