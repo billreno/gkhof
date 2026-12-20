@@ -28,16 +28,18 @@ export interface Pre1991Stop {
 }
 
 const VB_W = 1600;
-const VB_H = 1000;
+const VB_H = 1180;
 
-// 4 rows x 6 columns serpentine grid centers
-const COLS = [190, 434, 678, 922, 1166, 1410] as const;
-const ROWS = [256, 446, 636, 826] as const;
+// 5 serpentine rows: rows 1–4 hold 5 pieces each, row 5 holds 4 (stops 21–23 + ★ Nov 1991 at bottom-right)
+const COLS = [190, 495, 800, 1105, 1410] as const;
+const ROWS = [252, 430, 608, 786, 964] as const;
+const ROW5_COLS = [200, 600, 1000, 1400] as const;
 
 function gridCenter(index0: number): [number, number] {
-  const row = Math.floor(index0 / 6);
-  const colInRow = index0 % 6;
-  const col = row % 2 === 0 ? colInRow : 5 - colInRow;
+  if (index0 >= 20) return [ROW5_COLS[index0 - 20], ROWS[4]];
+  const row = Math.floor(index0 / 5);
+  const colInRow = index0 % 5;
+  const col = row % 2 === 0 ? colInRow : 4 - colInRow;
   return [COLS[col], ROWS[row]];
 }
 
@@ -1081,8 +1083,8 @@ function destHalo(): string {
     // dark-espresso outer ring giving the glowing gold tube crisp contrast
     `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#3c2210" stroke-width="4.4" opacity=".96"/>` +
     // bright luminous warm-gold ring with layered amber bloom (vintage marquee glow)
-    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#ffd75a" stroke-width="2.6" filter="url(#targetGlow)"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#fff1b8" stroke-width="1.1"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#ffea70" stroke-width="2.6" filter="url(#targetGlow)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#fffbd6" stroke-width="1.1"/>` +
     // inner burnished-gold ring
     `<circle cx="${cx}" cy="${cy}" r="${R1 - 4}" fill="none" stroke="#c8902e" stroke-width="1.4" opacity=".9"/>` +
     ticks
@@ -1093,10 +1095,11 @@ function destHalo(): string {
 function destArrow(): string {
   const [cx, cy0] = gridCenter(23);
   const cy = cy0 - 8;
-  const tipX = cx + 104;
+  // Stop 23 now sits to the LEFT of the destination, so the arrow sits on the left side pointing RIGHT
+  const tipX = cx - 104;
   return (
     `<g filter="url(#p91-ds)">` +
-    `<path d="M${tipX},${cy} L${tipX + 23},${cy - 11.5} L${tipX + 18},${cy} L${tipX + 23},${cy + 11.5} Z" fill="#9b2c22" stroke="#4a2e16" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<path d="M${tipX},${cy} L${tipX - 23},${cy - 11.5} L${tipX - 18},${cy} L${tipX - 23},${cy + 11.5} Z" fill="#9b2c22" stroke="#4a2e16" stroke-width="1.4" stroke-linejoin="round"/>` +
     `</g>`
   );
 }
@@ -1154,8 +1157,8 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     `<defs>` +
     `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
     `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
-    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff6cc" stop-opacity="0.92"/><stop offset="55%" stop-color="#ffd75e" stop-opacity="0.72"/><stop offset="100%" stop-color="#f0ad32" stop-opacity="0.55"/></radialGradient>
-    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffd257" stop-opacity="0.55"/><stop offset="80%" stop-color="#ffc94a" stop-opacity="0.34"/><stop offset="100%" stop-color="#ffc94a" stop-opacity="0"/></radialGradient>
+    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fffff2" stop-opacity="0.95"/><stop offset="40%" stop-color="#fffce0" stop-opacity="0.9"/><stop offset="75%" stop-color="#fff5a8" stop-opacity="0.78"/><stop offset="100%" stop-color="#ffea75" stop-opacity="0.62"/></radialGradient>
+    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff399" stop-opacity="0.6"/><stop offset="80%" stop-color="#ffef85" stop-opacity="0.36"/><stop offset="100%" stop-color="#ffef85" stop-opacity="0"/></radialGradient>
     <filter id="targetGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceGraphic" stdDeviation="9" result="wide"/><feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="tight"/><feMerge><feMergeNode in="wide"/><feMergeNode in="wide"/><feMergeNode in="tight"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
     `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
@@ -1189,7 +1192,7 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
 // =============================================================================
 function createPosterCanvasTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
   const W = 2048;
-  const H = 1280;
+  const H = 1510;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -1240,7 +1243,7 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   const { group, pickables, garbage, trackGeo, trackMat, toWorld, roomYaw, leftWallU, depth } = deps;
 
   const POSTER_W = 2.42;
-  const POSTER_H = 1.50;
+  const POSTER_H = 1.785;
   const POSTER_Y = 1.76;
   const bayStart = 7.05;
   const POSTER_V = Math.min(depth - POSTER_W / 2 - 0.28, Math.max(bayStart + POSTER_W / 2 + 0.28, (bayStart + depth) / 2));
