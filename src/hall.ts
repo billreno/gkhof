@@ -4843,29 +4843,49 @@ function placeGlassWall(
     const st = add(new THREE.PlaneGeometry(26 / 6, 16), stripe, fieldX - 13 + (i + 0.5) * (26 / 6), -0.008, fieldZ, pitch);
     st.rotation.x = -Math.PI / 2;
   }
+  // Clean, proportional pitch markings. All lines share one thickness and sit on
+  // clearly separated heights (grass -0.01, stripes -0.008, lines -0.004) so nothing
+  // z-fights. The goals are double regulation size, so the boxes are drawn centred on
+  // each goal, a little wider than the goal mouth, with clear grass on both flanks.
   const line = flat(0xf4f1e6);
-  const lineRect = (cx: number, cz: number, w: number, d: number) => {
-    const t = 0.12;
-    for (const [x, z, ww, dd] of [
-      [cx, cz - d / 2, w, t],
-      [cx, cz + d / 2, w, t],
-      [cx - w / 2, cz, t, d],
-      [cx + w / 2, cz, t, d],
-    ]) {
-      const l = add(new THREE.PlaneGeometry(ww, dd), line, x, -0.004, z, pitch);
-      l.rotation.x = -Math.PI / 2;
-    }
+  const T = 0.12; // uniform painted line thickness
+  const YL = -0.004;
+  const mark = (x: number, z: number, w: number, d: number) => {
+    const l = add(new THREE.PlaneGeometry(w, d), line, x, YL, z, pitch);
+    l.rotation.x = -Math.PI / 2;
   };
-  lineRect(fieldX, fieldZ, 25, 15);
-  const halfway = add(new THREE.PlaneGeometry(0.12, 15), line, fieldX, -0.004, fieldZ, pitch);
-  halfway.rotation.x = -Math.PI / 2;
-  const circle = add(new THREE.RingGeometry(2.2, 2.32, 32), line, fieldX, -0.003, fieldZ, pitch);
+  // Segment from (x0,z0) to (x1,z1), extended by half a line width at each end so corners join cleanly.
+  const seg = (x0: number, z0: number, x1: number, z1: number) => {
+    if (Math.abs(z0 - z1) < 1e-6) mark((x0 + x1) / 2, z0, Math.abs(x1 - x0) + T, T);
+    else mark(x0, (z0 + z1) / 2, T, Math.abs(z1 - z0) + T);
+  };
+  const HALF_LEN = 12.5; // endlines run through the goal lines
+  const HALF_WID = 8.2; // touchlines: leaves ~1.8 of grass beside each double-size goal post
+  // Outer rectangle: touchlines + endlines.
+  seg(-HALF_LEN, -HALF_WID, HALF_LEN, -HALF_WID);
+  seg(-HALF_LEN, HALF_WID, HALF_LEN, HALF_WID);
+  seg(-HALF_LEN, -HALF_WID, -HALF_LEN, HALF_WID);
+  seg(HALF_LEN, -HALF_WID, HALF_LEN, HALF_WID);
+  // Halfway line, centre circle and centre spot.
+  seg(fieldX, -HALF_WID, fieldX, HALF_WID);
+  const circle = add(new THREE.RingGeometry(2.75, 2.75 + T, 64), line, fieldX, YL, fieldZ, pitch);
   circle.rotation.x = -Math.PI / 2;
-  // Penalty area and goal area, sized around the regulation goal mouth.
-  lineRect(fieldX - 12.5 + 3.8, fieldZ, 7.6, 14.4);
-  lineRect(fieldX + 12.5 - 3.8, fieldZ, 7.6, 14.4);
-  lineRect(fieldX - 12.5 + 1.5, fieldZ, 3.0, 13.2);
-  lineRect(fieldX + 12.5 - 1.5, fieldZ, 3.0, 13.2);
+  const spot = add(new THREE.CircleGeometry(0.17, 24), line, fieldX, YL, fieldZ, pitch);
+  spot.rotation.x = -Math.PI / 2;
+  // Penalty area + goal area in front of each goal (three sides each, opening onto the endline).
+  const box = (side: 1 | -1, depth: number, halfW: number) => {
+    const gx = fieldX + side * HALF_LEN;
+    const fx = gx - side * depth;
+    seg(fx, -halfW, fx, halfW);
+    seg(gx, -halfW, fx, -halfW);
+    seg(gx, halfW, fx, halfW);
+  };
+  for (const side of [-1, 1] as const) {
+    box(side, 4.6, 7.25); // penalty area
+    box(side, 2.0, 6.75); // goal area
+    const ps = add(new THREE.CircleGeometry(0.15, 20), line, fieldX + side * (HALF_LEN - 3.3), YL, fieldZ, pitch);
+    ps.rotation.x = -Math.PI / 2;
+  }
   // Goals at each end, twice regulation size (14.64 m wide x 4.88 m tall x 4.0 m
   // deep in world units; the pitch group is scaled 1.15) so they read in proportion
   // with the enlarged training keepers seen through the glass. White posts, soft net.
@@ -5127,7 +5147,6 @@ function placeGlassWall(
     [0x9be22d, 0xffd23a, 0xff7a1a],
     [0x2fd0c4, 0xff5fa2, 0x9be22d],
   ];
-  const cone = flat(0xf08a2a);
   // Classic truncated-icosahedron soccer ball: 12 black pentagons, 20 white hexagons, dark seams.
   const soccerTex = (() => {
     const G = (1 + Math.sqrt(5)) / 2;
@@ -5205,6 +5224,8 @@ function placeGlassWall(
     new THREE.MeshBasicMaterial({ map: pileShadowTex, transparent: true, depthWrite: false, opacity: 0.85 }),
   );
   const groundY = -0.01;
+  const trainingProps = new THREE.Group();
+  trainingProps.name = "pitch-training-props";
   const pileOfBalls = (cx: number, cz: number, seed: number) => {
     const R = 0.25;
     const d = R * 2.0;
@@ -5214,12 +5235,12 @@ function placeGlassWall(
       m.rotation.x = -Math.PI / 2;
       m.rotation.z = seed;
       m.position.set(x, groundY + 0.003 * o, z);
-      pitch.add(m);
+      trainingProps.add(m);
     };
     shadow(cx, cz, R * 8.2);
     let n = 0;
     const ball = (x: number, y: number, z: number) => {
-      const b = add(new THREE.SphereGeometry(R, 28, 20), soccerMat, x, y, z, pitch);
+      const b = add(new THREE.SphereGeometry(R, 28, 20), soccerMat, x, y, z, trainingProps);
       n++;
       b.rotation.set(n * 1.37 + seed * 2.1, n * 2.29 + seed, n * 0.83 + seed * 0.5);
       return b;
@@ -5291,13 +5312,8 @@ function placeGlassWall(
     keeper.g.rotation.y = face;
     for (const w of waiting) w.g.rotation.y = face + (inward > 0 ? -0.5 : 0.5);
     for (const c of coaches) c.g.rotation.y = -face;
-    // Cones marking the waiting spot and a ball bag beside the coaches.
-    for (const dz of [side * 5.2, side * 7.3]) {
-      const cn = add(new THREE.ConeGeometry(0.16, 0.4, 8), cone, gx + inward * 2.3, 0.2, fieldZ + dz, pitch);
-      void cn;
-    }
-    // Pile of classic black-and-white soccer balls on the grass beside the coaches
-    // (replaces the old ball bag / basket).
+    // Pile of classic black-and-white training soccer balls beside the coaches, kept in
+    // trainingProps so it is hidden during a live Goalkeeper Wars match.
     pileOfBalls(gx + inward * 9.8, fieldZ + 0.3, gi);
     const ball = add(new THREE.SphereGeometry(0.24, 10, 8), ballMat, gx + inward * 8, 0.24, fieldZ, pitch);
     add(new THREE.SphereGeometry(0.08, 6, 5), ballSpot, 0, 0.2, 0.08, ball);
@@ -5305,6 +5321,7 @@ function placeGlassWall(
   };
   makeGroup(-1, 0);
   makeGroup(1, 1);
+  pitch.add(trainingProps);
 
   const smooth = (u: number) => {
     const v = Math.max(0, Math.min(1, u));
@@ -5567,6 +5584,7 @@ function placeGlassWall(
       gr.coaches.forEach((c) => { c.g.visible = visible; });
       gr.ball.visible = visible;
     }
+    trainingProps.visible = visible;
   };
   return {
     update: (t: number) => {
