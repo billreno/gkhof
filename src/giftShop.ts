@@ -3367,10 +3367,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       const p = at(u, o + d / 2);
       P.add(new THREE.BoxGeometry(w, h, d), color, p.x, y, p.z, 0, ry, 0);
     };
-    // Header.
-    const hdr = track(textTexture(768, 96, "#33231a", [{ text: "RETRO KEEPER JERSEYS", size: 52, color: "#ead3a0", spacing: 5 }], "#b8914a"));
-    wallPanel(hdr, 1.6, 0.2, 1.62, 2.62, 0.1);
-    wallBox(C.walnutDark, 1.66, 0.23, 0.02, 1.62, 2.62, 0.075);
+    // (No header sign above the retro jerseys: the framed jerseys and their plaques speak for themselves.)
     // Four realistic retro women's goalkeeper jerseys in a 2 x 2 grid, each pinned inside a recessed
     // walnut shadow box on archival linen. Larger boxes (1.00 x 0.84 m, was 0.85 x 0.71 m) so each
     // reads as a full-scale goalkeeper jersey, with roomy gaps between the columns and the rows.
@@ -3380,7 +3377,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       { kit: "dk", label: "DICK, KERR LADIES" },
       { kit: "earps", label: "MARY EARPS  \u00b7  ENGLAND 2023" },
     ];
-    const J_UC = 1.62; // grid centred under the header
+    const J_UC = 1.62; // grid centred across the wall
     const J_FW = 1.06;
     const J_FH = 0.885;
     const J_COLS = [J_UC - 0.66, J_UC + 0.66]; // column gap 0.26 m
@@ -3414,7 +3411,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       wallBox(C.brass, 0.72, 0.072, 0.01, u, yc - J_PLQ_DY, 0.086);
       wallPanel(cap, 0.7, 0.064, u, yc - J_PLQ_DY, 0.098);
     });
-    // Brass picture rail above the mounted jerseys, lifted just under the header to clear the larger top row.
+    // Brass picture rail above the mounted jerseys, just above the larger top row.
     wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.47, 0.1);
 
     // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
