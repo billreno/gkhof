@@ -38,6 +38,128 @@ const UP_R = 0.6; // upper bowl outer rim radius
 
 type Track<T> = (x: T) => T;
 
+// ---------------------------------------------------------------- juggling motion
+// The travertine ball is juggled by the central jet: a repeating phrase of free-fall
+// parabolic hops of varied heights (quick double-taps, medium hops and a high
+// celebratory pop). Pure function of time (seconds) so it can be checked offline.
+export const BALL_R = 0.22;
+const JET_BASE_Y = UP_WATER_Y + 0.005;
+export const BALL_CONTACT_Y = 2.325; // centre height at the bottom of each hop (underside 7.5 cm above upper-bowl water)
+const BALL_MAX_DRIFT = 0.25 * (UP_R - 0.028); // upper bowl inner radius ~0.572; stay within 25% of it
+const JUGGLE_G = 9.81;
+// hop apex heights above the contact height (m): tap, tap, medium, celebratory pop, medium, tap, tap, high hop
+const HOP_HEIGHTS = [0.1, 0.13, 0.27, 0.5, 0.22, 0.12, 0.15, 0.38];
+const HOP_DUR = HOP_HEIGHTS.map((h) => 2 * Math.sqrt((2 * h) / JUGGLE_G));
+const HOP_START: number[] = [];
+{
+  let acc = 0;
+  for (const d of HOP_DUR) {
+    HOP_START.push(acc);
+    acc += d;
+  }
+}
+export const JUGGLE_PERIOD = HOP_DUR.reduce((a, b) => a + b, 0);
+const SPIN_TAU = 0.32; // spin kick decay (s)
+
+export type JuggleState = {
+  x: number;
+  y: number;
+  z: number;
+  hop: number;
+  u: number; // 0..1 progress through the current hop
+  height: number; // height above contact
+  vy: number;
+  launchV: number; // launch speed of the current hop
+  impulse: number; // 0..1 jet kick envelope, peaks right after each launch
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  tiltX: number;
+  tiltZ: number;
+};
+
+/** Extra spin angle accumulated from decaying kicks at each launch (closed form over past cycles). */
+function kickAngle(local: number, cycle: number, kickOf: (j: number) => number): number {
+  const r = Math.exp(-JUGGLE_PERIOD / SPIN_TAU);
+  let total = 0;
+  for (let j = 0; j < HOP_START.length; j++) {
+    const L = HOP_START[j];
+    let count: number;
+    let lastAge: number;
+    if (L <= local) {
+      count = cycle + 1;
+      lastAge = local - L;
+    } else {
+      count = cycle;
+      lastAge = local - L + JUGGLE_PERIOD;
+    }
+    if (count <= 0) continue;
+    const geo = (Math.exp(-lastAge / SPIN_TAU) * (1 - Math.pow(r, count))) / (1 - r);
+    total += kickOf(j) * SPIN_TAU * (count - geo);
+  }
+  return total;
+}
+
+export function fountainJuggleState(time: number): JuggleState {
+  const t = Math.max(0, time);
+  const cycle = Math.floor(t / JUGGLE_PERIOD);
+  const local = t - cycle * JUGGLE_PERIOD;
+  let hop = HOP_START.length - 1;
+  for (let j = 0; j < HOP_START.length; j++) {
+    if (local < HOP_START[j] + HOP_DUR[j]) {
+      hop = j;
+      break;
+    }
+  }
+  const T = HOP_DUR[hop];
+  const h = HOP_HEIGHTS[hop];
+  const tau = Math.min(T, Math.max(0, local - HOP_START[hop]));
+  const u = tau / T;
+  const v0 = Math.sqrt(2 * JUGGLE_G * h);
+  const height = Math.max(0, v0 * tau - 0.5 * JUGGLE_G * tau * tau);
+  const vy = v0 - JUGGLE_G * tau;
+  const y = BALL_CONTACT_Y + height;
+
+  // playful lateral sway inside the jet column: slow wander + a sideways nudge during each hop
+  const dir = hop % 2 === 0 ? 1 : -1;
+  const nudge = Math.sin(Math.PI * u);
+  let x = 0.05 * Math.sin(t * 0.83 + 0.3) + 0.022 * Math.sin(t * 1.97 + 2.0) + dir * 0.028 * nudge * (0.6 + h);
+  let z = 0.05 * Math.cos(t * 0.67 + 1.2) + 0.022 * Math.sin(t * 1.63 + 0.5) - dir * 0.02 * nudge * (0.6 + h) * Math.cos(hop * 1.3);
+  const hd = Math.hypot(x, z);
+  if (hd > BALL_MAX_DRIFT) {
+    x *= BALL_MAX_DRIFT / hd;
+    z *= BALL_MAX_DRIFT / hd;
+  }
+
+  // jet kick envelope: sharp rise at launch, fading through the flight
+  const impulse = Math.exp(-tau / 0.11);
+
+  // multi-axis spin: steady tumble + a kick of extra spin at every launch (bigger hops kick harder)
+  const kx = kickAngle(local, cycle, (j) => 2.2 + 5.0 * HOP_HEIGHTS[j]);
+  const ky = kickAngle(local, cycle, (j) => (j % 2 === 0 ? 1 : -1) * (3.0 + 6.0 * HOP_HEIGHTS[j]));
+  const kz = kickAngle(local, cycle, (j) => (j % 3 === 0 ? -1 : 1) * (1.6 + 4.0 * HOP_HEIGHTS[j]));
+  const spinX = t * 1.15 + kx + 0.1 * Math.sin(t * 0.9);
+  const spinY = t * 1.7 + ky;
+  const spinZ = t * 0.62 + kz;
+
+  return {
+    x,
+    y,
+    z,
+    hop,
+    u,
+    height,
+    vy,
+    launchV: v0,
+    impulse,
+    spinX,
+    spinY,
+    spinZ,
+    tiltX: z * 0.9 + 0.06 * Math.sin(t * 1.3),
+    tiltZ: -x * 0.9 + 0.06 * Math.cos(t * 1.1),
+  };
+}
+
 // ---------------------------------------------------------------- textures
 function travertineTexture(base: string, dark: string, light: string): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -118,6 +240,7 @@ const STREAM_FRAG = /* glsl */ `
   uniform float uSpeed;
   uniform float uAlpha;
   uniform float uRepeat;
+  uniform float uPulse;
   varying vec2 vUvS;
   varying vec3 vNS;
   varying vec3 vVS;
@@ -127,6 +250,7 @@ const STREAM_FRAG = /* glsl */ `
     float f1 = sin((along * uRepeat - uTime * uSpeed) * 6.2831853 + sin(around * 6.2831853) * 0.9);
     float f2 = sin((along * uRepeat * 2.3 - uTime * uSpeed * 1.37) * 6.2831853 + around * 12.56637);
     float streak = smoothstep(-0.2, 0.9, f1) * 0.65 + smoothstep(0.2, 1.0, f2) * 0.35;
+    streak = clamp(streak + uPulse * 0.35, 0.0, 1.3);
     vec3 n = normalize(vNS);
     vec3 v = normalize(vVS);
     float ndv = abs(dot(n, v));
@@ -579,7 +703,6 @@ export function buildGardenFountain(
 
   // Water-juggled travertine sphere: a smooth honed warm-travertine ball hovering
   // just above the upper bowl, bobbled by the jets beneath it (no metal on top).
-  const BALL_R = 0.22;
   const ballPivot = new THREE.Group();
   ballPivot.name = "fountainJuggleBall";
   group.add(ballPivot);
@@ -628,7 +751,7 @@ export function buildGardenFountain(
   const streamMat = (speed: number, alpha: number, repeat: number) =>
     M(
       new THREE.ShaderMaterial({
-        uniforms: { uTime: trackT({ value: 0 }), uSpeed: { value: speed }, uAlpha: { value: alpha }, uRepeat: { value: repeat } },
+        uniforms: { uTime: trackT({ value: 0 }), uSpeed: { value: speed }, uAlpha: { value: alpha }, uRepeat: { value: repeat }, uPulse: { value: 0 } },
         vertexShader: STREAM_VERT,
         fragmentShader: STREAM_FRAG,
         transparent: true,
@@ -706,19 +829,20 @@ export function buildGardenFountain(
   group.add(nozzles);
 
   // ---- Juggling jets: one central vertical jet plus four angled balancing jets
-  // rising from inside the upper bowl onto the underside of the travertine sphere. ----
-  const JET_BASE_Y = UP_WATER_Y + 0.005;
-  const BALL_REST_Y = 2.36; // nominal sphere centre height
-  const BALL_MIN_Y = 2.31; // lowest centre: underside stays >= 6 cm above the upper-bowl water
-  const BALL_MAX_Y = 2.41; // highest centre
-  // upper bowl inner radius ~0.572; keep the sphere centre within 25% of it
-  const BALL_MAX_DRIFT = 0.25 * (UP_R - 0.028);
-  const jetTopY = BALL_REST_Y - BALL_R; // meets the underside at rest; slight overlap at the lowest dip is hidden inside the opaque sphere
-  const jugglingMat = streamMat(-1.5, 0.9, 2.2);
+  // rising from inside the upper bowl onto the underside of the travertine sphere.
+  // The central jet column is stretched every frame so its top always meets the
+  // underside of the hopping ball.
+  const jugglingJets: { mesh: THREE.Mesh; topY: number }[] = [];
+  let centralJet: THREE.Mesh | null = null;
+  const jugglingMat = streamMat(-1.9, 0.9, 2.2);
+  jugglingMat.uniforms.uPulse = trackT({ value: 0 });
   {
-    const up = [new THREE.Vector3(0, JET_BASE_Y, 0), new THREE.Vector3(0, (JET_BASE_Y + jetTopY) / 2, 0), new THREE.Vector3(0, jetTopY, 0)];
-    addTube(up, 0.03, jugglingMat, -0.25, 12);
-    const sideMat = streamMat(-1.35, 0.78, 1.8);
+    const restTop = BALL_CONTACT_Y - BALL_R + 0.012; // slight overlap hidden inside the opaque sphere
+    const up = [new THREE.Vector3(0, JET_BASE_Y, 0), new THREE.Vector3(0, (JET_BASE_Y + restTop) / 2, 0), new THREE.Vector3(0, restTop, 0)];
+    centralJet = addTube(up, 0.03, jugglingMat, -0.25, 24);
+    centralJet.name = "fountainCentralJet";
+    jugglingJets.push({ mesh: centralJet, topY: restTop });
+    const sideMat = streamMat(-1.6, 0.78, 1.8);
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
       const pts: THREE.Vector3[] = [];
@@ -728,10 +852,10 @@ export function buildGardenFountain(
         const t = i / 10;
         const rr = r0 + (r1 - r0) * t;
         const bow = Math.sin(t * Math.PI) * 0.025;
-        const y = JET_BASE_Y + (jetTopY - 0.03 - JET_BASE_Y) * t;
+        const y = JET_BASE_Y + (restTop - 0.03 - JET_BASE_Y) * t;
         pts.push(new THREE.Vector3(Math.cos(a) * (rr + bow), y, Math.sin(a) * (rr + bow)));
       }
-      addTube(pts, 0.014, sideMat, -0.2, 14, 6);
+      jugglingJets.push({ mesh: addTube(pts, 0.014, sideMat, -0.2, 14, 6), topY: restTop - 0.03 });
     }
   }
 
@@ -761,6 +885,7 @@ export function buildGardenFountain(
     m.scale.setScalar(scale);
     m.renderOrder = 3;
     group.add(m);
+    return { mesh: m, mat, scale };
   };
   impacts.forEach((p, i) => splash(p.x, POOL_Y, p.z, 0.34, i / JETS, 1.0));
   for (let i = 0; i < 12; i++) {
@@ -772,14 +897,14 @@ export function buildGardenFountain(
     splash(Math.cos(a) * (UP_R + 0.05), MID_WATER_Y, Math.sin(a) * (UP_R + 0.05), 0.14, i / 8, 0.5);
   }
   // foam where water cascading off the juggled sphere lands back in the upper bowl
-  splash(0, UP_WATER_Y, 0, 0.2, 0.15, 0.6);
+  const ballFoam = [splash(0, UP_WATER_Y, 0, 0.2, 0.15, 0.6)];
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    splash(Math.cos(a) * 0.3, UP_WATER_Y, Math.sin(a) * 0.3, 0.09, k / 4, 0.4);
+    ballFoam.push(splash(Math.cos(a) * 0.3, UP_WATER_Y, Math.sin(a) * 0.3, 0.09, k / 4, 0.4));
   }
 
   // ---- Droplets & mist (single Points system). ----
-  type Drop = { ox: number; oy: number; oz: number; vx: number; vy: number; vz: number; life: number; phase: number; size: number; g: number; mist: number };
+  type Drop = { ox: number; oy: number; oz: number; vx: number; vy: number; vz: number; life: number; phase: number; size: number; g: number; mist: number; ball?: boolean };
   const drops: Drop[] = [];
   let seed = 7;
   const rnd = () => {
@@ -787,17 +912,19 @@ export function buildGardenFountain(
     return seed / 2147483647;
   };
   // spray where the juggling jets hit the sphere's underside, kicked outward and falling back into the upper bowl
+  const ballDropStart = drops.length;
   for (let i = 0; i < 44; i++) {
     const a = rnd() * Math.PI * 2;
     const sp = 0.18 + rnd() * 0.28;
     const r = BALL_R * (0.55 + rnd() * 0.35);
-    drops.push({ ox: Math.cos(a) * r, oy: BALL_REST_Y - Math.sqrt(Math.max(0, BALL_R * BALL_R - r * r)) - 0.005, oz: Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.05 + rnd() * 0.25, vz: Math.sin(a) * sp, life: 0.5 + rnd() * 0.3, phase: rnd(), size: 0.012 + rnd() * 0.014, g: 3.0, mist: 0 });
+    drops.push({ ox: Math.cos(a) * r, oy: BALL_CONTACT_Y - Math.sqrt(Math.max(0, BALL_R * BALL_R - r * r)) - 0.005, oz: Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.05 + rnd() * 0.25, vz: Math.sin(a) * sp, life: 0.5 + rnd() * 0.3, phase: rnd(), size: 0.012 + rnd() * 0.014, g: 3.0, mist: 0 });
   }
   // thin rivulets running off the lower sides of the sphere
   for (let i = 0; i < 16; i++) {
     const a = rnd() * Math.PI * 2;
-    drops.push({ ox: Math.cos(a) * BALL_R * 0.95, oy: BALL_REST_Y - BALL_R * 0.25, oz: Math.sin(a) * BALL_R * 0.95, vx: Math.cos(a) * 0.03, vy: -0.25 - rnd() * 0.2, vz: Math.sin(a) * 0.03, life: 0.45 + rnd() * 0.2, phase: rnd(), size: 0.012 + rnd() * 0.01, g: 2.4, mist: 0 });
+    drops.push({ ox: Math.cos(a) * BALL_R * 0.95, oy: BALL_CONTACT_Y - BALL_R * 0.25, oz: Math.sin(a) * BALL_R * 0.95, vx: Math.cos(a) * 0.03, vy: -0.25 - rnd() * 0.2, vz: Math.sin(a) * 0.03, life: 0.45 + rnd() * 0.2, phase: rnd(), size: 0.012 + rnd() * 0.01, g: 2.4, mist: 0 });
   }
+  const ballDropEnd = drops.length;
   for (const p of impacts) {
     for (let i = 0; i < 7; i++) {
       const a = rnd() * Math.PI * 2;
@@ -811,11 +938,14 @@ export function buildGardenFountain(
     drops.push({ ox: Math.cos(a) * r, oy: POOL_Y + 0.02, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.04, vy: 0.12 + rnd() * 0.14, vz: Math.sin(a) * 0.04, life: 1.8 + rnd() * 1.0, phase: rnd(), size: 0.12 + rnd() * 0.12, g: -0.02, mist: 1 });
   }
   // soft mist around the juggled sphere
+  const ballMistStart = drops.length;
   for (let i = 0; i < 20; i++) {
     const a = rnd() * Math.PI * 2;
     const r = BALL_R * 0.8 + rnd() * 0.16;
-    drops.push({ ox: Math.cos(a) * r, oy: BALL_REST_Y - BALL_R - 0.02 + rnd() * 0.12, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.04, vy: 0.04 + rnd() * 0.06, vz: Math.sin(a) * 0.04, life: 1.6 + rnd() * 0.8, phase: rnd(), size: 0.1 + rnd() * 0.1, g: -0.01, mist: 1 });
+    drops.push({ ox: Math.cos(a) * r, oy: BALL_CONTACT_Y - BALL_R - 0.02 + rnd() * 0.12, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.04, vy: 0.04 + rnd() * 0.06, vz: Math.sin(a) * 0.04, life: 1.6 + rnd() * 0.8, phase: rnd(), size: 0.1 + rnd() * 0.1, g: -0.01, mist: 1 });
   }
+  for (let i = ballDropStart; i < ballDropEnd; i++) drops[i].ball = true;
+  for (let i = ballMistStart; i < drops.length; i++) drops[i].ball = true;
   const n = drops.length;
   const dPos = new Float32Array(n * 3);
   const dSize = new Float32Array(n);
@@ -843,24 +973,54 @@ export function buildGardenFountain(
 
   const update = (t: number) => {
     for (const u of timeUniforms) u.value = t;
-    // Gentle water-juggling motion: multi-harmonic buoyant bob, small drift and lazy tumble.
-    const bob = 0.026 * Math.sin(t * 2.3) + 0.012 * Math.sin(t * 3.9 + 1.1) + 0.006 * Math.sin(t * 6.1 + 0.4);
-    let bx = 0.045 * Math.sin(t * 0.83 + 0.3) + 0.02 * Math.sin(t * 1.97 + 2.0);
-    let bz = 0.045 * Math.cos(t * 0.67 + 1.2) + 0.02 * Math.sin(t * 1.63 + 0.5);
-    const bh = Math.hypot(bx, bz);
-    if (bh > BALL_MAX_DRIFT) {
-      bx *= BALL_MAX_DRIFT / bh;
-      bz *= BALL_MAX_DRIFT / bh;
+    // Water-juggling motion: parabolic hops of varied heights driven by the central jet,
+    // lively multi-axis spin with a kick at each launch, and playful sway in the jet column.
+    const js = fountainJuggleState(t);
+    const by = js.y;
+    ballPivot.position.set(js.x, by, js.z);
+    sphere.rotation.set(js.spinX + js.tiltX, js.spinY, js.spinZ + js.tiltZ);
+
+    // central jet (and the balancing jets) stretch up so the water always meets the ball's underside
+    const underside = by - BALL_R + 0.012;
+    for (const j of jugglingJets) {
+      const target = underside - (BALL_CONTACT_Y - BALL_R + 0.012 - j.topY);
+      const sc = Math.max(0.2, (target - JET_BASE_Y) / (j.topY - JET_BASE_Y));
+      j.mesh.scale.y = sc;
+      j.mesh.position.y = JET_BASE_Y * (1 - sc);
     }
-    const by = Math.min(BALL_MAX_Y, Math.max(BALL_MIN_Y, BALL_REST_Y + bob));
-    ballPivot.position.set(bx, by, bz);
-    // lean slightly into the drift, lazy tumble about a slowly wandering axis
-    sphere.rotation.set(t * 0.31 + 0.12 * Math.sin(t * 0.9), t * 0.47, 0.18 * Math.sin(t * 0.53) - bx * 0.8);
-    sphere.rotation.x += bz * 0.8;
+    if (centralJet) {
+      // swell thicker and surge sideways with the ball at each kick
+      const thick = 1 + 0.28 * js.impulse + 0.12 * Math.min(1, js.height / 0.5);
+      centralJet.scale.x = thick;
+      centralJet.scale.z = thick;
+      centralJet.position.x = js.x * 0.6;
+      centralJet.position.z = js.z * 0.6;
+    }
+    jugglingMat.uniforms.uPulse.value = js.impulse;
+
+    // foam where the juggling water falls back: livelier right after each kick and as the ball drops back in
+    const falling = js.vy < 0 ? Math.min(1, -js.vy / 3.1) : 0;
+    const foamEnergy = 0.55 + 0.45 * js.impulse + 0.35 * falling;
+    for (const f of ballFoam) {
+      f.mat.uniforms.uStrength.value = (f === ballFoam[0] ? 0.6 : 0.4) * foamEnergy * 1.25;
+      f.mesh.scale.setScalar(f.scale * (1 + 0.18 * js.impulse + 0.12 * falling));
+    }
+
+    const lift = by - BALL_CONTACT_Y;
     for (let i = 0; i < n; i++) {
       const d = drops[i];
       const u = (t / d.life + d.phase) % 1;
       const tau = u * d.life;
+      if (d.ball) {
+        // spray rides with the ball; each jet kick throws it further outward and upward
+        const kick = 1 + 0.9 * js.impulse;
+        dPos[i * 3] = d.ox * (1 + 0.25 * js.impulse) + d.vx * tau * kick + js.x * 0.7;
+        dPos[i * 3 + 1] = d.oy + lift + (d.vy * tau * kick - 0.5 * d.g * tau * tau) + 0.05 * js.impulse * (1 - d.mist);
+        dPos[i * 3 + 2] = d.oz * (1 + 0.25 * js.impulse) + d.vz * tau * kick + js.z * 0.7;
+        dSize[i] = d.size * (1 + 0.25 * js.impulse);
+        dAlpha[i] = Math.sin(Math.PI * Math.min(1, u * 1.05)) * 0.8 * (0.85 + 0.35 * js.impulse + 0.2 * falling);
+        continue;
+      }
       dPos[i * 3] = d.ox + d.vx * tau;
       dPos[i * 3 + 1] = d.oy + d.vy * tau - 0.5 * d.g * tau * tau;
       dPos[i * 3 + 2] = d.oz + d.vz * tau;
