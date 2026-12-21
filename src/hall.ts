@@ -910,7 +910,7 @@ async function boot(
       { label: "Take me to the Champions Wall", run: () => goToPath(32.3, "right", 1.3) },
     ],
     shop: [
-      { label: "Take me to the Shop", run: () => goToPath(2.7, "left") },
+      { label: "Take me to the Shop", run: () => goToPath(2.7 + SHOP_SHIFT, "left") },
       { label: "Sign the Guest Book", run: () => openGuestBook({ onSigned: (name: string) => { host.thankYou?.(); showThanks(name); } }) },
     ],
   });
@@ -3872,8 +3872,9 @@ function buildList(list: HTMLElement, onPick: () => void): void {
  * unlit flat colors to match the hall. Returns an update function for the idle
  * animation (bob, breathing, wave when the visitor is near).
  */
-const HOST_S = 4.3;
-const HOST_LAT = -2.0;
+/** Reception host on the left flank of the foyer, just past the Museum Shop, leaving the centre sightline to the Dick, Kerr wall open. */
+const HOST_S = 4.55;
+const HOST_LAT = 3.35;
 
 type Host = { x: number; z: number; hit: THREE.Object3D; update: (t: number, near: boolean, dt: number) => void; thankYou?: () => void };
 
@@ -6487,8 +6488,10 @@ function placeHost3D(scene: THREE.Scene, obstacles: Obstacle[], camera: THREE.Ca
  * aligned to main-ring boundaries (rings every 0.42 m: 1.68 = 4 x 0.42, 5.46 = 13 x 0.42)
  * so the hall wall opening (shopOpen) ends exactly where the storefront begins.
  */
-const SHOP_S0 = 0; // extended forward to the entrance (front) wall
-const SHOP_S1 = 5.46;
+/** Museum Shop shifted 5 ring steps (~2.9 m) back toward the main entrance doors, leaving a short solid pier (s = ENTRANCE_S..SHOP_S0) at the left entrance corner. */
+const SHOP_SHIFT = -5 * RING_STEP; // -2.10
+const SHOP_S0 = 0 + SHOP_SHIFT; // -2.10
+const SHOP_S1 = 5.46 + SHOP_SHIFT; // 3.36
 /** Left lobby wall segments removed for the Museum Shop doorway/storefront. */
 function shopOpen(side: 1 | -1, mid: number): boolean {
   return side === 1 && mid > SHOP_S0 && mid < SHOP_S1;
