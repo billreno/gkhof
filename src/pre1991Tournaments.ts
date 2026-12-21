@@ -1395,20 +1395,20 @@ export function mountPre1991Overlay(host: HTMLElement): void {
   const stopGroups = Array.from(mapWrap.querySelectorAll<SVGGElement>(".pre1991-stop"));
   for (const g of stopGroups) {
     const idx = Number(g.dataset.idx);
-    g.addEventListener("click", () => selectStop(idx));
+    g.addEventListener("click", () => selectStop(idx, true));
     g.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        selectStop(idx);
+        selectStop(idx, true);
       }
     });
   }
 
   prevBtn.addEventListener("click", () => {
-    selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length);
+    selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length, true);
   });
   nextBtn.addEventListener("click", () => {
-    selectStop((selectedIndex + 1) % PRE1991_STOPS.length);
+    selectStop((selectedIndex + 1) % PRE1991_STOPS.length, true);
   });
 
   function addFact(label: string, value: string): void {
@@ -1422,7 +1422,29 @@ export function mountPre1991Overlay(host: HTMLElement): void {
     factsEl.append(row);
   }
 
-  function selectStop(idx: number): void {
+  // Smoothly bring the selected tournament's info panel into view inside whichever
+  // ancestor actually scrolls (the layout on desktop, the sheet/body on narrow screens).
+  function scrollDetailIntoView(): void {
+    requestAnimationFrame(() => {
+      let scroller: HTMLElement | null = detail.parentElement;
+      while (scroller) {
+        const oy = getComputedStyle(scroller).overflowY;
+        if ((oy === "auto" || oy === "scroll" || oy === "overlay") && scroller.scrollHeight > scroller.clientHeight + 2) break;
+        scroller = scroller.parentElement;
+      }
+      if (!scroller) return;
+      const pad = 16;
+      const raw = detail.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - pad;
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      const top = Math.max(0, Math.min(max, raw));
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      scroller.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+    });
+  }
+
+  // userInitiated is only true for real selections (poster click/keyboard, Previous/Next,
+  // arrow keys) so opening the modal never auto-scrolls.
+  function selectStop(idx: number, userInitiated = false): void {
     selectedIndex = idx;
     const stop = PRE1991_STOPS[idx];
 
@@ -1456,6 +1478,8 @@ export function mountPre1991Overlay(host: HTMLElement): void {
     }
 
     counterEl.textContent = `${idx + 1} / ${PRE1991_STOPS.length}`;
+
+    if (userInitiated) scrollDetailIntoView();
   }
 
   selectStopFn = selectStop;
@@ -1465,10 +1489,10 @@ export function mountPre1991Overlay(host: HTMLElement): void {
     if (!modal?.isOpen()) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      selectStop((selectedIndex + 1) % PRE1991_STOPS.length);
+      selectStop((selectedIndex + 1) % PRE1991_STOPS.length, true);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length);
+      selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length, true);
     }
   });
 }
