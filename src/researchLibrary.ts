@@ -1634,155 +1634,403 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       };
 
 
-      // ---- GKH-170: spread every topic over all of its columns/shelves, accents as section breaks ----
-      // Each topic's volumes are shared out across ALL of that topic's column/shelf cells (column by
-      // column, top shelf down), in proportion to cell width, so no column or shelf is left without books.
-      // Reading order is unchanged: left-to-right within a cell, then the cell below in the same column,
-      // then the top of the next column to the right. In some cells one small accent (sometimes flanked by
-      // walnut + brass bookends) sits between two runs of books as a section break; staggered positions keep
-      // the accents from lining up into rows or columns of decor.
-      type CellPlan = { k: number; ci: number; row: number; items: FlowItem[]; accent: Accent | null; split: number; bookend: boolean };
+      // ---- GKH-170: even book counts on every shelf bay + one-of-a-kind gap fillers ----
+      // Billy: there should be a very similar number of books on each shelf, then fill in the gaps, and no two
+      // gap fillers identical. All 485 volumes now flow as ONE continuous collection in catalog reading order
+      // (International -> College Seasons & Awards -> Conferences -> School Yearbooks) across the whole wall:
+      // left-to-right along a shelf inside one column, then the shelf below in the same column, then the top
+      // shelf of the next column to the right (the open showcase bay is skipped). Each of the 47 bays gets 10 or
+      // 11 books; the narrow column 6 bays (0.24 m, holding school yearbooks) take 7-9 because 10 of those
+      // volumes cannot physically fit there. Books keep their natural thickness and stand packed from the left
+      // of the bay; the open space to their right is dressed with gap fillers, every one a unique design.
+      type CellPlan = { k: number; ci: number; row: number; items: FlowItem[]; topic: number };
       const plans: CellPlan[] = [];
-      const cellLen = (ci: number) => cols[ci].b - cols[ci].a - 2 * COL_PAD;
-      const leadsOf = (list: FlowItem[]) =>
-        list.map((b, j) => (j === 0 ? 0 : b.series !== null && list[j - 1].series !== null && b.series !== list[j - 1].series ? COL_SERIES_GAP : COL_GAP));
-      const runW = (list: FlowItem[]) => list.reduce((t, b) => t + meshW(b.slot), 0) + leadsOf(list).reduce<number>((t, v) => t + v, 0);
-      const BE_GAP = 0.003;
-      const ACC_GAP = 0.012;
-      // Accent footprints (slightly above the measured mesh widths) used for fitting.
-      const FOOT: Record<string, number> = { succulent: 0.126, "trailing-ivy": 0.138, "trophy-cup": 0.16, "folded-gloves": 0.166, "vintage-ball": 0.206 };
-      const foot = (a: Accent) => FOOT[a.name] ?? a.width;
-      // Curated accent spots: three per column, staggered row by row so accents never line up into
-      // rows or columns of decor. [column] -> shelf rows (5 = top).
-      const ACCENT_SPOTS: number[][] = [[5, 2, 0], [3, 1], [4, 1], [5, 3, 0], [4, 2], [5, 3, 1], [4, 0], [4, 2, 0]];
-      // Preferred kind per spot (cycled); tight cells fall back to the smallest accent that fits.
-      const KIND_ORDER = ["trailing-ivy", "vintage-ball", "succulent", "trophy-cup", "folded-gloves", "succulent", "trailing-ivy", "trophy-cup"];
-      // Where the accent sits inside a cell: share of the cell's books on its left (staggered).
-      const SPLIT_AT = [0.4, 0.6, 0.5, 0.35, 0.65, 0.45];
-      let spotNo = 0;
-      for (let k = 0; k < 4; k++) {
-        const cells = topicCells[k];
-        const items = topicItems[k];
-        const tp: CellPlan[] = cells.map((c) => ({ k, ci: c.ci, row: c.row, items: [], accent: null, split: 0, bookend: false }));
-        // Choose accent kinds for this topic's spots (smallest first where space is tight).
-        const spotKind = new Map<CellPlan, Accent[]>();
-        for (const p of tp) {
-          if (!ACCENT_SPOTS[p.ci]?.includes(p.row)) continue;
-          const pref = KIND_ORDER[spotNo++ % KIND_ORDER.length];
-          const prefs = [pref, ...accents.map((a) => a.name).filter((n) => n !== pref)];
-          spotKind.set(p, prefs.map((n) => accents.find((a) => a.name === n)!).sort((a, b) => (a.name === pref ? -1 : b.name === pref ? 1 : foot(a) - foot(b))));
-        }
-        const reserveOf = (p: CellPlan) => (spotKind.has(p) ? 0.126 + 2 * ACC_GAP : 0);
-        const lens = tp.map((p) => Math.max(0.02, cellLen(p.ci) - reserveOf(p)));
-        const totalLen = lens.reduce((t, v) => t + v, 0);
-        const totalRun = runW(items);
+      const meshWOf = meshW;
+      const BOOK_GAP = 0.0012;
+      const EDGE_PAD = 0.003;
+      {
+        const allCells: { ci: number; row: number }[] = [];
+        cols.forEach((c, ci) => {
+          for (let row = shelfYs.length - 1; row >= 0; row--) if (!nicheOn(c, row)) allCells.push({ ci, row });
+        });
+        const allItems: FlowItem[] = [];
+        for (let k = 0; k < 4; k++) allItems.push(...topicItems[k]);
+        const slotIndex = new Map<RawSlot, number>();
+        orderedSlots.forEach((sl, i) => slotIndex.set(sl, i));
+        const topicOfSlot = (sl: RawSlot) => topicOf(catalog[slotIndex.get(sl)!]);
+        // Books per bay, keyed "column:row" (row 5 = top shelf).
+        const BAY_COUNTS: Record<string, number> = {
+          "0:5": 10, "0:4": 10, "0:3": 10, "0:2": 10, "0:1": 10, "0:0": 10,
+          "1:5": 10, "1:4": 10, "1:3": 11, "1:2": 11, "1:1": 11, "1:0": 11,
+          "2:5": 11, "2:4": 11, "2:3": 11, "2:1": 11, "2:0": 11,
+          "3:5": 11, "3:4": 11, "3:3": 11, "3:2": 11, "3:1": 11, "3:0": 11,
+          "4:5": 11, "4:4": 11, "4:3": 11, "4:2": 11, "4:1": 11, "4:0": 11,
+          "5:5": 11, "5:4": 11, "5:3": 11, "5:2": 11, "5:1": 11, "5:0": 11,
+          "6:5": 8, "6:4": 8, "6:3": 8, "6:2": 7, "6:1": 8, "6:0": 9,
+          "7:5": 10, "7:4": 10, "7:3": 10, "7:2": 10, "7:1": 10, "7:0": 10,
+        };
         let bi = 0;
-        let cumLen = 0;
-        for (let j = 0; j < tp.length; j++) {
-          cumLen += lens[j];
-          const target = (totalRun * cumLen) / totalLen;
-          const later = tp.length - 1 - j;
-          while (bi < items.length) {
-            if (items.length - bi <= later && tp[j].items.length > 0) break; // keep >= 1 book for every later cell
-            const w = meshW(items[bi].slot);
-            const next = runW(items.slice(0, bi + 1));
-            if (j < tp.length - 1 && tp[j].items.length > 0 && next > target + w / 2) break;
-            tp[j].items.push(items[bi++]);
-          }
-        }
-        while (bi < items.length) tp[tp.length - 1].items.push(items[bi++]);
-        // Fit an accent into each chosen cell: between two runs of books when possible, otherwise
-        // right after the run (still beside books, never alone).
-        for (const p of tp) {
-          const kinds = spotKind.get(p);
-          const list = p.items;
-          const n = list.length;
-          if (!kinds || n < 1) continue;
-          const len = cellLen(p.ci);
-          const tryBetween = n >= 3;
-          if (tryBetween) {
-            const want = Math.max(1, Math.min(n - 2, Math.round(n * SPLIT_AT[(p.ci * 2 + p.row) % SPLIT_AT.length])));
-            let split = want;
-            for (let d = 0; d <= 3; d++) {
-              const cands = [want - d, want + d].filter((s) => s >= 1 && s <= n - 1 && (s >= 2 || n - s >= 2));
-              const sb = cands.find((s) => list[s].series !== null && list[s - 1].series !== null && list[s].series !== list[s - 1].series);
-              if (sb !== undefined) { split = sb; break; }
-            }
-            const base = runW(list.slice(0, split)) + runW(list.slice(split)) + COL_GAP;
-            for (const be of [true, false]) {
-              for (const a of kinds) {
-                const need = base + foot(a) + 2 * ACC_GAP + (be ? bookendW + BE_GAP : 0);
-                if (need <= len) { p.accent = a; p.split = split; p.bookend = be; break; }
-              }
-              if (p.accent) break;
-            }
-          }
-          if (!p.accent) {
-            const base = runW(list);
-            for (const be of [true, false]) {
-              for (const a of kinds) {
-                const need = base + foot(a) + ACC_GAP + (be ? bookendW + BE_GAP : 0.004);
-                if (need <= len) { p.accent = a; p.split = n; p.bookend = be; break; }
-              }
-              if (p.accent) break;
-            }
-          }
-        }
-        plans.push(...tp);
+        allCells.forEach((c, j) => {
+          const isLast = j === allCells.length - 1;
+          const want = BAY_COUNTS[`${c.ci}:${c.row}`] ?? 10;
+          const take = isLast ? allItems.length - bi : Math.min(want, allItems.length - bi);
+          const items = allItems.slice(bi, bi + take);
+          bi += take;
+          plans.push({ k: items.length ? topicOfSlot(items[0].slot) : 0, ci: c.ci, row: c.row, items, topic: items.length ? topicOfSlot(items[0].slot) : 0 });
+        });
       }
+
+      // ---- One-of-a-kind gap fillers (each design used at most once) ----
+      const sageGlazeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8fa08a, roughness: 0.32, metalness: 0.04 }));
+      const eucalyptusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9fb39a, roughness: 0.75 }));
+      const brassBowlMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb89254, roughness: 0.3, metalness: 0.7 }));
+      const leatherMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7a482d, roughness: 0.5, metalness: 0.03 }));
+      const stitchMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.6 }));
+      const jerseyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f5a3a, roughness: 0.85 }));
+      const goldTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.55, metalness: 0.2 }));
+      const sepiaMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb08a5e, roughness: 0.8 }));
+      const sepiaDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6e5136, roughness: 0.8 }));
+      const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xefe4cf, roughness: 0.7 }));
+      const velvetMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4a2230, roughness: 0.95 }));
+      const darkStoneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.6 }));
+      const travertineMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9c9ad, roughness: 0.7 }));
+      const bronzeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.42, metalness: 0.6 }));
+      const glassClearMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdfe8e6, roughness: 0.1, metalness: 0.05, transparent: true, opacity: 0.38 }));
+      const sandMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd8b878, roughness: 0.9 }));
+      const glowMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb45a, emissiveIntensity: 0.55, roughness: 0.4 }));
+      const linenMats = [
+        trackMat(new THREE.MeshStandardMaterial({ color: 0x8c3a2e, roughness: 0.8 })),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 0.8 })),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xcbb899, roughness: 0.8 })),
+      ];
+      type Filler = { kind: string; width: number; build: (g: THREE.Group, top: number) => void };
+      const fillers: Record<string, Filler> = {
+        "terracotta-rosette-succulent": {
+          kind: "terracotta-rosette-succulent", width: 0.15,
+          build: (g, top) => {
+            const h = potBase(g, top, terracottaMat, 0.052, 0.04, 0.075);
+            for (let ring = 0; ring < 2; ring++) {
+              const n = ring === 0 ? 7 : 4;
+              const rr = ring === 0 ? 0.034 : 0.016;
+              for (let i = 0; i < n; i++) {
+                const a = (i / n) * Math.PI * 2 + ring * 0.5;
+                const leaf = add(g, new THREE.SphereGeometry(0.02, 10, 8), leafMats[(i + ring) % 3], Math.cos(a) * rr, top + h + 0.012 + ring * 0.014, Z_MID + Math.sin(a) * rr);
+                leaf.scale.set(1.25, 0.45, 0.7);
+                leaf.rotation.y = -a;
+                leaf.rotation.z = ring === 0 ? 0.35 * Math.cos(a) : 0;
+              }
+            }
+            add(g, new THREE.SphereGeometry(0.012, 8, 6), leafMats[2], 0, top + h + 0.036, Z_MID);
+          },
+        },
+        "sage-vase-eucalyptus": {
+          kind: "sage-vase-eucalyptus", width: 0.15,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.03, 0.042, 0.13, 22), sageGlazeMat, 0, top + 0.065, Z_MID);
+            add(g, new THREE.SphereGeometry(0.044, 20, 14), sageGlazeMat, 0, top + 0.05, Z_MID).scale.set(1, 0.8, 1);
+            add(g, new THREE.CylinderGeometry(0.02, 0.03, 0.035, 18), sageGlazeMat, 0, top + 0.145, Z_MID);
+            add(g, new THREE.TorusGeometry(0.021, 0.004, 8, 20), sageGlazeMat, 0, top + 0.162, Z_MID).rotation.x = Math.PI / 2;
+            for (let sIdx = 0; sIdx < 3; sIdx++) {
+              const lean = (sIdx - 1) * 0.22;
+              const stemH = 0.15 - Math.abs(sIdx - 1) * 0.02;
+              const stem = add(g, new THREE.CylinderGeometry(0.002, 0.0025, stemH, 6), leafMats[1], Math.sin(lean) * stemH * 0.5, top + 0.16 + Math.cos(lean) * stemH * 0.5, Z_MID + (sIdx - 1) * 0.008);
+              stem.rotation.z = -lean;
+              for (let j = 0; j < 5; j++) {
+                const t = 0.35 + j * 0.15;
+                const side = j % 2 === 0 ? 1 : -1;
+                const lf = add(g, new THREE.SphereGeometry(0.013, 8, 6), eucalyptusMat, Math.sin(lean) * stemH * t + side * 0.014, top + 0.16 + Math.cos(lean) * stemH * t, Z_MID + (sIdx - 1) * 0.008 + side * 0.004);
+                lf.scale.set(1, 1, 0.25);
+              }
+            }
+          },
+        },
+        "brass-bowl-trailing-ivy": {
+          kind: "brass-bowl-trailing-ivy", width: 0.19,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.075, 0.05, 0.045, 26), brassBowlMat, 0, top + 0.0245, Z_MID);
+            add(g, new THREE.TorusGeometry(0.074, 0.004, 8, 28), brassBowlMat, 0, top + 0.046, Z_MID).rotation.x = Math.PI / 2;
+            add(g, new THREE.CylinderGeometry(0.068, 0.068, 0.004, 24), soilMat, 0, top + 0.044, Z_MID);
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2;
+              const lf = add(g, new THREE.SphereGeometry(0.02, 10, 8), leafMats[i % 3], Math.cos(a) * 0.035, top + 0.058 + (i % 2) * 0.012, Z_MID + Math.sin(a) * 0.03);
+              lf.scale.set(1.3, 0.4, 0.9);
+              lf.rotation.y = -a;
+            }
+            for (let j = 0; j < 4; j++) {
+              const lf = add(g, new THREE.SphereGeometry(0.013, 8, 6), leafMats[(j + 1) % 3], 0.07 + j * 0.004, top + 0.04 - j * 0.009, Z_MID + 0.05);
+              lf.scale.set(1.2, 0.45, 0.8);
+            }
+          },
+        },
+        "leather-football-ring-stand": {
+          kind: "leather-football-ring-stand", width: 0.19,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.06, 0.066, 0.014, 26), walnutDarkMat, 0, top + 0.007, Z_MID);
+            add(g, new THREE.TorusGeometry(0.046, 0.005, 8, 28), brassAccentMat, 0, top + 0.019, Z_MID).rotation.x = Math.PI / 2;
+            const R = 0.066;
+            const cy = top + 0.022 + R * 0.92;
+            const ball = add(g, new THREE.SphereGeometry(R, 24, 18), leatherMat, 0, cy, Z_MID);
+            ball.scale.set(1.32, 0.9, 0.9);
+            const lace = add(g, new THREE.BoxGeometry(0.05, 0.004, 0.008), stitchMat, 0, cy + R * 0.9 - 0.002, Z_MID);
+            void lace;
+            for (let i = 0; i < 5; i++) add(g, new THREE.BoxGeometry(0.003, 0.003, 0.018), stitchMat, -0.02 + i * 0.01, cy + R * 0.9 - 0.001, Z_MID);
+          },
+        },
+        "folded-goalkeeper-jersey": {
+          kind: "folded-goalkeeper-jersey", width: 0.2,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.19, 0.006, 0.15), walnutDarkMat, 0, top + 0.003, Z_MID);
+            for (let j = 0; j < 3; j++) {
+              add(g, new THREE.BoxGeometry(0.17 - j * 0.004, 0.012, 0.13 - j * 0.003), jerseyMat, 0, top + 0.012 + j * 0.012, Z_MID);
+            }
+            const topY = top + 0.012 + 2 * 0.012;
+            add(g, new THREE.BoxGeometry(0.166, 0.003, 0.012), goldTrimMat, 0, topY + 0.0075, Z_MID + 0.056);
+            add(g, new THREE.BoxGeometry(0.05, 0.006, 0.03), goldTrimMat, 0, topY + 0.008, Z_MID - 0.045);
+            add(g, new THREE.BoxGeometry(0.034, 0.007, 0.02), jerseyMat, 0, topY + 0.0085, Z_MID - 0.045);
+            for (const sd of [-1, 1]) add(g, new THREE.BoxGeometry(0.04, 0.01, 0.07), jerseyMat, sd * 0.058, topY + 0.009, Z_MID - 0.02).rotation.y = sd * 0.25;
+          },
+        },
+        "vintage-gloves-brass-block": {
+          kind: "vintage-gloves-brass-block", width: 0.17,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.15, 0.03, 0.11), brassAccentMat, 0, top + 0.015, Z_MID);
+            add(g, new THREE.BoxGeometry(0.154, 0.004, 0.114), walnutDarkMat, 0, top + 0.002, Z_MID);
+            for (const sd of [-1, 1]) {
+              const glove = new THREE.Group();
+              glove.position.set(sd * 0.034, top + 0.03, Z_MID);
+              glove.rotation.z = sd * 0.12;
+              g.add(glove);
+              add(glove, new THREE.BoxGeometry(0.05, 0.07, 0.018), leatherMat, 0, 0.035, 0.012);
+              add(glove, new THREE.BoxGeometry(0.052, 0.024, 0.02), creamMat, 0, 0.004, 0.012);
+              for (let f = 0; f < 4; f++) add(glove, new THREE.CapsuleGeometry(0.0055, 0.026, 3, 8), leatherMat, -0.018 + f * 0.012, 0.084, 0.012);
+              const thumb = add(glove, new THREE.CapsuleGeometry(0.006, 0.02, 3, 8), leatherMat, -sd * 0.03, 0.045, 0.012);
+              thumb.rotation.z = sd * 0.8;
+              add(glove, new THREE.BoxGeometry(0.046, 0.064, 0.004), creamMat, 0, 0.036, -0.0);
+            }
+          },
+        },
+        "sepia-photo-walnut-frame": {
+          kind: "sepia-photo-walnut-frame", width: 0.17,
+          build: (g, top) => {
+            const frame = new THREE.Group();
+            frame.position.set(0, top, Z_MID - 0.01);
+            frame.rotation.x = -0.1;
+            g.add(frame);
+            add(frame, new THREE.BoxGeometry(0.15, 0.115, 0.012), walnutDarkMat, 0, 0.062, 0);
+            add(frame, new THREE.BoxGeometry(0.124, 0.09, 0.003), sepiaMat, 0, 0.062, 0.0075);
+            add(frame, new THREE.BoxGeometry(0.112, 0.078, 0.002), creamMat, 0, 0.062, 0.0095);
+            add(frame, new THREE.SphereGeometry(0.014, 10, 8), sepiaDarkMat, -0.02, 0.07, 0.011).scale.set(1, 1.3, 0.2);
+            add(frame, new THREE.BoxGeometry(0.03, 0.03, 0.002), sepiaDarkMat, -0.02, 0.045, 0.011);
+            add(frame, new THREE.BoxGeometry(0.034, 0.026, 0.002), sepiaDarkMat, 0.025, 0.05, 0.011);
+            const strut = add(g, new THREE.BoxGeometry(0.03, 0.09, 0.006), walnutDarkMat, 0, top + 0.045, Z_MID - 0.045);
+            strut.rotation.x = 0.35;
+          },
+        },
+        "brass-desk-globe": {
+          kind: "brass-desk-globe", width: 0.16,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.05, 0.058, 0.014, 24), walnutDarkMat, 0, top + 0.007, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.012, 0.02, 0.03, 14), walnutMat, 0, top + 0.029, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.006, 0.006, 0.02, 10), brassAccentMat, 0, top + 0.052, Z_MID);
+            const meridian = add(g, new THREE.TorusGeometry(0.064, 0.0035, 8, 36, Math.PI * 1.15), brassAccentMat, 0, top + 0.118, Z_MID);
+            meridian.rotation.z = -Math.PI * 0.075;
+            const globe = add(g, new THREE.SphereGeometry(0.055, 24, 18), sageGlazeMat, 0, top + 0.118, Z_MID);
+            globe.rotation.z = 0.4;
+            for (const yy of [-0.02, 0.018]) {
+              const rr = Math.sqrt(0.055 * 0.055 - yy * yy) + 0.0008;
+              add(g, new THREE.TorusGeometry(rr, 0.0012, 6, 32), brassAccentMat, 0, top + 0.118 + yy, Z_MID).rotation.x = Math.PI / 2;
+            }
+            add(g, new THREE.SphereGeometry(0.005, 8, 6), brassAccentMat, 0.022, top + 0.176, Z_MID);
+          },
+        },
+        "brass-stopwatch-velvet-riser": {
+          kind: "brass-stopwatch-velvet-riser", width: 0.13,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.11, 0.022, 0.09), velvetMat, 0, top + 0.011, Z_MID);
+            add(g, new THREE.BoxGeometry(0.118, 0.005, 0.098), walnutDarkMat, 0, top + 0.0025, Z_MID);
+            const watch = new THREE.Group();
+            watch.position.set(0, top + 0.022, Z_MID + 0.005);
+            watch.rotation.x = -0.22;
+            g.add(watch);
+            const body = add(watch, new THREE.CylinderGeometry(0.036, 0.036, 0.012, 28), brassAccentMat, 0, 0.038, 0);
+            body.rotation.x = Math.PI / 2;
+            const face = add(watch, new THREE.CylinderGeometry(0.029, 0.029, 0.002, 28), creamMat, 0, 0.038, 0.007);
+            face.rotation.x = Math.PI / 2;
+            const hand = add(watch, new THREE.BoxGeometry(0.002, 0.022, 0.001), darkStoneMat, 0.004, 0.045, 0.0085);
+            hand.rotation.z = -0.5;
+            add(watch, new THREE.CylinderGeometry(0.005, 0.006, 0.012, 10), brassAccentMat, 0, 0.08, 0);
+            add(watch, new THREE.TorusGeometry(0.008, 0.002, 6, 16), brassAccentMat, 0, 0.091, 0);
+          },
+        },
+        "brass-whistle-stone-plinth": {
+          kind: "brass-whistle-stone-plinth", width: 0.14,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.12, 0.026, 0.08), darkStoneMat, 0, top + 0.013, Z_MID);
+            const barrel = add(g, new THREE.CylinderGeometry(0.017, 0.017, 0.05, 18), brassAccentMat, 0.012, top + 0.043, Z_MID);
+            barrel.rotation.z = Math.PI / 2;
+            const ball = add(g, new THREE.SphereGeometry(0.021, 16, 12), brassAccentMat, -0.018, top + 0.045, Z_MID);
+            void ball;
+            add(g, new THREE.BoxGeometry(0.034, 0.012, 0.02), brassAccentMat, 0.045, top + 0.046, Z_MID);
+            add(g, new THREE.TorusGeometry(0.009, 0.002, 6, 16), brassAccentMat, -0.043, top + 0.045, Z_MID).rotation.y = Math.PI / 2;
+          },
+        },
+        "atlas-reading-easel": {
+          kind: "atlas-reading-easel", width: 0.22,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.21, 0.012, 0.13), walnutDarkMat, 0, top + 0.006, Z_MID + 0.01);
+            const back = add(g, new THREE.BoxGeometry(0.2, 0.15, 0.01), walnutMat, 0, top + 0.08, Z_MID - 0.035);
+            back.rotation.x = -0.3;
+            for (const sd of [-1, 1]) {
+              const pg = add(g, new THREE.BoxGeometry(0.09, 0.008, 0.12), creamMat, sd * 0.047, top + 0.075, Z_MID - 0.012);
+              pg.rotation.x = -0.3;
+              pg.rotation.z = -sd * 0.04;
+              const mapPatch = add(g, new THREE.BoxGeometry(0.06, 0.002, 0.07), sd < 0 ? sageGlazeMat : sepiaMat, sd * 0.047, top + 0.081, Z_MID - 0.01);
+              mapPatch.rotation.x = -0.3;
+            }
+            add(g, new THREE.BoxGeometry(0.2, 0.012, 0.014), brassAccentMat, 0, top + 0.02, Z_MID + 0.058);
+          },
+        },
+        "linen-folio-stack-magnifier": {
+          kind: "linen-folio-stack-magnifier", width: 0.23,
+          build: (g, top) => {
+            for (let j = 0; j < 3; j++) {
+              const f = add(g, new THREE.BoxGeometry(0.21 - j * 0.008, 0.018, 0.15 - j * 0.006), linenMats[j], (j - 1) * 0.004, top + 0.009 + j * 0.018, Z_MID);
+              f.rotation.y = (j - 1) * 0.06;
+              add(g, new THREE.BoxGeometry(0.004, 0.018, 0.15 - j * 0.006), creamMat, (j - 1) * 0.004 + 0.1 - j * 0.004, top + 0.009 + j * 0.018, Z_MID);
+            }
+            const lensY = top + 0.054 + 0.03;
+            const lens = add(g, new THREE.TorusGeometry(0.03, 0.0035, 8, 28), brassAccentMat, -0.02, lensY, Z_MID + 0.005);
+            lens.rotation.x = Math.PI / 2;
+            const glass = add(g, new THREE.CylinderGeometry(0.028, 0.028, 0.002, 24), glassClearMat, -0.02, lensY, Z_MID + 0.005);
+            void glass;
+            const handle = add(g, new THREE.CylinderGeometry(0.005, 0.006, 0.07, 10), walnutDarkMat, 0.035, lensY, Z_MID + 0.005);
+            handle.rotation.z = Math.PI / 2;
+          },
+        },
+        "travertine-amphora": {
+          kind: "travertine-amphora", width: 0.14,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.034, 0.028, 0.012, 20), travertineMat, 0, top + 0.006, Z_MID);
+            const body = add(g, new THREE.SphereGeometry(0.05, 22, 16), travertineMat, 0, top + 0.085, Z_MID);
+            body.scale.set(1, 1.45, 1);
+            add(g, new THREE.CylinderGeometry(0.018, 0.03, 0.06, 18), travertineMat, 0, top + 0.175, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.027, 0.02, 0.012, 18), travertineMat, 0, top + 0.21, Z_MID);
+            for (const sd of [-1, 1]) {
+              const hnd = add(g, new THREE.TorusGeometry(0.022, 0.0045, 8, 18, Math.PI), travertineMat, sd * 0.036, top + 0.16, Z_MID);
+              hnd.rotation.z = sd < 0 ? 0 : Math.PI;
+              hnd.rotation.y = Math.PI / 2;
+            }
+          },
+        },
+        "brass-banker-lantern": {
+          kind: "brass-banker-lantern", width: 0.19,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.17, 0.014, 0.1), brassAccentMat, 0, top + 0.007, Z_MID);
+            for (const sd of [-1, 1]) add(g, new THREE.CylinderGeometry(0.006, 0.008, 0.12, 12), brassAccentMat, sd * 0.07, top + 0.074, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.004, 0.004, 0.15, 8), brassAccentMat, 0, top + 0.1, Z_MID).rotation.z = Math.PI / 2;
+            const shade = add(g, new THREE.CylinderGeometry(0.034, 0.04, 0.15, 24, 1, false, 0, Math.PI), jerseyMat, 0, top + 0.125, Z_MID);
+            shade.rotation.z = Math.PI / 2;
+            shade.rotation.y = Math.PI / 2;
+            const under = add(g, new THREE.CylinderGeometry(0.032, 0.038, 0.146, 24, 1, false, 0, Math.PI), glowMat, 0, top + 0.124, Z_MID);
+            under.rotation.z = Math.PI / 2;
+            under.rotation.y = Math.PI / 2;
+            for (const sd of [-1, 1]) add(g, new THREE.SphereGeometry(0.008, 10, 8), brassAccentMat, sd * 0.07, top + 0.138, Z_MID);
+          },
+        },
+        "bronze-glove-hand-bust": {
+          kind: "bronze-glove-hand-bust", width: 0.14,
+          build: (g, top) => {
+            add(g, new THREE.BoxGeometry(0.11, 0.04, 0.09), darkStoneMat, 0, top + 0.02, Z_MID);
+            add(g, new THREE.BoxGeometry(0.116, 0.004, 0.096), brassAccentMat, 0, top + 0.042, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.026, 0.032, 0.035, 16), bronzeMat, 0, top + 0.061, Z_MID);
+            const palm = add(g, new THREE.SphereGeometry(0.04, 18, 14), bronzeMat, 0, top + 0.115, Z_MID);
+            palm.scale.set(1, 1.15, 0.55);
+            for (let f = 0; f < 4; f++) {
+              const fg = add(g, new THREE.CapsuleGeometry(0.008, 0.034 - Math.abs(f - 1.5) * 0.006, 3, 8), bronzeMat, -0.024 + f * 0.016, top + 0.172, Z_MID);
+              fg.rotation.x = -0.15;
+            }
+            const thumb = add(g, new THREE.CapsuleGeometry(0.009, 0.026, 3, 8), bronzeMat, 0.046, top + 0.12, Z_MID + 0.004);
+            thumb.rotation.z = -0.7;
+          },
+        },
+        "brass-hourglass": {
+          kind: "brass-hourglass", width: 0.12,
+          build: (g, top) => {
+            add(g, new THREE.CylinderGeometry(0.042, 0.046, 0.01, 24), brassAccentMat, 0, top + 0.005, Z_MID);
+            add(g, new THREE.CylinderGeometry(0.042, 0.046, 0.01, 24), brassAccentMat, 0, top + 0.165, Z_MID);
+            add(g, new THREE.ConeGeometry(0.034, 0.07, 22), glassClearMat, 0, top + 0.045, Z_MID).rotation.x = Math.PI;
+            add(g, new THREE.ConeGeometry(0.034, 0.07, 22), glassClearMat, 0, top + 0.125, Z_MID);
+            add(g, new THREE.ConeGeometry(0.026, 0.03, 20), sandMat, 0, top + 0.026, Z_MID);
+            add(g, new THREE.ConeGeometry(0.02, 0.04, 20), sandMat, 0, top + 0.14, Z_MID).rotation.x = Math.PI;
+            for (let i = 0; i < 3; i++) {
+              const a = (i / 3) * Math.PI * 2 + 0.4;
+              add(g, new THREE.CylinderGeometry(0.003, 0.003, 0.15, 8), brassAccentMat, Math.cos(a) * 0.04, top + 0.085, Z_MID + Math.sin(a) * 0.04);
+            }
+          },
+        },
+      };
+      // Curated, staggered spots (column, row; row 5 = top) and the unique design for each.
+      const FILLER_SPOTS: { ci: number; row: number; kind: string }[] = [
+        { ci: 0, row: 5, kind: "brass-desk-globe" },
+        { ci: 0, row: 3, kind: "terracotta-rosette-succulent" },
+        { ci: 0, row: 1, kind: "sepia-photo-walnut-frame" },
+        { ci: 2, row: 5, kind: "sage-vase-eucalyptus" },
+        { ci: 2, row: 3, kind: "folded-goalkeeper-jersey" },
+        { ci: 2, row: 0, kind: "brass-hourglass" },
+        { ci: 4, row: 3, kind: "brass-whistle-stone-plinth" },
+        { ci: 4, row: 1, kind: "brass-stopwatch-velvet-riser" },
+        { ci: 5, row: 4, kind: "leather-football-ring-stand" },
+        { ci: 5, row: 2, kind: "atlas-reading-easel" },
+        { ci: 5, row: 0, kind: "vintage-gloves-brass-block" },
+        { ci: 7, row: 5, kind: "travertine-amphora" },
+        { ci: 7, row: 4, kind: "linen-folio-stack-magnifier" },
+        { ci: 7, row: 2, kind: "brass-banker-lantern" },
+        { ci: 7, row: 1, kind: "bronze-glove-hand-bust" },
+        { ci: 7, row: 0, kind: "brass-bowl-trailing-ivy" },
+      ];
 
       let accentCount = 0;
       const accentKinds: string[] = [];
+      const bayGaps: Record<string, number> = {};
+      const FILL_GAP = 0.018;
       for (const p of plans) {
         const c = cols[p.ci];
         const row = p.row;
         const list = p.items;
-        const placeRun = (run: FlowItem[], x: number) => {
-          const leads = leadsOf(run);
-          let cur = x;
-          run.forEach((it, j) => {
-            const s = it.slot;
-            const w = meshW(s);
-            const lead = j === 0 ? 0 : leads[j];
-            const l = cur + lead;
-            s.bw = w + 0.004;
-            s.x = l + w / 2;
-            s.row = row;
-            s.y = shelfTopOf(row) + s.bh / 2;
-            s.bay = Math.min(bays - 1, Math.max(0, Math.floor((s.x + totalW / 2) / bayW)));
-            cur = l + w;
-          });
-          return cur;
-        };
-        let x = c.a + COL_PAD;
-        if (!p.accent) {
-          placeRun(list, x);
-          continue;
+        let cur = c.a + EDGE_PAD;
+        for (const it of list) {
+          const sl = it.slot;
+          const w = meshWOf(sl);
+          sl.bw = w + 0.004;
+          sl.x = cur + w / 2;
+          sl.row = row;
+          sl.y = shelfTopOf(row) + sl.bh / 2;
+          sl.bay = Math.min(bays - 1, Math.max(0, Math.floor((sl.x + totalW / 2) / bayW)));
+          cur += w + BOOK_GAP;
         }
-        const left = list.slice(0, p.split);
-        const right = list.slice(p.split);
-        x = placeRun(left, x);
-        if (p.bookend && left.length) {
-          addBookend(x + BE_GAP, row, left[left.length - 1].slot.bh);
-          x += BE_GAP + bookendW;
-        }
-        x += p.bookend ? ACC_GAP : ACC_GAP * 0.75;
-        const maxH = (row < shelfYs.length - 1 ? shelfYs[row + 1] - shelfYs[row] : totalH - shelfYs[row]) - 0.06;
+        const runRight = list.length ? cur - BOOK_GAP : c.a;
+        const gap = c.b - EDGE_PAD - runRight;
+        bayGaps[`${p.ci}:${row}`] = gap;
+        const spot = FILLER_SPOTS.find((f) => f.ci === p.ci && f.row === row);
+        if (!spot) continue;
+        const filler = fillers[spot.kind];
+        if (!filler || gap < filler.width + FILL_GAP + 0.008) continue;
         const g = new THREE.Group();
-        g.name = `library-accent-${p.accent.name}`;
-        g.position.x = x + foot(p.accent) / 2;
-        p.accent.build(g, shelfTopOf(row), maxH);
+        g.name = `library-gapfill-${filler.kind}`;
+        g.userData.gapFillKind = filler.kind;
+        // Centre the piece in the open gap, keeping clear of the books and the right-hand separator.
+        const gx0 = runRight + FILL_GAP;
+        const gx1 = c.b - EDGE_PAD - 0.006;
+        g.position.x = (gx0 + gx1) / 2;
+        filler.build(g, shelfTopOf(row));
         accentRoot.add(g);
-        accentKinds.push(p.accent.name);
+        accentKinds.push(filler.kind);
         accentCount++;
-        x += foot(p.accent);
-        if (right.length) {
-          x += ACC_GAP;
-          placeRun(right, x);
-        }
       }
       accentRoot.userData.accentCount = accentCount;
       accentRoot.userData.accentKinds = accentKinds;
+      accentRoot.userData.bayGaps = bayGaps;
+      accentRoot.userData.bayBookCounts = Object.fromEntries(plans.map((p) => [`${p.ci}:${p.row}`, p.items.length]));
     }
 
     }
@@ -1992,24 +2240,43 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         return tex;
       };
 
-      // One uniform-width plate per quarter bay on every shelf, centred on that bay.
-      const plateW = Math.min(quarterW - 0.12, 0.92);
+      // GKH-170: the collection now flows continuously across the whole wall, so the fixed quarter plates would
+      // contradict the books above them. Instead each shelf carries one plate per topic that has books on it,
+      // centred under that topic's run of books on that shelf (a topic squeezed into a sliver under ~0.2 m is
+      // left unlabelled on that shelf rather than given an unreadable plate).
+      const topicRunsOf = (si: number) => {
+        const rowBooks = bookSlots.filter((b) => b.row === si).sort((a, b) => a.localX - b.localX);
+        const runs: { t: number; a: number; b: number }[] = [];
+        for (const b of rowBooks) {
+          const t = topicOf(b.volume);
+          const L = b.localX - b.width / 2;
+          const R = b.localX + b.width / 2;
+          const last = runs[runs.length - 1];
+          if (last && last.t === t) last.b = R;
+          else runs.push({ t, a: L, b: R });
+        }
+        return runs;
+      };
       for (let si = 0; si < shelfYs.length; si++) {
         // Bottom shelf: keep the plate on the visible board face above the projecting plinth; other shelves:
         // plate centred on the board edge, slightly taller than the 3.2 cm board, projecting forward of the books.
         const plateH = si === 0 ? 0.03 : 0.05;
         const plateY = shelfYs[si];
-        for (let k = 0; k < 4; k++) {
-          const cx = quarterCentre(k);
+        for (const run of topicRunsOf(si)) {
+          const span = run.b - run.a;
+          if (span < 0.2) continue;
+          const plateW = Math.min(0.62, Math.max(0.3, span - 0.04));
+          const cx = (run.a + run.b) / 2;
           const back = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(plateW + 0.012, si === 0 ? plateH + 0.004 : plateH + 0.012, 0.008)),
             brassMat,
           );
+          back.name = `library-shelf-label-${topicTitle[run.t]}`;
           back.position.set(cx, plateY, boardFrontZ + 0.004);
           shelfGroup.add(back);
           const face = new THREE.Mesh(
             trackGeo(new THREE.PlaneGeometry(plateW, plateH)),
-            trackMat(new THREE.MeshBasicMaterial({ map: makeShelfLabelTexture(topicTitle[k], plateW / plateH) })),
+            trackMat(new THREE.MeshBasicMaterial({ map: makeShelfLabelTexture(topicTitle[run.t], plateW / plateH) })),
           );
           face.position.set(cx, plateY, boardFrontZ + 0.0085);
           shelfGroup.add(face);
