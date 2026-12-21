@@ -1637,15 +1637,15 @@ function matchBallTexture(base: string, panel: string, accent: string, label: st
   });
 }
 
-function placardTexture(title: string, sub: string): THREE.CanvasTexture {
+function placardTexture(title: string, sub?: string): THREE.CanvasTexture {
+  const lines: LabelLine[] = [{ text: title, size: 50, spacing: 2 }];
+  // No subtitle: the title alone is centred vertically on the card by textTexture.
+  if (sub !== undefined) lines.push({ text: sub, size: 30, color: "#7a5a32", font: SERIF });
   return textTexture(
     384,
     128,
     "#f3ead8",
-    [
-      { text: title, size: 50, spacing: 2 },
-      { text: sub, size: 30, color: "#7a5a32", font: SERIF },
-    ],
+    lines,
     "#b8914a",
   );
 }
@@ -3412,7 +3412,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const card = new THREE.Mesh(
       new THREE.PlaneGeometry(cardW, cardHH * 2),
       new THREE.MeshStandardMaterial({
-        map: track(placardTexture("1970 RETRO GOALKEEPER GLOVES", "BARE HANDS ONLY \u00b7 $0.00")),
+        map: track(placardTexture("1970 RETRO GOALKEEPER GLOVES")),
         roughness: 0.85,
         side: THREE.DoubleSide,
       }),
@@ -3423,7 +3423,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     group.add(card);
     itemHit(
       "1970 Retro Goalkeeper Gloves",
-      "Bare Hands \u00b7 $0.00 (Not Included). In 1970, goalkeepers almost universally played bare-handed, occasionally pulling on thin cotton or wool gloves in pouring rain. Padded latex goalkeeper gloves only began appearing in the mid-to-late 1970s and didn't become standard equipment until the 1980s \u2014 so a truly authentic 1970 goalkeeper glove display is an empty one.",
+      "In 1970, goalkeepers almost universally played bare-handed, occasionally pulling on thin cotton or wool gloves in pouring rain. Padded latex goalkeeper gloves only began appearing in the mid-to-late 1970s and didn't become standard equipment until the 1980s \u2014 so a truly authentic 1970 goalkeeper glove display is an empty one.",
       m - matW / 2 - 0.03, m + matW / 2 + 0.03, shelfTop - 0.01, shelfTop + 0.18, 0.02, 0.02 + SH_D + 0.1,
     );
   }
