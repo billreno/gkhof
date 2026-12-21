@@ -620,7 +620,10 @@ function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
     const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
     if (kind === "crest") {
       // Pocket spot: wearer's left chest = viewer's right.
-      cx = W * 0.5 + W * 0.27; // wearer's left chest = viewer's right side of the hanging shirt
+      // Wearer's left chest = viewer's right. Kept inboard so the shield AND its wider
+      // EVERYBODY SOCCER banner (half-width 1.32*sw) sit well clear of the side seam / armpit
+      // (torso edge at u ~ 0.81); at +0.27 the banner ran past the seam and was clipped.
+      cx = W * 0.5 + W * 0.14;
       const cy = H * 0.33;
       const sw = W * 0.088;
       const shield = (k: number) => {
