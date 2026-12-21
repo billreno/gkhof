@@ -19,6 +19,14 @@ export interface RotundaCaseDeps {
   camera: THREE.Camera;
 }
 
+/** Placement of the case, returned for the glass-case focus view (glassCaseFocus.ts). */
+export interface RotundaCasePlacement {
+  center: THREE.Vector3;
+  yaw: number;
+  halfW: number;
+  halfD: number;
+}
+
 export const ROTUNDA_CASE = { width: 2.1, depth: 1.1 };
 
 const WALNUT = 0x4b3122;
@@ -294,7 +302,7 @@ export const showRotundaCaseToast = showRotundaCaseModal;
 
 // ------------------------------------------------------------------ build
 
-export function placeRotundaCase(d: RotundaCaseDeps): void {
+export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
   const { scene, center: C } = d;
   const root = new THREE.Group();
   root.name = "rotundaCase";
@@ -768,5 +776,16 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
   // visitorKeepOut: the walking museum visitors (visitors.ts) steer around this footprint too.
   d.obstacles.push({ x: C.x, z: C.z, hx: W / 2 + 0.08, hz: D / 2 + 0.08, yaw, visitorKeepOut: true });
 
-  // Display-only: the case is not clickable and opens no info pop-up.
+  // Clickable hit volume around the vitrine and table: clicking it enters the glass-case
+  // focus view (tilts the visitor's view down into the case). It opens no info pop-up.
+  const hit = new THREE.Mesh(
+    new THREE.BoxGeometry(W + 0.04, TOP + GH + 0.04, D + 0.04),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hit.position.set(0, (TOP + GH + 0.04) / 2, 0);
+  hit.userData.exhibit = "glassCase";
+  root.add(hit);
+  d.pickables.push(hit);
+
+  return { center: new THREE.Vector3(C.x, 0, C.z), yaw, halfW: W / 2, halfD: D / 2 };
 }

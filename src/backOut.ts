@@ -120,6 +120,9 @@ function openLayers(): Layer[] {
   // Research Library bookcase browser.
   for (const hud of visibleAll(".bk-hud.is-on")) add(hud, () => clickIn(hud, "[data-bk-exit]"), 0, { escapeHandledBySelf: true });
 
+  // Rotunda glass-case focus view (small top-right x button; closing returns the view to level).
+  for (const el of visibleAll(".gc-focus.is-on")) add(el, () => clickIn(el, "[data-gc-close]"), 0, { closeOnEscape: true });
+
   // Inductees list panel.
   for (const el of visibleAll(".keeper-list")) add(el, () => clickIn(el, ".list-head .text-btn"), 0, { closeOnEscape: true });
 

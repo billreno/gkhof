@@ -39,6 +39,7 @@ import { isGkhofBookOpen, openGkhofBook } from "./gkhofBook";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
+import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCaseFocus";
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
@@ -52,10 +53,11 @@ import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./host
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 let activeBookcaseBrowser: BookcaseBrowserController | null = null;
+let activeGlassCaseFocus: GlassCaseFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || (activeGlassCaseFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -259,7 +261,7 @@ async function boot(
   const spots: PortraitSpot[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
-  placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
+  const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
   placeDoors(scene, trackGeo, trackMat, garbage);
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
@@ -611,6 +613,28 @@ async function boot(
       else goToPath((SHOP_S0 + SHOP_S1) / 2 + 0.6, "left");
     },
   });
+
+  const glassCaseFocus = createGlassCaseFocus({
+    camera,
+    container: hall,
+    caseInfo: rotundaCaseInfo,
+    eye: EYE,
+    getPose: () => {
+      euler.setFromQuaternion(camera.quaternion, "YXZ");
+      return { pos: camera.position.clone(), yaw: euler.y, pitch: euler.x };
+    },
+    applyPose: (pos, yaw, pitch) => {
+      camera.position.copy(pos);
+      mobileYaw = yaw;
+      mobilePitch = pitch;
+      applyLook(yaw, pitch);
+    },
+    exitPointerLock: () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
+    blocked: (x, z) => !canWalk(x, z),
+  });
+  activeGlassCaseFocus = glassCaseFocus;
 
   const keys = new Set<string>();
   const held: Record<Hold, boolean> = { f: false, b: false, l: false, r: false, tl: false, tr: false };
@@ -971,6 +995,11 @@ async function boot(
       bookcaseBrowser.enter();
       return;
     }
+    if (hit.object.userData.exhibit === "glassCase") {
+      enter.classList.add("is-hidden");
+      glassCaseFocus.enter();
+      return;
+    }
     if (hit.object.userData.exhibit === "intlSoccer") {
       openIntlSoccer();
       return;
@@ -1296,6 +1325,7 @@ async function boot(
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       return fwd.x * -bc.normalWorld.x + fwd.z * -bc.normalWorld.z > 0.42;
     })()) spec = { key: "shelves", text: "Browse Research Library", run: () => { enter.classList.add("is-hidden"); bookcaseBrowser.enter(); } };
+    else if (!blocked && Math.hypot(rotundaCaseInfo.center.x - camera.position.x, rotundaCaseInfo.center.z - camera.position.z) < 3.3 && facing(camera, rotundaCaseInfo.center) && seen(rotundaCaseInfo.center, 1.1)) spec = { key: "glassCase", text: "Look into the Glass Case", run: () => { enter.classList.add("is-hidden"); glassCaseFocus.enter(); } };
     else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open Match Archives", run: () => openIntlSoccer() };
     else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study Chalkboards", run: () => openChalkboardInspect(0) };
     else if (!blocked && Math.hypot(foundationsSpot.x - camera.position.x, foundationsSpot.z - camera.position.z) < 4.2 && facing(camera, foundationsSpot) && seen(foundationsSpot, 1.74)) spec = { key: "foundations", text: "Read Dick, Kerr Ladies", run: () => openFoundations() };
@@ -1320,7 +1350,8 @@ async function boot(
     outsideUpdate(now / 1000);
     gkOutdoor.update(now / 1000, camera.position);
     const liveMatch = isGkWarsLiveMatch();
-    const browsingBooks = bookcaseBrowser.isActive();
+    const browsingBooks = bookcaseBrowser.isActive() || glassCaseFocus.isActive();
+    glassCaseFocus.update(dt);
     keysEl.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
     pad.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
     bookcaseBrowser.update(dt, now / 1000);
@@ -1355,6 +1386,8 @@ async function boot(
       cove: layout.branches[0],
       library,
       bookcaseBrowser,
+      glassCaseFocus,
+      rotundaCase: rotundaCaseInfo,
       openStars,
       lectern,
       guestBook,
@@ -1368,6 +1401,8 @@ async function boot(
     ac.abort();
     bookcaseBrowser.destroy();
     if (activeBookcaseBrowser === bookcaseBrowser) activeBookcaseBrowser = null;
+    glassCaseFocus.destroy();
+    if (activeGlassCaseFocus === glassCaseFocus) activeGlassCaseFocus = null;
     controls.dispose();
     garbage.geos.forEach((geo) => geo.dispose());
     garbage.mats.forEach((mat) => mat.dispose());
