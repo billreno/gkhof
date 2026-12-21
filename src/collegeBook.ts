@@ -1398,14 +1398,59 @@ function showMessage(html: string): void {
   el("[data-spread]").innerHTML = '<div class="cb-msg" style="margin:auto">' + html + "</div>";
 }
 
+export interface OpenCollegeBookOptions {
+  school?: string;
+  archiveSection?: string;
+  focusSearch?: boolean;
+  searchQuery?: string;
+  onClose?: () => void;
+}
+
+let activeOnClose: (() => void) | null = null;
+
+function applyOpenOptions(opts?: OpenCollegeBookOptions): void {
+  if (!opts || !data) return;
+  if (opts.school) {
+    goToSchool(opts.school);
+  } else if (opts.archiveSection) {
+    goToAnchor("sec:" + opts.archiveSection, false);
+  } else if (opts.focusSearch || opts.searchQuery) {
+    goToAnchor("schools:start", false);
+  }
+  if (opts.focusSearch || opts.searchQuery) {
+    requestAnimationFrame(() => {
+      if (!open || !root) return;
+      const input = root.querySelector<HTMLInputElement>("[data-search]");
+      if (!input) return;
+      if (opts.searchQuery) {
+        input.value = opts.searchQuery;
+        showResults(opts.searchQuery);
+      }
+      if (opts.focusSearch) {
+        input.focus();
+        input.select();
+      }
+    });
+  }
+}
+
+export function loadCollegeBookData(): Promise<BookData> {
+  return loadData();
+}
+
 export function isCollegeBookOpen(): boolean {
   return open;
 }
 
-export function openCollegeBook(): void {
+export function openCollegeBook(opts?: OpenCollegeBookOptions): void {
   ensureRoot();
-  if (open) return;
+  if (open) {
+    if (opts?.onClose !== undefined) activeOnClose = opts.onClose ?? null;
+    if (data) applyOpenOptions(opts);
+    return;
+  }
   open = true;
+  activeOnClose = opts?.onClose ?? null;
   lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (document.pointerLockElement) document.exitPointerLock();
   remount();
@@ -1415,6 +1460,7 @@ export function openCollegeBook(): void {
   el<HTMLButtonElement>("[data-close]").focus();
   if (data) {
     relayout(false);
+    applyOpenOptions(opts);
     return;
   }
   computeSize();
@@ -1424,8 +1470,15 @@ export function openCollegeBook(): void {
       data = d;
       if (!open) return;
       relayout(false);
+      applyOpenOptions(opts);
       document.fonts?.ready.then(() => {
-        if (open && data) relayout(true);
+        if (open && data) {
+          const searchFocused = document.activeElement instanceof HTMLInputElement && document.activeElement.matches("[data-search]");
+          relayout(true);
+          if (searchFocused) {
+            root?.querySelector<HTMLInputElement>("[data-search]")?.focus();
+          }
+        }
       });
     })
     .catch(() => {
@@ -1441,5 +1494,8 @@ export function closeCollegeBook(): void {
   document.body.classList.remove("overlay-open");
   closePhotoLightbox();
   hideResults();
-  lastFocus?.focus();
+  const cb = activeOnClose;
+  activeOnClose = null;
+  if (cb) cb();
+  else lastFocus?.focus();
 }

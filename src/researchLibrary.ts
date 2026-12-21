@@ -9,6 +9,7 @@ import { drawStarClip } from "./starClips";
 import { mountLibraryChalkboards } from "./libraryChalkboards";
 import { mountPre1991Poster3D } from "./pre1991Tournaments";
 import { mountMilestonePosters3D } from "./milestonePosters";
+import { buildBookcaseCatalog, type BookVolume } from "./bookcaseCatalog";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -39,6 +40,32 @@ const EXT_WALL = 0xdccfb8; // exterior sandstone stucco
 const EXT_DECK = 0xcfc3ae;
 const EXT_COPING = 0x3a332e;
 
+export interface BookSlot {
+  index: number;
+  bay: number;
+  row: number;
+  localX: number;
+  localY: number;
+  baseZ: number;
+  width: number;
+  height: number;
+  depth: number;
+  mesh: THREE.Mesh;
+  volume: BookVolume;
+  worldPos: THREE.Vector3;
+}
+
+export interface BookcaseInfo {
+  slots: BookSlot[];
+  shelfGroup: THREE.Group;
+  centerWorld: THREE.Vector3;
+  normalWorld: THREE.Vector3;
+  rightWorld: THREE.Vector3;
+  totalW: number;
+  totalH: number;
+  shelfYs: number[];
+}
+
 export interface ResearchLibraryResult {
   walkable: (x: number, z: number) => boolean;
   spots: {
@@ -63,6 +90,8 @@ export interface ResearchLibraryResult {
   dallasStingSpot: Pt;
   /** High-res chalkboard canvases (for the inspection overlay). */
   chalkboardCanvases: HTMLCanvasElement[];
+  /** Interactive bookcase slots, transforms, and metadata for the shelf browser. */
+  bookcase: BookcaseInfo;
   /** Ticks live animated Today's Stars clips on the workstation monitors when nearby. */
   update: (tSec: number, camX: number, camZ: number) => void;
 }
@@ -721,6 +750,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   const shelfV0 = 0.24; // clean clearance behind the open right sliding glass door leaf & rail
   const shelfV1 = depth - 0.16; // clean architectural corner clearance before the back glass curtain wall post
   const SHELVES_V = (shelfV0 + shelfV1) / 2;
+  let bookcaseInfo!: BookcaseInfo;
   {
     const shelfGroup = new THREE.Group();
     const totalW = Math.max(5.4, shelfV1 - shelfV0);
@@ -751,10 +781,21 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       shelfGroup.add(div);
     }
 
-    // Horizontal shelves + rows of clothbound archival yearbooks
+    // Horizontal shelves + rows of clothbound archival yearbooks with readable embossed spines
     const shelfYs = [0.16, 0.56, 0.96, 1.42, 1.84, 2.26];
-    const bookColors = [0x8b3a2b, 0x3b5240, 0x2a3b52, 0xd9cbb4, 0x6b4b32, 0xb8853e, 0x52463d, 0x7c4a38, 0x465a63, 0xc8b496];
-    const bookMats = bookColors.map((hex) => trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.04 })));
+    const bookPalette: ReadonlyArray<{ hex: number; css: string; ink: string; accent: string; light: boolean }> = [
+      { hex: 0x7c3024, css: "#7c3024", ink: "#f5e6c4", accent: "#cfa866", light: false }, // oxblood burgundy
+      { hex: 0x2f4938, css: "#2f4938", ink: "#f4e6c6", accent: "#c8a35f", light: false }, // heritage forest
+      { hex: 0x24354c, css: "#24354c", ink: "#f3e5c7", accent: "#c9a461", light: false }, // archival navy
+      { hex: 0xdfd1ba, css: "#dfd1ba", ink: "#281c14", accent: "#8c6b39", light: true  }, // warm parchment
+      { hex: 0x5e3f28, css: "#5e3f28", ink: "#f5e7c8", accent: "#cfa968", light: false }, // chestnut leather
+      { hex: 0x9e6f30, css: "#9e6f30", ink: "#fff6e2", accent: "#f0d7a2", light: false }, // antique ochre
+      { hex: 0x423831, css: "#423831", ink: "#f0e2c3", accent: "#c6a15e", light: false }, // espresso cloth
+      { hex: 0x6c3b2c, css: "#6c3b2c", ink: "#f6e7c9", accent: "#d1ab6a", light: false }, // mahogany
+      { hex: 0x354b54, css: "#354b54", ink: "#f3e5c7", accent: "#c9a461", light: false }, // slate teal
+      { hex: 0xcbb899, css: "#cbb899", ink: "#241911", accent: "#7c5c30", light: true  }, // natural linen
+    ];
+    const bookMats = bookPalette.map((p) => trackMat(new THREE.MeshStandardMaterial({ color: p.hex, roughness: 0.72, metalness: 0.04 })));
     const pageMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf4ecdc }));
 
     let seed = 42;
@@ -769,7 +810,21 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       shelfGroup.add(board);
     }
 
-    // Populate shelves with clothbound yearbooks (leaving center niche bay=1, y=0.96 for open showcase yearbook!)
+    // First pass: generate book slot geometry across all 29 bay-shelves (leaving center niche bay=2, row=2 for open showcase)
+    type RawSlot = {
+      bay: number;
+      row: number;
+      x: number;
+      y: number;
+      z: number;
+      bw: number;
+      bh: number;
+      bd: number;
+      colorIdx: number;
+      hasBand: boolean;
+    };
+    const rawSlots: RawSlot[] = [];
+
     for (let b = 0; b < bays; b++) {
       const bx0 = -totalW / 2 + b * bayW + 0.05;
       const bx1 = bx0 + bayW - 0.1;
@@ -783,7 +838,6 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           cradle.rotation.x = 0.28;
           shelfGroup.add(cradle);
 
-          // Left & right open pages
           for (const side of [-1, 1]) {
             const pg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.026, 0.3)), pageMat);
             pg.position.set((bx0 + bx1) / 2 + side * 0.125, sy + 0.115, 0.025);
@@ -791,7 +845,6 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             pg.rotation.z = -side * 0.06;
             shelfGroup.add(pg);
           }
-          // Burgundy ribbon marker
           const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.018, 0.008, 0.32)), bookMats[0]);
           rib.position.set((bx0 + bx1) / 2, sy + 0.128, 0.04);
           rib.rotation.x = 0.28;
@@ -802,28 +855,195 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         while (cursor < bx1 - 0.05) {
           const bw = 0.032 + rand() * 0.028;
           if (cursor + bw > bx1) break;
-          const bh = Math.min(maxH, 0.22 + rand() * 0.12);
+          const bh = Math.min(maxH, 0.23 + rand() * 0.11);
           const bd = 0.23 + rand() * 0.07;
-          const mat = bookMats[Math.floor(rand() * bookMats.length)];
-          const book = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw - 0.004, bh, bd)), mat);
-          book.position.set(cursor + bw / 2, sy + bh / 2, -shelfD / 2 + 0.04 + bd / 2 + 0.05);
-          shelfGroup.add(book);
-
-          // Subtle gold/cream spine band on every third volume
-          if (rand() > 0.62) {
-            const band = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw - 0.002, 0.016, 0.008)), brassMat);
-            band.position.set(cursor + bw / 2, sy + bh * 0.72, -shelfD / 2 + 0.04 + bd + 0.052);
-            shelfGroup.add(band);
-          }
+          const colorIdx = Math.floor(rand() * bookPalette.length);
+          const hasBand = rand() > 0.55;
+          rawSlots.push({
+            bay: b,
+            row: si,
+            x: cursor + bw / 2,
+            y: sy + bh / 2,
+            z: -shelfD / 2 + 0.04 + bd / 2 + 0.05,
+            bw,
+            bh,
+            bd,
+            colorIdx,
+            hasBand,
+          });
           cursor += bw + (rand() > 0.9 ? 0.04 : 0.002);
         }
       }
     }
 
+    // Order slots by eye-level priority rows (row 3 -> 2 -> 4 -> 1 -> 5 -> 0), left-to-right within each row,
+    // so the 5 Award Archives and A-Z School Yearbooks sit front-and-center at eye level!
+    const rowPriority = [3, 2, 4, 1, 5, 0];
+    const orderedSlots = [...rawSlots].sort((a, b) => {
+      const pa = rowPriority.indexOf(a.row);
+      const pb = rowPriority.indexOf(b.row);
+      if (pa !== pb) return pa - pb;
+      return a.x - b.x;
+    });
+
+    const catalog = buildBookcaseCatalog(orderedSlots.length);
+
+    // Paint packed Spine Texture Atlases (32 cols x 2 rows = 64 spines per 2048x1024 canvas -> ~10 textures total)
+    const ATLAS_COLS = 32;
+    const ATLAS_ROWS = 2;
+    const PER_ATLAS = ATLAS_COLS * ATLAS_ROWS;
+    const CELL_W = 32;
+    const CELL_H = 256;
+    const atlasMats: THREE.MeshStandardMaterial[] = [];
+    const atlasCount = Math.ceil(orderedSlots.length / PER_ATLAS);
+
+    for (let ai = 0; ai < atlasCount; ai++) {
+      const startIdx = ai * PER_ATLAS;
+      const endIdx = Math.min(orderedSlots.length, startIdx + PER_ATLAS);
+      const tex = makeCanvasTexture(
+        ATLAS_COLS * CELL_W,
+        ATLAS_ROWS * CELL_H,
+        (g) => {
+          g.fillStyle = "#3e2718";
+          g.fillRect(0, 0, ATLAS_COLS * CELL_W, ATLAS_ROWS * CELL_H);
+          for (let i = startIdx; i < endIdx; i++) {
+            const localIdx = i - startIdx;
+            const col = localIdx % ATLAS_COLS;
+            const row = Math.floor(localIdx / ATLAS_COLS);
+            const cx = col * CELL_W;
+            const cy = row * CELL_H;
+            const slot = orderedSlots[i];
+            const vol = catalog[i];
+            // Award archives get rich oxblood/navy/forest leather; others use warm museum cloth palette
+            const palIdx = vol.kind === "award" ? (i % 3) : slot.colorIdx;
+            const pal = bookPalette[palIdx];
+
+            // Base spine color
+            g.fillStyle = pal.css;
+            g.fillRect(cx, cy, CELL_W, CELL_H);
+
+            // Rounded spine edge shading (subtle 3D cylinder feel)
+            const grad = g.createLinearGradient(cx, cy, cx + CELL_W, cy);
+            grad.addColorStop(0, "rgba(0,0,0,0.34)");
+            grad.addColorStop(0.16, "rgba(255,255,255,0.08)");
+            grad.addColorStop(0.5, "rgba(255,255,255,0.03)");
+            grad.addColorStop(0.84, "rgba(0,0,0,0.06)");
+            grad.addColorStop(1, "rgba(0,0,0,0.38)");
+            g.fillStyle = grad;
+            g.fillRect(cx, cy, CELL_W, CELL_H);
+
+            // Decorative top & bottom brass/gold rules (double rules on Award/Tournament volumes)
+            g.fillStyle = pal.accent;
+            g.fillRect(cx + 2, cy + 14, CELL_W - 4, vol.kind === "award" ? 4 : 3);
+            g.fillRect(cx + 2, cy + CELL_H - 18, CELL_W - 4, vol.kind === "award" ? 4 : 3);
+            if (slot.hasBand || vol.kind === "award" || vol.kind === "tournament") {
+              g.fillRect(cx + 3, cy + 20, CELL_W - 6, 1.5);
+              g.fillRect(cx + 3, cy + CELL_H - 22, CELL_W - 6, 1.5);
+            }
+
+            // Crisp embossed spine title (top-to-bottom standard vertical book lettering)
+            g.save();
+            g.translate(cx + CELL_W / 2, cy + CELL_H / 2 - 6);
+            g.rotate(Math.PI / 2);
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            const label = vol.spineTitle.toUpperCase();
+            let fontSize = 15;
+            g.font = `600 ${fontSize}px "Barlow Condensed", Georgia, serif`;
+            const maxTextW = CELL_H - 64;
+            let measured = g.measureText(label).width;
+            if (measured > maxTextW) {
+              fontSize = Math.max(9, Math.floor((fontSize * maxTextW) / measured));
+              g.font = `600 ${fontSize}px "Barlow Condensed", Georgia, serif`;
+            }
+            // Subtle emboss shadow
+            g.fillStyle = pal.light ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.55)";
+            g.fillText(label, 1, 1.5);
+            // Main crisp lettering
+            g.fillStyle = pal.ink;
+            g.fillText(label, 0, 0);
+            g.restore();
+
+            // Subtle catalog tag at foot of spine (e.g. conference abbr, year, or archive code)
+            const footTag =
+              vol.kind === "award"
+                ? "AWD"
+                : vol.kind === "school"
+                  ? (vol.conference ? vol.conference.slice(0, 4).toUpperCase() : "COL")
+                  : vol.seasonYear
+                    ? String(vol.seasonYear)
+                    : vol.kind === "conference"
+                      ? "CONF"
+                      : "ARC";
+            g.fillStyle = pal.accent;
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.font = '600 8px "Barlow Condensed", sans-serif';
+            g.fillText(footTag, cx + CELL_W / 2, cy + CELL_H - 29);
+          }
+        },
+        garbage,
+      );
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.anisotropy = 4;
+      atlasMats.push(trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.08 })));
+    }
+
+    // Build individual interactive book meshes with front (+Z) face UV-mapped to its spine atlas cell
+    const bookSlots: BookSlot[] = [];
+    for (let i = 0; i < orderedSlots.length; i++) {
+      const s = orderedSlots[i];
+      const vol = catalog[i];
+      const ai = Math.floor(i / PER_ATLAS);
+      const localIdx = i % PER_ATLAS;
+      const col = localIdx % ATLAS_COLS;
+      const row = Math.floor(localIdx / ATLAS_COLS);
+
+      const geo = trackGeo(new THREE.BoxGeometry(s.bw - 0.004, s.bh, s.bd));
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      const u0 = (col + 0.04) / ATLAS_COLS;
+      const u1 = (col + 0.96) / ATLAS_COLS;
+      const vTop = 1 - (row + 0.015) / ATLAS_ROWS;
+      const vBot = 1 - (row + 0.985) / ATLAS_ROWS;
+      // Map all 5 non-spine faces to a clean solid cloth swatch at the top-center of this book's atlas cell
+      // so each book uses ONE single material (1 draw call instead of 6!)
+      const uSolid = (col + 0.5) / ATLAS_COLS;
+      const vSolid = 1 - (row + 0.025) / ATLAS_ROWS;
+      for (let vi = 0; vi < uv.count; vi++) {
+        uv.setXY(vi, uSolid, vSolid);
+      }
+      // BoxGeometry +Z (front spine) face uses vertices 16 (TL), 17 (TR), 18 (BL), 19 (BR)
+      uv.setXY(16, u0, vTop);
+      uv.setXY(17, u1, vTop);
+      uv.setXY(18, u0, vBot);
+      uv.setXY(19, u1, vBot);
+      uv.needsUpdate = true;
+
+      const book = new THREE.Mesh(geo, atlasMats[ai]);
+      book.position.set(s.x, s.y, s.z);
+      shelfGroup.add(book);
+
+      bookSlots.push({
+        index: i,
+        bay: s.bay,
+        row: s.row,
+        localX: s.x,
+        localY: s.y,
+        baseZ: s.z,
+        width: s.bw - 0.004,
+        height: s.bh,
+        depth: s.bd,
+        mesh: book,
+        volume: vol,
+        worldPos: new THREE.Vector3(),
+      });
+    }
+
     // Refined bronze gallery plaque centered above the full-width bookcase
     const plaqueW = 1.82;
     const plaqueH = 0.34;
-    const plaqueTex = makeSignTexture("College Yearbooks", "Click shelves to open the yearbook", garbage, "plaque");
+    const plaqueTex = makeSignTexture("College Yearbooks", "Press Enter or click to browse shelves", garbage, "plaque");
     const plaqueBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plaqueW + 0.04, plaqueH + 0.04, 0.028)), bronzeMat);
     plaqueBack.position.set(0, totalH + 0.32, -shelfD / 2 + 0.036);
     shelfGroup.add(plaqueBack);
@@ -837,6 +1057,25 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     shelfGroup.traverse((o) => { o.raycast = () => {}; });
     // Face inward (-u): rotate +90deg around Y -> local +Z points along -u
     placeLocal(shelfGroup, SHELVES_U, 0, SHELVES_V, -Math.PI / 2);
+    shelfGroup.updateMatrixWorld(true);
+    for (const slot of bookSlots) {
+      slot.worldPos.set(slot.localX, slot.localY, slot.baseZ + slot.depth / 2);
+      shelfGroup.localToWorld(slot.worldPos);
+    }
+    const centerWorld = new THREE.Vector3(0, totalH / 2, 0);
+    shelfGroup.localToWorld(centerWorld);
+    const normalWorld = new THREE.Vector3(0, 0, 1).applyQuaternion(shelfGroup.quaternion).normalize();
+    const rightWorld = new THREE.Vector3(1, 0, 0).applyQuaternion(shelfGroup.quaternion).normalize();
+    bookcaseInfo = {
+      slots: bookSlots,
+      shelfGroup,
+      centerWorld,
+      normalWorld,
+      rightWorld,
+      totalW,
+      totalH,
+      shelfYs,
+    };
 
     // Interactive clickable hitbox
     const hit = new THREE.Mesh(
@@ -1365,6 +1604,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     titleIxSpot: milestonePosters.titleIxSpot,
     dallasStingSpot: milestonePosters.dallasStingSpot,
     chalkboardCanvases: chalkboards.canvases,
+    bookcase: bookcaseInfo,
     walkable,
     spots: {
       entrance: toWorld((DOOR_U0 + DOOR_U1) / 2, 0),

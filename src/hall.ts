@@ -18,6 +18,7 @@ import { isStarsOpen, openStars } from "./stars";
 import { isChalkboardInspectOpen, mountChalkboardInspect, openChalkboardInspect } from "./chalkboardInspect";
 import { isPre1991OverlayOpen, mountPre1991Overlay, nearestStopFromUV, openPre1991Overlay } from "./pre1991Tournaments";
 import { buildResearchLibrary } from "./researchLibrary";
+import { createBookcaseBrowser, type BookcaseBrowserController } from "./bookcaseBrowser";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
@@ -44,8 +45,11 @@ import { isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gk
 import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
+let activeBookcaseBrowser: BookcaseBrowserController | null = null;
+
 function exhibitOpen(): boolean {
-  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen();
+  return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen();
 }
 
 const EYE = 1.62;
@@ -508,6 +512,25 @@ async function boot(
   };
   applyLook(spawnYaw, 0);
 
+  const bookcaseBrowser = createBookcaseBrowser({
+    scene,
+    camera,
+    container: hall,
+    bookcase: library.bookcase,
+    getPose: () => ({ pos: camera.position.clone(), yaw: mobileYaw, pitch: mobilePitch }),
+    onExit: (saved) => {
+      camera.position.copy(saved.pos);
+      mobileYaw = saved.yaw;
+      mobilePitch = saved.pitch;
+      applyLook(mobileYaw, mobilePitch);
+    },
+    exitPointerLock: () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
+    isOtherOverlayOpen: () => isOverlayOpen() || !list.hidden,
+  });
+  activeBookcaseBrowser = bookcaseBrowser;
+
   const keys = new Set<string>();
   const held: Record<Hold, boolean> = { f: false, b: false, l: false, r: false, tl: false, tr: false };
   const ac = new AbortController();
@@ -785,7 +808,8 @@ async function boot(
       return;
     }
     if (hit.object.userData.exhibit === "collegeBook") {
-      openCollegeBook();
+      enter.classList.add("is-hidden");
+      bookcaseBrowser.enter();
       return;
     }
     if (hit.object.userData.exhibit === "intlSoccer") {
@@ -1086,7 +1110,16 @@ async function boot(
     else if (keeper) spec = { key: `keeper-${year}`, text: `View ${keeper.name}`, run: () => openKeeper(keeper.year) };
     else if (nearMap) spec = { key: "map", text: "Open the World Map", run: () => openMap() };
     else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
-    else if (!blocked && Math.hypot(library.spots.shelves.x - camera.position.x, library.spots.shelves.z - camera.position.z) < 3.4 && facing(camera, library.spots.shelves) && seen(library.spots.shelves)) spec = { key: "shelves", text: "Open the College Yearbook", run: () => openCollegeBook() };
+    else if (!blocked && (() => {
+      const bc = library.bookcase;
+      const dx = camera.position.x - bc.centerWorld.x;
+      const dz = camera.position.z - bc.centerWorld.z;
+      const perp = dx * bc.normalWorld.x + dz * bc.normalWorld.z;
+      const along = dx * bc.rightWorld.x + dz * bc.rightWorld.z;
+      if (perp < 0.25 || perp > 3.2 || Math.abs(along) > bc.totalW / 2 + 0.45) return false;
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      return fwd.x * -bc.normalWorld.x + fwd.z * -bc.normalWorld.z > 0.42;
+    })()) spec = { key: "shelves", text: "Browse the Library Bookcase", run: () => { enter.classList.add("is-hidden"); bookcaseBrowser.enter(); } };
     else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
     else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study the Set-Piece Chalkboards", run: () => openChalkboardInspect(0) };
     else if (!blocked && Math.hypot(foundationsSpot.x - camera.position.x, foundationsSpot.z - camera.position.z) < 4.2 && facing(camera, foundationsSpot) && seen(foundationsSpot, 1.74)) spec = { key: "foundations", text: "Read: Dick, Kerr Ladies & the 1921 FA Ban", run: () => openFoundations() };
@@ -1111,8 +1144,10 @@ async function boot(
     outsideUpdate(now / 1000);
     gkOutdoor.update(now / 1000, camera.position);
     const liveMatch = isGkWarsLiveMatch();
-    keysEl.style.visibility = liveMatch ? "hidden" : "";
-    pad.style.visibility = liveMatch ? "hidden" : "";
+    const browsingBooks = bookcaseBrowser.isActive();
+    keysEl.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
+    pad.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
+    bookcaseBrowser.update(dt, now / 1000);
     if (liveMatch) {
       gkMatch.update(dt, now / 1000);
       const pose = gkMatch.getSpectatorCameraPose();
@@ -1145,6 +1180,7 @@ async function boot(
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,
+      bookcaseBrowser,
       openStars,
       lectern,
       guestBook,
@@ -1156,6 +1192,8 @@ async function boot(
   holder.destroy = () => {
     disposed = true;
     ac.abort();
+    bookcaseBrowser.destroy();
+    if (activeBookcaseBrowser === bookcaseBrowser) activeBookcaseBrowser = null;
     controls.dispose();
     garbage.geos.forEach((geo) => geo.dispose());
     garbage.mats.forEach((mat) => mat.dispose());
