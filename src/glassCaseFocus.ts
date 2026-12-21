@@ -3,7 +3,10 @@
 //
 // Clicking the case (or pressing Enter on the nearby action prompt) eases the visitor to the
 // nearest side of the case, centred on that side, and tilts the view down into the case so the
-// curiosities inside are framed cleanly. Walking and looking are paused while focused. A small
+// curiosities inside are framed cleanly. Walking is paused while focused, but W/A/S/D (and the
+// arrow keys) are used only to look closer: W/S lean in toward the curiosities / pull back out,
+// A/D orbit left / right around the case. The camera always stays outside the vitrine glass and
+// above its lid, and leaving the view glides back to where the visitor stood. A small
 // museum-styled "x" button in the top-right corner, Escape (via the back-out manager in
 // backOut.ts) or Q / Backspace leaves the view: the camera glides back to where the visitor
 // stood and the pitch is set back to level (0) so nobody is left looking at the floor.
@@ -54,7 +57,7 @@ const CSS = [
   '.gc-focus-close{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(214,178,104,.85);background:rgba(36,26,20,.72);color:#f3e6cf;font:300 26px/1 Montserrat,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);padding:0 0 3px}',
   '.gc-focus-close:hover,.gc-focus-close:focus-visible{background:rgba(58,42,31,.9);outline:none}',
   '.gc-focus-hint{font:500 11.5px/1.3 Montserrat,system-ui,sans-serif;letter-spacing:.08em;color:rgba(243,230,207,.88);background:rgba(36,26,20,.55);border-radius:4px;padding:3px 8px;white-space:nowrap}',
-  '@media (pointer:coarse){.gc-focus-hint .gc-esc{display:none}}',
+  '@media (pointer:coarse){.gc-focus-hint .gc-esc,.gc-focus-hint .gc-look{display:none}}',
 ].join("");
 
 function ensureStyle(): void {
@@ -82,7 +85,7 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
   hud.hidden = true;
   hud.innerHTML =
     '<button type="button" class="gc-focus-close" data-gc-close aria-label="Leave the glass case view" title="Leave (Esc)">&times;</button>' +
-    '<span class="gc-focus-hint"><span class="gc-esc">Esc &middot; </span>Q to return</span>';
+    '<span class="gc-focus-hint"><span class="gc-look">W/S zoom &middot; A/D orbit &middot; </span><span class="gc-esc">Esc &middot; </span>Q to return</span>';
   container.appendChild(hud);
 
   let active = false;
@@ -94,6 +97,83 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
   const DUR_IN = 1.05;
   const DUR_OUT = 0.9;
   let lastView: Pose | null = null;
+
+  // ---- Look closer with W/A/S/D (inspect only; the visitor never walks while focused) ----
+  const lookKeys = new Set<string>();
+  const LOOK_KEYS: Record<string, "w" | "a" | "s" | "d"> = {
+    w: "w", arrowup: "w", s: "s", arrowdown: "s", a: "a", arrowleft: "a", d: "d", arrowright: "d",
+  };
+  let zoom = 0; // 0 = framed view, 1 = closest
+  let orbit = 0; // radians around the case centre, + = camera moved to its right
+  const ZOOM_RATE = 0.85; // per second
+  const ORBIT_RATE = 0.75; // rad per second
+  const ORBIT_MAX = THREE.MathUtils.degToRad(80);
+  const LID_CLEAR = 0.2;
+  const CLOSE_R = 0.3; // horizontal distance from the case centre at full zoom
+  const typing = (t: EventTarget | null) =>
+    t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!active || phase === "out") return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const k = LOOK_KEYS[event.key.toLowerCase()];
+    if (!k || typing(event.target)) return;
+    lookKeys.add(k);
+    event.preventDefault();
+  };
+  const onKeyUp = (event: KeyboardEvent) => {
+    const k = LOOK_KEYS[event.key.toLowerCase()];
+    if (k) lookKeys.delete(k);
+  };
+  const clearLookKeys = () => lookKeys.clear();
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", clearLookKeys);
+
+  /** Distance from the case centre to the outside of the table footprint along a local direction. */
+  function tableEdge(lx: number, lz: number): number {
+    const hx = caseInfo.halfW + 0.03;
+    const hz = caseInfo.halfD + 0.03;
+    return Math.min(Math.abs(lx) > 1e-6 ? hx / Math.abs(lx) : Infinity, Math.abs(lz) > 1e-6 ? hz / Math.abs(lz) : Infinity);
+  }
+
+  /** Inspect pose for the current orbit / zoom, derived from the framed viewing pose. */
+  function inspectPose(base: Pose): Pose {
+    const c = caseInfo.center;
+    const cy = Math.cos(caseInfo.yaw);
+    const sy = Math.sin(caseInfo.yaw);
+    const bx = base.pos.x - c.x;
+    const bz = base.pos.z - c.z;
+    const baseR = Math.hypot(bx, bz) || 1;
+    // Local direction from the centre to the base viewpoint, then orbit it.
+    let lx = (bx * cy - bz * sy) / baseR;
+    let lz = (bx * sy + bz * cy) / baseR;
+    const ca = Math.cos(orbit);
+    const sa = Math.sin(orbit);
+    const rx = lx * ca + lz * sa;
+    const rz = -lx * sa + lz * ca;
+    lx = rx;
+    lz = rz;
+    const edge = tableEdge(lx, lz);
+    const outer = Math.max(baseR, edge + 0.3);
+    // Closest: leaning in over the glass lid toward the curiosities (kept above the lid below).
+    const inner = Math.min(outer - 0.3, CLOSE_R);
+    const z = zoom * zoom * (3 - 2 * zoom);
+    const r = outer + (inner - outer) * z;
+    // Stay above the glass lid with clearance.
+    const y = Math.max(base.pos.y - 0.12 * z, LID_Y + LID_CLEAR);
+    const pos = new THREE.Vector3(c.x + (lx * cy + lz * sy) * r, y, c.z + (-lx * sy + lz * cy) * r);
+    const lookY = DECK_Y + 0.04;
+    const yaw = Math.atan2(-(c.x - pos.x), -(c.z - pos.z));
+    const pitch = Math.atan2(lookY - y, r);
+    return { pos, yaw, pitch };
+  }
+
+  function stepLook(dt: number): void {
+    const zi = (lookKeys.has("w") ? 1 : 0) - (lookKeys.has("s") ? 1 : 0);
+    const oi = (lookKeys.has("d") ? 1 : 0) - (lookKeys.has("a") ? 1 : 0);
+    zoom = Math.max(0, Math.min(1, zoom + zi * ZOOM_RATE * dt));
+    orbit = Math.max(-ORBIT_MAX, Math.min(ORBIT_MAX, orbit + oi * ORBIT_RATE * dt));
+  }
 
   /** Viewing pose: centred on the side of the case the visitor is on, looking down into it. */
   function computeView(visitor: THREE.Vector3): Pose {
@@ -201,6 +281,9 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
     to = view;
     t = 0;
     phase = "in";
+    zoom = 0;
+    orbit = 0;
+    lookKeys.clear();
     showHud(true);
   }
 
@@ -223,6 +306,9 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
     saved = null;
     from = null;
     to = null;
+    zoom = 0;
+    orbit = 0;
+    lookKeys.clear();
     hud.classList.remove("is-on");
     hud.hidden = true;
   }
@@ -234,7 +320,9 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
   function update(dt: number): void {
     if (!active || !from || !to) return;
     if (phase === "hold") {
-      applyPose(to.pos.clone(), to.yaw, to.pitch);
+      stepLook(dt);
+      const p = inspectPose(to);
+      applyPose(p.pos, p.yaw, p.pitch);
       return;
     }
     const dur = phase === "in" ? DUR_IN : DUR_OUT;
@@ -252,6 +340,9 @@ export function createGlassCaseFocus(deps: GlassCaseFocusDeps): GlassCaseFocusCo
 
   function destroy(): void {
     hud.remove();
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+    window.removeEventListener("blur", clearLookKeys);
   }
 
   return {
