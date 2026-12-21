@@ -982,9 +982,20 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     placeLocal(hit, COMP_U + 0.2, 0.8, COMP_V, compYaw);
     pickables.push(hit);
 
-    // Obstacle: axis-aligned in library frame (wall slope is small), covering desk + chairs.
-    const reach = DESK_D / 2 + 0.85; // chairs extend toward +u
-    addLocalObstacle(COMP_U - DESK_D / 2 + (DESK_D + reach) / 2, COMP_V, (DESK_D + reach) / 2 + 0.05, deskW / 2 + 0.1, 0, true);
+    // Collision hugs the workstation desk only: the three tucked chairs stay rendered but no
+    // longer block the player, so visitors can walk straight through them up to the desk edge.
+    // Oriented with the desk itself (the Champions-back wall slopes ~18 deg, so the old
+    // axis-aligned library-frame box blocked wedges of open floor at the desk ends), and the
+    // old box also kept the reach of the chairs when they stood out in the aisle
+    // (reach = DESK_D / 2 + 0.85), extending ~0.8 m past the tucked chair backs.
+    // Obstacle local +X runs along the desk depth (toward the room), local +Z along its width.
+    const backZ = -DESK_D / 2 - 0.06; // desk back edge, at the wall face
+    const frontZ = DESK_D / 2 + 0.02; // just past the tabletop front edge (+0.41); chairs excluded
+    const midZ = (backZ + frontZ) / 2;
+    const deskYaw = roomYaw + compYaw;
+    const zU = Math.sin(deskYaw) * ux + Math.cos(deskYaw) * uz;
+    const zV = Math.sin(deskYaw) * vx + Math.cos(deskYaw) * vz;
+    addLocalObstacle(COMP_U + zU * midZ, COMP_V + zV * midZ, (frontZ - backZ) / 2, deskW / 2 + 0.04, compYaw - Math.PI / 2, true);
   }
 
   // ---- 7. STATION 2: Freestanding islands of archival filing cabinets (center floor) -> Int'l Soccer ----

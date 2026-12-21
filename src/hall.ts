@@ -977,6 +977,8 @@ async function boot(
   pad.addEventListener("pointercancel", endHold, opt);
 
   const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const inWalkRegion = (x: number, z: number) => insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z);
+  const slideMove = makeSlider(obstacles, inWalkRegion);
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1010,6 +1012,15 @@ async function boot(
       return canWalk(camera.position.x, camera.position.z);
     };
     if (attempt(true, true)) return;
+    // Blocked: slide along whatever stopped us (oriented obstacles such as the rotated
+    // Research Library filing cabinets, or room boundaries) instead of freezing.
+    const tx = camera.position.x;
+    const tz = camera.position.z;
+    const slid = slideMove(ox, oz, tx, tz);
+    if (slid) {
+      camera.position.set(slid.x, EYE, slid.z);
+      return;
+    }
     if (attempt(true, false)) return;
     if (attempt(false, true)) return;
     camera.position.set(ox, EYE, oz);
@@ -3545,6 +3556,170 @@ function insideCorridor(pts: ColPt[], x: number, z: number): boolean {
     }
   }
   return best <= allow + 0.03;
+}
+
+/**
+ * Slide a blocked step from (ox, oz) toward the blocked target (tx, tz).
+ * Obstacles are oriented boxes; the player is tested as the same padded footprint hitObstacle
+ * uses (RADIUS * 0.72 along the box local x, RADIUS along local z). Each sub-step moves toward
+ * the target, then pushes the player out of any padded box along the face it came from (the
+ * minimum-penetration face otherwise), which removes only the into-surface component and keeps
+ * the tangential one. Room boundaries (walkable-region edges) are handled by backing up to the
+ * last valid point and projecting the leftover motion onto the boundary tangent estimated from
+ * the local walkable gradient. Returns null when no forward progress along the intended
+ * direction is possible (head-on into a surface), so callers can fall back.
+ */
+function makeSlider(
+  obstacles: Obstacle[],
+  inRegion: (x: number, z: number) => boolean,
+) {
+  const PX = RADIUS * 0.72;
+  const PZ = RADIUS;
+  const EPS = 0.0015;
+  const free = (x: number, z: number) => inRegion(x, z) && !hitObstacle(obstacles, x, z);
+
+  const pushOut = (x: number, z: number, rx: number, rz: number): [number, number] => {
+    for (let iter = 0; iter < 3; iter++) {
+      let moved = false;
+      for (const box of obstacles) {
+        const cos = Math.cos(box.yaw);
+        const sin = Math.sin(box.yaw);
+        const dx = x - box.x;
+        const dz = z - box.z;
+        let lx = dx * cos - dz * sin;
+        let lz = dx * sin + dz * cos;
+        const ex = box.hx + PX;
+        const ez = box.hz + PZ;
+        if (!(Math.abs(lx) < ex && Math.abs(lz) < ez)) continue;
+        const rdx = rx - box.x;
+        const rdz = rz - box.z;
+        const rlx = rdx * cos - rdz * sin;
+        const rlz = rdx * sin + rdz * cos;
+        const refOutX = Math.abs(rlx) >= ex;
+        const refOutZ = Math.abs(rlz) >= ez;
+        let useX: boolean;
+        if (refOutX && !refOutZ) useX = true;
+        else if (refOutZ && !refOutX) useX = false;
+        else useX = ex - Math.abs(lx) <= ez - Math.abs(lz);
+        if (useX) {
+          const sgn = Math.sign(refOutX ? rlx : lx) || 1;
+          lx = sgn * (ex + EPS);
+        } else {
+          const sgn = Math.sign(refOutZ ? rlz : lz) || 1;
+          lz = sgn * (ez + EPS);
+        }
+        x = box.x + lx * cos + lz * sin;
+        z = box.z - lx * sin + lz * cos;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    return [x, z];
+  };
+
+  // Inward normal of the walkable region near an outside point (points toward walkable space).
+  const regionNormal = (x: number, z: number): [number, number] | null => {
+    let gx = 0;
+    let gz = 0;
+    const R = 0.22;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const sx = Math.cos(a);
+      const sz = Math.sin(a);
+      if (inRegion(x + sx * R, z + sz * R)) {
+        gx += sx;
+        gz += sz;
+      }
+    }
+    const m = Math.hypot(gx, gz);
+    return m < 1e-4 ? null : [gx / m, gz / m];
+  };
+
+  return (ox: number, oz: number, tx: number, tz: number): { x: number; z: number } | null => {
+    const total = Math.hypot(tx - ox, tz - oz);
+    if (total < 1e-6) return null;
+    const dirX = (tx - ox) / total;
+    const dirZ = (tz - oz) / total;
+    const n = Math.max(1, Math.ceil(total / 0.06));
+    const sx = (tx - ox) / n;
+    const sz = (tz - oz) / n;
+    let cx = ox;
+    let cz = oz;
+    for (let i = 0; i < n; i++) {
+      let nx = cx + sx;
+      let nz = cz + sz;
+      if (free(nx, nz)) {
+        cx = nx;
+        cz = nz;
+        continue;
+      }
+      // Obstacle push-out (tangent slide).
+      if (inRegion(nx, nz)) {
+        [nx, nz] = pushOut(nx, nz, cx, cz);
+        if (free(nx, nz)) {
+          cx = nx;
+          cz = nz;
+          continue;
+        }
+      }
+      // Boundary: back up to the last in-region point along this sub-step, then slide on the tangent.
+      let ax = cx;
+      let az = cz;
+      let bx = nx;
+      let bz = nz;
+      if (!inRegion(cx, cz)) break;
+      if (inRegion(nx, nz)) {
+        // Still blocked by an obstacle after push-out.
+      } else {
+        for (let k = 0; k < 12; k++) {
+          const mx = (ax + bx) / 2;
+          const mz = (az + bz) / 2;
+          if (inRegion(mx, mz)) {
+            ax = mx;
+            az = mz;
+          } else {
+            bx = mx;
+            bz = mz;
+          }
+        }
+        const nrm = regionNormal(bx, bz);
+        if (nrm) {
+          let rx = nx - ax;
+          let rz = nz - az;
+          // Remaining intended motion for this sub-step measured from the boundary point.
+          rx = cx + sx - ax;
+          rz = cz + sz - az;
+          const into = rx * nrm[0] + rz * nrm[1];
+          if (into < 0) {
+            rx -= into * nrm[0];
+            rz -= into * nrm[1];
+          }
+          const px = ax + rx;
+          const pz = az + rz;
+          if (free(px, pz)) {
+            cx = px;
+            cz = pz;
+            continue;
+          }
+          const [qx, qz] = pushOut(px, pz, ax, az);
+          if (free(qx, qz)) {
+            cx = qx;
+            cz = qz;
+            continue;
+          }
+        }
+      }
+      // Could not advance this sub-step; keep last good position.
+      if (free(ax, az) && hitObstacle(obstacles, ax, az) === false && (ax !== cx || az !== cz)) {
+        cx = ax;
+        cz = az;
+      }
+    }
+    if (!free(cx, cz)) return null;
+    const progress = (cx - ox) * dirX + (cz - oz) * dirZ;
+    if (progress < 0.02 * total) return null;
+    return { x: cx, z: cz };
+  };
 }
 
 function hitObstacle(obstacles: Obstacle[], x: number, z: number): boolean {
