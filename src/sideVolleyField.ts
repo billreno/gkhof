@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildKeeperMesh } from "./gkWarsMatch3d";
+import { createSoccerBall } from "./soccerBall";
 
 /**
  * Second outdoor training field, to the LEFT of the existing training pitch as
@@ -81,47 +82,6 @@ type Keeper = {
   side: THREE.Vector3; // unit vector to the keeper's right
   phase: number;
 };
-
-function soccerBallTexture(): THREE.CanvasTexture {
-  const W = 256;
-  const H = 128;
-  const cv = document.createElement("canvas");
-  cv.width = W;
-  cv.height = H;
-  const g = cv.getContext("2d")!;
-  g.fillStyle = "#faf9f4";
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = "#222224";
-  const spots: [number, number][] = [
-    [0.1, 0.3], [0.35, 0.62], [0.6, 0.28], [0.85, 0.66], [0.22, 0.85], [0.72, 0.88], [0.48, 0.08], [0.95, 0.2],
-  ];
-  for (const [u, v] of spots) {
-    g.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-      const x = u * W + Math.cos(a) * 11;
-      const y = v * H + Math.sin(a) * 11;
-      if (i === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.closePath();
-    g.fill();
-  }
-  g.strokeStyle = "rgba(60,60,60,0.55)";
-  g.lineWidth = 1.5;
-  for (const [u, v] of spots) {
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5 + Math.PI / 5;
-      g.beginPath();
-      g.moveTo(u * W + Math.cos(a) * 12, v * H + Math.sin(a) * 12);
-      g.lineTo(u * W + Math.cos(a) * 30, v * H + Math.sin(a) * 30);
-      g.stroke();
-    }
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function softShadowTexture(): THREE.CanvasTexture {
   const N = 64;
@@ -354,8 +314,6 @@ export function buildSideVolleyField(): THREE.Group {
   // other across the field depth (along z), ~18 m apart.
   type Pair = { a: Keeper; b: Keeper; ball: THREE.Mesh; offset: number; period: number; launch: THREE.Vector3 | null };
   const pairs: Pair[] = [];
-  const ballTex = soccerBallTexture();
-  const ballM = new THREE.MeshBasicMaterial({ map: ballTex });
   const cols = [31.5, 36.5, 41.5, 46.5];
   const zNear = [4.6, 5.2, 4.4, 5.0];
   const zFar = [22.4, 21.9, 22.6, 22.0];
@@ -371,7 +329,7 @@ export function buildSideVolleyField(): THREE.Group {
     const x = cols[i] + (i % 2 === 0 ? 0 : 0.4);
     const a = makeKeeper(x, zNear[i], i * 2, feet[i][0], new THREE.Vector3(0, 0, 1));
     const b = makeKeeper(x + (i === 2 ? -0.5 : 0.3), zFar[i], i * 2 + 1, feet[i][1], new THREE.Vector3(0, 0, -1));
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), ballM);
+    const ball = createSoccerBall(0.11, "sideVolleyBall");
     root.add(ball);
     pairs.push({ a, b, ball, offset: offsets[i], period: periods[i], launch: null });
   }

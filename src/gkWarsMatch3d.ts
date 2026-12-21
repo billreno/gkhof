@@ -9,6 +9,7 @@ import {
 } from "./gkWarsEngine";
 import type { OutdoorFrame } from "./gkWarsOutdoor";
 import { walnutMaterial } from "./woodFigure";
+import { createSoccerBall } from "./soccerBall";
 
 export interface MatchHudSnapshot {
   stateA: TeamMatchState;
@@ -107,31 +108,6 @@ type Flight = {
   roll?: { dir: THREE.Vector3; dist: number; bounce: number };
   onDone: () => void;
 };
-
-function makeBallTexture(): THREE.CanvasTexture {
-  const cv = document.createElement("canvas");
-  cv.width = 128;
-  cv.height = 64;
-  const g = cv.getContext("2d")!;
-  g.fillStyle = "#faf8f0";
-  g.fillRect(0, 0, 128, 64);
-  g.fillStyle = "#222";
-  for (const [x, y] of [
-    [16, 20],
-    [48, 42],
-    [82, 18],
-    [110, 44],
-    [32, 54],
-    [96, 54],
-  ]) {
-    g.beginPath();
-    g.arc(x, y, 7, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function drawRoleBadge(cv: HTMLCanvasElement, role: Role111 | "SUB", lastName: string, bgHex: string) {
   const g = cv.getContext("2d")!;
@@ -484,19 +460,18 @@ export class GkWarsMatch3D {
     this.pitchGroup.scale.setScalar(PS);
     this.group.add(this.pitchGroup);
 
-    const ballGeo = new THREE.SphereGeometry(BALL_R, 18, 14);
-    const ballMat = new THREE.MeshBasicMaterial({ map: makeBallTexture() });
-    this.ball = new THREE.Mesh(ballGeo, ballMat);
+    // Crisp true-3D 32-panel match ball (shared geometry/materials), outer radius BALL_R.
+    this.ball = createSoccerBall(BALL_R, "gkWarsBall");
     this.ball.position.set(0, BALL_R, 0);
     this.pitchGroup.add(this.ball);
 
     // The shanked ball, left lying where it went out while its shooter retrieves it.
-    this.chaseBall = new THREE.Mesh(ballGeo, ballMat);
+    this.chaseBall = createSoccerBall(BALL_R, "gkWarsChaseBall");
     this.chaseBall.visible = false;
     this.pitchGroup.add(this.chaseBall);
 
     // Spare ball from the ball supply behind the defending goal, rolled in after a miss.
-    this.spareBall = new THREE.Mesh(ballGeo, ballMat);
+    this.spareBall = createSoccerBall(BALL_R, "gkWarsSpareBall");
     this.spareBall.visible = false;
     this.pitchGroup.add(this.spareBall);
 

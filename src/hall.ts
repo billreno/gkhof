@@ -48,6 +48,7 @@ import { placePortraitThread } from "./portraitThread";
 import { addFountainWater } from "./fountainWater";
 import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
 import { GkWarsMatch3D } from "./gkWarsMatch3d";
+import { createSoccerBall } from "./soccerBall";
 import { isGkWarsBracketPeek, isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
 import { HOST_TOPIC_TITLES, HOST_TOPICS, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
@@ -5843,77 +5844,6 @@ function placeGlassWall(
     [0x9be22d, 0xffd23a, 0xff7a1a],
     [0x2fd0c4, 0xff5fa2, 0x9be22d],
   ];
-  // Classic truncated-icosahedron soccer ball: 12 black pentagons, 20 white hexagons, dark seams.
-  const soccerTex = (() => {
-    const G = (1 + Math.sqrt(5)) / 2;
-    const dirs: THREE.Vector3[] = [];
-    const pent = new Set<number>();
-    const perms = (a: number[]) => [
-      [a[0], a[1], a[2]],
-      [a[1], a[2], a[0]],
-      [a[2], a[0], a[1]],
-    ];
-    const push = (v: number[], isPent: boolean) => {
-      for (const p of perms(v)) {
-        const sx = p[0] === 0 ? [1] : [1, -1];
-        const sy = p[1] === 0 ? [1] : [1, -1];
-        const sz = p[2] === 0 ? [1] : [1, -1];
-        for (const a of sx) for (const b of sy) for (const c of sz) {
-          const d = new THREE.Vector3(a * p[0], b * p[1], c * p[2]).normalize();
-          if (!dirs.some((e) => e.distanceTo(d) < 1e-4)) {
-            if (isPent) pent.add(dirs.length);
-            dirs.push(d);
-          }
-        }
-      }
-    };
-    push([0, 1, G], true); // icosahedron vertices -> pentagon centres
-    push([1, 1, 1], false);
-    push([0, 1 / G, G], false);
-    const W = 512;
-    const H = 256;
-    const tex = canvasTexture(
-      (g) => {
-        const img = g.createImageData(W, H);
-        const v = new THREE.Vector3();
-        for (let y = 0; y < H; y++) {
-          const th = ((y + 0.5) / H) * Math.PI;
-          for (let x = 0; x < W; x++) {
-            const ph = ((x + 0.5) / W) * Math.PI * 2;
-            v.set(-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th));
-            let b1 = -2;
-            let b2 = -2;
-            let bi = 0;
-            for (let i = 0; i < dirs.length; i++) {
-              const d = dirs[i].dot(v);
-              if (d > b1) {
-                b2 = b1;
-                b1 = d;
-                bi = i;
-              } else if (d > b2) b2 = d;
-            }
-            const seam = b1 - b2 < 0.018;
-            let col: [number, number, number];
-            if (seam) col = [58, 58, 58];
-            else if (pent.has(bi)) col = [34, 34, 36];
-            else col = [250, 249, 244];
-            const k = (y * W + x) * 4;
-            img.data[k] = col[0];
-            img.data[k + 1] = col[1];
-            img.data[k + 2] = col[2];
-            img.data[k + 3] = 255;
-          }
-        }
-        g.putImageData(img, 0, 0);
-      },
-      W,
-      H,
-    );
-    tex.anisotropy = 4;
-    garbage.maps.add(tex);
-    return tex;
-  })();
-  const soccerMat = trackMat(new THREE.MeshStandardMaterial({ map: soccerTex, roughness: 0.55, metalness: 0 }));
   const pileShadowTex = softShadowTexture();
   garbage.maps.add(pileShadowTex);
   const pileShadowMat = trackMat(
@@ -5936,7 +5866,9 @@ function placeGlassWall(
     shadow(cx, cz, R * 8.2);
     let n = 0;
     const ball = (x: number, y: number, z: number) => {
-      const b = add(new THREE.SphereGeometry(R, 28, 20), soccerMat, x, y, z, trainingProps);
+      const b = createSoccerBall(R, "trainingPileBall");
+      b.position.set(x, y, z);
+      trainingProps.add(b);
       n++;
       b.rotation.set(n * 1.37 + seed * 2.1, n * 2.29 + seed, n * 0.83 + seed * 0.5);
       return b;
@@ -5978,9 +5910,7 @@ function placeGlassWall(
     }
   };
 
-  const ballMat = flat(0xfbfaf5);
   const BALL_RL = 0.11 / 1.15;
-  const ballSpot = flat(0x2a2a2a);
 
   const makeGroup = (side: 1 | -1, gi: number) => {
     // side = -1: left goal, keepers face +x (toward the middle). side = 1: right goal.
@@ -6012,8 +5942,9 @@ function placeGlassWall(
     // Pile of classic black-and-white training soccer balls beside the coaches, kept in
     // trainingProps so it is hidden during a live Goalkeeper Wars match.
     pileOfBalls(gx + inward * 9.8, fieldZ + 0.3, gi);
-    const ball = add(new THREE.SphereGeometry(BALL_RL, 10, 8), ballMat, gx + inward * 8, BALL_RL, fieldZ, pitch);
-    add(new THREE.SphereGeometry(BALL_RL / 3, 6, 5), ballSpot, 0, BALL_RL * 0.83, BALL_RL / 3, ball);
+    const ball = createSoccerBall(BALL_RL, "trainingGroupBall");
+    ball.position.set(gx + inward * 8, BALL_RL, fieldZ);
+    pitch.add(ball);
     groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3, lastN: -1 });
   };
   makeGroup(-1, 0);
