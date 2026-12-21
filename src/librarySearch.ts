@@ -152,10 +152,10 @@ function buildBaseEntries(a: LibrarySearchActions): Entry[] {
     });
   }
   const places: { label: string; note: string; keywords: string; run: () => void }[] = [
-    { label: "Research Library", note: "Room · shelves of yearbooks, filing cabinets, computer workstations", keywords: "library research shelves bookcase yearbooks", run: () => a.goTo("library") },
+    { label: "Research Library", note: "Room · shelves of yearbooks, Int'l Matches wall screen, computer workstations", keywords: "library research shelves bookcase yearbooks", run: () => a.goTo("library") },
     { label: "College Yearbooks bookcase", note: "Research Library · browse the shelves volume by volume", keywords: "bookcase shelves browse yearbook college", run: () => a.browseShelves() },
     { label: "Women's College Goalkeeper Yearbook", note: "Research Library · College Encyclopedia of schools and goalkeepers", keywords: "college encyclopedia yearbook schools", run: () => a.collegeBook() },
-    { label: "International Match Archives", note: "Research Library · archival filing cabinets", keywords: "filing cabinets international matches records elo archive", run: () => a.intlSoccer() },
+    { label: "International Match Archives", note: "Research Library · wall-mounted Int'l Matches screen", keywords: "wall screen international matches records elo archive", run: () => a.intlSoccer() },
     { label: "Today's Stars workstations", note: "Research Library · computer workstations", keywords: "computers workstations stars", run: () => a.stars(0) },
     { label: "Set-piece chalkboards", note: "Research Library · back wall", keywords: "chalkboard chalkboards set piece tactics", run: () => a.chalkboards() },
     { label: "Champions & Their Keepers", note: "Exhibit · champions wall spread", keywords: "champions wall winners", run: () => a.champions("wwc") },

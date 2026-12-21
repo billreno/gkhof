@@ -7,6 +7,41 @@ let root: HTMLElement | null = null;
 let frame: HTMLIFrameElement | null = null;
 let open = false;
 let lastFocus: HTMLElement | null = null;
+/** Nation to show on the archive's Teams tab once the embedded archive is ready (null = leave as is). */
+let pendingTeam: string | null = null;
+let teamTries = 0;
+
+// The archive (billreno.github.io/wintl-soccer-elo) is served from the same origin as GKHOF, so the
+// parent can drive its own UI: pick the team in the Teams tab's team <select>, fire its change handler
+// (renderTeam) and activate the Teams tab. Returns true once applied.
+function applyPendingTeam(): boolean {
+  if (!pendingTeam || !frame) return false;
+  try {
+    const doc = frame.contentDocument;
+    
+    if (!doc) return false;
+    const sel = doc.getElementById("tm-sel") as HTMLSelectElement | null;
+    const tab = doc.querySelector<HTMLElement>('.tab[data-tab="teams"]');
+    if (!sel || !tab || sel.options.length === 0) return false;
+    const want = pendingTeam.trim().toLocaleLowerCase();
+    const opt = Array.from(sel.options).find((o) => (o.textContent ?? "").trim().toLocaleLowerCase() === want);
+    if (!opt) return false;
+    sel.value = opt.value;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    tab.click();
+    pendingTeam = null;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function schedulePendingTeam(): void {
+  if (!pendingTeam) return;
+  if (applyPendingTeam()) return;
+  if (++teamTries > 80) return; // ~20 s; give up quietly
+  window.setTimeout(schedulePendingTeam, 250);
+}
 
 function ensureRoot(): void {
   if (root) return;
@@ -28,6 +63,10 @@ function ensureRoot(): void {
   frame.setAttribute("loading", "lazy");
   frame.setAttribute("referrerpolicy", "no-referrer-when-downgrade");
   frame.setAttribute("allow", "fullscreen");
+  frame.addEventListener("load", () => {
+    teamTries = 0;
+    schedulePendingTeam();
+  });
   root.append(frame);
   root.querySelector("[data-close]")!.addEventListener("click", () => closeIntlSoccer());
   document.addEventListener(
@@ -48,14 +87,22 @@ export function isIntlSoccerOpen(): boolean {
   return open;
 }
 
-export function openIntlSoccer(): void {
+export function openIntlSoccer(opts?: { team?: string }): void {
   ensureRoot();
-  if (open) return;
+  if (opts?.team) {
+    pendingTeam = opts.team;
+    teamTries = 0;
+  }
+  if (open) {
+    schedulePendingTeam();
+    return;
+  }
   open = true;
   lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (document.pointerLockElement) document.exitPointerLock();
   // Load on first open only, so the hall itself never waits on the archive.
   if (frame && !frame.src) frame.src = URL_ELO;
+  else schedulePendingTeam();
   root!.hidden = false;
   document.body.classList.add("overlay-open");
   root!.querySelector<HTMLButtonElement>("[data-close]")!.focus();

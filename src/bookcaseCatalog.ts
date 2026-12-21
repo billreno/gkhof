@@ -11,7 +11,8 @@ export type BookKind =
   | "conference"
   | "college-season"
   | "tournament"
-  | "record-series";
+  | "record-series"
+  | "nation";
 
 export interface BookVolume {
   id: string;
@@ -26,6 +27,8 @@ export interface BookVolume {
   seasonYear?: number;
   tournamentId?: string;
   tournamentEntryIndex?: number;
+  /** Nation (team) name for Research Library nation volumes -> Int'l Matches Teams tab. */
+  nation?: string;
   series?: "naia" | "wsl" | "ncaa-d2" | "ncaa-d3" | "bundesliga" | "d1f" | "damallsvenskan" | "nadeshiko" | "alw" | "ligaf" | "seriea" | "algarve" | "shebelieves";
 }
 

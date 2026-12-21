@@ -2,7 +2,7 @@
 // permanently open sliding glass doors on the cove's right wall, extending behind
 // it for the full length of the Champions Wall. Houses three interactive stations:
 //   1. Shelves of Yearbooks        -> Women's College Goalkeeper Yearbook
-//   2. Archival Filing Cabinets    -> International Matches / Records
+//   2. Wall-mounted Int'l Matches screen (left of the shelves) -> International Matches / Records
 //   3. Computer Workstations       -> Today's Stars interactive action-shot viewer
 import * as THREE from "three";
 import { buildCoveFloor } from "./coveFloor";
@@ -12,6 +12,7 @@ import { mountPre1991Poster3D } from "./pre1991Tournaments";
 import { mountMilestonePosters3D } from "./milestonePosters";
 import { buildBookcaseCatalog, type BookVolume } from "./bookcaseCatalog";
 import { buildLibrarySearchSign } from "./librarySearchSign";
+import { INTL_MATCH_NATIONS } from "./intlMatchNations";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -133,26 +134,22 @@ function makeCanvasTexture(
   return tex;
 }
 
-// Touchscreen UI for the Research Library international soccer islands. Labels match the
-// Women's Int'l Soccer archive overlay these islands open (same wording as the cove screen).
-function makeIslandScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
-  // Idle / pre-interaction screen for both international islands: quiet warm charcoal-slate with
-  // a single centred title block per viewing side and lots of open dead space.
-  // Canvas: x across the island depth (u), y down the canvas = +Z along the island length.
-  const W = 1120;
-  const H = 1960;
+// Wall-screen UI for the Research Library Int'l Matches display (formerly the tabletop screens on the
+// filing-cabinet islands). Labels match the Women's Int'l Soccer archive overlay this screen opens.
+function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
+  // Idle / pre-interaction screen: quiet warm charcoal-slate with a single centred upright title block.
+  const W = 2048;
+  const H = 1195; // matches the ~1.66 x 0.97 m display opening
   const tex = makeCanvasTexture(W, H, (g) => {
     g.fillStyle = "#171a1f";
     g.fillRect(0, 0, W, H);
-    // Very subtle perimeter hairline so the live screen reads crisply inside the bronze bezel.
     g.strokeStyle = "rgba(201, 166, 107, 0.22)";
-    g.lineWidth = 3;
-    g.strokeRect(26, 26, W - 52, H - 52);
+    g.lineWidth = 4;
+    g.strokeRect(30, 30, W - 60, H - 60);
 
     const spaced = (text: string, x: number, y: number, spacing: number) => {
-      // Manual tracking (keeps true centring regardless of letterSpacing support).
       const widths = [...text].map((ch) => g.measureText(ch).width);
-      const total = widths.reduce((a, b) => a + b, 0) + spacing * (text.length - 1);
+      const total = widths.reduce((acc, b) => acc + b, 0) + spacing * (text.length - 1);
       let cx = x - total / 2;
       const prevAlign = g.textAlign;
       g.textAlign = "left";
@@ -163,49 +160,37 @@ function makeIslandScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.C
       g.textAlign = prevAlign;
     };
 
-    const panel = (side: 1 | -1) => {
-      // side = +1: content read by a visitor standing on the +X aisle; side = -1: the -X aisle.
-      g.save();
-      g.translate(side > 0 ? W * 0.75 : W * 0.25, H / 2);
-      // +X viewer reads left-to-right toward -Z (canvas up) with glyph tops toward -X (canvas left).
-      g.rotate(side > 0 ? -Math.PI / 2 : Math.PI / 2);
-      g.textAlign = "center";
-      g.textBaseline = "alphabetic";
-      // Eyebrow
-      g.fillStyle = "rgba(201, 166, 107, 0.72)";
-      g.font = '600 34px Montserrat, sans-serif';
-      spaced("RESEARCH LIBRARY", 0, -128, 12);
-      // Title
-      g.fillStyle = "#f4efe6";
-      g.font = '600 168px Teko, sans-serif';
-      g.fillText("WOMEN'S INT'L SOCCER", 0, 34);
-      // Thin brass hairline rule
-      g.strokeStyle = "#c9a66b";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(-150, 86);
-      g.lineTo(150, 86);
-      g.stroke();
-      // Interactive cue in a subtle hairline pill
-      const cue = "CLICK TO EXPLORE";
-      g.font = '600 32px Montserrat, sans-serif';
-      const cueW = [...cue].reduce((a, ch) => a + g.measureText(ch).width, 0) + 9 * (cue.length - 1);
-      const pw = cueW + 96;
-      const ph = 74;
-      const py = 136;
-      g.strokeStyle = "rgba(201, 166, 107, 0.55)";
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.roundRect(-pw / 2, py, pw, ph, ph / 2);
-      g.stroke();
-      g.fillStyle = "#d8c39a";
-      spaced(cue, 0, py + ph / 2 + 11, 9);
-      g.restore();
-    };
-    panel(1);
-    panel(-1);
+    g.save();
+    g.translate(W / 2, H / 2);
+    g.textAlign = "center";
+    g.textBaseline = "alphabetic";
+    g.fillStyle = "rgba(201, 166, 107, 0.72)";
+    g.font = '600 52px Montserrat, sans-serif';
+    spaced("RESEARCH LIBRARY", 0, -190, 18);
+    g.fillStyle = "#f4efe6";
+    g.font = '600 250px Teko, sans-serif';
+    g.fillText("WOMEN'S INT'L SOCCER", 0, 50);
+    g.strokeStyle = "#c9a66b";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(-230, 120);
+    g.lineTo(230, 120);
+    g.stroke();
+    const cue = "CLICK TO EXPLORE";
+    g.font = '600 48px Montserrat, sans-serif';
+    const cueW = [...cue].reduce((acc, ch) => acc + g.measureText(ch).width, 0) + 13 * (cue.length - 1);
+    const pw = cueW + 140;
+    const ph = 108;
+    const py = 190;
+    g.strokeStyle = "rgba(201, 166, 107, 0.55)";
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.roundRect(-pw / 2, py, pw, ph, ph / 2);
+    g.stroke();
+    g.fillStyle = "#d8c39a";
+    spaced(cue, 0, py + ph / 2 + 17, 13);
+    g.restore();
   }, garbage);
-  // Repaint once the web fonts are ready so the lettering is crisp.
   if (typeof document !== "undefined" && document.fonts) {
     const redraw = (tex.userData as { redraw?: () => void }).redraw;
     if (redraw) void document.fonts.ready.then(() => redraw());
@@ -872,16 +857,29 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   const SHELVES_U = width - 0.26;
   const shelfV0 = 0.24; // clean clearance behind the open right sliding glass door leaf & rail
   const shelfV1 = depth - 0.16; // clean architectural corner clearance before the back glass curtain wall post
-  const SHELVES_V = (shelfV0 + shelfV1) / 2;
+  // Wall layout along v (v grows toward the back wall; facing the shelves from inside the room, the viewer's
+  // LEFT is -v, the entrance side). [corner margin][wall screen][gap][three bookcase units][back margin].
+  const SCREEN_W = 1.8; // outer walnut frame width along the wall
+  const caseOuterW = totalWForLayout() + 0.1; // crown is the widest case piece
+  const wallSpan = shelfV1 - shelfV0;
+  const wallGap = Math.max(0.3, (wallSpan - SCREEN_W - caseOuterW) / 3);
+  const SCREEN_V = shelfV0 + wallGap + SCREEN_W / 2;
+  const SHELVES_V = shelfV1 - wallGap - caseOuterW / 2;
+  function totalWForLayout(): number {
+    return (Math.max(5.4, shelfV1 - shelfV0) * 3) / 5;
+  }
   let bookcaseInfo!: BookcaseInfo;
   {
     const shelfGroup = new THREE.Group();
     // Billy: drop one vertical bookcase unit - four units instead of five, same unit width, centred on the wall.
+    // Billy (later): drop one shelf as well -> three vertical units, same unit width. The freed wall on the
+    // entrance side (viewer's left when facing the shelves) carries the wall-mounted Int'l Matches screen, so the
+    // three units are set toward the back wall with balanced margins (see layout below).
     const fullSpanW = Math.max(5.4, shelfV1 - shelfV0);
-    const totalW = (fullSpanW * 4) / 5;
+    const totalW = (fullSpanW * 3) / 5;
     const totalH = 2.66;
     const shelfD = 0.44;
-    const bays = 4;
+    const bays = 3;
     const centerBay = Math.floor(bays / 2);
     const bayW = totalW / bays;
 
@@ -1065,10 +1063,11 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const topicOf = (v: BookVolume): number => {
       if (v.kind === "school") return 3;
       if (v.kind === "conference") return 2;
-      if (v.kind === "tournament") return 0;
+      if (v.kind === "tournament" || v.kind === "nation") return 0;
       if (v.kind === "record-series") return v.series && !US_SERIES.has(v.series) && !v.id.startsWith("usports:") ? 0 : 1;
       return 1; // awards + college season archives (US college history)
     };
+    const NATION_BW = 0.0245; // slot width of a nation volume (mesh 4 mm slimmer -> ~2.05 cm spine)
     const catalog = rawCatalog
       .map((v, i) => ({ v, i, t: topicOf(v) }))
       .sort((a, b) => (a.t - b.t) || (a.i - b.i))
@@ -1315,6 +1314,33 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         }
       }
 
+      // Billy: add a book for every nation in the Int'l Matches archive, shelved in the International section
+      // right after the international tournament / league series (alphabetical by nation).
+      {
+        const present = new Set(catalog.map((v) => v.id));
+        for (const nation of INTL_MATCH_NATIONS) {
+          const id = "nation:" + nation;
+          if (present.has(id)) continue;
+          const s: RawSlot = { ...rawSlots[rawSlots.length - 1] };
+          s.bw = NATION_BW;
+          s.bh = 0.285;
+          s.bd = 0.258;
+          s.colorIdx = 8; // slate teal binding, distinct from the tournament series
+          s.hasBand = true;
+          rawSlots.push(s);
+          orderedSlots.push(s);
+          catalog.push({
+            id,
+            title: nation,
+            spineTitle: nation,
+            category: "International Matches · Nations",
+            subtitle: "Women's Int'l Soccer match archive · Teams",
+            kind: "nation",
+            nation,
+          });
+        }
+      }
+
       const idxByTopic: number[][] = [[], [], [], []];
       orderedSlots.forEach((_, i) => idxByTopic[topicOf(catalog[i])].push(i));
 
@@ -1426,7 +1452,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
               lead = 0;
             }
             if (si >= ss.length) {
-              console.warn("Research Library: shelf overflow", k, row);
+              // (intermediate pass only; the column-by-column re-flow below places every volume)
               return;
             }
             const s = b.slot;
@@ -2539,187 +2565,78 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle(COMP_U + zU * midZ, COMP_V + zV * midZ, (frontZ - backZ) / 2, deskW / 2 + 0.04, compYaw - Math.PI / 2, true);
   }
 
-  // ---- 7. STATION 2: Two freestanding islands of archival filing cabinets (center floor, centred) -> Int'l Soccer ----
-  const ISL_LEN = 2.3; // along v
-  const ISL_DEP = 1.34; // along u (two back-to-back banks)
-  const ISL_H = 1.12;
-  // Two cabinet islands (reduced from four), side by side with the original central aisle
-  // between them, centred front-to-back on v = 5.0 (the cabinets interaction spot / room middle).
-  const islandCenters: { u: number; v: number }[] = [
-    { u: 2.15, v: 5.0 },
-    { u: 5.45, v: 5.0 },
-  ];
-  // Touchscreen footprint: 1.26 m across x 2.22 m along, i.e. 90.0% x 94.1% of the 1.40 x 2.36 m limestone top,
-  // leaving an even 0.07 m limestone margin all round.
-  const ISL_SCREEN_W = 1.26; // across depth (u)
-  const ISL_SCREEN_L = 2.22; // along length (v)
-  const islandScreenTex = makeIslandScreenTexture(garbage);
-  const buildIslandTouchscreen = (H: number): { group: THREE.Group } => {
-    // Built-in (recessed) touchscreen: the limestone top is framed around a cut-out aperture
-    // (see buildIsland), and the display sits down inside that well, a few mm below the counter lip.
+  // ---- 7. STATION 2: Wall-mounted Int'l Matches touchscreen on the shelves wall, LEFT of the bookcase -> Int'l Soccer ----
+  // Billy: drop the cabinets in the library, and put the table top screen on the wall left of the shelves.
+  // The two freestanding archival filing-cabinet islands (and their tabletop touchscreens, hit volumes and
+  // colliders) are removed entirely; the same interactive screen is now a flush wall-mounted display in a warm
+  // walnut frame with a dark-bronze bezel and a brushed-brass hairline, hung at museum eye level on the
+  // entrance side (viewer's left) of the three bookcase units.
+  const SCREEN_H = 1.08; // outer frame height
+  const SCREEN_CY = 1.62; // frame centre height (eye level)
+  const SCREEN_WALL_U = width + 0.02; // interior face of the shelves wall (exterior shell starts at width + 0.02)
+  const wallScreenTex = makeWallScreenTexture(garbage);
+  {
     const g = new THREE.Group();
-    const W = ISL_SCREEN_W; // aperture across depth (x)
-    const Ln = ISL_SCREEN_L; // aperture along length (z)
-    const tag = (m: THREE.Mesh) => {
-      m.userData.islandScreen = true;
+    g.name = "library-wall-screen";
+    // Local axes: +X along the wall (v), +Y up, +Z out into the room (-u). Built from the wall outward so
+    // no two faces are coplanar (no z-fighting).
+    const FW = SCREEN_W;
+    const FH = SCREEN_H;
+    const frameD = 0.05;
+    const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, name?: string) => {
+      const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(x, y, z);
+      if (name) m.name = name;
       g.add(m);
       return m;
     };
-    // Rectangular ring of four boxes spanning outer half-extents (ow, ol) to inner (iw, il).
-    const ring = (
-      ow: number, ol: number, iw: number, il: number,
-      yTop: number, h: number, mat: THREE.Material, clickable: boolean,
-    ) => {
-      const y = yTop - h / 2;
-      const parts: [number, number, number, number][] = [
-        [ow - iw, ol * 2, iw + (ow - iw) / 2, 0],
-        [ow - iw, ol * 2, -(iw + (ow - iw) / 2), 0],
-        [iw * 2, ol - il, 0, il + (ol - il) / 2],
-        [iw * 2, ol - il, 0, -(il + (ol - il) / 2)],
-      ];
-      for (const [sx, sz, px, pz] of parts) {
-        const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sx, h, sz)), mat);
-        m.position.set(px, y, pz);
-        if (clickable) tag(m);
-        else {
-          m.raycast = () => {};
-          g.add(m);
-        }
-      }
-    };
-    const aw = W / 2;
-    const al = Ln / 2;
-    // Slim walnut reveal lining the cut limestone edge, top flush with the countertop (H).
-    const walW = 0.008;
-    ring(aw, al, aw - walW, al - walW, H, 0.03, walnutMat, true);
-    // Dark-bronze bezel, top flush with the countertop, dropping into the well.
-    const bezW = 0.016;
-    const hl = 0.003; // brass hairline width
-    const bw = aw - walW;
-    const bl = al - walW;
-    // Bronze starts inside the brass hairline so the two flush top faces never overlap (no z-fighting).
-    ring(bw - hl, bl - hl, bw - bezW, bl - bezW, H, 0.03, bronzeMat, true);
-    // Brushed-brass hairline inlay along the bezel's outer top edge, flush with the countertop.
-    ring(bw, bl, bw - hl, bl - hl, H, 0.0015, brassMat, false);
-    // Well liner: dark walls below the trim and a dark floor, all below the glass.
-    const iw = bw - bezW;
-    const il = bl - bezW;
-    const glassY = H - 0.004; // glass seated 4 mm below the counter lip
-    ring(iw + 0.002, il + 0.002, iw, il, H - 0.012, 0.03, walnutDarkMat, false);
-    const floor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(iw * 2 + 0.004, 0.006, il * 2 + 0.004)), walnutDarkMat);
-    floor.position.y = H - 0.042;
-    floor.raycast = () => {};
-    g.add(floor);
-    // Glass display, recessed inside the bezel (opaque unlit canvas, faces up).
-    const glass = tag(
-      new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(iw * 2, il * 2)),
-        trackMat(new THREE.MeshBasicMaterial({ map: islandScreenTex, toneMapped: false })),
-      ),
+    // Walnut outer frame: back face 4 mm off the wall.
+    addBox(FW, FH, frameD, 0, 0, 0.004 + frameD / 2, walnutMat, "library-wall-screen-frame");
+    // Dark-bronze bezel sitting proud of the walnut frame.
+    const BZ = 0.05;
+    const bezD = 0.018;
+    const bezZ0 = 0.004 + frameD - 0.002; // 2 mm sunk into the frame front
+    const bW = FW - BZ * 2;
+    const bH = FH - BZ * 2;
+    addBox(bW, bH, bezD, 0, 0, bezZ0 + bezD / 2, bronzeMat, "library-wall-screen-bezel");
+    // Brushed-brass hairline around the bezel's outer edge (proud of the walnut, flush with bezel front).
+    const hl = 0.006;
+    const bezFront = bezZ0 + bezD;
+    for (const [w, h, x, y] of [
+      [bW + hl * 2, hl, 0, bH / 2 + hl / 2],
+      [bW + hl * 2, hl, 0, -(bH / 2 + hl / 2)],
+      [hl, bH, -(bW / 2 + hl / 2), 0],
+      [hl, bH, bW / 2 + hl / 2, 0],
+    ] as [number, number, number, number][]) {
+      addBox(w, h, bezD - 0.004, x, y, bezZ0 + (bezD - 0.004) / 2, brassMat);
+    }
+    // Display glass, seated 3 mm behind the bezel front inside the bezel opening.
+    const open = 0.022;
+    const glass = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(bW - open * 2, bH - open * 2)),
+      trackMat(new THREE.MeshBasicMaterial({ map: wallScreenTex, toneMapped: false })),
     );
-    glass.rotation.x = -Math.PI / 2;
-    glass.position.y = glassY;
-    return { group: g };
-  };
-
-  const buildIsland = (_idx: number): THREE.Group => {
-    const g = new THREE.Group();
-    const L = ISL_LEN;
-    const D = ISL_DEP;
-    const H = ISL_H;
-    const cols = 3;
-    const rows = 4;
-    // Plinth
-    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.04, 0.08, L - 0.04)), walnutDarkMat);
-    plinth.position.y = 0.04;
-    g.add(plinth);
-    // Carcass
-    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.08, H - 0.13, L - 0.08)), walnutDarkMat);
-    body.position.y = 0.08 + (H - 0.13) / 2;
-    g.add(body);
-    // Honed limestone top with a slim overhang, framed as four slabs around the recessed
-    // touchscreen aperture (1.26 x 2.22 m) so the counter has a real cut-out well: no stone
-    // surface lies under or coplanar with the built-in screen.
-    {
-      const ow = (D + 0.06) / 2;
-      const ol = (L + 0.06) / 2;
-      const aw = ISL_SCREEN_W / 2;
-      const al = ISL_SCREEN_L / 2;
-      const ty = H - 0.025;
-      const slabs: [number, number, number, number][] = [
-        [ow - aw, ol * 2, aw + (ow - aw) / 2, 0],
-        [ow - aw, ol * 2, -(aw + (ow - aw) / 2), 0],
-        [aw * 2, ol - al, 0, al + (ol - al) / 2],
-        [aw * 2, ol - al, 0, -(al + (ol - al) / 2)],
-      ];
-      for (const [sx, sz, px, pz] of slabs) {
-        const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sx, 0.05, sz)), stoneMat);
-        top.position.set(px, ty, pz);
-        g.add(top);
-      }
-    }
-
-    // Drawer fronts on both long sides (+X and -X, the aisle sides)
-    const colW = (L - 0.14) / cols;
-    const rowH = (H - 0.2) / rows;
-    for (const side of [-1, 1]) {
-      for (let c = 0; c < cols; c++) {
-        const cz = -L / 2 + 0.07 + (c + 0.5) * colW;
-        for (let r = 0; r < rows; r++) {
-          const ry = 0.1 + (r + 0.5) * rowH;
-          const face = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.025, rowH - 0.022, colW - 0.03)), walnutMat);
-          face.position.set(side * ((D - 0.08) / 2 + 0.01), ry, cz);
-          g.add(face);
-          for (const pz of [-colW * 0.24, colW * 0.24]) {
-            const pull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.03, 0.11)), brassMat);
-            pull.position.set(side * ((D - 0.08) / 2 + 0.03), ry - 0.012, cz + pz);
-            g.add(pull);
-          }
-          const lbl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.015, 0.04, 0.12)), brassMat);
-          lbl.position.set(side * ((D - 0.08) / 2 + 0.026), ry + 0.03, cz);
-          g.add(lbl);
-        }
-      }
-      // End panels framed in walnut on the short ends
-    }
-    for (const end of [-1, 1]) {
-      const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.16, H - 0.26, 0.02)), walnutMat);
-      panel.position.set(0, 0.1 + (H - 0.26) / 2, end * ((L - 0.08) / 2 + 0.008));
-      g.add(panel);
-      const inset = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.34, H - 0.44, 0.012)), walnutDarkMat);
-      inset.position.set(0, 0.1 + (H - 0.26) / 2, end * ((L - 0.08) / 2 + 0.02));
-      g.add(inset);
-    }
-
-    // Full-tabletop interactive touchscreen, built flush into the limestone countertop:
-    // recessed well framed by the stone, slim walnut reveal and dark-bronze bezel with a
-    // brushed-brass hairline flush with the counter, and glass seated a few mm below the lip. Geometry is in island-local axes (+X across depth, +Z along length).
-    const screen = buildIslandTouchscreen(H);
-    g.add(screen.group);
+    glass.name = "library-wall-screen-glass";
+    glass.position.z = bezFront - 0.003;
+    g.add(glass);
+    // Slim brass picture light bar above the frame.
+    addBox(0.62, 0.018, 0.018, 0, FH / 2 + 0.11, 0.05, brassMat, "library-wall-screen-light");
+    for (const sx of [-0.24, 0.24]) addBox(0.012, 0.012, 0.05, sx, FH / 2 + 0.11, 0.025, brassMat);
 
     g.traverse((o) => { o.raycast = () => {}; });
-    return g;
-  };
-  islandCenters.forEach((c, idx) => {
-    // Rotate so local +Z runs along +v and the drawer sides (+/-X) face the aisles (+/-u).
-    const island = placeLocal(buildIsland(idx), c.u, 0, c.v, 0);
-    // Touchscreen + bezel are click targets too (same exhibit as the island's invisible hit volume).
-    island.traverse((o) => {
-      if (o.userData.islandScreen) {
-        o.userData.exhibit = "intlSoccer";
-        o.raycast = THREE.Mesh.prototype.raycast;
-        pickables.push(o);
-      }
-    });
+    placeLocal(g, SCREEN_WALL_U, SCREEN_CY, SCREEN_V, -Math.PI / 2);
+
+    // Invisible click volume in front of the screen (same exhibit the cabinet islands opened).
     const hit = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(ISL_DEP + 0.2, ISL_H + 0.5, ISL_LEN + 0.2)),
+      trackGeo(new THREE.BoxGeometry(FW + 0.1, FH + 0.2, 0.3)),
       trackMat(new THREE.MeshBasicMaterial({ visible: false })),
     );
+    hit.name = "library-wall-screen-hit";
     hit.userData.exhibit = "intlSoccer";
-    placeLocal(hit, c.u, (ISL_H + 0.5) / 2, c.v, 0);
+    placeLocal(hit, SCREEN_WALL_U - 0.12, SCREEN_CY, SCREEN_V, -Math.PI / 2);
     pickables.push(hit);
-    addLocalObstacle(c.u, c.v, ISL_DEP / 2 + 0.04, ISL_LEN / 2 + 0.04, 0, true);
-  });
+    // No floor collider: the screen hangs on the wall above the bookcase's own keep-out zone depth.
+  }
 
   // ---- 7b. Back wall (v = depth): fully solid museum wall. Warm plaster inside with a continuous
   // walnut baseboard, solid sandstone outside carrying the exterior crashing ball and the single
@@ -2988,7 +2905,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     spots: {
       entrance: toWorld((DOOR_U0 + DOOR_U1) / 2, 0),
       shelves: toWorld(SHELVES_U - 0.35, SHELVES_V),
-      cabinets: toWorld(3.8, 5.0),
+      // Standing spot in front of the wall-mounted Int'l Matches screen (the filing cabinets are gone).
+      cabinets: toWorld(SCREEN_WALL_U - 1.9, SCREEN_V),
       computers: computerSpot,
     },
     toWorld,

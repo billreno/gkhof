@@ -772,7 +772,10 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
     const slot = bookcase.slots[selectedIndex];
     if (!slot) return;
     const v = slot.volume;
-    if (v.kind === "school" && v.schoolName) {
+    if (v.kind === "nation" && v.nation) {
+      // Research Library nation volume: open the Int'l Matches screen straight on the Teams tab for this nation.
+      openIntlSoccer({ team: v.nation });
+    } else if (v.kind === "school" && v.schoolName) {
       openCollegeBook({ school: v.schoolName });
     } else if (v.kind === "award" && v.archiveSectionId) {
       openCollegeBook({ archiveSection: v.archiveSectionId });

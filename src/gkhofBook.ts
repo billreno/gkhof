@@ -325,7 +325,7 @@ function buildPages(): void {
     "library",
     "The Research Library",
     `<p class="gkb-kicker">Chapter IX · Research Library Wing</p><h2 class="gkb-h2">The Research Library</h2><div class="gkb-rule"></div>` +
-      `<p class="gkb-p">The walk-in Research Library wing is entered through a dark-bronze glass wall with permanently open sliding glass doors on the cove's right wall. It houses the shelves of yearbooks (the Women's College Goalkeeper Yearbook), the archival filing cabinets (the International Match Archives), the computer workstations (Today's Stars), the set-piece tactics chalkboards, the Pathway to the 1991 World Cup archival poster, and the Title IX and Dallas Sting milestone posters.</p>` +
+      `<p class="gkb-p">The walk-in Research Library wing is entered through a dark-bronze glass wall with permanently open sliding glass doors on the cove's right wall. It houses the shelves of yearbooks (the Women's College Goalkeeper Yearbook), the wall-mounted Int'l Matches screen (the International Match Archives), the computer workstations (Today's Stars), the set-piece tactics chalkboards, the Pathway to the 1991 World Cup archival poster, and the Title IX and Dallas Sting milestone posters.</p>` +
       `<div class="gkb-essay" data-college-stats></div>` +
       `<h3 class="gkb-h3">Goalkeeper Wars · Outdoor Grounds</h3>` +
       `<p class="gkb-p">On the outdoor grounds, the Goalkeeper Wars organizer runs a 3v3 spectator tournament. Visitors draft a 5-goalkeeper squad in a 5-round blind draft from real goalkeepers spanning the Hall of Fame, Today's Stars, the U.S. Top 100 &amp; Encyclopedia, and the College Encyclopedia, then enter a 16-team seeded bracket. Matches are played 1-1-1 (GK · SW · ST), first to 5 points.</p>` +
