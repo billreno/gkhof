@@ -5,6 +5,7 @@
 //   2. Archival Filing Cabinets    -> International Matches / Records
 //   3. Computer Workstations       -> Today's Stars interactive action-shot viewer
 import * as THREE from "three";
+import { buildCoveFloor } from "./coveFloor";
 import { drawStarClip } from "./starClips";
 import { mountLibraryChalkboards } from "./libraryChalkboards";
 import { mountPre1991Poster3D } from "./pre1991Tournaments";
@@ -485,6 +486,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     return obj;
   };
 
+  group.add(buildCoveFloor({ coveRings, toLocal, toWorld, trackGeo, trackMat, garbage }));
+
   const addLocalObstacle = (u: number, v: number, hu: number, hv: number, extraYaw = 0, visitorKeepOut = false) => {
     const w = toWorld(u, v);
     obstacles.push({
@@ -800,8 +803,12 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     rail.raycast = () => {};
 
     // Flush subtle floor threshold strip across the open doorway
-    const thresh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(DOOR_U1 - DOOR_U0, 0.008, 0.14)), bronzeMat);
-    placeLocal(thresh, (DOOR_U0 + DOOR_U1) / 2, 0.005, 0);
+    // Crisp flush brushed-brass threshold strip: 3 mm thin, top ~1 mm above the cove travertine
+    // (0.0046) and 2 mm above the library floor, spanning the doorway between the cove inlay and
+    // the library floor (was a raised 8 mm dark-bronze bar sitting 1 mm above the bare slab).
+    const thresh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(DOOR_U1 - DOOR_U0, 0.0012, 0.12)), brassMat);
+    placeLocal(thresh, (DOOR_U0 + DOOR_U1) / 2, 0.0054, 0);
+    thresh.name = "LibraryBrassThreshold";
     thresh.raycast = () => {};
 
     // Two permanently open sliding glass door panels slid back over the sidelights
