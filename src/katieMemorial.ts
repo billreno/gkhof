@@ -30,11 +30,34 @@ const BARK = 0x5a4334;
 const BARK_DARK = 0x4a372a;
 const BLOSSOM = [0xe9a9b8, 0xf0bcc6, 0xdc93a6, 0xf6cfd4, 0xe39fb0, 0xf3c3cc];
 const PETAL = [0xf1bcc7, 0xf7d3d8, 0xe6a3b3];
+/** Billy (t699u): the second (opposite-flank) tree keeps the same pink family but leans a touch
+ * warmer blush / softer rose, so the pair reads as siblings rather than copies. */
+const BLOSSOM_B = [0xf0b3b4, 0xf5c4bf, 0xe29aa4, 0xf8d6cf, 0xeba6ab, 0xf6cbc4];
+const PETAL_B = [0xf4c2bf, 0xf9d9d2, 0xeaa8ac];
+
+export type KatieTreeAudit = {
+  side: 1 | -1;
+  x: number;
+  z: number;
+  curbR: number;
+  /** Lowest / highest vertex y of the tree + curb mesh. */
+  baseY: number;
+  topY: number;
+  canopyR: number;
+  heightScale: number;
+  lean: number;
+  yaw: number;
+  primary: number;
+  seed: number;
+  vertices: number;
+};
 
 export type KatieMemorialAudit = {
   benchIndex: number;
   bench: { x: number; z: number; yaw: number };
   tree: { x: number; z: number; curbR: number };
+  /** Both flanking pink trees (index 0 = original +along tree, index 1 = opposite -along tree). */
+  trees: KatieTreeAudit[];
   plaque: { x: number; y: number; z: number; facing: { x: number; z: number } };
   canopyR: number;
   canopyTop: number;
@@ -101,7 +124,7 @@ function limb(p: Painter, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: nu
   p.add(g, color, m);
 }
 
-function blossomCluster(p: Painter, blob: THREE.BufferGeometry, rnd: () => number, c: THREE.Vector3, r: number) {
+function blossomCluster(p: Painter, blob: THREE.BufferGeometry, rnd: () => number, c: THREE.Vector3, r: number, palette: number[] = BLOSSOM) {
   const n = 5 + Math.floor(rnd() * 4);
   for (let i = 0; i < n; i++) {
     const a = rnd() * 6.283;
@@ -109,7 +132,7 @@ function blossomCluster(p: Painter, blob: THREE.BufferGeometry, rnd: () => numbe
     const d = r * (0.35 + rnd() * 0.55);
     const rr = r * (0.42 + rnd() * 0.32);
     const pos = new THREE.Vector3(c.x + Math.cos(a) * d, c.y + Math.sin(e) * d * 0.8, c.z + Math.sin(a) * d);
-    const col = BLOSSOM[Math.floor(rnd() * BLOSSOM.length)];
+    const col = palette[Math.floor(rnd() * palette.length)];
     p.add(blob, col, trs(pos.x, pos.y, pos.z, rnd() * 3, rnd() * 3, rnd() * 3, rr * (0.9 + rnd() * 0.3), rr * (0.62 + rnd() * 0.2), rr * (0.9 + rnd() * 0.3)));
   }
 }
@@ -177,8 +200,10 @@ function plaqueTexture(): THREE.CanvasTexture {
       x += widths[i] + sp;
     });
   };
-  engraved("KATIE MEYER  \u00b7  #19  \u00b7  2000\u20132022", 232, 168, 10);
-  engraved("2019 NCAA COLLEGE CUP CHAMPION", 408, 78, 12);
+  // Billy (t698u): the bench plaque reads only "Katie Meyer" with "2000-2022" underneath,
+  // the two lines balanced about the plate's vertical centre (canvas 2048 x 560, centre y = 280).
+  engraved("Katie Meyer", 196, 168, 6);
+  engraved("2000\u20132022", 382, 104, 10);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -244,83 +269,155 @@ export function buildKatieMemorial(audit: LandscapingAudit): { group: THREE.Grou
   hit.userData.exhibit = "katieMeyer";
   group.add(hit);
 
-  // ---------------- circular sandstone tree curb + flowering tree ----------------
-  const tx = b.x + along.x * TREE_ALONG + front.x * TREE_FRONT_OFF;
-  const tz = b.z + along.z * TREE_ALONG + front.z * TREE_FRONT_OFF;
+  // ---------------- circular sandstone tree curbs + flowering trees ----------------
+  // Billy (t699u): two pink flowering trees flank the bench, one on either side along the
+  // bench's local left/right axis, placed symmetrically (+/-TREE_ALONG). They are a matching
+  // pair but subtly non-identical: the opposite tree is ~12% shorter, leans the other way,
+  // is turned differently, has 4 primary limbs instead of 5 with different fork angles and
+  // canopy lobe sizes, and uses a slightly warmer blush/rose blossom palette.
+  type TreeVariant = {
+    side: 1 | -1;
+    seed: number;
+    heightScale: number;
+    leanX: number;
+    leanZ: number;
+    yaw: number;
+    primary: number;
+    yaw0: number;
+    forkJitter: number;
+    twigSpread: number;
+    lobeScale: number;
+    blossoms: number[];
+    petals: number[];
+    name: string;
+  };
+  const variants: TreeVariant[] = [
+    {
+      side: 1, seed: 1919, heightScale: 1, leanX: 0, leanZ: 0, yaw: 0, primary: 5, yaw0: 0.6,
+      forkJitter: 0.5, twigSpread: 0.5, lobeScale: 1, blossoms: BLOSSOM, petals: PETAL,
+      name: "katie-meyer-flowering-tree",
+    },
+    {
+      side: -1, seed: 2022, heightScale: 0.82, leanX: -0.07, leanZ: 0.05, yaw: 2.35, primary: 4, yaw0: 1.45,
+      forkJitter: 0.7, twigSpread: 0.65, lobeScale: 1.0, blossoms: BLOSSOM_B, petals: PETAL_B,
+      name: "katie-meyer-flowering-tree-opposite",
+    },
+  ];
   const stone = new Painter();
   const y0 = LAWN_Y;
-  stone.add(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), SANDSTONE_SIDE, trs(tx, y0 + CURB_H / 2, tz, 0, 0, 0, CURB_R, CURB_H, CURB_R));
-  const ring = new THREE.RingGeometry(0.8, 1, 48);
-  ring.rotateX(-Math.PI / 2);
-  stone.add(ring, SANDSTONE, trs(tx, y0 + CURB_H + 0.002, tz, 0, 0, 0, CURB_R, 1, CURB_R));
-  stone.add(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), SANDSTONE_SIDE, trs(tx, y0 + CURB_H / 2, tz, 0, 0, 0, CURB_R * 0.8, CURB_H, CURB_R * 0.8));
-  const mulch = new THREE.CircleGeometry(1, 48);
-  mulch.rotateX(-Math.PI / 2);
-  stone.add(mulch, MULCH, trs(tx, y0 + CURB_H * 0.62, tz, 0, 0, 0, CURB_R * 0.81, 1, CURB_R * 0.81));
-  group.add(stone.mesh("katie-meyer-tree-curb"));
+  const treesAudit: KatieTreeAudit[] = [];
+  for (const v of variants) {
+    const tx = b.x + along.x * TREE_ALONG * v.side + front.x * TREE_FRONT_OFF;
+    const tz = b.z + along.z * TREE_ALONG * v.side + front.z * TREE_FRONT_OFF;
+    stone.add(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), SANDSTONE_SIDE, trs(tx, y0 + CURB_H / 2, tz, 0, 0, 0, CURB_R, CURB_H, CURB_R));
+    const ring = new THREE.RingGeometry(0.8, 1, 48);
+    ring.rotateX(-Math.PI / 2);
+    stone.add(ring, SANDSTONE, trs(tx, y0 + CURB_H + 0.002, tz, 0, 0, 0, CURB_R, 1, CURB_R));
+    stone.add(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), SANDSTONE_SIDE, trs(tx, y0 + CURB_H / 2, tz, 0, 0, 0, CURB_R * 0.8, CURB_H, CURB_R * 0.8));
+    const mulch = new THREE.CircleGeometry(1, 48);
+    mulch.rotateX(-Math.PI / 2);
+    stone.add(mulch, MULCH, trs(tx, y0 + CURB_H * 0.62, tz, 0, 0, 0, CURB_R * 0.81, 1, CURB_R * 0.81));
 
-  const tree = new Painter();
-  const mulchTop = y0 + CURB_H * 0.62;
-  const blob = new THREE.IcosahedronGeometry(1, 1);
-  // trunk: slightly curved, tapering, with a root flare
-  const trunkBase = new THREE.Vector3(tx, mulchTop - 0.02, tz);
-  const trunkMid = new THREE.Vector3(tx + 0.03, mulchTop + 0.75, tz - 0.02);
-  const trunkTop = new THREE.Vector3(tx - 0.02, mulchTop + 1.5, tz + 0.03);
-  limb(tree, trunkBase, trunkMid, 0.15, 0.115, BARK);
-  limb(tree, trunkMid, trunkTop, 0.115, 0.085, BARK);
-  tree.add(new THREE.CylinderGeometry(0.15, 0.24, 0.16, 9), BARK_DARK, trs(tx, mulchTop + 0.06, tz, 0, 0, 0, 1, 1, 1));
+    const rnd = mulberry32(v.seed);
+    const tree = new Painter();
+    const mulchTop = y0 + CURB_H * 0.62;
+    const blob = new THREE.IcosahedronGeometry(1, 1);
+    const hs = v.heightScale;
+    // trunk: slightly curved, tapering, with a root flare
+    const trunkBase = new THREE.Vector3(tx, mulchTop - 0.02, tz);
+    const trunkMid = new THREE.Vector3(tx + 0.03 + v.leanX * 0.5, mulchTop + 0.75 * hs, tz - 0.02 + v.leanZ * 0.5);
+    const trunkTop = new THREE.Vector3(tx - 0.02 + v.leanX, mulchTop + 1.5 * hs, tz + 0.03 + v.leanZ);
+    limb(tree, trunkBase, trunkMid, 0.15, 0.115, BARK);
+    limb(tree, trunkMid, trunkTop, 0.115, 0.085, BARK);
+    tree.add(new THREE.CylinderGeometry(0.15, 0.24, 0.16, 9), BARK_DARK, trs(tx, mulchTop + 0.06, tz, 0, 0, 0, 1, 1, 1));
 
-  const tips: { p: THREE.Vector3; r: number }[] = [];
-  const primary = 5;
-  const yaw0 = 0.6;
-  for (let i = 0; i < primary; i++) {
-    const a = yaw0 + (i / primary) * 6.283 + (rnd() - 0.5) * 0.5;
-    const start = trunkMid.clone().lerp(trunkTop, 0.35 + rnd() * 0.6);
-    const reach = 0.75 + rnd() * 0.45;
-    const rise = 0.85 + rnd() * 0.45;
-    const elbow = new THREE.Vector3(start.x + Math.sin(a) * reach * 0.5, start.y + rise * 0.55, start.z + Math.cos(a) * reach * 0.5);
-    const tip = new THREE.Vector3(start.x + Math.sin(a) * reach, start.y + rise, start.z + Math.cos(a) * reach);
-    limb(tree, start, elbow, 0.07, 0.048, BARK);
-    limb(tree, elbow, tip, 0.048, 0.026, BARK_DARK);
-    tips.push({ p: tip, r: 0.42 });
-    // secondary twigs
-    for (let k = 0; k < 2; k++) {
-      const a2 = a + (k === 0 ? -1 : 1) * (0.5 + rnd() * 0.5);
-      const t2 = new THREE.Vector3(elbow.x + Math.sin(a2) * 0.5, elbow.y + 0.35 + rnd() * 0.25, elbow.z + Math.cos(a2) * 0.5);
-      limb(tree, elbow.clone().lerp(tip, rnd() * 0.3), t2, 0.03, 0.014, BARK_DARK);
-      tips.push({ p: t2, r: 0.34 });
+    const tips: { p: THREE.Vector3; r: number }[] = [];
+    const primary = v.primary;
+    const yaw0 = v.yaw0;
+    for (let i = 0; i < primary; i++) {
+      const a = yaw0 + (i / primary) * 6.283 + (rnd() - 0.5) * v.forkJitter;
+      const start = trunkMid.clone().lerp(trunkTop, 0.35 + rnd() * 0.6);
+      const reach = (0.75 + rnd() * 0.45) * (0.6 + 0.4 * hs);
+      const rise = (0.85 + rnd() * 0.45) * hs;
+      const elbow = new THREE.Vector3(start.x + Math.sin(a) * reach * 0.5, start.y + rise * 0.55, start.z + Math.cos(a) * reach * 0.5);
+      const tip = new THREE.Vector3(start.x + Math.sin(a) * reach, start.y + rise, start.z + Math.cos(a) * reach);
+      limb(tree, start, elbow, 0.07, 0.048, BARK);
+      limb(tree, elbow, tip, 0.048, 0.026, BARK_DARK);
+      tips.push({ p: tip, r: 0.42 * v.lobeScale });
+      // secondary twigs
+      for (let k = 0; k < 2; k++) {
+        const a2 = a + (k === 0 ? -1 : 1) * (v.twigSpread + rnd() * 0.5);
+        const t2 = new THREE.Vector3(elbow.x + Math.sin(a2) * 0.5, elbow.y + (0.35 + rnd() * 0.25) * hs, elbow.z + Math.cos(a2) * 0.5);
+        limb(tree, elbow.clone().lerp(tip, rnd() * 0.3), t2, 0.03, 0.014, BARK_DARK);
+        tips.push({ p: t2, r: 0.34 * v.lobeScale });
+      }
     }
-  }
-  // leader
-  const leader = new THREE.Vector3(trunkTop.x + 0.05, trunkTop.y + 1.05, trunkTop.z - 0.04);
-  limb(tree, trunkTop, leader, 0.085, 0.03, BARK);
-  tips.push({ p: leader, r: 0.46 });
-  tips.push({ p: trunkTop.clone().lerp(leader, 0.5), r: 0.44 });
+    // leader
+    const leader = new THREE.Vector3(trunkTop.x + 0.05 + v.leanX * 0.5, trunkTop.y + 1.05 * hs, trunkTop.z - 0.04 + v.leanZ * 0.5);
+    limb(tree, trunkTop, leader, 0.085, 0.03, BARK);
+    tips.push({ p: leader, r: 0.46 * v.lobeScale });
+    tips.push({ p: trunkTop.clone().lerp(leader, 0.5), r: 0.44 * v.lobeScale });
 
-  let canopyR = 0;
-  let canopyTop = 0;
-  for (const t of tips) {
-    blossomCluster(tree, blob, rnd, t.p, t.r);
-    canopyR = Math.max(canopyR, Math.hypot(t.p.x - tx, t.p.z - tz) + t.r * 1.25);
-    canopyTop = Math.max(canopyTop, t.p.y + t.r);
-  }
+    let canopyR = 0;
+    let canopyTop = 0;
+    for (const t of tips) {
+      blossomCluster(tree, blob, rnd, t.p, t.r, v.blossoms);
+      canopyR = Math.max(canopyR, Math.hypot(t.p.x - tx, t.p.z - tz) + t.r * 1.25);
+      canopyTop = Math.max(canopyTop, t.p.y + t.r);
+    }
 
-  // fallen petals on the mulch
-  const petal = new THREE.CircleGeometry(1, 7);
-  petal.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 16; i++) {
-    const a = rnd() * 6.283;
-    const d = 0.2 + rnd() * (CURB_R * 0.72);
-    const s = 0.035 + rnd() * 0.025;
-    tree.add(petal, PETAL[i % PETAL.length], trs(tx + Math.cos(a) * d, mulchTop + 0.004, tz + Math.sin(a) * d, 0, rnd() * 6.28, 0, s * 1.5, 1, s));
+    // fallen petals on the mulch
+    const petal = new THREE.CircleGeometry(1, 7);
+    petal.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * 6.283;
+      const d = 0.2 + rnd() * (CURB_R * 0.72);
+      const s = 0.035 + rnd() * 0.025;
+      tree.add(petal, v.petals[i % v.petals.length], trs(tx + Math.cos(a) * d, mulchTop + 0.004, tz + Math.sin(a) * d, 0, rnd() * 6.28, 0, s * 1.5, 1, s));
+    }
+    const mesh = tree.mesh(v.name);
+    if (v.yaw !== 0) {
+      // turn the whole crown about the trunk axis so the two crowns face differently
+      const m = M4().makeTranslation(tx, 0, tz).multiply(M4().makeRotationY(v.yaw)).multiply(M4().makeTranslation(-tx, 0, -tz));
+      mesh.geometry.applyMatrix4(m);
+    }
+    group.add(mesh);
+    mesh.geometry.computeBoundingBox();
+    {
+      // actual canopy radius from the blossom vertices (above the curb)
+      const pos = mesh.geometry.getAttribute("position");
+      let cr = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) < y0 + CURB_H + 0.3) continue;
+        cr = Math.max(cr, Math.hypot(pos.getX(i) - tx, pos.getZ(i) - tz));
+      }
+      canopyR = cr;
+      canopyTop = mesh.geometry.boundingBox!.max.y;
+    }
+    const bb = mesh.geometry.boundingBox!;
+    treesAudit.push({
+      side: v.side, x: tx, z: tz, curbR: CURB_R, baseY: bb.min.y, topY: bb.max.y, canopyR, heightScale: hs,
+      lean: Math.hypot(v.leanX, v.leanZ), yaw: v.yaw, primary: v.primary, seed: v.seed,
+      vertices: mesh.geometry.getAttribute("position").count,
+    });
   }
-  group.add(tree.mesh("katie-meyer-flowering-tree"));
+  const curbMesh = stone.mesh("katie-meyer-tree-curb");
+  group.add(curbMesh);
+  curbMesh.geometry.computeBoundingBox();
+  // curb bottoms are the lowest geometry; report the true grounded base per tree
+  for (const t of treesAudit) t.baseY = Math.min(t.baseY, curbMesh.geometry.boundingBox!.min.y);
+  const tx = treesAudit[0].x;
+  const tz = treesAudit[0].z;
+  const canopyR = treesAudit[0].canopyR;
+  const canopyTop = treesAudit[0].topY;
+  void tx; void tz;
 
   const facing = nrm.clone().applyQuaternion(benchQ);
   const auditOut: KatieMemorialAudit = {
     benchIndex,
     bench: { x: b.x, z: b.z, yaw: b.yaw },
     tree: { x: tx, z: tz, curbR: CURB_R },
+    trees: treesAudit,
     plaque: { x: platePos.x, y: platePos.y, z: platePos.z, facing: { x: facing.x, z: facing.z } },
     canopyR,
     canopyTop,

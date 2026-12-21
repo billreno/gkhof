@@ -836,7 +836,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     [-44.2, 33.0, "olive", 1.15],
     [-43.4, 42.0, "cypress", 1.1],
     [12.9, 27.0, "cypress", 1.05],
-    [13.4, 43.5, "olive", 1.1],
+    [13.4, 43.5, "olive", 1.1], // skipped below (Billy t699u): stood behind the Katie Meyer bench's left flank
     // beyond the far walkway, flanking the scoreboard
     [-27.5, 51.8, "olive", 1.15],
     [-3.0, 51.6, "oak", 1.2],
@@ -850,7 +850,16 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     [47.0, 29.0, "cypress", 1.25],
     [25.5, 36.0, "cypress", 1.1],
   ];
-  for (const [x, z, kind, s] of feature) addTree(x + (rnd() - 0.5) * 0.4, z + (rnd() - 0.5) * 0.4, kind, s * (0.94 + rnd() * 0.12));
+  for (const [x, z, kind, s] of feature) {
+    const fx = x + (rnd() - 0.5) * 0.4;
+    const fz = z + (rnd() - 0.5) * 0.4;
+    const fs = s * (0.94 + rnd() * 0.12);
+    // Billy (t699u): the olive behind the left flank of the Katie Meyer bench is left out so the
+    // second pink memorial tree can stand there. Its random draws are still consumed above, so
+    // every other tree keeps exactly its previous position.
+    if (x === 13.4 && z === 43.5) continue;
+    addTree(fx, fz, kind, fs);
+  }
 
   for (const t of treeSpots) {
     const y = LAWN_Y;
