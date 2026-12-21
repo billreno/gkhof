@@ -24,7 +24,10 @@ export type DiveKind =
   | "KICK_SAVE"
   | "BASKET_CATCH"
   | "HIGH_CATCH"
-  | "STRETCH_DIVE";
+  | "STRETCH_DIVE"
+  // One-leg collapse: hips drop straight down and shift slightly sideways, near leg folds
+  // under, chest stays upright and square behind the ball, both hands scoop it.
+  | "COLLAPSE_SAVE";
 
 export type Dive = {
   kind: DiveKind;
@@ -49,6 +52,10 @@ export type Dive = {
   legSplit?: number;
   pitchBias?: number;
   shuffleDur?: number;
+  /** Uncapped point the dive is aimed at; used for the on-feet set step before launch. */
+  aimX?: number;
+  aimZ?: number;
+  setStepped?: boolean;
 };
 
 export type SupportReactKind = "BACK_POST_COVER" | "REBOUND_LANE_DROP" | "TRACK_STANCE";
@@ -65,6 +72,8 @@ export type SupportReact = {
   endX: number;
   endZ: number;
   stepPhase: number;
+  /** Set once the support run begins (start point rebased to her actual position). */
+  started?: boolean;
 };
 
 export type Release = {
@@ -406,23 +415,52 @@ export function applyRelease(k: PoseTarget, r: Release): void {
   }
 }
 
-/** Bend down and pick the ball up with both hands. */
+/**
+ * Crouch down and pick the ball up with both hands, like a person would: the hips drop
+ * straight down by bending both knees deeply (feet stay planted and flat), the torso leans
+ * only modestly forward (~30 deg), and the arms reach down to scoop the ball up into the
+ * chest. (The old pose pitched the whole figure ~63 deg forward about its feet, so she
+ * looked like she was tipping over head-first.)
+ */
+export const PICKUP_PITCH = 0.61; // torso lean at full crouch (~30 deg)
+export const PICKUP_KNEE = 1.6; // knee flexion at full crouch
+
 export function applyPickup(k: PoseTarget, p: Pickup): void {
   const u = Math.min(1, p.t / p.dur);
   const bend = u < 0.4 ? smooth(u / 0.4) : u < 0.56 ? 1 : 1 - smooth((u - 0.56) / 0.44);
   const rise = smooth((u - 0.5) / 0.3); // ball brought up into the hands
-  k.body.rotation.x = 1.1 * bend;
-  k.body.position.y = -0.11 * bend;
-  k.legL.rotation.x = -0.38 * bend;
-  k.legR.rotation.x = -0.38 * bend;
-  k.kneeL.rotation.x = 1.1 * bend;
-  k.kneeR.rotation.x = 1.1 * bend;
-  k.armL.rotation.x = -0.3 * bend - 1.05 * rise;
+  const pitch = PICKUP_PITCH * bend;
+  const flex = PICKUP_KNEE * bend;
+  k.body.rotation.x = pitch;
+  // Legs hang from the body group. Thighs angle forward-down (knees travel forward); the
+  // knee flexes so the shin stays vertical in the world and the shoe stays flat on the turf.
+  k.legL.rotation.x = -flex - pitch;
+  k.legR.rotation.x = -flex - pitch;
+  k.kneeL.rotation.x = flex;
+  k.kneeR.rotation.x = flex;
+  k.body.position.y = pickupHipDrop(bend);
+  // Arms reach down toward the ball at the feet, then bring it up into the chest.
+  const reachDown = -0.3 * bend;
+  k.armL.rotation.x = lerp(reachDown, -1.05, rise);
   k.armR.rotation.x = k.armL.rotation.x;
-  k.elbowL.rotation.x = -0.1 - 1.15 * rise;
+  k.elbowL.rotation.x = lerp(-0.05 * bend, -1.2, rise);
   k.elbowR.rotation.x = k.elbowL.rotation.x;
-  k.armL.rotation.z = -0.08 - 0.12 * bend;
-  k.armR.rotation.z = 0.08 + 0.12 * bend;
+  k.armL.rotation.z = -0.08 + 0.02 * bend;
+  k.armR.rotation.z = 0.08 - 0.02 * bend;
+}
+
+/** Vertical body offset (figure units) for a pickup crouch of amount `bend`, keeping the soles planted. */
+export function pickupHipDrop(bend: number): number {
+  if (bend <= 0) return 0;
+  const HIP_Y = 0.56;
+  const THIGH = 0.25;
+  const SOLE = 0.31; // knee pivot to sole
+  const pitch = PICKUP_PITCH * bend;
+  const flex = PICKUP_KNEE * bend;
+  // shin vertical => sole is SOLE below the knee; knee is THIGH * cos(flex) below the hip (world)
+  const hipAboveSole = SOLE + THIGH * Math.cos(flex);
+  const hipAboveBodyOrigin = HIP_Y * Math.cos(pitch);
+  return Math.min(0, hipAboveSole - hipAboveBodyOrigin);
 }
 
 export function applyReact(k: PoseTarget, r: React): void {
@@ -838,8 +876,77 @@ function applyHighCatch(k: PoseTarget, d: Dive): void {
   k.legR.rotation.x = -0.22 * land + 0.08 * hop;
 }
 
+/**
+ * COLLAPSE_SAVE: one-leg collapse for shots just to the side of the keeper. The near-side leg
+ * folds underneath (knee bent, tucked down toward the turf) while the trail leg angles out for
+ * balance; the hips drop straight down and shift a little toward the ball. The chest stays
+ * upright and square to the shot (only a slight forward lean, almost no sideways roll), and both
+ * hands come together low on the shot side to form a clean scoop / basket behind the ball.
+ */
+function applyCollapseSave(k: PoseTarget, d: Dive): void {
+  if (d.t < 0) return;
+  const s = d.side; // body roll sign toward shot side
+  const localShot = -s; // +1 = shot on local +X (right), -1 = left
+  const ext = d.flight;
+  let drop = 0;
+  let scoop = 0;
+  let getup = -1;
+  if (d.t < ext) {
+    const u = d.t / Math.max(0.05, ext);
+    drop = smooth(u);
+    scoop = smooth(u * 1.2);
+  } else if (d.t < ext + d.hold) {
+    drop = 1;
+    scoop = 1;
+  } else {
+    const u = Math.min(1, (d.t - ext - d.hold) / Math.max(0.05, d.getup));
+    getup = u;
+    drop = 1 - smooth(u);
+    scoop = 1 - smooth(u) * 0.4;
+  }
+  const near = localShot > 0 ? { leg: k.legR, knee: k.kneeR, sign: 1 } : { leg: k.legL, knee: k.kneeL, sign: -1 };
+  const trail = localShot > 0 ? { leg: k.legL, knee: k.kneeL, sign: -1 } : { leg: k.legR, knee: k.kneeR, sign: 1 };
+
+  // Chest upright and square behind the ball: slight forward lean, very slight side tilt.
+  k.body.rotation.x = 0.2 * drop;
+  k.body.rotation.z = s * 0.1 * drop;
+  k.body.rotation.y = -localShot * 0.08 * drop;
+  k.body.position.y = -0.25 * drop;
+  k.root.position.y = 0;
+
+  // Near leg collapses underneath: thigh swings out toward the shot and forward, knee deeply bent.
+  near.leg.rotation.z = -near.sign * 0.62 * drop + near.sign * 0.0;
+  near.leg.rotation.x = -0.42 * drop;
+  near.knee.rotation.x = 2.25 * drop;
+  // Trail leg angles out to the other side, knee bent, for balance.
+  trail.leg.rotation.z = -trail.sign * 0.78 * drop;
+  trail.leg.rotation.x = -0.2 * drop;
+  trail.knee.rotation.x = 1.25 * drop;
+
+  // Both hands together low on the shot side, forming a scoop behind the ball, then into the chest.
+  const tuck = d.t >= ext && getup < 0 ? smooth((d.t - ext) / Math.max(0.08, d.hold)) : 0;
+  const ax = lerp(-1.05 * scoop, -1.05, tuck);
+  k.armL.rotation.x = ax;
+  k.armR.rotation.x = ax;
+  k.elbowL.rotation.x = lerp(-0.35 * scoop, -1.2, tuck);
+  k.elbowR.rotation.x = k.elbowL.rotation.x;
+  k.armL.rotation.z = -0.08 + localShot * 0.55 * scoop;
+  k.armR.rotation.z = 0.08 + localShot * 0.55 * scoop;
+
+  if (getup >= 0) {
+    const g = Math.sin(getup * Math.PI);
+    k.kneeL.rotation.x += 0.5 * g;
+    k.kneeR.rotation.x += 0.5 * g;
+    k.body.rotation.x += 0.15 * g;
+  }
+}
+
 /** Full-stretch power dive with organic per-dive variation, or dispatches to specialized save poses. */
 export function applyDive(k: PoseTarget, d: Dive): void {
+  if (d.kind === "COLLAPSE_SAVE") {
+    applyCollapseSave(k, d);
+    return;
+  }
   if (d.kind === "KNEE_DROP_SCOOP") {
     applyKneeDropScoop(k, d);
     return;
