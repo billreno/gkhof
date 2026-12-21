@@ -1,0 +1,579 @@
+import * as THREE from "three";
+import { Mask, chaikin, simplifyCollinear, signedArea, pointInPoly, type P2 } from "./outdoorUnion";
+
+/**
+ * Continuous architectural exterior roof over the ENTIRE Hall of Fame building:
+ * expanded entrance foyer, curved main gallery, Museum Gift Shop wing, the
+ * statue alcove, the map cove, the Research Library wing and the Rotunda.
+ *
+ * The building footprint is rasterised from the same hall path / wall offsets
+ * hall.ts uses, the union outline is traced and smoothed, and a contemporary
+ * museum roof assembly is raised above the tallest existing parapets
+ * (cove + library parapets top out near CEILING + 0.63):
+ *   - warm sandstone frieze band rising from the wall top to the soffit,
+ *   - cantilevered travertine eave slab with a dark-bronze soffit beneath,
+ *   - low sandstone parapet with slim bronze coping,
+ *   - shallow warm-slate standing-seam roof rising gently inside the parapet,
+ *   - stepped travertine drum / clerestory cap over the Rotunda.
+ */
+
+type Pt = P2;
+export type RoofRing = { s: number; left: Pt; right: Pt };
+
+const CEILING = 3.68;
+const ENTRANCE_S = -2.94;
+const ROT_S = 57.6;
+const ROT_R = 8.4;
+
+// Vertical layout
+const FRIEZE_BOT = CEILING - 0.01;
+const SOFFIT_Y = CEILING + 0.72; // 4.40, clears cove/library parapet copings (~4.30)
+const EAVE_TOP = SOFFIT_Y + 0.26;
+const PARAPET_TOP = EAVE_TOP + 0.36;
+const COPING_TOP = PARAPET_TOP + 0.06;
+const RIDGE_RISE = 0.62;
+
+const BAND_OFF = 0.34; // frieze band outside existing cove/library parapets
+const OVERHANG = 0.76; // eave edge: ~0.42 beyond the frieze face
+const PARAPET_IN = 0.1;
+const PARAPET_T = 0.26;
+
+const FRIEZE = 0xd6c9b1;
+const FRIEZE_SHADE = 0xc9bba1;
+const SOFFIT = 0x4a3a2c; // warm dark-bronze / walnut soffit
+const FASCIA = 0xe2d7c2; // travertine eave edge
+const FASCIA_LINE = 0xb59a66; // subtle brass reveal
+const PARAPET = 0xdccfb8;
+const COPING = 0x3a332e;
+const SLATE = 0x8d8578;
+const SLATE_SEAM = 0x6f685c;
+const DRUM = 0xddd2bd;
+
+// ---- Hall path, copied from hall.ts ----
+function centerPath(s: number): Pt {
+  return { x: 8.4 * Math.sin(s / 15.5) + 2.6 * Math.sin(s / 7.4), z: -s };
+}
+function smoothstep(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+function baseHalf(s: number): number {
+  if (s <= 4.5) return 5.35;
+  if (s >= 9.2) return 2.38;
+  return 5.35 + (2.38 - 5.35) * smoothstep((s - 4.5) / (9.2 - 4.5));
+}
+function halfFor(s: number, side: 1 | -1): number {
+  let h = baseHalf(s);
+  if (side === 1 && s > 5.46 && s < 9.5) {
+    const mid = (5.46 + 9.5) / 2;
+    const w = (9.5 - 5.46) / 2;
+    const c = Math.cos((((s - mid) / w) * Math.PI) / 2);
+    h += 2.55 * c * c;
+  }
+  if (side === 1 && s > 27.4 && s < 36.2) {
+    const mid = (27.4 + 36.2) / 2;
+    const w = (36.2 - 27.4) / 2;
+    const d = (s - mid) / w;
+    if (Math.abs(d) < 1) {
+      const c = Math.cos((d * Math.PI) / 2);
+      h += 2.85 * c * c;
+    }
+  }
+  return h;
+}
+function frameAt(s: number) {
+  const p = centerPath(s);
+  const dx = (8.4 / 15.5) * Math.cos(s / 15.5) + (2.6 / 7.4) * Math.cos(s / 7.4);
+  const len = Math.hypot(dx, 1) || 1;
+  const tx = dx / len;
+  const tz = -1 / len;
+  const lx = tz;
+  const lz = -tx;
+  const hL = halfFor(s, 1);
+  const hR = halfFor(s, -1);
+  return {
+    x: p.x, z: p.z, tx, tz, lx, lz,
+    left: { x: p.x + lx * hL, z: p.z + lz * hL },
+    right: { x: p.x - lx * hR, z: p.z - lz * hR },
+  };
+}
+function rotundaCenter(): Pt {
+  const f = frameAt(ROT_S);
+  return { x: f.x + f.tx * ROT_R, z: f.z + f.tz * ROT_R };
+}
+
+function pip(x: number, z: number, poly: Pt[]): boolean {
+  return pointInPoly(x, z, poly);
+}
+
+/** Building footprint polygon(s) in world XZ. */
+function footprintPolys(cove: RoofRing[]): { main: Pt[]; extras: Pt[][]; rotC: Pt } {
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  // main hall, up to where the corridor opens into the rotunda
+  for (let s = ENTRANCE_S; s <= ROT_S + 1e-6; s += 0.21) {
+    const f = frameAt(Math.min(s, ROT_S));
+    left.push(f.left);
+    right.push(f.right);
+  }
+  const main = [...left, ...right.reverse()];
+
+  const extras: Pt[][] = [];
+  // Museum Gift Shop: recessed DEPTH 3.4 behind the left foyer wall, s = 0 .. 5.46,
+  // with its own end walls; extend back to the entrance wall plane.
+  {
+    const shop: Pt[] = [];
+    const back: Pt[] = [];
+    for (let s = ENTRANCE_S; s <= 5.46 + 1e-6; s += 0.21) {
+      const f = frameAt(Math.min(s, 5.46));
+      shop.push(f.left);
+      back.push({ x: f.left.x + f.lx * 3.6, z: f.left.z + f.lz * 3.6 });
+    }
+    extras.push([...shop, ...back.reverse()]);
+  }
+  // Map cove + Research Library: cove side chains, library beyond the cove's right wall.
+  if (cove.length >= 3) {
+    const L: Pt[] = [];
+    const R: Pt[] = [];
+    for (let i = 1; i < cove.length; i++) {
+      L.push(cove[i].left);
+      R.push(cove[i].right);
+    }
+    extras.push([...L, ...R.slice().reverse()]);
+    // library frame: along cove right wall R0 -> R1
+    const R0 = R[0];
+    const R1 = R[R.length - 1];
+    let ux = R1.x - R0.x;
+    let uz = R1.z - R0.z;
+    const width = Math.hypot(ux, uz) || 1;
+    ux /= width;
+    uz /= width;
+    let vx = -uz;
+    let vz = ux;
+    const c1 = cove[1] as RoofRing & { lx?: number; lz?: number };
+    if (c1.lx !== undefined && c1.lz !== undefined && vx * c1.lx + vz * c1.lz > 0) {
+      vx = -vx;
+      vz = -vz;
+    }
+    const TW = (u: number, v: number): Pt => ({ x: R0.x + ux * u + vx * v, z: R0.z + uz * u + vz * v });
+    // library back chain depth
+    let depth = 0;
+    let uBL = 0;
+    for (let i = 0; i <= 22; i++) {
+      const s = 37.95 + ((27.75 - 37.95) * i) / 22;
+      const f = frameAt(s);
+      const wx = f.right.x - f.lx * 0.2;
+      const wz = f.right.z - f.lz * 0.2;
+      const v = (wx - R0.x) * vx + (wz - R0.z) * vz;
+      if (i === 22) {
+        depth = v;
+        uBL = (wx - R0.x) * ux + (wz - R0.z) * uz;
+      }
+    }
+    extras.push([TW(-0.3, -0.3), TW(width + 0.3, -0.3), TW(width + 0.3, depth + 0.3), TW(uBL - 0.3, depth + 0.3)]);
+    // the library's left side follows the hall's right wall; fill the wedge between
+    const wedge: Pt[] = [];
+    for (let s = 27.6; s <= 38.2; s += 0.2) {
+      const f = frameAt(s);
+      wedge.push({ x: f.right.x - f.lx * 0.3, z: f.right.z - f.lz * 0.3 });
+    }
+    extras.push(wedge.concat([TW(uBL - 0.3, depth + 0.3), TW(-0.3, -0.3)]));
+  }
+  return { main, extras, rotC: rotundaCenter() };
+}
+
+class Builder {
+  pos: number[] = [];
+  col: number[] = [];
+  uv: number[] = [];
+  tmp = new THREE.Color();
+  tri(a: number[], b: number[], c: number[], hex: number, shade = 1) {
+    this.tmp.setHex(hex).multiplyScalar(shade);
+    for (const p of [a, b, c]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.col.push(this.tmp.r, this.tmp.g, this.tmp.b);
+      this.uv.push(p[0] * 0.25, p[2] * 0.25);
+    }
+  }
+  quad(a: number[], b: number[], c: number[], d: number[], hex: number, shade = 1) {
+    this.tri(a, b, c, hex, shade);
+    this.tri(a, c, d, hex, shade);
+  }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+const P3 = (p: Pt, y: number) => [p.x, y, p.z];
+
+/** Outward normals per vertex of a loop (average of adjacent edge normals), oriented away from the filled side. */
+function loopNormals(loop: Pt[], mask: Mask): Pt[] {
+  const n = loop.length;
+  // smooth tangents over a window so offset curves stay smooth
+  const W = Math.max(1, Math.round(0.9 / 0.3));
+  return loop.map((p, i) => {
+    const a = loop[(i + n - W) % n];
+    const b = loop[(i + W) % n];
+    let nx = b.z - a.z;
+    let nz = -(b.x - a.x);
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l;
+    nz /= l;
+    const e = mask.cell * 1.5;
+    const inA = maskAt(mask, p.x + nx * e, p.z + nz * e);
+    const inB = maskAt(mask, p.x - nx * e, p.z - nz * e);
+    if (inA && !inB) {
+      nx = -nx;
+      nz = -nz;
+    } else if (inA === inB) {
+      // fallback: probe farther
+      if (maskAt(mask, p.x + nx * e * 3, p.z + nz * e * 3)) {
+        nx = -nx;
+        nz = -nz;
+      }
+    }
+    return { x: nx, z: nz };
+  });
+}
+function resample(loop: Pt[], step: number): Pt[] {
+  const out: Pt[] = [];
+  const n = loop.length;
+  for (let i = 0; i < n; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % n];
+    const L = Math.hypot(b.x - a.x, b.z - a.z);
+    const k = Math.max(1, Math.round(L / step));
+    for (let j = 0; j < k; j++) out.push({ x: a.x + ((b.x - a.x) * j) / k, z: a.z + ((b.z - a.z) * j) / k });
+  }
+  return out;
+}
+function maskAt(m: Mask, x: number, z: number): boolean {
+  const i = Math.floor((x - m.x0) / m.cell);
+  const j = Math.floor((z - m.z0) / m.cell);
+  return m.get(i, j) === 1;
+}
+function offsetLoop(loop: Pt[], nrm: Pt[], d: number): Pt[] {
+  return loop.map((p, i) => ({ x: p.x + nrm[i].x * d, z: p.z + nrm[i].z * d }));
+}
+
+function slateTexture(): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = 512;
+  cv.height = 512;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#8f877a";
+  g.fillRect(0, 0, 512, 512);
+  // subtle panel tone variation
+  for (let i = 0; i < 8; i++) {
+    const v = 0.94 + ((i * 37) % 11) / 100;
+    g.fillStyle = `rgba(${Math.round(143 * v)},${Math.round(135 * v)},${Math.round(122 * v)},0.55)`;
+    g.fillRect(i * 64, 0, 64, 512);
+  }
+  // standing seams every 64px
+  for (let i = 0; i <= 8; i++) {
+    g.fillStyle = "rgba(70,64,56,0.55)";
+    g.fillRect(i * 64 - 1, 0, 3, 512);
+    g.fillStyle = "rgba(210,202,186,0.35)";
+    g.fillRect(i * 64 + 2, 0, 2, 512);
+  }
+  // fine grain
+  for (let k = 0; k < 3000; k++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    g.fillStyle = Math.random() < 0.5 ? "rgba(255,250,240,0.05)" : "rgba(40,35,30,0.05)";
+    g.fillRect(x, y, 1.5, 1.5);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+export function buildHofRoof(cove: RoofRing[]): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "hof-exterior-roof";
+  const { main, extras, rotC } = footprintPolys(cove);
+
+  const cell = 0.35;
+  const base = new Mask(-40, -90, 50, 20, cell);
+  const ROT_OUT = ROT_R + 0.3;
+  base.fill((x, z) => {
+    if (pip(x, z, main)) return true;
+    for (const e of extras) if (e.length >= 3 && pip(x, z, e)) return true;
+    if (Math.hypot(x - rotC.x, z - rotC.z) <= ROT_OUT) return true;
+    return false;
+  });
+  // close small notches
+  const closed = base.dilate(0.3).erode(0.3);
+
+  const loopsRaw = closed.loops().map(simplifyCollinear).filter((l) => Math.abs(signedArea(l)) > 4);
+  const loops = loopsRaw.map((l) => resample(chaikin(l, 3), 0.3));
+  if (!loops.length) return group;
+
+  const b = new Builder();
+  const sb = new Builder(); // slate roof surfaces (textured)
+
+  type LoopInfo = { loop: Pt[]; nrm: Pt[]; mask: Mask };
+  const infos: LoopInfo[] = loops.map((loop) => ({ loop, nrm: loopNormals(loop, closed), mask: closed }));
+
+  // offset masks for roof deck triangulation regions
+  const offLoops = (d: number): Pt[][] =>
+    closed
+      .dilate(d)
+      .loops()
+      .map(simplifyCollinear)
+      .filter((l) => Math.abs(signedArea(l)) > 4)
+      .map((l) => resample(chaikin(l, 3), 0.25));
+  const bandLoop = offLoops(BAND_OFF);
+  const eaveLoop = offLoops(OVERHANG);
+  const parOutLoop = offLoops(OVERHANG - PARAPET_IN);
+  const parInLoop = offLoops(OVERHANG - PARAPET_IN - PARAPET_T);
+  const copOutLoop = offLoops(OVERHANG - PARAPET_IN + 0.035);
+  const copInLoop = offLoops(OVERHANG - PARAPET_IN - PARAPET_T - 0.035);
+  if ([bandLoop, eaveLoop, parOutLoop, parInLoop].some((l) => l.length !== loops.length)) {
+    console.warn("hof roof: offset loop count mismatch");
+  }
+
+  const wallStrip = (A: Pt[], B: Pt[], y0: number, y1: number, hex: number, shade = 1) => {
+    for (let i = 0; i < A.length; i++) {
+      const k = (i + 1) % A.length;
+      b.quad(P3(A[i], y0), P3(A[k], y0), P3(A[k], y1), P3(A[i], y1), hex, shade);
+    }
+  };
+  const ring = (A: Pt[], B: Pt[], y: number, hex: number, shade = 1) => {
+    for (let i = 0; i < A.length; i++) {
+      const k = (i + 1) % A.length;
+      b.quad(P3(A[i], y), P3(A[k], y), P3(B[k], y), P3(B[i], y), hex, shade);
+    }
+  };
+
+  infos.forEach((I, idx) => {
+    const L0 = I.loop;
+    const LB = bandLoop[idx] ?? offsetLoop(I.loop, I.nrm, BAND_OFF);
+    const LE = eaveLoop[idx] ?? offsetLoop(I.loop, I.nrm, OVERHANG);
+    // frieze band just proud of the exterior walls, wall top -> soffit
+    wallStrip(LB, LB, FRIEZE_BOT, SOFFIT_Y, FRIEZE, 0.97);
+    ring(L0, LB, SOFFIT_Y, SOFFIT); // (hidden) top of band meets soffit
+    // dark soffit under the cantilevered eave
+    ring(LB, LE, SOFFIT_Y, SOFFIT);
+    // eave edge: travertine fascia with a slim brass reveal at its foot
+    wallStrip(LE, LE, SOFFIT_Y, SOFFIT_Y + 0.05, FASCIA_LINE);
+    wallStrip(LE, LE, SOFFIT_Y + 0.05, EAVE_TOP, FASCIA);
+  });
+
+  // Roof deck top: triangulate eave outline (outer loop minus holes), minus nothing else.
+  const deckMask = new Mask(base.x0 - 2, base.z0 - 2, base.x0 + base.nx * cell + 2, base.z0 + base.nz * cell + 2, cell);
+  deckMask.fill((x, z) => {
+    // inside eave outline == within OVERHANG of closed footprint, ignoring rotunda
+    return nearMask(closed, x, z, OVERHANG);
+  });
+  void deckMask;
+
+  // Build deck by grid triangulation over the eave region, with a raised slate roof inside the parapet.
+  const parapetOuterD = OVERHANG - PARAPET_IN;
+  const parapetInnerD = parapetOuterD - PARAPET_T;
+  const roofMaskOuter = closed;
+  const grid = cell;
+  const dist = makeDist(closed);
+  const insideFoot = (x: number, z: number) => maskAt(closed, x, z);
+  const inRegion = (x: number, z: number, d: number) => insideFoot(x, z) || dist(x, z) <= d;
+
+  const addGridSurface = (
+    region: (x: number, z: number) => boolean,
+    yAt: (x: number, z: number) => number,
+    target: Builder,
+    hex: number,
+    flip = false,
+  ) => {
+    for (let z = base.z0 - 2; z < base.z0 + base.nz * cell + 2; z += grid) {
+      for (let x = base.x0 - 2; x < base.x0 + base.nx * cell + 2; x += grid) {
+        const cx = x + grid / 2;
+        const cz = z + grid / 2;
+        if (!region(cx, cz)) continue;
+        const p = [
+          [x, yAt(x, z), z],
+          [x + grid, yAt(x + grid, z), z],
+          [x + grid, yAt(x + grid, z + grid), z + grid],
+          [x, yAt(x, z + grid), z + grid],
+        ];
+        if (!flip) {
+          target.tri(p[0], p[2], p[1], hex);
+          target.tri(p[0], p[3], p[2], hex);
+        } else {
+          target.tri(p[0], p[1], p[2], hex);
+          target.tri(p[0], p[2], p[3], hex);
+        }
+      }
+    }
+  };
+
+  const inRotunda = (x: number, z: number, r: number) => Math.hypot(x - rotC.x, z - rotC.z) < r;
+
+  // Eave top lip between eave edge and parapet outer face
+  addGridSurface(
+    (x, z) => inRegion(x, z, OVERHANG) && !(inRegion(x, z, parapetOuterD) ) && !inRotunda(x, z, ROT_OUT - 0.2),
+    () => EAVE_TOP,
+    b,
+    FASCIA,
+  );
+  // also cover lip over rotunda? rotunda drum covers centre; lip around rotunda ok to leave eave top.
+  addGridSurface(
+    (x, z) => inRegion(x, z, OVERHANG) && !inRegion(x, z, parapetOuterD) && inRotunda(x, z, ROT_OUT - 0.2),
+    () => EAVE_TOP,
+    b,
+    FASCIA,
+  );
+
+  // Parapet walls from distance contours: use offset loops
+  infos.forEach((I, idx) => {
+    const PO = parOutLoop[idx] ?? offsetLoop(I.loop, I.nrm, parapetOuterD);
+    const PI = parInLoop[idx] ?? offsetLoop(I.loop, I.nrm, parapetInnerD);
+    wallStrip(PO, PO, EAVE_TOP, PARAPET_TOP, PARAPET);
+    wallStrip(PI, PI, EAVE_TOP, PARAPET_TOP, PARAPET, 0.94);
+    ring(PO, PI, PARAPET_TOP, PARAPET);
+    const CO = copOutLoop[idx] ?? PO;
+    const CI = copInLoop[idx] ?? PI;
+    ring(CO, CI, COPING_TOP, COPING);
+    wallStrip(CO, CO, PARAPET_TOP - 0.01, COPING_TOP, COPING);
+    wallStrip(CI, CI, PARAPET_TOP - 0.01, COPING_TOP, COPING);
+  });
+
+  // Flat roof gutter strip between parapet inner face and the slate slope foot
+  addGridSurface(
+    (x, z) => inRegion(x, z, parapetInnerD) && !inRotunda(x, z, ROT_OUT + 0.1),
+    () => EAVE_TOP + 0.01,
+    b,
+    SLATE,
+    false,
+  );
+  // shallow standing-seam roof: rises from 1.2 m inside the parapet toward the interior
+  const slopeStart = parapetInnerD - 0.9;
+  const slopeLen = 3.2;
+  const roofY = (x: number, z: number) => {
+    const d = insideFoot(x, z) ? -distOut(closed, x, z) : dist(x, z);
+    // d = signed distance outside footprint (negative inside)
+    const inward = -d; // metres inside footprint boundary
+    const t = Math.max(0, Math.min(1, (inward + slopeStart) / slopeLen));
+    return EAVE_TOP + 0.03 + RIDGE_RISE * t * t * (3 - 2 * t);
+  };
+  addGridSurface(
+    (x, z) => inRegion(x, z, parapetInnerD) && !inRotunda(x, z, ROT_OUT + 0.1),
+    roofY,
+    sb,
+    0xffffff,
+  );
+
+  const mesh = new THREE.Mesh(b.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = "hof-roof-assembly";
+  mesh.raycast = () => {};
+  group.add(mesh);
+  const slate = new THREE.Mesh(sb.geometry(), new THREE.MeshBasicMaterial({ map: slateTexture(), side: THREE.DoubleSide }));
+  slate.name = "hof-roof-slate";
+  slate.raycast = () => {};
+  group.add(slate);
+  console.debug("hof roof verts", b.pos.length / 3, sb.pos.length / 3, loops.length);
+
+  // ---- Rotunda: stepped drum / clerestory cap ----
+  const drum = new THREE.Group();
+  drum.name = "hof-rotunda-drum";
+  const ROT_H = 5.7;
+  const addCyl = (r0: number, r1: number, y0: number, y1: number, hex: number, open = true) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, y1 - y0, 96, 1, open), new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide }));
+    m.position.set(rotC.x, (y0 + y1) / 2, rotC.z);
+    m.raycast = () => {};
+    drum.add(m);
+    return m;
+  };
+  const addDisc = (r: number, y: number, hex: number, map?: THREE.Texture) => {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 96), new THREE.MeshBasicMaterial({ color: hex, map, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(rotC.x, y, rotC.z);
+    m.raycast = () => {};
+    drum.add(m);
+  };
+  // lower drum wall rising from the main roof to above the rotunda oculus
+  const drumR = ROT_R + 0.34;
+  addCyl(drumR, drumR, EAVE_TOP - 0.02, ROT_H + 1.05, DRUM);
+  // clerestory band (slightly recessed, warm bronze-tinted glass look)
+  addCyl(drumR + 0.02, drumR + 0.02, ROT_H + 0.35, ROT_H + 0.85, 0xb9c6c4);
+  // bronze string courses
+  addCyl(drumR + 0.05, drumR + 0.05, ROT_H + 0.3, ROT_H + 0.36, COPING);
+  addCyl(drumR + 0.05, drumR + 0.05, ROT_H + 0.85, ROT_H + 0.91, COPING);
+  // cornice ring projecting over the drum
+  addCyl(drumR + 0.42, drumR + 0.42, ROT_H + 1.05, ROT_H + 1.27, FASCIA);
+  addDisc(drumR + 0.42, ROT_H + 1.05, SOFFIT);
+  addDisc(drumR + 0.42, ROT_H + 1.27, FASCIA);
+  // upper stepped cap with shallow slate cone
+  const capR = drumR - 0.9;
+  addCyl(capR, capR, ROT_H + 1.27, ROT_H + 1.62, DRUM);
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.6, capR, 0.55, 96, 1, true), new THREE.MeshBasicMaterial({ map: slateTexture(), side: THREE.DoubleSide }));
+  cone.position.set(rotC.x, ROT_H + 1.62 + 0.275, rotC.z);
+  cone.raycast = () => {};
+  drum.add(cone);
+  addDisc(0.62, ROT_H + 2.17, COPING);
+  group.add(drum);
+  return group;
+}
+
+/**
+ * Chamfer distance transforms (metres): distOut = distance from an empty cell to the
+ * nearest filled cell; distIn = distance from a filled cell to the nearest empty cell.
+ */
+const dtCache = new WeakMap<Mask, { out: Float32Array; inn: Float32Array }>();
+function chamfer(m: Mask, seedFilled: boolean): Float32Array {
+  const nx = m.nx;
+  const nz = m.nz;
+  const INF = 1e9;
+  const d = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const f = m.get(i, j) === 1;
+      // outside the grid counts as empty
+      d[j * nx + i] = f === seedFilled ? 0 : INF;
+    }
+  const c = m.cell;
+  const D = c * Math.SQRT2;
+  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= nx || j >= nz ? (seedFilled ? INF : 0) : d[j * nx + i]);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      d[k] = Math.min(d[k], at(i - 1, j) + c, at(i, j - 1) + c, at(i - 1, j - 1) + D, at(i + 1, j - 1) + D);
+    }
+  for (let j = nz - 1; j >= 0; j--)
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      d[k] = Math.min(d[k], at(i + 1, j) + c, at(i, j + 1) + c, at(i + 1, j + 1) + D, at(i - 1, j + 1) + D);
+    }
+  return d;
+}
+function dts(m: Mask) {
+  let v = dtCache.get(m);
+  if (!v) {
+    v = { out: chamfer(m, true), inn: chamfer(m, false) };
+    dtCache.set(m, v);
+  }
+  return v;
+}
+function sample(m: Mask, arr: Float32Array, x: number, z: number): number {
+  const i = Math.floor((x - m.x0) / m.cell);
+  const j = Math.floor((z - m.z0) / m.cell);
+  if (i < 0 || j < 0 || i >= m.nx || j >= m.nz) return 99;
+  return arr[j * m.nx + i];
+}
+function makeDist(m: Mask): (x: number, z: number) => number {
+  const { out } = dts(m);
+  return (x, z) => (maskAt(m, x, z) ? 0 : sample(m, out, x, z));
+}
+function distOut(m: Mask, x: number, z: number): number {
+  return sample(m, dts(m).inn, x, z);
+}
+function nearMask(m: Mask, x: number, z: number, d: number): boolean {
+  if (maskAt(m, x, z)) return true;
+  return makeDist(m)(x, z) <= d;
+}

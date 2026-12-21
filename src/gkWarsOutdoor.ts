@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildOutdoorPaving } from "./outdoorPaving";
 
 export const DOOR_S0 = 0.72;
 export const DOOR_S1 = 3.12;
@@ -417,81 +418,17 @@ export function buildGkWarsOutdoor(
   outGroup.rotation.y = outFrame.yaw;
   root.add(outGroup);
 
-  const pathMat = new THREE.MeshBasicMaterial({ color: 0xe3d6bc });
-  const curbMat = new THREE.MeshBasicMaterial({ color: 0xcab898 });
-
-  const addPathRect = (cx: number, cz: number, w: number, d: number, rotY = 0) => {
-    const curb = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.34, d + 0.34), curbMat);
-    curb.rotation.x = -Math.PI / 2;
-    curb.rotation.z = rotY;
-    curb.position.set(cx, -0.012, cz);
-    outGroup.add(curb);
-
-    const surf = new THREE.Mesh(new THREE.PlaneGeometry(w, d), pathMat);
-    surf.rotation.x = -Math.PI / 2;
-    surf.rotation.z = rotY;
-    surf.position.set(cx, -0.008, cz);
-    outGroup.add(surf);
-  };
-
-  const addPathSegment = (x0: number, z0: number, x1: number, z1: number, width: number) => {
-    const dx = x1 - x0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dz);
-    const angle = Math.atan2(dx, dz);
-    addPathRect((x0 + x1) / 2, (z0 + z1) / 2, width, len + width * 0.4, angle);
-  };
-
-  // Doorway threshold terrace connecting directly to the open double glass doors
+  // Continuous stone-paver walkway: one merged union footprint with a tileable
+  // honed-limestone paver texture and 3D curb only along the outer grass edges
+  // (replaces the old stack of beige strips with crossing curb rings).
   const doorLoc = outFrame.toLocal(doorMid.x, doorMid.z);
-  addPathRect(doorLoc.x + 0.4, doorLoc.z + 1.4, 4.4, 4.6);
-
-  // Main spine from doors out past the clipboard organizer toward the main field
   const ORG_LX = -13.4;
   const ORG_LZ = 14.2;
-  addPathSegment(doorLoc.x + 0.4, doorLoc.z + 2.2, -14.2, 20.8, 3.0);
-
-  // Organizer greeting plaza pad right beside the pathway between Hall and Field
-  const orgPad = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28), pathMat);
-  orgPad.rotation.x = -Math.PI / 2;
-  orgPad.position.set(ORG_LX, -0.006, ORG_LZ);
-  outGroup.add(orgPad);
-  const orgRing = new THREE.Mesh(new THREE.RingGeometry(2.55, 2.75, 28), curbMat);
-  orgRing.rotation.x = -Math.PI / 2;
-  orgRing.position.set(ORG_LX, -0.004, ORG_LZ);
-  outGroup.add(orgRing);
-
-  // Connector from spine/organizer over to the fountain/pond plaza (centered at 1.5, 12.5, r=6.55)
-  addPathSegment(-13.4, 13.5, -4.4, 12.5, 2.8);
-
-  // Full walkway ring circling the fountain/pond plaza (extends plaza cleanly to r=8.2)
-  const pondRing = new THREE.Mesh(new THREE.RingGeometry(6.1, 8.2, 48), pathMat);
-  pondRing.rotation.x = -Math.PI / 2;
-  pondRing.position.set(1.5, -0.007, 12.5);
-  outGroup.add(pondRing);
-  const pondOuterCurb = new THREE.Mesh(new THREE.RingGeometry(8.15, 8.4, 48), curbMat);
-  pondOuterCurb.rotation.x = -Math.PI / 2;
-  pondOuterCurb.position.set(1.5, -0.004, 12.5);
-  outGroup.add(pondOuterCurb);
-
-  // Connector from fountain loop to the main field's near-left corner
-  addPathSegment(4.8, 17.8, 7.2, 21.0, 2.8);
-
-  // Perimeter walkway circling ALL FOUR SIDES of the main field on the right
-  // (pitch center = (-15, 33), turf x = -35.1..+5.1, z = 23.2..42.8)
   const FX_MIN = -38.4;
   const FX_MAX = 8.4;
   const FZ_MIN = 20.6;
   const FZ_MAX = 45.8;
-  const PW = 2.8;
-  // Near sideline (between Hall/organizer and field)
-  addPathSegment(FX_MIN, FZ_MIN, FX_MAX, FZ_MIN, PW);
-  // Far sideline (behind field)
-  addPathSegment(FX_MIN, FZ_MAX, FX_MAX, FZ_MAX, PW);
-  // Right endline (-x)
-  addPathSegment(FX_MIN, FZ_MIN, FX_MIN, FZ_MAX, PW);
-  // Left endline (+x)
-  addPathSegment(FX_MAX, FZ_MIN, FX_MAX, FZ_MAX, PW);
+  outGroup.add(buildOutdoorPaving(doorLoc));
 
   // Subtle low wooden/stone viewing benches along the near sideline facing the field
   const benchWood = new THREE.MeshBasicMaterial({ color: 0x7b5b3e });

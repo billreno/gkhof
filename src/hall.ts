@@ -37,6 +37,7 @@ import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
 import { buildExteriorRoof } from "./exteriorRoof";
+import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
@@ -328,6 +329,7 @@ async function boot(
   scene.add(adopt(buildScenicLandscape(), garbage));
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
+  scene.add(buildHofRoof(layout.branches[0]));
   scene.add(adopt(buildExteriorBurstBall(library.exteriorWall), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
@@ -5081,6 +5083,11 @@ function placeGlassWall(
   }, 64, 256);
   garbage.maps.add(skyTex);
   const sky = add(new THREE.CylinderGeometry(150, 150, 120, 48, 1, true), trackMat(new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })), 0, 30, 0);
+  // Sky cap: the backdrop cylinder is open-ended, so looking up from the outdoor
+  // grounds showed the cream clear colour through its open top as a big pale circle
+  // at the zenith. Close it with a disc in the sky's top gradient colour.
+  const skyCap = add(new THREE.CircleGeometry(151, 64), trackMat(new THREE.MeshBasicMaterial({ color: 0xcfe3ee, side: THREE.DoubleSide })), 0, 89.8, 0);
+  skyCap.rotation.x = Math.PI / 2;
 
   // Ground: lawn, with a pale plaza around the fountain.
   const ground = add(new THREE.CircleGeometry(150, 64), flat(0xa9c48a), 0, -0.02, 0);

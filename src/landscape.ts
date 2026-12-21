@@ -76,6 +76,7 @@ const CLOUD = 0xfbf5e8;
 const CLOUD_SHADE = 0xefe3cf;
 
 const DEG = Math.PI / 180;
+let fullCircle = false;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -97,6 +98,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Gentle fade to 0 at both ends of the azimuth span so strips sink into the lawn at their ends. */
 function endFade(a: number, a0: number, a1: number, width = 14 * DEG): number {
+  if (fullCircle) return 1;
   return smooth((a - a0) / width) * smooth((a1 - a) / width);
 }
 
@@ -422,7 +424,8 @@ export function buildScenicLandscape(opts: ScenicLandscapeOptions = {}): THREE.G
   const def = defaultFrame();
   const origin = opts.origin ?? def.origin;
   const yaw = opts.yaw ?? def.yaw;
-  const [az0, az1] = opts.azimuthDeg ?? [-125, 135];
+  const [az0, az1] = opts.azimuthDeg ?? [-180, 180];
+  fullCircle = az1 - az0 >= 359.9;
   const a0 = az0 * DEG;
   const a1 = az1 * DEG;
   const rand = mulberry32(opts.seed ?? 20261216);
