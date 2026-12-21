@@ -180,6 +180,11 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
     vals[vid(i, j, k)] = field(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
   }
   const positions: number[] = [];
+  const indices: number[] = [];
+  function indicesPush(poly: number[], flip: boolean) {
+    if (!flip) indices.push(poly[0], poly[1], poly[2]);
+    else indices.push(poly[0], poly[2], poly[1]);
+  }
   const edgeVerts = new Map<string, number>();
   const corner = (i: number, j: number, k: number, c: number): V3 => [
     min[0] + (i + (c & 1 ? 1 : 0)) * cell,
@@ -240,11 +245,6 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
         indicesPush(poly, flip);
       }
     }
-  }
-  const indices: number[] = [];
-  function indicesPush(poly: number[], flip: boolean) {
-    if (!flip) indices.push(poly[0], poly[1], poly[2]);
-    else indices.push(poly[0], poly[2], poly[1]);
   }
   const handGeo = new THREE.BufferGeometry();
   handGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
