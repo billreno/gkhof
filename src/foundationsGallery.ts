@@ -195,10 +195,14 @@ function drawChapterII(): THREE.CanvasTexture {
     g.font = "700 78px " + SER;
     g.fillText("An Unfair Ban", L, 246);
 
+    // Quote card tall enough for the four wrapped quote lines plus the attribution
+    // beneath them (the old 262 px card let the 4th quote line run into the attribution).
+    const quoteTop = 300;
+    const quoteH = 306;
     g.fillStyle = "rgba(184, 72, 34, 0.18)";
-    g.fillRect(L, 300, maxW, 262);
+    g.fillRect(L, quoteTop, maxW, quoteH);
     g.fillStyle = "#d96b27";
-    g.fillRect(L, 300, 10, 262);
+    g.fillRect(L, quoteTop, 10, quoteH);
     g.fillStyle = "#fbf2e3";
     g.font = "italic 42px " + SER;
     wrapText(
@@ -211,11 +215,12 @@ function drawChapterII(): THREE.CanvasTexture {
     );
     g.fillStyle = "#e0b673";
     g.font = "600 28px " + F;
-    g.fillText("— THE FOOTBALL ASSOCIATION, DECEMBER 5, 1921", L + 36, 536);
+    // Attribution sits below the last quote line (baseline 524, descenders to ~537).
+    g.fillText("— THE FOOTBALL ASSOCIATION, DECEMBER 5, 1921", L + 36, quoteTop + quoteH - 24);
 
     g.fillStyle = "#ece0cc";
     g.font = "400 37px " + SER;
-    let y = 636;
+    let y = 680;
     y = wrapText(
       g,
       "The FA barred women’s matches from every affiliated ground and forbade FA referees from officiating them. Built on hollow pretexts, the real motive was jealousy and control.",
@@ -241,12 +246,9 @@ function drawChapterII(): THREE.CanvasTexture {
     g.moveTo(L, fy);
     g.lineTo(w - L, fy);
     g.stroke();
-    g.fillStyle = "#e8bc72";
-    g.font = "700 36px " + F;
-    g.fillText("CONTINUE AROUND THE RIGHT  →", L, fy + 56);
     g.fillStyle = "#d9c4a2";
     g.font = "600 28px " + F;
-    g.fillText("CLICK OR PRESS ENTER TO READ THE FULL ESSAY", L, fy + 100);
+    g.fillText("CLICK OR PRESS ENTER TO READ THE FULL ESSAY", L, fy + 56);
   });
 }
 
