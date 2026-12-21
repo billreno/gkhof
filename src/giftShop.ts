@@ -2524,6 +2524,14 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     endDir = { x: -az, z: ax };
   }
   const meetsFront = !!place.frontWall;
+  /**
+   * Interior face of the entrance-end wall. The shop's outside end follows the entrance-door wall, which is
+   * ~3.2 deg off square to the back wall (chord of the curved lobby wall), so that end wall used to be slanted:
+   * it met the back-wall plane 0.18 m beyond the back wall's end, leaving a gap/overhang at the corner, and the
+   * rectangular floor and ceiling (x >= 0) did not reach it. Inside, the end wall is now square to the back wall,
+   * set just proud of the innermost point of the old slanted slab (its inner face at the facade, x ~ 0.078).
+   */
+  const END_FACE_X = 0.08;
 
   // ---- Interior shell (flat, warm, "lit") ----
   const wallTex = interiorWallTexture();
@@ -2539,17 +2547,12 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     shell.add(side);
   }
   if (meetsFront) {
-    // End wall lying on the entrance-wall plane, running from the back wall to the facade.
-    const zA = 0.0;
-    const zB = IN_D;
-    const xA = xEnd(zA);
-    const xB = xEnd(zB);
-    const len = Math.hypot(xB - xA, zB - zA);
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(len, IN_H), inMat);
-    side.position.set((xA + xB) / 2 + 0.006, IN_H / 2, (zA + zB) / 2);
-    side.rotation.y = Math.atan2(-(zB - zA), xB - xA); // plane width runs along the end wall
+    // Interior entrance-end wall (retro jerseys): square to the back wall (pennants/bookcase) at x = END_FACE_X,
+    // meeting it at a right-angled corner. The outside of this end stays on the slanted entrance-wall plane.
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(IN_D, IN_H), inMat);
+    side.position.set(END_FACE_X + 0.001, IN_H / 2, IN_D / 2);
+    side.rotation.y = Math.PI / 2;
     shell.add(side);
-    // Close the wedge outside the building line behind the end wall (dark, never seen from inside).
   }
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_D), new THREE.MeshBasicMaterial({ color: 0xfbf4e6, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;
@@ -2586,22 +2589,45 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   for (const sx of meetsFront ? [L] : [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH - T);
   if (meetsFront) {
     // End wall slab: outer face on the entrance-wall plane (inside the building shell), full height.
+    // Its inner face is squared to the shop (x = END_FACE_X) so the interior corner with the back wall is a right angle;
+    // the slab is therefore a wedge, thicker toward the back corner.
     const zA = -0.02;
     const zB = DEPTH - T + 0.002;
     const xA = xEnd(zA);
     const xB = xEnd(zB);
-    const len = Math.hypot(xB - xA, zB - zA) + 0.04;
-    const ang = Math.atan2(-(zB - zA), xB - xA); // rotation about y mapping local +x to the wall direction
-    const th = 0.08;
-    // inward (into shop) local normal = front normal
     const dl = Math.hypot(xB - xA, zB - zA);
+    const len = dl + 0.04;
+    const ux = (xB - xA) / dl;
+    const uz = (zB - zA) / dl;
+    // inward (into shop) local normal = front normal
     let ix = -(zB - zA) / dl;
     let iz = (xB - xA) / dl;
     if (ix < 0) {
       ix = -ix;
       iz = -iz;
     }
-    P.add(new THREE.BoxGeometry(len, H - 0.005, th), C.plaster, (xA + xB) / 2 + ix * (th / 2 + 0.004), (H - 0.005) / 2, (zA + zB) / 2 + iz * (th / 2 + 0.004), 0, ang, 0);
+    const mx = (xA + xB) / 2;
+    const mz = (zA + zB) / 2;
+    const outerAt = (d: number) => ({ x: mx + ux * d + ix * 0.004, z: mz + uz * d + iz * 0.004 });
+    const o0 = outerAt(-len / 2);
+    const o1 = outerAt(len / 2);
+    const y0 = 0;
+    const y1 = H - 0.005;
+    const xi = END_FACE_X;
+    const pos: number[] = [];
+    const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const A0 = [o0.x, y0, o0.z], A1 = [o1.x, y0, o1.z], B1 = [xi, y0, o1.z], B0 = [xi, y0, o0.z];
+    const A0t = [o0.x, y1, o0.z], A1t = [o1.x, y1, o1.z], B1t = [xi, y1, o1.z], B0t = [xi, y1, o0.z];
+    quad(A0, A1, A1t, A0t); // outer face (entrance-wall plane)
+    quad(B1, B0, B0t, B1t); // inner face (square to the shop)
+    quad(B0, A0, A0t, B0t); // back end cap
+    quad(A1, B1, B1t, A1t); // facade end cap
+    quad(A0t, A1t, B1t, B0t); // top
+    quad(B0, B1, A1, A0); // bottom
+    const wedge = new THREE.BufferGeometry();
+    wedge.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    wedge.computeVertexNormals();
+    P.add(wedge, C.plaster, 0, 0, 0);
   }
   // Walnut base skirting along the facade and returns.
   // (non-overlapping runs: no coplanar faces)
@@ -2944,12 +2970,13 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
   // ===== Entrance-end wall: retro 90s keeper jerseys + Women's World Cup mascot pin board =====
   {
-    // Frame on the slanted end wall: position by distance u from the back wall, offset o into the room.
+    // Frame on the square end wall (x = END_FACE_X when it meets the entrance wall, else x = 0):
+    // position by distance u from the back wall, offset o into the room from the wall's interior face.
     const zA = 0;
-    const xA = xEnd(0);
-    const dl = Math.hypot(xEnd(IN_D) - xA, IN_D);
-    const dx = (xEnd(IN_D) - xA) / dl;
-    const dz = IN_D / dl;
+    const xA = meetsFront ? END_FACE_X : xEnd(0);
+    const dl = meetsFront ? IN_D : Math.hypot(xEnd(IN_D) - xA, IN_D);
+    const dx = meetsFront ? 0 : (xEnd(IN_D) - xA) / dl;
+    const dz = meetsFront ? 1 : IN_D / dl;
     let nxw = dz;
     let nzw = -dx;
     if (nxw < 0) {
@@ -2957,7 +2984,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       nzw = -nzw;
     }
     const ry = Math.atan2(nxw, nzw);
-    const at = (u: number, o: number) => ({ x: xA + dx * u + nxw * o, z: zA + dz * u + nzw * o });
+    // Offsets o were authored from the entrance-wall plane; the old slanted slab's inner face stood 0.078 in front of it.
+    const oShift = meetsFront ? -0.078 : 0;
+    const at = (u: number, o: number) => ({ x: xA + dx * u + nxw * (o + oShift), z: zA + dz * u + nzw * (o + oShift) });
     const wallPanel = (map: THREE.Texture, w: number, h: number, u: number, y: number, o: number) => {
       const p = at(u, o);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(map));
@@ -3348,7 +3377,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       eNz = -eNz;
     }
     const runs: Run[] = [
-      { sx: ex0, sz: 0.0, dx: eDx, dz: eDz, nx: eNx, nz: eNz, len: eLen, end: true }, // entrance-end wall (may be slanted)
+      meetsFront
+        ? { sx: END_FACE_X, sz: 0.0, dx: 0, dz: 1, nx: 1, nz: 0, len: IN_D, end: true } // entrance-end wall, square to the back wall
+        : { sx: ex0, sz: 0.0, dx: eDx, dz: eDz, nx: eNx, nz: eNz, len: eLen, end: true }, // entrance-end wall
       { sx: 0.0, sz: 0.0, dx: 1, dz: 0, nx: 0, nz: 1, len: L, back: true }, // back wall
       { sx: L, sz: 0.0, dx: 0, dz: 1, nx: -1, nz: 0, len: IN_D }, // far side wall
       { sx: 0.0, sz: IN_D, dx: 1, dz: 0, nx: 0, nz: -1, len: L }, // facade inner face
