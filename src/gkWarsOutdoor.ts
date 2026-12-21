@@ -18,6 +18,8 @@ export type GkWarsOutdoorResult = {
   organizerHit: THREE.Mesh;
   walkable: (wx: number, wz: number) => boolean;
   update: (t: number, camPos: THREE.Vector3) => void;
+  setScoreboard: (st: GkWarsScoreboardState) => void;
+  scoreboardPos: { x: number; z: number };
 };
 
 type FrameFn = (s: number) => {
@@ -247,6 +249,187 @@ function makeClipboardSheetTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+// ---------------------------------------------------------------------------
+// Live Goalkeeper Wars midfield scoreboard (back / far sideline).
+// Outdoor local frame: main pitch centre (-15, 33), far touchline z = 42.43,
+// far perimeter walkway z = 45.8 +/- 1.95 (outer edge 47.75). The board stands
+// on the lawn just beyond the far walkway, centred on midfield, facing -z
+// toward the pitch and the near (Hall of Fame / visitor) sideline.
+// ---------------------------------------------------------------------------
+export const GK_WARS_SCOREBOARD = {
+  lx: -15,
+  lz: 48.75,
+  cabinetW: 2.7,
+  cabinetH: 1.5,
+  cabinetD: 0.22,
+  bottom: 1.9, // cabinet bottom edge above ground
+  postX: 1.0, // post centres +/- from board centre
+  postSize: 0.14,
+  groundY: 0,
+};
+
+export type GkWarsScoreboardState = {
+  leftLabel: string;
+  rightLabel: string;
+  leftScore: number;
+  rightScore: number;
+} | null;
+
+function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: GkWarsScoreboardState): void {
+  // Matte slate face with a thin brass inner rule.
+  g.fillStyle = "#1d2228";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#a8874a";
+  g.lineWidth = 6;
+  g.strokeRect(16, 16, W - 32, H - 32);
+
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#d9bd7c";
+  g.font = "600 62px Teko, Montserrat, sans-serif";
+  try { (g as any).letterSpacing = "6px"; } catch {}
+  g.fillText("GOALKEEPER WARS", W / 2, 84);
+  try { (g as any).letterSpacing = "0px"; } catch {}
+  g.strokeStyle = "rgba(168,135,74,0.55)";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(70, 126);
+  g.lineTo(W - 70, 126);
+  g.stroke();
+
+  const left = st ? st.leftLabel : "HOME";
+  const right = st ? st.rightLabel : "AWAY";
+  const ls = st ? String(st.leftScore) : "0";
+  const rs = st ? String(st.rightScore) : "0";
+
+  const fitLabel = (text: string, cx: number) => {
+    let size = 50;
+    const t = text.toUpperCase();
+    do {
+      g.font = "700 " + size + "px Montserrat, sans-serif";
+      if (g.measureText(t).width <= 400) break;
+      size -= 2;
+    } while (size > 22);
+    g.fillStyle = "#efe6d2";
+    g.fillText(t, cx, 176);
+  };
+  const lx = W * 0.27;
+  const rx = W * 0.73;
+  fitLabel(left, lx);
+  fitLabel(right, rx);
+
+  // Large glowing warm-amber digits.
+  g.save();
+  g.shadowColor = "rgba(255, 184, 84, 0.75)";
+  g.shadowBlur = 26;
+  g.fillStyle = "#ffcf7a";
+  g.font = "600 250px Teko, Montserrat, sans-serif";
+  g.fillText(ls, lx, 372);
+  g.fillText(rs, rx, 372);
+  g.fillStyle = "#f3dfb0";
+  g.font = "500 150px Teko, Montserrat, sans-serif";
+  g.fillText("\u2014", W / 2, 366);
+  g.restore();
+
+  g.fillStyle = "#9b8f7a";
+  g.font = "600 30px Montserrat, sans-serif";
+  g.fillText("FIRST TO 5", W / 2, 520);
+}
+
+function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
+  group: THREE.Group;
+  setState: (st: GkWarsScoreboardState) => void;
+} {
+  const S = GK_WARS_SCOREBOARD;
+  const group = new THREE.Group();
+  group.name = "gk-wars-scoreboard";
+  const w = outFrame.toWorld(S.lx, S.lz);
+  group.position.set(w.x, S.groundY, w.z);
+  // Face local -z (toward the pitch / near sideline / Hall of Fame).
+  group.rotation.y = outFrame.yaw + Math.PI;
+
+  const steel = new THREE.MeshBasicMaterial({ color: 0x3a3028 }); // dark-bronze / charcoal steel
+  const steelDark = new THREE.MeshBasicMaterial({ color: 0x26211d });
+  const frameMat = new THREE.MeshBasicMaterial({ color: 0x4a3b2c }); // dark-bronze cabinet frame
+  const slate = new THREE.MeshBasicMaterial({ color: 0x23282e });
+
+  const top = S.bottom + S.cabinetH;
+  // Posts + foot plates, anchored into the ground.
+  for (const sx of [-1, 1]) {
+    const postH = top - 0.12;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(S.postSize, postH, S.postSize), steel);
+    post.position.set(sx * S.postX, postH / 2, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.34), steelDark);
+    foot.position.set(sx * S.postX, 0.03, 0);
+    group.add(post, foot);
+  }
+  // Cross brace between the posts just under the cabinet.
+  const brace = new THREE.Mesh(new THREE.BoxGeometry(S.postX * 2, 0.07, 0.07), steel);
+  brace.position.set(0, S.bottom - 0.1, 0);
+  group.add(brace);
+
+  const cy = S.bottom + S.cabinetH / 2;
+  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW, S.cabinetH, S.cabinetD), [frameMat, frameMat, frameMat, frameMat, slate, slate]);
+  cabinet.position.set(0, cy, 0);
+  group.add(cabinet);
+  // Raised bronze trim frame around the front face (+z of this group faces the pitch).
+  const trimT = 0.07;
+  const fz = S.cabinetD / 2 + 0.012;
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.04, trimT, 0.03), frameMat);
+  trimTop.position.set(0, top - trimT / 2 + 0.02, fz);
+  const trimBot = trimTop.clone();
+  trimBot.position.y = S.bottom + trimT / 2 - 0.02;
+  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, S.cabinetH + 0.04, 0.03), frameMat);
+  trimL.position.set(-S.cabinetW / 2 + trimT / 2 - 0.02, cy, fz);
+  const trimR = trimL.clone();
+  trimR.position.x = S.cabinetW / 2 - trimT / 2 + 0.02;
+  group.add(trimTop, trimBot, trimL, trimR);
+  // Small pitched cap.
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.16, 0.06, S.cabinetD + 0.14), steelDark);
+  cap.position.set(0, top + 0.05, 0);
+  group.add(cap);
+
+  const W = 1024;
+  const H = 540; // matches the 2.54 x 1.34 m face aspect
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d")!;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const faceW = S.cabinetW - 0.16;
+  const faceH = S.cabinetH - 0.16;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(faceW, faceH), new THREE.MeshBasicMaterial({ map: tex }));
+  face.position.set(0, cy, S.cabinetD / 2 + 0.004);
+  group.add(face);
+
+  let lastKey = "";
+  const stateFromKey = (k: string): GkWarsScoreboardState => {
+    if (k === "idle") return null;
+    const [a, b, c, d] = k.split("|");
+    return { leftLabel: a, rightLabel: b, leftScore: Number(c), rightScore: Number(d) };
+  };
+  const setState = (st: GkWarsScoreboardState) => {
+    const key = st ? st.leftLabel + "|" + st.rightLabel + "|" + st.leftScore + "|" + st.rightScore : "idle";
+    if (key === lastKey) return; // redraw only when the score / teams actually change
+    lastKey = key;
+    drawScoreboard(g, W, H, st);
+    tex.needsUpdate = true;
+  };
+  setState(null);
+  // Repaint once the web fonts finish loading so the first paint is not a fallback face.
+  const fonts = (document as any).fonts;
+  if (fonts && fonts.ready && fonts.ready.then) {
+    fonts.ready.then(() => {
+      drawScoreboard(g, W, H, stateFromKey(lastKey));
+      tex.needsUpdate = true;
+    });
+  }
+
+  return { group, setState };
+}
+
 /**
  * Builds:
  *  1. Permanently open double glass doors on the right glass wall (s = DOOR_S0..DOOR_S1)
@@ -431,6 +614,9 @@ export function buildGkWarsOutdoor(
   const FZ_MAX = 45.8;
   outGroup.add(buildOutdoorPaving(doorLoc));
 
+  const scoreboard = buildGkWarsScoreboard(outFrame);
+  root.add(scoreboard.group);
+
   // Subtle low wooden/stone viewing benches along the near sideline facing the field
   const benchWood = new THREE.MeshBasicMaterial({ color: 0x7b5b3e });
   const benchLeg = new THREE.MeshBasicMaterial({ color: 0x3b352f });
@@ -595,6 +781,9 @@ export function buildGkWarsOutdoor(
       return true;
     }
 
+    // Keep out of the scoreboard posts / cabinet footprint (behind the far walkway).
+    if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;
+
     // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgWorld.x, wz - orgWorld.z) < 0.58) return false;
 
@@ -672,5 +861,7 @@ export function buildGkWarsOutdoor(
     organizerHit,
     walkable,
     update,
+    setScoreboard: scoreboard.setState,
+    scoreboardPos: outFrame.toWorld(GK_WARS_SCOREBOARD.lx, GK_WARS_SCOREBOARD.lz),
   };
 }

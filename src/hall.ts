@@ -310,7 +310,18 @@ async function boot(
     onStartLiveMatch: (teamA, teamB, onHudUpdate) => {
       savedCamBeforeMatch = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: mobileYaw };
       outside.setTrainingVisible(false);
-      gkMatch.startMatch(teamA, teamB, onHudUpdate);
+      gkMatch.startMatch(teamA, teamB, (snap) => {
+        onHudUpdate(snap);
+        // Live midfield scoreboard on the far sideline. Viewed from the near
+        // (visitor) sideline looking +z, the viewer's left is +x = Team B's end
+        // (goal at pitch x +12.5) and the right is -x = Team A's end.
+        gkOutdoor.setScoreboard({
+          leftLabel: snap.stateB.team.name,
+          rightLabel: snap.stateA.team.name,
+          leftScore: snap.stateB.score,
+          rightScore: snap.stateA.score,
+        });
+      });
       // Stay in normal first-person mode. If the visitor launched from far away or
       // inside the hall, gently place them on the near sideline facing the pitch;
       // otherwise leave them exactly where they are.
@@ -329,6 +340,7 @@ async function boot(
     },
     onStopLiveMatch: () => {
       gkMatch.stopMatch();
+      gkOutdoor.setScoreboard(null); // back to 0 - 0 between matches
       outside.setTrainingVisible(true);
       savedCamBeforeMatch = null;
     },
