@@ -1816,54 +1816,6 @@ function paintDkJersey(g: CanvasRenderingContext2D, px: (x: number) => number, p
   }
 }
 
-/** Top of the Dick, Kerr Ladies cap: six wool panels in alternating black and white, seen from above. */
-function dkCapTopTexture(): THREE.CanvasTexture {
-  return canvasTex(512, 512, (g) => {
-    const cx = 256;
-    const cy = 256;
-    for (let i = 0; i < 6; i++) {
-      const a0 = (i * Math.PI) / 3 - Math.PI / 2;
-      const a1 = a0 + Math.PI / 3;
-      g.fillStyle = i % 2 ? "#e8e2d4" : "#232120";
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.arc(cx, cy, 260, a0, a1);
-      g.closePath();
-      g.fill();
-      // Panel seam.
-      g.strokeStyle = "rgba(120,100,70,0.45)";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(cx + Math.cos(a0) * 260, cy + Math.sin(a0) * 260);
-      g.stroke();
-    }
-    // Soft shading: lit from the upper left.
-    const sh = g.createRadialGradient(cx - 70, cy - 80, 20, cx, cy, 260);
-    sh.addColorStop(0, "rgba(255,250,235,0.16)");
-    sh.addColorStop(0.6, "rgba(0,0,0,0)");
-    sh.addColorStop(1, "rgba(0,0,0,0.28)");
-    g.fillStyle = sh;
-    g.fillRect(0, 0, 512, 512);
-    // Wool tweed flecks.
-    let seed = 5;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 9000; i++) {
-      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.10)";
-      g.fillRect(rnd() * 512, rnd() * 512, 2, 2);
-    }
-    // Cloth-covered top button.
-    g.fillStyle = "#2b2927";
-    g.beginPath();
-    g.arc(cx, cy, 16, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = "rgba(200,180,140,0.5)";
-    g.lineWidth = 2;
-    g.stroke();
-  });
-}
-
-
 // ---------------------------------------------------------------------------
 // Country pennants: real national-flag bunting wrapping around the Museum Shop interior.
 // ---------------------------------------------------------------------------
@@ -2637,19 +2589,19 @@ function mascotPinCardTexture(m: MascotPin): THREE.CanvasTexture {
 }
 
 
-/** Side of a Dick, Kerr Ladies panelled wool cap: alternating black and white gores with seams, soft wool shading. */
+/** Side of a Dick, Kerr Ladies panelled wool cap: eight alternating black and white gores with seams, soft wool shading. */
 function dkCapSideTexture(): THREE.CanvasTexture {
   const W = 768;
   const H = 192;
   return canvasTex(W, H, (g) => {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       g.fillStyle = i % 2 ? "#e8e2d4" : "#232120";
-      g.fillRect((i * W) / 6, 0, W / 6 + 1, H);
+      g.fillRect((i * W) / 8, 0, W / 8 + 1, H);
       g.strokeStyle = "rgba(120,100,70,0.5)";
       g.lineWidth = 3;
       g.beginPath();
-      g.moveTo((i * W) / 6, 0);
-      g.lineTo((i * W) / 6, H);
+      g.moveTo((i * W) / 8, 0);
+      g.lineTo((i * W) / 8, H);
       g.stroke();
     }
     const sh = g.createLinearGradient(0, 0, 0, H);
@@ -3113,45 +3065,77 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const m = bayMid(1);
     const shelfTopY = shelfY[1]; // top surface of the middle shelf board
     const cx = m;
-    const cz = zS - 0.015;
-    const R = 0.115; // crown radius (~23 cm cap)
-    const crownH = 0.034;
-    const bandH = 0.012;
-    const step = 0.03; // vertical pitch of the stack
+    const cz = zS - 0.01;
+    const R = 0.108; // crown radius at the cuff (~22 cm cap)
     const sideTex = track(dkCapSideTexture());
-    const topTex = track(dkCapTopTexture());
     const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.95 });
-    const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.95 });
-    const peakMat = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 0.7 });
-    const nCaps = 5;
+    const peakMat = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 0.62 });
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x2b2927, roughness: 0.9 });
+    // Crown profile (radius, height) from the centre of the underside, out along the bottom, up the
+    // folded rib-knit cuff, then over a softly rounded six-panel crown to the top button.
+    const profile: [number, number][] = [
+      [0.0, 0.006],
+      [R * 0.9, 0.004],
+      [R * 0.985, 0.0],
+      [R * 1.0, 0.008],
+      [R * 1.0, 0.03], // cuff
+      [R * 0.975, 0.034], // seam where the cuff meets the crown
+      [R * 1.0, 0.046],
+      [R * 0.985, 0.062],
+      [R * 0.93, 0.078],
+      [R * 0.82, 0.092],
+      [R * 0.64, 0.103],
+      [R * 0.4, 0.11],
+      [R * 0.16, 0.1135],
+      [0.0, 0.1145],
+    ];
+    const crownGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 72);
+    // Short stiff peak: a shallow crescent projecting forward (+z) from the cuff, slightly drooped.
+    const peakGeo = (() => {
+      const seg = 28;
+      const half = 0.92; // half angular width of the peak around the front
+      const proj = 0.058; // how far the peak reaches past the cuff
+      const pos: number[] = [];
+      const idx: number[] = [];
+      for (let i = 0; i <= seg; i++) {
+        const t = -half + (2 * half * i) / seg;
+        const f = Math.cos((t / half) * (Math.PI / 2)); // 1 at centre, 0 at the ends
+        const rr = R * 0.97;
+        const out = proj * Math.pow(f, 0.8);
+        const droop = 0.024 * Math.pow(f, 0.8);
+        // inner edge tucked under the cuff, outer edge
+        pos.push(Math.sin(t) * rr, 0.03, Math.cos(t) * rr);
+        pos.push(Math.sin(t) * (rr + out), 0.03 - droop, Math.cos(t) * (rr + out));
+      }
+      for (let i = 0; i < seg; i++) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    })();
+    peakMat.side = THREE.DoubleSide;
+    const nCaps = 3;
+    const step = 0.084; // stacked with a slight overlap so each cap's crown, cuff and peak stay visible
     for (let k = 0; k < nCaps; k++) {
       const cap = new THREE.Group();
-      // Bottom cap rests exactly on the shelf top; each cap above nests into the one below.
-      cap.position.set(cx, shelfTopY + 0.0005 + k * step, cz);
-      cap.rotation.y = (k % 2 ? 0.22 : -0.16) + k * 0.05;
+      cap.name = "dk-wool-cap-" + k;
+      cap.position.set(cx, shelfTopY + 0.0005 + k * step, cz - k * 0.010);
+      cap.rotation.y = (k - 1) * 0.16;
       group.add(cap);
-      // Lower band of the crown.
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.01, bandH, 48, 1, true), sideMat);
-      band.position.y = bandH / 2;
-      cap.add(band);
-      // Domed six-panel crown.
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), sideMat);
-      dome.scale.y = crownH / R;
-      dome.position.y = bandH;
-      cap.add(dome);
-      // Panelled top, seen from above (slightly inset so it sits on the dome surface).
-      const top = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 48), topMat);
-      top.rotation.x = -Math.PI / 2;
-      top.position.y = bandH + crownH * 0.18;
-      cap.add(top);
-      // Short stiff peak at the front (+z, toward the shop).
-      const peak = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, 0.005, 32, 1, false, -Math.PI * 0.42, Math.PI * 0.84), peakMat);
-      peak.scale.z = 0.62;
-      peak.position.set(0, 0.004, R * 0.5);
+      const crown = new THREE.Mesh(crownGeo, sideMat);
+      crown.name = "dk-wool-cap-crown";
+      cap.add(crown);
+      const peak = new THREE.Mesh(peakGeo, peakMat);
+      peak.name = "dk-wool-cap-peak";
       cap.add(peak);
-      // Cloth-covered top button.
-      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 8), peakMat);
-      btn.position.y = bandH + crownH + 0.002;
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.009, 14, 10), btnMat);
+      btn.scale.y = 0.6;
+      btn.position.y = 0.1145;
+      btn.name = "dk-wool-cap-button";
       cap.add(btn);
     }
     // Cream shelf card in front of the stack, tilted back, standing on the shelf.
@@ -3162,13 +3146,13 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const tilt = 0.22;
     card.rotation.x = -tilt;
     const frontZ = 0.02 + SH_D - 0.012;
-    card.position.set(cx, shelfTopY + (cardHh / 2) * Math.cos(tilt) + 0.001, frontZ);
+    card.position.set(cx + 0.27, shelfTopY + (cardHh / 2) * Math.cos(tilt) + 0.001, frontZ);
     card.name = "dk-cap-shelf-card";
     group.add(card);
     itemHit(
       "1917 Dick, Kerr Ladies Wool Cap",
-      "A neat stack of Dick, Kerr Ladies soft panelled wool caps from 1917, each made of six gores in alternating black and white with a cloth-covered top button and a short dark peak \u2014 the caps the Preston mill workers' team wore with their striped jerseys.",
-      cx - 0.17, cx + 0.17, shelfTopY - 0.01, shelfTopY + nCaps * step + 0.05, 0.02, 0.02 + SH_D + 0.16,
+      "A neat stack of Dick, Kerr Ladies soft panelled wool caps from 1917, each made of six gores in alternating black and white with a folded cuff, a cloth-covered top button and a short dark peak \u2014 the caps the Preston mill workers' team wore with their striped jerseys.",
+      cx - 0.18, cx + 0.18, shelfTopY - 0.01, shelfTopY + (nCaps - 1) * step + 0.13, 0.02, 0.02 + SH_D + 0.16,
     );
   }
 
