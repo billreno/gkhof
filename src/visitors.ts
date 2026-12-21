@@ -1,6 +1,7 @@
 // Stylized 3D museum visitors who walk the hall, pause to admire exhibits,
 // and walk on. Matte materials, smooth rounded shapes, articulated limbs.
 import * as THREE from "three";
+import { walnutMaterial } from "./woodFigure";
 
 type Pt = { x: number; z: number };
 type TrackGeo = <T extends THREE.BufferGeometry>(geo: T) => T;
@@ -154,14 +155,14 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
   const neckTop = H * (child ? 0.8 : 0.835);
   const headR = H * (child ? 0.105 : 0.072);
   const headC = neckTop + headR * 0.92;
-  const wide = look.build * (child ? 1.04 : 1);
+  const wide = 1.0; // every person shares the same wooden architectural build
 
-  const skinM = mat(look.skin);
+  // Unified hairless medium-walnut turned-wood finish for head, neck, hands and bare legs.
+  const skinM: THREE.Material = walnutMaterial();
   const topM = mat(look.topColor);
   const innerM = mat(look.inner);
   const botM = mat(look.bottomColor);
   const shoeM = mat(look.shoe);
-  const hairM = mat(look.hairColor);
 
   const torso = new THREE.Group();
   torso.position.y = hipY;
@@ -237,117 +238,26 @@ function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, s
   const skull = new THREE.Mesh(sphere(geo), skinM);
   skull.scale.set(headR * 0.92, headR * 1.08, headR * 0.96);
   head.add(skull);
-  for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(sphere(geo), skinM);
-    ear.scale.set(headR * 0.16, headR * 0.26, headR * 0.14);
-    ear.position.set(sx * headR * 0.9, -headR * 0.05, 0);
-    head.add(ear);
-  }
-  const nose = new THREE.Mesh(sphere(geo), skinM);
-  nose.scale.set(headR * 0.13, headR * 0.16, headR * 0.16);
-  nose.position.set(0, -headR * 0.08, headR * 0.94);
-  head.add(nose);
 
-  // Hair.
-  const hairShell = (sx: number, sy: number, sz: number, dy: number, dz: number, m: THREE.Material = hairM) => {
-    const h = new THREE.Mesh(sphere(geo), m);
-    h.scale.set(headR * sx, headR * sy, headR * sz);
-    h.position.set(0, headR * dy, headR * dz);
-    head.add(h);
-    return h;
-  };
-  switch (look.hair) {
-    case "short":
-    case "crop": {
-      const h = new THREE.Mesh(geo.get("cap-hair", () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)), hairM);
-      h.scale.set(headR * 0.98, headR * (look.hair === "crop" ? 1.1 : 1.16), headR * 1.02);
-      h.position.set(0, headR * 0.08, -headR * 0.04);
-      h.rotation.x = -0.22;
-      head.add(h);
-      const back = new THREE.Mesh(sphere(geo), hairM);
-      back.scale.set(headR * 0.9, headR * 0.6, headR * 0.4);
-      back.position.set(0, headR * 0.05, -headR * 0.66);
-      head.add(back);
-      break;
-    }
-    case "bob": {
-      hairShell(1.0, 1.12, 1.02, 0.1, -0.05);
-      // Side curtains down to the jaw.
-      for (const sx of [-1, 1]) {
-        const side = new THREE.Mesh(sphere(geo), hairM);
-        side.scale.set(headR * 0.22, headR * 0.95, headR * 0.8);
-        side.position.set(sx * headR * 0.86, -headR * 0.35, -headR * 0.1);
-        head.add(side);
-      }
-      const back = new THREE.Mesh(sphere(geo), hairM);
-      back.scale.set(headR * 0.92, headR * 0.95, headR * 0.36);
-      back.position.set(0, -headR * 0.3, -headR * 0.72);
-      head.add(back);
-      // Carve the face: a skin-colored mask slightly in front is wrong; instead the shell is
-      // pushed back, and a fringe sits over the forehead.
-      break;
-    }
-    case "bun": {
-      hairShell(0.98, 1.14, 1.02, 0.1, -0.05);
-      const bun = new THREE.Mesh(sphere(geo), hairM);
-      bun.scale.set(headR * 0.42, headR * 0.4, headR * 0.42);
-      bun.position.set(0, headR * 0.55, -headR * 0.85);
-      head.add(bun);
-      break;
-    }
-    case "afro":
-    case "curls": {
-      const a = new THREE.Mesh(sphere(geo), hairM);
-      const k = look.hair === "afro" ? 1.42 : 1.22;
-      a.scale.set(headR * k * 0.98, headR * k * 0.95, headR * k * 0.98);
-      a.position.set(0, headR * (look.hair === "afro" ? 0.28 : 0.2), -headR * 0.22);
-      head.add(a);
-      break;
-    }
-    case "pony": {
-      hairShell(0.98, 1.14, 1.02, 0.1, -0.05);
-      const tail = new THREE.Mesh(cap(geo, 0.3, 1.2), hairM);
-      tail.scale.setScalar(headR * 0.62);
-      tail.position.set(0, -headR * 0.25, -headR * 1.05);
-      tail.rotation.x = 0.25;
-      head.add(tail);
-      const tie = new THREE.Mesh(sphere(geo), hairM);
-      tie.scale.setScalar(headR * 0.3);
-      tie.position.set(0, headR * 0.45, -headR * 0.95);
-      head.add(tie);
-      break;
-    }
-    case "cap": {
-      hairShell(0.97, 1.1, 1.0, 0.02, -0.08);
-      const c = new THREE.Mesh(geo.get("cap-dome", () => new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), mat(look.accColor));
-      c.scale.set(headR * 1.02, headR * 0.78, headR * 1.05);
-      c.position.set(0, headR * 0.42, -headR * 0.02);
-      head.add(c);
-      const brim = new THREE.Mesh(sphere(geo), mat(look.accColor));
-      brim.scale.set(headR * 0.8, headR * 0.07, headR * 0.62);
-      brim.position.set(0, headR * 0.46, headR * 0.95);
-      head.add(brim);
-      break;
-    }
-    case "beanie": {
-      const b = new THREE.Mesh(geo.get("beanie", () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)), mat(look.accColor));
-      b.scale.set(headR * 1.02, headR * 1.02, headR * 1.04);
-      b.position.set(0, headR * 0.12, -headR * 0.03);
-      head.add(b);
-      const band = new THREE.Mesh(geo.get("band", () => new THREE.CylinderGeometry(1, 1.02, 1, 22)), mat(look.accColor));
-      band.scale.set(headR * 1.03, headR * 0.22, headR * 1.05);
-      band.position.set(0, headR * 0.3, -headR * 0.03);
-      head.add(band);
-      break;
-    }
-  }
-  if (look.hair === "bob" || look.hair === "bun" || look.hair === "pony") {
-    // Open the face: a skin patch in front of the hair shell, from the hairline down.
-    const face = new THREE.Mesh(sphere(geo), skinM);
-    face.scale.set(headR * 0.8, headR * 0.92, headR * 0.5);
-    face.position.set(0, -headR * 0.2, headR * 0.5);
-    head.add(face);
-    nose.position.z = headR * 0.98;
+  // No hair: a smooth hairless turned-wood head. Caps and beanies stay as clothing.
+  if (look.hair === "cap") {
+    const c = new THREE.Mesh(geo.get("cap-dome", () => new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), mat(look.accColor));
+    c.scale.set(headR * 1.02, headR * 0.78, headR * 1.05);
+    c.position.set(0, headR * 0.42, -headR * 0.02);
+    head.add(c);
+    const brim = new THREE.Mesh(sphere(geo), mat(look.accColor));
+    brim.scale.set(headR * 0.8, headR * 0.07, headR * 0.62);
+    brim.position.set(0, headR * 0.46, headR * 0.95);
+    head.add(brim);
+  } else if (look.hair === "beanie") {
+    const b = new THREE.Mesh(geo.get("beanie", () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)), mat(look.accColor));
+    b.scale.set(headR * 1.02, headR * 1.02, headR * 1.04);
+    b.position.set(0, headR * 0.12, -headR * 0.03);
+    head.add(b);
+    const band = new THREE.Mesh(geo.get("band", () => new THREE.CylinderGeometry(1, 1.02, 1, 22)), mat(look.accColor));
+    band.scale.set(headR * 1.03, headR * 0.22, headR * 1.05);
+    band.position.set(0, headR * 0.3, -headR * 0.03);
+    head.add(band);
   }
 
   if (look.acc === "glasses") {

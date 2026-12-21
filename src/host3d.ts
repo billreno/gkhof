@@ -12,6 +12,7 @@
 //   standing point; deskForwardYaw is the yaw whose local +z points toward the
 //   visitor side of the desk (the desk root's rotation.y).
 import * as THREE from "three";
+import { MEDIUM_WALNUT_HEX } from "./woodFigure";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export interface Host3DOptions {
@@ -38,7 +39,7 @@ export interface Host3D {
 }
 
 // ---------------------------------------------------------------- palette (visitors.ts tones)
-const SKIN = 0xe0ac82;
+const SKIN = MEDIUM_WALNUT_HEX; // hairless medium-walnut turned wood (shared woodFigure finish)
 const BLAZER = 0x39455c; // tailored warm navy museum-staff blazer
 const BLAZER_DARK = 0x2d3749;
 const BLOUSE = 0xf1e7d3; // cream
@@ -299,7 +300,7 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     torso.add(new THREE.Mesh(bake(parts), mat));
   }
 
-  // Head: skull, ears, nose, subtle eyes, neutral cropped haircut.
+  // Head: one smooth hairless medium-walnut turned-wood sphere (no hair, no facial features).
   const head = new THREE.Group();
   head.position.y = headC - hipY;
   torso.add(head);
@@ -307,32 +308,6 @@ export function buildHost3D(deskPos: THREE.Vector3, deskForwardYaw: number, opts
     const parts: Part[] = [];
     const S = sphere();
     parts.push({ geo: S, color: SKIN, s: [headR * 0.92, headR * 1.08, headR * 0.96] });
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: SKIN, p: [sx * headR * 0.9, -headR * 0.05, 0], s: [headR * 0.16, headR * 0.26, headR * 0.14] });
-    }
-    // Neutral cropped cut: close shell over the crown, tidy tapered sides and nape.
-    parts.push({ geo: S, color: HAIR, p: [0, headR * 0.18, -headR * 0.06], s: [headR * 0.98, headR * 1.0, headR * 1.0] });
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: HAIR, p: [sx * headR * 0.84, headR * 0.06, -headR * 0.1], s: [headR * 0.17, headR * 0.44, headR * 0.56] });
-    }
-    parts.push({ geo: S, color: HAIR, p: [0, -headR * 0.22, -headR * 0.6], s: [headR * 0.82, headR * 0.6, headR * 0.4] });
-    // Face opening in front of the hair shell.
-    parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.2, headR * 0.5], s: [headR * 0.8, headR * 0.92, headR * 0.5] });
-    // Short textured top swept slightly to one side.
-    parts.push({ geo: S, color: HAIR, p: [-headR * 0.08, headR * 0.72, headR * 0.5], s: [headR * 0.82, headR * 0.22, headR * 0.42], r: [0, 0, 0.12] });
-    parts.push({ geo: S, color: SKIN, p: [0, -headR * 0.08, headR * 0.98], s: [headR * 0.13, headR * 0.16, headR * 0.16] });
-    // Subtle warm expression: small soft eyes.
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: S, color: INK, p: [sx * headR * 0.34, headR * 0.04, headR * 0.9], s: [headR * 0.085, headR * 0.11, headR * 0.05] });
-    }
-    // Gentle closed-mouth smile: a thin, shallow arc resting on the face.
-    parts.push({
-      geo: cached("smile", () => new THREE.TorusGeometry(1, 0.11, 6, 18, Math.PI * 0.62)),
-      color: 0x8a4f3c,
-      p: [0, -headR * 0.32, headR * 1.0],
-      s: [headR * 0.26, headR * 0.2, headR * 0.2],
-      r: [0, 0, Math.PI * 1.19],
-    });
     head.add(new THREE.Mesh(bake(parts), mat));
   }
 

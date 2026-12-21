@@ -8,6 +8,7 @@ import {
   type TeamMatchState,
 } from "./gkWarsEngine";
 import type { OutdoorFrame } from "./gkWarsOutdoor";
+import { walnutMaterial } from "./woodFigure";
 
 export interface MatchHudSnapshot {
   stateA: TeamMatchState;
@@ -36,8 +37,10 @@ const GOAL_LINE = 12.5;
 
 /** Life-size keeper scale: the sculpt is ~1.45 units tall, pitch group is scaled 1.15. */
 const KEEPER_SCALE = 1.045;
-/** Uniform warm ivory / limestone mannequin finish (no skin tones, no hair). */
-const MANNEQUIN = 0xe9e1d2;
+/** Brisk but realistic sprint pace for a keeper chasing a shanked ball (metres / second). */
+const SPRINT_MPS = 6.6;
+/** Easy jog pace when dribbling the ball at the feet (metres / second). */
+const JOG_MPS = 3.2;
 
 type Chase = {
   active: boolean;
@@ -57,12 +60,16 @@ type Chase = {
 type KeeperMesh = {
   root: THREE.Group;
   body: THREE.Group;
-  armL: THREE.Group;
-  armR: THREE.Group;
+  armL: THREE.Group; // shoulder pivot
+  armR: THREE.Group; // shoulder pivot
+  elbowL: THREE.Group;
+  elbowR: THREE.Group;
   legL: THREE.Group; // hip pivot
   legR: THREE.Group; // hip pivot
-  shirtMat: THREE.MeshBasicMaterial;
-  shortsMat: THREE.MeshBasicMaterial;
+  kneeL: THREE.Group;
+  kneeR: THREE.Group;
+  shirtMat: THREE.Material;
+  shortsMat: THREE.Material;
   labelCanvas: HTMLCanvasElement;
   labelTex: THREE.CanvasTexture;
   homeX: number;
@@ -72,6 +79,9 @@ type KeeperMesh = {
   divePhase: number;
   diveDir: number;
   outOfPlay: boolean;
+  gait: number; // stride phase (radians)
+  runAmt: number; // 0..1 sprint blend
+  jogAmt: number; // 0..1 jog blend
 };
 
 type RallyAction = {
@@ -123,7 +133,7 @@ function makeBallTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function drawRoleBadge(cv: HTMLCanvasElement, role: Role111, lastName: string, bgHex: string) {
+function drawRoleBadge(cv: HTMLCanvasElement, role: Role111 | "SUB", lastName: string, bgHex: string) {
   const g = cv.getContext("2d")!;
   g.clearRect(0, 0, cv.width, cv.height);
   g.fillStyle = "rgba(24, 20, 16, 0.82)";
@@ -147,88 +157,154 @@ function lastNameOf(fullName: string): string {
   return parts[parts.length - 1] || cleaned;
 }
 
+function kitNumberTexture(number: number, fg: number): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = 64;
+  cv.height = 64;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#" + fg.toString(16).padStart(6, "0");
+  g.font = "700 52px Montserrat, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(String(number), 32, 35);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Perceived luminance 0..1 of a hex colour. */
+function lum(hex: number): number {
+  return (0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255)) / 255;
+}
+
+/**
+ * Medium-walnut wooden architectural / foosball keeper:
+ * smooth hairless turned-wood head, tapered team jersey, articulated wooden arms
+ * (shoulder + elbow) with oversized white keeper gloves, and articulated wooden
+ * legs (hip + knee) with tall team socks and dark cleats.
+ */
 function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: number): KeeperMesh {
   const root = new THREE.Group();
   root.scale.setScalar(KEEPER_SCALE);
 
-  // Ambiguous sculptural mannequin: uniform ivory stone for head, neck, arms & legs.
-  const stoneMat = new THREE.MeshBasicMaterial({ color: MANNEQUIN });
-  const shirtMat = new THREE.MeshBasicMaterial({ color: kitPrimary });
-  const shortsMat = new THREE.MeshBasicMaterial({ color: kitSecondary });
-  const sockMat = new THREE.MeshBasicMaterial({ color: kitSecondary });
-  const gloveMat = new THREE.MeshBasicMaterial({ color: 0xf7f5ee });
-  const shoeMat = new THREE.MeshBasicMaterial({ color: 0x1a1816 });
+  const woodMat = walnutMaterial();
+  const shirtMat = new THREE.MeshLambertMaterial({ color: kitPrimary });
+  const shortsMat = new THREE.MeshLambertMaterial({ color: kitSecondary });
+  const sockMat = new THREE.MeshLambertMaterial({ color: kitSecondary });
+  const trimColor = Math.abs(lum(kitSecondary) - lum(kitPrimary)) > 0.18 ? kitSecondary : 0xf4efe4;
+  const trimMat = new THREE.MeshLambertMaterial({ color: trimColor });
+  const gloveMat = new THREE.MeshLambertMaterial({ color: 0xf7f5ee });
+  const strapMat = new THREE.MeshLambertMaterial({ color: 0xd9d3c4 });
+  const shoeMat = new THREE.MeshLambertMaterial({ color: 0x1a1816 });
 
   const body = new THREE.Group();
   root.add(body);
 
-  // Each leg hangs straight DOWN from its own hip pivot (top of the thigh locked to
-  // the hip/shorts), so the stride swings forward/back around the hip joint.
+  // ---- Legs: hip pivot -> thigh (shorts hem) -> knee pivot -> walnut lower leg -> sock -> cleat.
   const HIP_Y = 0.56;
+  const THIGH = 0.25;
   const mkLeg = (sx: number) => {
     const hip = new THREE.Group();
     hip.position.set(sx, HIP_Y, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.26, 8), stoneMat);
-    thigh.position.y = -0.13;
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, THIGH + 0.02, 10), shortsMat);
+    thigh.position.y = -THIGH / 2 + 0.01;
     hip.add(thigh);
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.28, 8), sockMat);
-    sock.position.y = -0.39;
-    hip.add(sock);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.18), shoeMat);
-    shoe.position.set(0, -0.53, 0.03);
-    hip.add(shoe);
-    return hip;
+    const knee = new THREE.Group();
+    knee.position.y = -THIGH;
+    hip.add(knee);
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), woodMat);
+    knee.add(joint);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.27, 10), woodMat);
+    shin.position.y = -0.135;
+    knee.add(shin);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.046, 0.2, 10), sockMat);
+    sock.position.y = -0.18;
+    knee.add(sock);
+    const sockBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0545, 0.054, 0.035, 10), trimMat);
+    sockBand.position.y = -0.095;
+    knee.add(sockBand);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.19), shoeMat);
+    shoe.position.set(0, -0.28, 0.035);
+    knee.add(shoe);
+    return { hip, knee };
   };
-  const legL = mkLeg(-0.085);
-  const legR = mkLeg(0.085);
+  const L = mkLeg(-0.085);
+  const R = mkLeg(0.085);
+  const legL = L.hip;
+  const legR = R.hip;
 
-  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.24, 10), shortsMat);
+  // Shorts with a thin side trim.
+  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.158, 0.24, 12), shortsMat);
   shorts.position.y = 0.62;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.48, 10), shirtMat);
+  const shortsHem = new THREE.Mesh(new THREE.CylinderGeometry(0.159, 0.16, 0.025, 12), trimMat);
+  shortsHem.position.y = 0.512;
+
+  // Clean geometric tapered jersey torso (slightly narrower at the waist), subtle side stripe.
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.135, 0.48, 12), shirtMat);
   torso.position.y = 0.96;
   torso.scale.set(1.05, 1, 0.72);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.44, 0.012), trimMat);
+  stripe.position.set(0.1, 0.96, 0.1);
+  stripe.rotation.z = -0.06;
+  // Contrast collar ring at the neckline.
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 16), trimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.2;
 
-  // Jersey number plate on the chest.
-  const numCv = document.createElement("canvas");
-  numCv.width = 64;
-  numCv.height = 64;
-  const ng = numCv.getContext("2d")!;
-  ng.fillStyle = "#" + kitSecondary.toString(16).padStart(6, "0");
-  ng.font = "700 52px Montserrat, sans-serif";
-  ng.textAlign = "center";
-  ng.textBaseline = "middle";
-  ng.fillText(String(number), 32, 35);
-  const numTex = new THREE.CanvasTexture(numCv);
-  numTex.colorSpace = THREE.SRGBColorSpace;
-  const numPlate = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.17, 0.17),
-    new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false }),
-  );
-  numPlate.position.set(0, 1.0, 0.104);
+  // Jersey numbers: front chest and back.
+  const numFg = Math.abs(lum(trimColor) - lum(kitPrimary)) > 0.18 ? trimColor : 0xf7f1e3;
+  const numTex = kitNumberTexture(number, numFg);
+  const numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false });
+  const numPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), numMat);
+  numPlate.position.set(-0.02, 1.0, 0.106);
+  const backNum = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), numMat);
+  backNum.position.set(0, 1.0, -0.106);
+  backNum.rotation.y = Math.PI;
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), stoneMat);
+  // Smooth hairless turned-wood neck and head.
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.09, 10), woodMat);
   neck.position.y = 1.225;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), stoneMat);
-  head.position.y = 1.32;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), woodMat);
+  head.position.y = 1.325;
   head.scale.set(0.95, 1.08, 0.98);
 
+  // ---- Arms: shoulder pivot -> sleeve -> elbow pivot -> walnut forearm -> padded white glove.
+  const UPPER = 0.2;
   const makeArm = (sx: -1 | 1) => {
     const piv = new THREE.Group();
     piv.position.set(sx * 0.2, 1.14, 0);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.13, 8), shirtMat);
-    sleeve.position.y = -0.06;
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.32, 8), stoneMat);
-    arm.position.y = -0.28;
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), gloveMat);
-    glove.position.y = -0.44;
-    glove.scale.set(1, 1.2, 0.8);
-    piv.add(sleeve, arm, glove);
-    return piv;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.05, UPPER + 0.02, 10), shirtMat);
+    sleeve.position.y = -UPPER / 2 + 0.01;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.051, 0.025, 10), trimMat);
+    cuff.position.y = -UPPER + 0.02;
+    piv.add(sleeve, cuff);
+    piv.rotation.z = sx * 0.08;
+    const elbow = new THREE.Group();
+    elbow.position.y = -UPPER;
+    piv.add(elbow);
+    const ej = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), woodMat);
+    elbow.add(ej);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.034, 0.19, 10), woodMat);
+    fore.position.y = -0.095;
+    elbow.add(fore);
+    // Oversized padded keeper glove with a wrist strap.
+    const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 10), strapMat);
+    strap.position.y = -0.2;
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), gloveMat);
+    glove.position.set(0, -0.27, 0.012);
+    glove.scale.set(1.0, 1.25, 0.62);
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), gloveMat);
+    thumb.position.set(-sx * 0.06, -0.25, 0.02);
+    thumb.scale.set(0.8, 1.4, 0.8);
+    elbow.add(strap, glove, thumb);
+    return { piv, elbow };
   };
-  const armL = makeArm(-1);
-  const armR = makeArm(1);
+  const AL = makeArm(-1);
+  const AR = makeArm(1);
+  const armL = AL.piv;
+  const armR = AR.piv;
 
-  body.add(legL, legR, shorts, torso, numPlate, neck, head, armL, armR);
+  body.add(legL, legR, shorts, shortsHem, torso, stripe, collar, numPlate, backNum, neck, head, armL, armR);
 
   // Floating role + surname sprite above keeper
   const labelCanvas = document.createElement("canvas");
@@ -249,8 +325,12 @@ function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: numbe
     body,
     armL,
     armR,
+    elbowL: AL.elbow,
+    elbowR: AR.elbow,
     legL,
     legR,
+    kneeL: L.knee,
+    kneeR: R.knee,
     shirtMat,
     shortsMat,
     labelCanvas,
@@ -262,7 +342,71 @@ function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: numbe
     divePhase: 0,
     diveDir: 1,
     outOfPlay: false,
+    gait: 0,
+    runAmt: 0,
+    jogAmt: 0,
   };
+}
+
+const damp = (cur: number, target: number, rate: number, dt: number) =>
+  cur + (target - cur) * (1 - Math.exp(-rate * dt));
+
+/** Reset a keeper to a relaxed standing pose (all articulated joints). */
+function resetPose(k: KeeperMesh): void {
+  k.legL.rotation.set(0, 0, 0);
+  k.legR.rotation.set(0, 0, 0);
+  k.kneeL.rotation.set(0, 0, 0);
+  k.kneeR.rotation.set(0, 0, 0);
+  k.armL.rotation.set(0, 0, k.armL.rotation.z);
+  k.armR.rotation.set(0, 0, k.armR.rotation.z);
+  k.elbowL.rotation.set(0, 0, 0);
+  k.elbowR.rotation.set(0, 0, 0);
+  k.body.rotation.x = 0;
+  k.body.position.y = 0;
+}
+
+/**
+ * Athletic gait driven through hip + knee + shoulder + elbow pivots.
+ *   sprint: high knees (hip drive ~0.95 rad, knee flexion up to ~1.35 rad on the
+ *           swing/recovery), elbows bent ~1.35 rad pumping in opposition to the
+ *           opposite leg, ~0.21 rad forward torso lean, stride bounce.
+ *   jog:    softer version for dribbling.
+ * Sign convention (figure faces local +Z): negative rotation.x swings a hanging
+ * limb forward; positive rotation.x flexes the knee (heel back) and bends the elbow.
+ */
+function applyGait(k: KeeperMesh, sprint: number, jog: number): void {
+  const amt = Math.max(sprint, jog);
+  if (amt < 0.01) return;
+  const ph = k.gait;
+  const hipAmp = 0.42 * jog + 0.95 * sprint;
+  const kneeLift = 0.35 * jog + 1.2 * sprint;
+  const armAmp = 0.3 * jog + 0.9 * sprint;
+  const elbowBase = 0.55 * jog + 1.35 * sprint;
+
+  const legPose = (hip: THREE.Group, knee: THREE.Group, p: number) => {
+    const fwd = Math.sin(p); // +1 = leg fully forward
+    hip.rotation.x = -fwd * hipAmp * amt;
+    // Knee flexes sharply while the leg swings forward (recovery / lift), and
+    // extends again on the forward reach and push-off.
+    const swing = Math.max(0, Math.cos(p));
+    const trail = Math.max(0, -fwd);
+    knee.rotation.x = (0.12 + kneeLift * swing * swing + 0.45 * sprint * trail) * amt;
+  };
+  legPose(k.legL, k.kneeL, ph);
+  legPose(k.legR, k.kneeR, ph + Math.PI);
+
+  const armPose = (shoulder: THREE.Group, elbow: THREE.Group, legPhase: number) => {
+    // Opposite to the leg on the same side: arm swings forward as that leg goes back.
+    const armFwd = -Math.sin(legPhase);
+    shoulder.rotation.x = -armFwd * armAmp * amt;
+    elbow.rotation.x = -(elbowBase + 0.15 * sprint * Math.max(0, armFwd)) * amt;
+  };
+  armPose(k.armL, k.elbowL, ph);
+  armPose(k.armR, k.elbowR, ph + Math.PI);
+
+  k.body.rotation.x = (0.06 * jog + 0.21 * sprint) * amt;
+  // Stride bounce: lowest at mid-stance, highest in flight.
+  k.body.position.y = (0.012 * jog + 0.035 * sprint) * amt * (0.5 - 0.5 * Math.cos(2 * ph));
 }
 
 const smooth = (u: number) => {
@@ -294,6 +438,8 @@ export class GkWarsMatch3D {
   private readonly spareBall: THREE.Mesh;
   private keepersA: KeeperMesh[] = [];
   private keepersB: KeeperMesh[] = [];
+  /** Sideline substitutes: [team A sub 0, team A sub 1, team B sub 0, team B sub 1]. */
+  private benchFigs: { side: Side; slot: 0 | 1; k: KeeperMesh; shownId: string | null; swapT: number; baseX: number; baseZ: number }[] = [];
 
   private stateA!: TeamMatchState;
   private stateB!: TeamMatchState;
@@ -346,6 +492,101 @@ export class GkWarsMatch3D {
     this.spareBall = new THREE.Mesh(ballGeo, ballMat);
     this.spareBall.visible = false;
     this.pitchGroup.add(this.spareBall);
+
+    // Soft daylight for the lit medium-walnut wooden figures (Lambert). The rest of
+    // the outdoor scene uses unlit MeshBasicMaterial, which ignores these lights.
+    const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8f9a6a, 1.45);
+    const sun = new THREE.DirectionalLight(0xfff1dc, 1.35);
+    sun.position.set(-6, 12, -8); // from the spectator / near-sideline side
+    const fill = new THREE.DirectionalLight(0xe8f0ff, 0.55);
+    fill.position.set(7, 8, 9); // gentle fill from the far side
+    this.pitchGroup.add(hemi, sun, fill);
+  }
+
+  /** Sideline substitution zone for a team: just outside the FAR touchline (across the pitch from the seated spectator), in that team's half. */
+  private benchSpot(side: Side, slot: 0 | 1): { x: number; z: number } {
+    const base = side === "A" ? -6.6 : 6.6;
+    return { x: base + (slot === 0 ? -0.75 : 0.75) * (side === "A" ? 1 : -1), z: TOUCH_Z + 1.7 };
+  }
+
+  private buildBench(teamA: GkTeam, teamB: GkTeam): void {
+    for (const side of ["A", "B"] as const) {
+      const team = side === "A" ? teamA : teamB;
+      for (const slot of [0, 1] as const) {
+        const k = buildKeeperMesh(team.kitPrimary, team.kitSecondary, slot + 4);
+        const sp = this.benchSpot(side, slot);
+        k.homeX = k.curX = sp.x;
+        k.homeZ = k.curZ = sp.z;
+        k.root.position.set(sp.x, 0, sp.z);
+        // Face in toward the pitch (-Z is into the field from the far sideline).
+        k.root.rotation.y = Math.PI;
+        // Relaxed ready stance: elbows slightly bent, gloves in front of the hips.
+        k.armL.rotation.x = -0.25;
+        k.armR.rotation.x = -0.25;
+        k.elbowL.rotation.x = -0.55;
+        k.elbowR.rotation.x = -0.55;
+        this.pitchGroup.add(k.root);
+        this.benchFigs.push({ side, slot, k, shownId: null, swapT: 0, baseX: sp.x, baseZ: sp.z });
+      }
+    }
+    this.syncBench(true);
+  }
+
+  /** Keep the sideline figures showing whoever is currently on each team's bench. */
+  private syncBench(force = false): void {
+    for (const b of this.benchFigs) {
+      const st = this.state(b.side);
+      const p = st.bench[b.slot];
+      if (!p) continue;
+      if (force || b.shownId !== p.id) {
+        if (b.shownId !== null && b.shownId !== p.id) b.swapT = 1; // clean visual swap: quick hop + turn
+        b.shownId = p.id;
+        drawRoleBadge(b.k.labelCanvas, "SUB", lastNameOf(p.name), st.team.cssColor);
+        b.k.labelTex.needsUpdate = true;
+      }
+    }
+  }
+
+  private updateBench(dt: number, t: number): void {
+    if (!this.benchFigs.length) return;
+    this.syncBench();
+    const ballZ = this.ball.position.z;
+    const ballX = this.ball.position.x;
+    for (const b of this.benchFigs) {
+      const k = b.k;
+      const ph = t * 1.6 + (b.side === "A" ? 0 : 1.7) + b.slot * 2.3;
+      // Light weight shift and gentle knee bounce, ready to come on.
+      const shift = Math.sin(ph * 0.5);
+      k.body.position.x = shift * 0.025;
+      k.body.position.y = Math.max(0, Math.sin(ph)) * 0.018;
+      k.body.rotation.z = shift * 0.035;
+      k.legL.rotation.x = -0.04 - Math.max(0, Math.sin(ph)) * 0.06;
+      k.legR.rotation.x = -0.04 - Math.max(0, -Math.sin(ph)) * 0.06;
+      k.kneeL.rotation.x = 0.1 + Math.max(0, Math.sin(ph)) * 0.14;
+      k.kneeR.rotation.x = 0.1 + Math.max(0, -Math.sin(ph)) * 0.14;
+      // Occasional glove tap in front of the chest.
+      const tap = Math.max(0, Math.sin(t * 0.9 + b.slot * 3.1 + (b.side === "B" ? 1.3 : 0)));
+      const tapAmt = tap * tap * tap;
+      k.armL.rotation.x = -0.25 - tapAmt * 0.75;
+      k.armR.rotation.x = -0.25 - tapAmt * 0.75;
+      k.elbowL.rotation.x = -0.55 - tapAmt * 0.7;
+      k.elbowR.rotation.x = -0.55 - tapAmt * 0.7;
+      // Watch the ball across the pitch (turn the body a little toward it).
+      const dx = ballX - b.baseX;
+      const dz = ballZ - b.baseZ;
+      const want = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.7, 0.7);
+      k.root.rotation.y = damp(k.root.rotation.y, want, 2.5, dt);
+      // Substitution swap: a quick hop and spin-settle so the change reads cleanly.
+      if (b.swapT > 0) {
+        b.swapT = Math.max(0, b.swapT - dt * 1.6);
+        const u = 1 - b.swapT;
+        k.root.position.y = Math.sin(u * Math.PI) * 0.22;
+        k.root.scale.setScalar(KEEPER_SCALE * (0.82 + 0.18 * smooth(u)));
+      } else {
+        k.root.position.y = 0;
+        k.root.scale.setScalar(KEEPER_SCALE);
+      }
+    }
   }
 
   isActive(): boolean {
@@ -413,6 +654,7 @@ export class GkWarsMatch3D {
       this.pitchGroup.add(kb.root);
       this.keepersB.push(kb);
     }
+    this.buildBench(teamA, teamB);
 
     this.refreshKeeperLabels();
     this.playByPlay = "Kickoff! " + teamA.name + " vs " + teamB.name + " — First to 5 points (1-1-1 Goalkeeper Wars).";
@@ -460,6 +702,12 @@ export class GkWarsMatch3D {
         k.armR.rotation.set(0, 0, 0);
         k.legL.rotation.set(0, 0, 0);
         k.legR.rotation.set(0, 0, 0);
+        k.kneeL.rotation.set(0, 0, 0);
+        k.kneeR.rotation.set(0, 0, 0);
+        k.elbowL.rotation.set(0, 0, 0);
+        k.elbowR.rotation.set(0, 0, 0);
+        k.runAmt = 0;
+        k.jogAmt = 0;
       }
     }
     this.ball.position.set(0, BALL_R, 0);
@@ -492,6 +740,8 @@ export class GkWarsMatch3D {
     for (const k of [...this.keepersA, ...this.keepersB]) {
       this.pitchGroup.remove(k.root);
     }
+    for (const b of this.benchFigs) this.pitchGroup.remove(b.k.root);
+    this.benchFigs = [];
     this.keepersA = [];
     this.keepersB = [];
     this.chaseBall.visible = false;
@@ -714,12 +964,26 @@ export class GkWarsMatch3D {
     if (!this.active) return;
     const dt = Math.min(0.05, dtRaw) * this.speed;
 
-    // Standing keepers: legs hang straight, feet flat. Runners re-apply their stride below.
+    // Standing keepers: legs hang straight, feet flat, elbows relaxed.
+    // Runners / dribblers re-apply their gait below.
     for (const k of [...this.keepersA, ...this.keepersB]) {
       k.legL.rotation.set(0, 0, 0);
       k.legR.rotation.set(0, 0, 0);
+      k.kneeL.rotation.set(0, 0, 0);
+      k.kneeR.rotation.set(0, 0, 0);
+      if (k.divePhase <= 0) {
+        k.elbowL.rotation.x *= 0.85;
+        k.elbowR.rotation.x *= 0.85;
+        if (k.runAmt < 0.01 && k.jogAmt < 0.01) {
+          k.armL.rotation.x *= 0.8;
+          k.armR.rotation.x *= 0.8;
+        }
+      }
+      k.runAmt = damp(k.runAmt, 0, 9, dt);
+      k.jogAmt = damp(k.jogAmt, 0, 9, dt);
     }
     this.updateChases(dt, t);
+    this.updateBench(dt, t);
 
     // Keeper dive recoveries & idle stances
     for (const k of [...this.keepersA, ...this.keepersB]) {
@@ -730,6 +994,8 @@ export class GkWarsMatch3D {
         k.body.position.y = p * 0.25;
         k.armL.rotation.z = -p * 1.4;
         k.armR.rotation.z = p * 1.4;
+      } else if (k.runAmt > 0.02 || k.jogAmt > 0.02) {
+        // Gait owns the torso lean / bounce this frame.
       } else {
         k.body.rotation.x *= 0.85;
         k.body.position.y *= 0.85;
@@ -789,8 +1055,10 @@ export class GkWarsMatch3D {
       actor.curX = this.clampHalf(act.side, stepX);
       actor.curZ = stepZ;
       actor.root.position.set(actor.curX, 0, actor.curZ);
-      actor.legL.rotation.x = Math.sin(t * 14) * 0.42;
-      actor.legR.rotation.x = -Math.sin(t * 14) * 0.42;
+      actor.jogAmt = Math.min(1, actor.jogAmt + dt * 8);
+      actor.runAmt = 0;
+      actor.gait += (dt * M(JOG_MPS) * Math.PI * 2) / M(2.6);
+      applyGait(actor, 0, actor.jogAmt);
       const fp = this.holdPoint(act.side, act.actorIdx, "FEET");
       this.ball.position.copy(fp);
     }
@@ -798,8 +1066,8 @@ export class GkWarsMatch3D {
 
     if (this.prepT >= prepDur) {
       actor.armR.rotation.x = 0;
-      actor.legL.rotation.set(0, 0, 0);
-      actor.legR.rotation.set(0, 0, 0);
+      actor.jogAmt = 0;
+      resetPose(actor);
       this.launchShot(act);
     }
   }
@@ -1007,7 +1275,7 @@ export class GkWarsMatch3D {
     // When the shanked ball has been swapped out, the main ball is shown again once the spare is picked up.
     if (!this.ballVisibleMain && this.ballHolder) this.ballVisibleMain = true;
 
-    const speed = M(4.6); // jogging pace in local units/s
+    const speed = M(SPRINT_MPS); // brisk, realistic sprint pace in local units/s
     for (const c of this.chases) {
       if (!c.active) continue;
       const k = this.list(c.side)[c.idx];
@@ -1020,8 +1288,11 @@ export class GkWarsMatch3D {
         k.curX = THREE.MathUtils.lerp(a.x, b.x, u);
         k.curZ = THREE.MathUtils.lerp(a.z, b.z, u);
         k.root.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-        k.legL.rotation.x = Math.sin(t * 14) * 0.42;
-        k.legR.rotation.x = -Math.sin(t * 14) * 0.42;
+        k.runAmt = Math.min(1, k.runAmt + dt * 7);
+        k.jogAmt = 0;
+        // Stride phase locked to distance covered: ~3.3 m per full stride cycle.
+        k.gait += (dt * speed * Math.PI * 2) / M(3.3);
+        applyGait(k, k.runAmt, 0);
         if (c.pickedUp) {
           this.chaseBall.position.set(k.curX, M(1.05), k.curZ);
         }
@@ -1034,16 +1305,20 @@ export class GkWarsMatch3D {
           }
           if (c.seg >= c.path.length) c.arrivedHome = true;
         }
-      } else if (c.pickedUp) {
-        this.chaseBall.position.set(k.curX, M(1.05), k.curZ);
+      } else {
+        if (c.pickedUp) this.chaseBall.position.set(k.curX, M(1.05), k.curZ);
+        // Back on her own side, waiting for the opposing attacks to finish: stand relaxed.
+        k.runAmt = damp(k.runAmt, 0, 8, dt);
+        if (k.runAmt < 0.05) resetPose(k);
+        else applyGait(k, k.runAmt, 0);
       }
 
       // Re-enter only once the required opposing attacks have happened and she is back on her own side.
       if (c.arrivedHome && c.attacksLeft <= 0) {
         c.active = false;
         k.outOfPlay = false;
-        k.legL.rotation.set(0, 0, 0);
-        k.legR.rotation.set(0, 0, 0);
+        k.runAmt = 0;
+        resetPose(k);
         k.root.rotation.y = c.side === "A" ? Math.PI / 2 : -Math.PI / 2;
         this.chaseBall.visible = false;
         this.updateDeficitHud();

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildOutdoorPaving } from "./outdoorPaving";
+import { walnutMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
 export const DOOR_S1 = 3.12;
@@ -456,9 +457,16 @@ export function buildGkWarsOutdoor(
   const doorWorldPt = doorMid;
   const orgBaseYaw = Math.atan2(doorWorldPt.x - orgWorld.x, doorWorldPt.z - orgWorld.z);
   orgGroup.rotation.y = orgBaseYaw;
+  // Soft daylight so the organizer's lit medium-walnut wooden head and hands read warmly.
+  // (Only Lambert materials respond; the outdoor MeshBasicMaterial scenery is unaffected.)
+  const orgHemi = new THREE.HemisphereLight(0xfff4e2, 0x8f9a6a, 1.45);
+  const orgSun = new THREE.DirectionalLight(0xfff1dc, 1.35);
+  orgSun.position.set(orgWorld.x - 4, 10, orgWorld.z - 6);
+  orgSun.target.position.set(orgWorld.x, 1, orgWorld.z);
+  orgGroup.add(orgHemi, orgSun, orgSun.target);
 
-  const skinMat = new THREE.MeshBasicMaterial({ color: 0xe3b38c });
-  const hairMat = new THREE.MeshBasicMaterial({ color: 0x2f231b });
+  const skinMat = walnutMaterial(); // hairless medium-walnut turned wood
+  
   const jacketMat = new THREE.MeshBasicMaterial({ color: 0x213b54 }); // tailored museum navy jacket
   const shirtMat = new THREE.MeshBasicMaterial({ color: 0xf4efe4 });
   const pantsMat = new THREE.MeshBasicMaterial({ color: 0x3b3833 });
@@ -496,11 +504,8 @@ export function buildGkWarsOutdoor(
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), skinMat);
   head.position.y = 0.09;
   head.scale.set(0.95, 1.06, 0.98);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.143, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-  hair.position.set(0, 0.115, -0.015);
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), hairMat);
-  hairBack.position.set(0, 0.05, -0.095);
-  headPivot.add(neck, head, hair, hairBack);
+  // No hair: smooth hairless turned-wood head.
+  headPivot.add(neck, head);
   body.add(headPivot);
 
   // Left arm holding the clipboard in front
