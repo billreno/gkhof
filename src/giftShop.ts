@@ -3048,6 +3048,98 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
   }
 
+  // ===== Women's World Cup mascot pins: walnut-framed burgundy easel tray on the top shelf of the T-shirts bay =====
+  {
+    // Moved off the entrance-end wall (below the retro jerseys) onto the eye-level top shelf (1.46 m)
+    // of the T-shirts bay, centred in the bay. The tray leans back PIN_TILT so its face looks up
+    // toward a visitor standing in the aisle.
+    const m = bayMid(1);
+    const shelfTop = shelfY[2];
+    const PW = 1.36; // tray width
+    const PH = 0.34; // tray height
+    const PT = 0.016; // walnut back-board thickness
+    const rail = 0.024; // walnut frame rail width
+    const PIN_TILT = 0.26; // ~15 deg lean back
+    const tray = new THREE.Group();
+    tray.name = "wwc-mascot-pin-shelf-tray";
+    // Local frame: origin on the bottom-front edge of the back board, +y up the board, +z toward the shop.
+    // Leaning back by PIN_TILT drops the bottom-back edge below the origin, so lift by PT*sin(tilt).
+    const frontZ = 0.02 + SH_D - 0.045; // bottom-front edge 45 mm behind the shelf front lip
+    tray.position.set(m, shelfTop + PT * Math.sin(PIN_TILT) + 0.001, frontZ);
+    tray.rotation.x = -PIN_TILT;
+    group.add(tray);
+    const wood = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+    const addBox = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, name?: string) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      b.position.set(x, y, z);
+      if (name) b.name = name;
+      tray.add(b);
+      return b;
+    };
+    addBox(wood(C.walnut), PW, PH, PT, 0, PH / 2, -PT / 2, "pin-tray-back");
+    // Burgundy felt inset.
+    addBox(new THREE.MeshStandardMaterial({ color: 0x5a1f2b, roughness: 0.98 }), PW - 2 * rail, PH - 2 * rail, 0.004, 0, PH / 2, 0.002, "pin-tray-felt");
+    // Walnut frame rails standing proud of the felt.
+    const rd = 0.012;
+    addBox(wood(C.walnut), PW, rail, rd, 0, PH - rail / 2, rd / 2);
+    addBox(wood(C.walnut), PW, rail, rd, 0, rail / 2, rd / 2);
+    addBox(wood(C.walnut), rail, PH - 2 * rail, rd, -PW / 2 + rail / 2, PH / 2, rd / 2);
+    addBox(wood(C.walnut), rail, PH - 2 * rail, rd, PW / 2 - rail / 2, PH / 2, rd / 2);
+    // Slim brass fillet on the inner edge of the frame.
+    const brass = new THREE.MeshStandardMaterial({ color: C.brass, roughness: 0.35, metalness: 0.6 });
+    const iw = PW - 2 * rail;
+    const ih = PH - 2 * rail;
+    addBox(brass, iw + 0.004, 0.003, 0.002, 0, PH - rail - 0.0015, rd + 0.001);
+    addBox(brass, iw + 0.004, 0.003, 0.002, 0, rail + 0.0015, rd + 0.001);
+    addBox(brass, 0.003, ih + 0.004, 0.002, -iw / 2 - 0.0015, PH / 2, rd + 0.001);
+    addBox(brass, 0.003, ih + 0.004, 0.002, iw / 2 + 0.0015, PH / 2, rd + 0.001);
+    // Brass title plate along the top of the felt.
+    const titleTex = track(textTexture(1024, 80, "#33231a", [{ text: "WOMEN'S WORLD CUP MASCOT PINS  \u00b7  1991 \u2013 2027", size: 48, color: "#ead3a0", spacing: 4 }], "#b8914a"));
+    const plateW = 0.74;
+    const plateH = 0.058;
+    const plateY = PH - rail - 0.012 - plateH / 2;
+    addBox(wood(C.walnutDark), plateW + 0.016, plateH + 0.012, 0.004, 0, plateY, 0.006);
+    const title = new THREE.Mesh(new THREE.PlaneGeometry(plateW, plateH), flat(titleTex));
+    title.position.set(0, plateY, 0.0085);
+    tray.add(title);
+    // Rear easel strut so the leaning tray reads as standing on the shelf.
+    {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, PH * 0.62, 0.01), wood(C.walnutDark));
+      // Hinged near the top back, splayed backward and down to the shelf.
+      strut.position.set(0, PH * 0.36, -PT - 0.045);
+      strut.rotation.x = 0.42 - PIN_TILT;
+      strut.name = "pin-tray-strut";
+      tray.add(strut);
+    }
+    // Nine collectible-size pins on cream backing cards, left to right by tournament year
+    // (facing the back wall, the visitor's right is +x).
+    const pins = [...MASCOT_PINS].sort((p, q) => p.year - q.year);
+    const nP = pins.length;
+    const cardW = 0.078;
+    const cardH = cardW * (640 / 512);
+    const cardY = rail + 0.018 + cardH / 2;
+    const pitch = (PW - 2 * rail - 0.05 - cardW) / (nP - 1);
+    tray.updateMatrixWorld(true);
+    pins.forEach((mm, i) => {
+      const lx = -(PW / 2 - rail - 0.025 - cardW / 2) + i * pitch;
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(cardW, cardH), flat(track(mascotPinCardTexture(mm))));
+      card.position.set(lx, cardY, 0.0045);
+      card.name = "wwc-mascot-pin-card-" + mm.year;
+      tray.add(card);
+      // Individual click target (axis-aligned shop-local box around the leaning card) opening this pin's detail modal.
+      tray.updateMatrixWorld(true);
+      const corners: THREE.Vector3[] = [];
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-0.004, 0.012]) {
+        corners.push(group.worldToLocal(card.localToWorld(new THREE.Vector3((sx * cardW) / 2 + (sx * (pitch - cardW)) / 2, (sy * cardH) / 2, sz))));
+      }
+      const bb = new THREE.Box3().setFromPoints(corners);
+      itemHit(mm.name + " \u00b7 " + mm.year, "Women's World Cup mascot pin", bb.min.x, bb.max.x, bb.min.y - 0.01, bb.max.y + 0.01, bb.min.z - 0.01, bb.max.z + 0.02);
+      const hit = itemHits[itemHits.length - 1];
+      hit.userData.shopItem.action = "mascot";
+      hit.userData.shopItem.mascot = mm.id;
+    });
+  }
+
   // ===== Bay 3: goalkeeper gloves on walnut stands =====
   {
     const m = bayMid(2);
@@ -3135,7 +3227,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   }
 
 
-  // ===== Entrance-end wall: retro 90s keeper jerseys + Women's World Cup mascot pin board =====
+  // ===== Entrance-end wall: retro 90s keeper jerseys =====
   {
     // Frame on the square end wall (x = END_FACE_X when it meets the entrance wall, else x = 0):
     // position by distance u from the back wall, offset o into the room from the wall's interior face.
@@ -3207,40 +3299,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     // Brass picture rail above the mounted jerseys.
     wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
-    // Women's World Cup mascot hard-enamel pin board below: nine collectible-size pins in one row,
-    // ordered left to right by tournament year as a visitor facing the board sees it.
-    // On this wall, increasing u runs toward the viewer's right (verified in-scene).
-    const bu0 = 0.62;
-    const bu1 = 2.62;
-    const bTop = 1.42;
-    const bBot = 0.87;
-    const bMid = (bTop + bBot) / 2;
-    wallBox(C.walnut, bu1 - bu0, bTop - bBot, 0.035, (bu0 + bu1) / 2, bMid, 0.086);
-    wallBox(0x5a1f2b, bu1 - bu0 - 0.06, bTop - bBot - 0.06, 0.04, (bu0 + bu1) / 2, bMid, 0.086);
-    // Brass title plate along the top rail of the board.
-    const bh = track(textTexture(1024, 80, "#33231a", [{ text: "WOMEN'S WORLD CUP MASCOT PINS  \u00b7  1991 \u2013 2027", size: 48, color: "#ead3a0", spacing: 4 }], "#b8914a"));
-    wallBox(C.walnutDark, 1.2, 0.1, 0.02, (bu0 + bu1) / 2, bTop - 0.075, 0.1);
-    wallPanel(bh, 1.16, 0.09, (bu0 + bu1) / 2, bTop - 0.075, 0.1295);
-    {
-      const pins = [...MASCOT_PINS].sort((p, q) => p.year - q.year);
-      const nP = pins.length;
-      const cardW = 0.078;
-      const cardH = cardW * (640 / 512);
-      const cardY = 1.06;
-      const pitch = (bu1 - bu0 - 0.12 - cardW) / (nP - 1);
-      pins.forEach((m, i) => {
-        // i = 0 (1991) at the smallest u = viewer's far left; last (2027) at the far right.
-        const u = bu0 + 0.06 + cardW / 2 + i * pitch;
-        wallPanel(track(mascotPinCardTexture(m)), cardW, cardH, u, cardY, 0.1295);
-        // Individual click target for this pin's detail modal.
-        const c0 = at(u - pitch / 2 + 0.002, 0.02);
-        const c1 = at(u + pitch / 2 - 0.002, 0.2);
-        itemHit(m.name + " \u00b7 " + m.year, "Women's World Cup mascot pin", Math.min(c0.x, c1.x), Math.max(c0.x, c1.x), cardY - cardH / 2 - 0.01, cardY + cardH / 2 + 0.01, Math.min(c0.z, c1.z), Math.max(c0.z, c1.z));
-        const hit = itemHits[itemHits.length - 1];
-        hit.userData.shopItem.action = "mascot";
-        hit.userData.shopItem.mascot = m.id;
-      });
-    }
+    // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
+    //  as a tilted easel tray on the top shelf of the T-shirts bay — see below.)
     // Each shadow box opens its own museum label.
     const kitInfo: Record<WallKit, [string, string]> = {
       nordby: ["Retro Norway 1995 Goalkeeper Jersey", "Black, maroon and gold retro Norway 1995 goalkeeper jersey, framed in a walnut shadow box on archival linen."],
