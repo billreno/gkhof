@@ -1611,6 +1611,45 @@ function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; br
       seghetti.s = (lo + hi) / 2;
     }
   }
+  // 2000s wall (left corridor wall from the Golden Gloves alcove's far edge to the rotunda
+  // corner): the portraits were stepped at the fixed centre-line pitch, which left ~2.8 m of
+  // bare wall between Silke Rottenberg (2009) and the corner. Keep Leslie King (2000) and the
+  // "2000" letters where they are, and spread 2001-2009 evenly along the wall itself so the
+  // wall distance from Rottenberg's centre to the corner equals the distance from the alcove
+  // edge to King's centre, with equal gaps between neighbouring plaques. Only 2001-2009 move.
+  {
+    const decade = cards.filter((c) => c.year >= 2000 && c.year <= 2009).sort((a, b) => a.year - b.year);
+    if (decade.length >= 3) {
+      const wallAt = (q: number): Pt => frameAt(q).left;
+      const wallLen = (a: number, b: number): number => {
+        let len = 0;
+        let prev = wallAt(a);
+        const n = 400;
+        for (let i = 1; i <= n; i++) {
+          const p = wallAt(a + ((b - a) * i) / n);
+          len += Math.hypot(p.x - prev.x, p.z - prev.z);
+          prev = p;
+        }
+        return len;
+      };
+      const sectionStart = 35.38; // portrait band resumes just past the Golden Gloves mural
+      const cornerS = Math.floor((ROT_S + 0.6) / RING_STEP + 1e-6) * RING_STEP; // last left-wall ring, 57.96
+      const first = decade[0];
+      const lead = wallLen(sectionStart, first.s);
+      const pitch = (wallLen(first.s, cornerS) - lead) / (decade.length - 1);
+      for (let i = 1; i < decade.length; i++) {
+        const target = i * pitch;
+        let lo = first.s;
+        let hi = cornerS;
+        for (let k = 0; k < 60; k++) {
+          const mid = (lo + hi) / 2;
+          if (wallLen(first.s, mid) < target) lo = mid;
+          else hi = mid;
+        }
+        decade[i].s = (lo + hi) / 2;
+      }
+    }
+  }
   const endS = ROT_S + 0.6;
   const main = sampleMain(endS);
   const branches = FUTURE_BRANCHES.map((br) => sampleBranch(br));
