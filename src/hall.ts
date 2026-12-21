@@ -45,6 +45,7 @@ import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCase
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
+import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
@@ -318,6 +319,11 @@ async function boot(
     landscaping.group.position.set(of.origin.x, 0, of.origin.z);
     landscaping.group.rotation.y = of.yaw;
     scene.add(adopt(landscaping.group, garbage));
+    // Katie Meyer memorial: flowering tree in a sandstone curb beside the east bench pocket,
+    // with a brass nameplate on the bench backrest.
+    const katie = buildKatieMemorial(landscaping.audit);
+    landscaping.group.add(katie.group);
+    pickables.push(katie.hit);
   }
   scene.add(adopt(gkOutdoor.group, garbage));
   pickables.push(gkOutdoor.organizerHit);
@@ -1080,6 +1086,10 @@ async function boot(
     }
     if (hit.object.userData.exhibit === "gkWars") {
       openGkWars();
+      return;
+    }
+    if (hit.object.userData.exhibit === "katieMeyer") {
+      openKatieMeyerTribute();
       return;
     }
     const year = hit.object.userData.year as number | undefined;
