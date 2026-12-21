@@ -187,6 +187,57 @@ function drawTitleIxPosterTexture(garbage: { maps: Set<THREE.Texture> }): THREE.
   return tex;
 }
 
+// Shape of Texas (Census 10m boundary, Lambert conformal conic projection, simplified),
+// normalized to its bounding box: [x, y] with y down. Dallas marked at its true position.
+const TEXAS_OUTLINE: ReadonlyArray<readonly [number, number]> = [[0.2844,0.0],[0.504,0.0033],[0.504,0.1853],[0.5254,0.2015],[0.5485,0.2023],[0.5495,0.1949],[0.5637,0.2174],[0.6041,0.2218],[0.6162,0.2312],[0.644,0.2221],[0.6548,0.2475],[0.6778,0.2369],[0.6938,0.2521],[0.7109,0.243],[0.7178,0.2615],[0.7321,0.2383],[0.7439,0.2504],[0.7573,0.2436],[0.7744,0.262],[0.79,0.2479],[0.8304,0.2372],[0.8533,0.2418],[0.8577,0.2335],[0.9216,0.2688],[0.9475,0.2674],[0.9553,0.4132],[0.9729,0.4325],[0.9724,0.4491],[1.0,0.5013],[0.9854,0.5476],[0.9909,0.5918],[0.9745,0.6179],[0.9823,0.6286],[0.9593,0.6329],[0.8653,0.7108],[0.7917,0.7557],[0.741,0.8051],[0.7133,0.8767],[0.733,0.9768],[0.7177,0.992],[0.7162,1.0],[0.6935,0.9835],[0.6492,0.9811],[0.6006,0.9532],[0.5778,0.9501],[0.5481,0.8914],[0.5427,0.8406],[0.5136,0.8187],[0.5093,0.8016],[0.4808,0.7732],[0.4512,0.6966],[0.4062,0.6568],[0.3942,0.6345],[0.3218,0.6233],[0.3188,0.6322],[0.2967,0.634],[0.2785,0.6835],[0.2603,0.7039],[0.236,0.6978],[0.1538,0.6388],[0.1254,0.547],[0.0901,0.5217],[0.0006,0.4219],[0.0027,0.4094],[0.2717,0.4218],[0.2844,0.0]];
+const TEXAS_DALLAS: readonly [number, number] = [0.7446, 0.3488];
+const TEXAS_ASPECT = 1.04786; // width / height
+
+function drawTexasShape(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  fill: string,
+  stroke: string,
+  lineW: number,
+  star: string,
+) {
+  const h = w / TEXAS_ASPECT;
+  g.save();
+  g.beginPath();
+  TEXAS_OUTLINE.forEach(([px, py], i) => {
+    const X = x + px * w;
+    const Y = y + py * h;
+    if (i === 0) g.moveTo(X, Y);
+    else g.lineTo(X, Y);
+  });
+  g.closePath();
+  g.fillStyle = fill;
+  g.fill();
+  g.lineJoin = "round";
+  g.strokeStyle = stroke;
+  g.lineWidth = lineW;
+  g.stroke();
+  // Five-point star marking Dallas
+  const cx = x + TEXAS_DALLAS[0] * w;
+  const cy = y + TEXAS_DALLAS[1] * h;
+  const R = w * 0.062;
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? R : R * 0.42;
+    const X = cx + Math.cos(a) * rr;
+    const Y = cy + Math.sin(a) * rr;
+    if (i === 0) g.moveTo(X, Y);
+    else g.lineTo(X, Y);
+  }
+  g.closePath();
+  g.fillStyle = star;
+  g.fill();
+  g.restore();
+}
+
 function drawDallasStingPosterTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
   const W = 1024;
   const H = 1430;
@@ -229,6 +280,8 @@ function drawDallasStingPosterTexture(garbage: { maps: Set<THREE.Texture> }): TH
   g.fillStyle = "#f0c27b";
   g.font = "500 36px " + F;
   g.fillText("AMERICA’S FIRST ALL-GIRLS SOCCER CLUB", L, 404);
+
+  drawTexasShape(g, 778, 96, 172, "#b84c27", "#f0c27b", 3.5, "#faf4e8");
 
   // Milestone timeline list
   const items: [string, string][] = [
