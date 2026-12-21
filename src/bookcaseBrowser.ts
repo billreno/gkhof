@@ -40,8 +40,8 @@ const CSS = `
 .bk-hud-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .bk-hud-title-wrap{min-width:0;flex:1 1 auto}
 .bk-hud-cat{display:inline-block;font-family:"Barlow Condensed",Teko,sans-serif;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#d9b36c;margin-bottom:2px}
-.bk-hud-title{font-family:"Barlow Condensed",Teko,sans-serif;font-size:28px;font-weight:600;letter-spacing:.03em;line-height:1.05;color:#faf3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bk-hud-sub{font-size:12px;color:#cbbba3;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-hud-title{font-family:"Barlow Condensed",Teko,sans-serif;font-size:28px;font-weight:600;letter-spacing:.03em;line-height:1.05;color:#faf3e6;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.bk-hud-sub{font-size:12px;color:#cbbba3;margin-top:2px;white-space:normal;overflow:visible;overflow-wrap:anywhere}
 .bk-hud-pos{font-family:"Barlow Condensed",Teko,sans-serif;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:#c3ae8e;white-space:nowrap}
 .bk-hud-keys{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid rgba(246,239,226,.12)}
 .bk-key-btn{appearance:none;border:1px solid rgba(246,239,226,.16);background:rgba(255,248,236,.06);color:#efe4d2;border-radius:6px;padding:4px 9px;font-family:Montserrat,system-ui,sans-serif;font-size:11.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:background .15s ease,border-color .15s ease}

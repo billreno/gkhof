@@ -1138,13 +1138,13 @@ async function boot(
     if (blockedAll) spec = null;
     else if (keeper) spec = { key: `keeper-${year}`, text: `View ${keeper.name}`, run: () => openKeeper(keeper.year) };
     else if (nearMap) spec = { key: "map", text: "Open the World Map", run: () => openMap() };
-    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
+    else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open Champions", run: () => openChampions("wwc") };
     else if (!blocked && shopBookSpots && shopWalkable(camera.position.x, camera.position.z) && shopBookAction()) {
       const act = shopBookAction();
       spec =
         act === "gkhof"
           ? { key: "shopGkhofBook", text: "Open the GKHOF Book", run: () => openGkhofBook() }
-          : { key: "shopCollegeBook", text: "Open the College Encyclopedia", run: () => openCollegeBook() };
+          : { key: "shopCollegeBook", text: "Open College Encyclopedia", run: () => openCollegeBook() };
     }
     else if (!blocked && (() => {
       const bc = library.bookcase;
@@ -1155,15 +1155,15 @@ async function boot(
       if (perp < 0.25 || perp > 3.2 || Math.abs(along) > bc.totalW / 2 + 0.45) return false;
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       return fwd.x * -bc.normalWorld.x + fwd.z * -bc.normalWorld.z > 0.42;
-    })()) spec = { key: "shelves", text: "Browse the Library Bookcase", run: () => { enter.classList.add("is-hidden"); bookcaseBrowser.enter(); } };
-    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open the International Match Archives", run: () => openIntlSoccer() };
-    else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study the Set-Piece Chalkboards", run: () => openChalkboardInspect(0) };
-    else if (!blocked && Math.hypot(foundationsSpot.x - camera.position.x, foundationsSpot.z - camera.position.z) < 4.2 && facing(camera, foundationsSpot) && seen(foundationsSpot, 1.74)) spec = { key: "foundations", text: "Read: Dick, Kerr Ladies & the 1921 FA Ban", run: () => openFoundations() };
-    else if (!blocked && Math.hypot(library.titleIxSpot.x - camera.position.x, library.titleIxSpot.z - camera.position.z) < 3.2 && facing(camera, library.titleIxSpot) && seen(library.titleIxSpot, 1.76)) spec = { key: "titleIx", text: "Read: Title IX (1972)", run: () => openMilestonePoster("titleIx") };
-    else if (!blocked && Math.hypot(library.dallasStingSpot.x - camera.position.x, library.dallasStingSpot.z - camera.position.z) < 3.2 && facing(camera, library.dallasStingSpot) && seen(library.dallasStingSpot, 1.76)) spec = { key: "dallasSting", text: "Read: Dallas Sting Women's Youth Teams", run: () => openMilestonePoster("dallasSting") };
-    else if (!blocked && Math.hypot(library.pre1991PosterSpot.x - camera.position.x, library.pre1991PosterSpot.z - camera.position.z) < 3.6 && facing(camera, library.pre1991PosterSpot) && seen(library.pre1991PosterSpot, 1.76)) spec = { key: "pre1991", text: "Open Pathway to the 1991 World Cup", run: () => openPre1991Overlay(0) };
+    })()) spec = { key: "shelves", text: "Browse Research Library", run: () => { enter.classList.add("is-hidden"); bookcaseBrowser.enter(); } };
+    else if (!blocked && Math.hypot(library.spots.cabinets.x - camera.position.x, library.spots.cabinets.z - camera.position.z) < 3.4 && facing(camera, library.spots.cabinets) && seen(library.spots.cabinets)) spec = { key: "cabinets", text: "Open Match Archives", run: () => openIntlSoccer() };
+    else if (!blocked && Math.hypot(library.chalkboardSpot.x - camera.position.x, library.chalkboardSpot.z - camera.position.z) < 4.2 && facing(camera, library.chalkboardSpot) && seen(library.chalkboardSpot, 2.2)) spec = { key: "chalkboards", text: "Study Chalkboards", run: () => openChalkboardInspect(0) };
+    else if (!blocked && Math.hypot(foundationsSpot.x - camera.position.x, foundationsSpot.z - camera.position.z) < 4.2 && facing(camera, foundationsSpot) && seen(foundationsSpot, 1.74)) spec = { key: "foundations", text: "Read Dick, Kerr Ladies", run: () => openFoundations() };
+    else if (!blocked && Math.hypot(library.titleIxSpot.x - camera.position.x, library.titleIxSpot.z - camera.position.z) < 3.2 && facing(camera, library.titleIxSpot) && seen(library.titleIxSpot, 1.76)) spec = { key: "titleIx", text: "Read Title IX", run: () => openMilestonePoster("titleIx") };
+    else if (!blocked && Math.hypot(library.dallasStingSpot.x - camera.position.x, library.dallasStingSpot.z - camera.position.z) < 3.2 && facing(camera, library.dallasStingSpot) && seen(library.dallasStingSpot, 1.76)) spec = { key: "dallasSting", text: "Read Dallas Sting", run: () => openMilestonePoster("dallasSting") };
+    else if (!blocked && Math.hypot(library.pre1991PosterSpot.x - camera.position.x, library.pre1991PosterSpot.z - camera.position.z) < 3.6 && facing(camera, library.pre1991PosterSpot) && seen(library.pre1991PosterSpot, 1.76)) spec = { key: "pre1991", text: "Open 1991 Pathway", run: () => openPre1991Overlay(0) };
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
-    else if (!blocked && Math.hypot(gkOutdoor.organizerPos.x - camera.position.x, gkOutdoor.organizerPos.z - camera.position.z) < 4.8 && facing(camera, gkOutdoor.organizerPos, 0.35)) spec = { key: "gkWars", text: "Speak with Goalkeeper Wars Organizer", run: () => openGkWars() };
+    else if (!blocked && Math.hypot(gkOutdoor.organizerPos.x - camera.position.x, gkOutdoor.organizerPos.z - camera.position.z) < 4.8 && facing(camera, gkOutdoor.organizerPos, 0.35)) spec = { key: "gkWars", text: "Play Goalkeeper Wars", run: () => openGkWars() };
     else if (
       !blocked &&
       !hostTalking &&

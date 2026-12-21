@@ -331,7 +331,9 @@ select, .btn, .text-btn {
   bottom: 26px;
   left: 50%;
   transform: translate(-50%, 14px);
-  max-width: min(680px, calc(100% - 520px));
+  /* Size to the label: the pill grows with its text and never clips it (no ellipsis, ever). */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   display: inline-flex;
   align-items: center;
   gap: 13px;
@@ -393,7 +395,11 @@ select, .btn, .text-btn {
   line-height: 1;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
-.prompt-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prompt-text { white-space: nowrap; overflow: visible; text-overflow: clip; max-width: 100%; }
+/* Only when a label is genuinely wider than a small viewport may it wrap, cleanly centred. */
+@media (max-width: 600px) {
+  .prompt-text { white-space: normal; text-align: center; text-wrap: balance; }
+}
 
 .keys {
   left: 16px;
@@ -474,6 +480,7 @@ select, .btn, .text-btn {
     right: auto;
     bottom: 18px;
     transform: translate(-50%, 14px);
+    width: max-content;
     max-width: calc(100% - 24px);
     text-align: left;
     padding: 12px 24px;
