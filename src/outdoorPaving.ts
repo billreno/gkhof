@@ -404,28 +404,7 @@ function addParkDetails(group: THREE.Group, loops: P2[][], doorLoc: P2) {
   // near the fountain loop, facing the fountain
   bench(1.5, 22.0, Math.PI);
 
-  // ornamental grass / shrub clusters near the fountain plaza
-  const grassA = new THREE.MeshLambertMaterial({ color: 0x8fae6c });
-  const grassB = new THREE.MeshLambertMaterial({ color: 0xa3b878 });
-  const shrub = new THREE.MeshLambertMaterial({ color: 0x6f9460 });
-  const cluster = (x: number, z: number, seed: number) => {
-    const rnd = mulberry(seed);
-    for (let i = 0; i < 9; i++) {
-      const a = rnd() * Math.PI * 2;
-      const r = rnd() * 0.55;
-      const h = 0.45 + rnd() * 0.4;
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05 + rnd() * 0.04, h, 5), i % 2 ? grassA : grassB);
-      blade.position.set(x + Math.cos(a) * r, h / 2, z + Math.sin(a) * r);
-      blade.rotation.z = (rnd() - 0.5) * 0.5;
-      blade.rotation.x = (rnd() - 0.5) * 0.5;
-      group.add(blade);
-    }
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), shrub);
-    s.scale.y = 0.75;
-    s.position.set(x + 0.5, 0.27, z - 0.2);
-    group.add(s);
-  };
-  cluster(-6.3, 8.6, 11);
-  cluster(8.9, 8.2, 23);
-  cluster(-7.6, 17.9, 37);
+  // The ornamental-grass cones and blob shrubs formerly scattered beside the
+  // fountain plaza are gone: the travertine courtyard around the fountain is left
+  // clean and open.
 }
