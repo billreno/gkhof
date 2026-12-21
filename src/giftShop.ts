@@ -3405,7 +3405,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   {
     const pw = 0.62;
     const ph = 0.25;
-    const cy = 2.75; // vertical centre of the pennant row
     const pennantMats = new Map<string, THREE.MeshBasicMaterial>();
     const matFor = (c: string) => {
       let m = pennantMats.get(c);
@@ -3418,7 +3417,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const geo = sidePennantGeometry(pw, ph);
     const tackMat = new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 });
     // Wall runs. Each: point at start, unit direction along wall, inward normal, length.
-    type Run = { sx: number; sz: number; dx: number; dz: number; nx: number; nz: number; len: number; end?: boolean };
+    type Run = { sx: number; sz: number; dx: number; dz: number; nx: number; nz: number; len: number; end?: boolean; back?: boolean };
     const ex0 = xEnd(0);
     const ex1 = xEnd(IN_D);
     const eLen = Math.hypot(ex1 - ex0, IN_D);
@@ -3432,7 +3431,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     }
     const runs: Run[] = [
       { sx: ex0, sz: 0.0, dx: eDx, dz: eDz, nx: eNx, nz: eNz, len: eLen, end: true }, // entrance-end wall (may be slanted)
-      { sx: 0.0, sz: 0.0, dx: 1, dz: 0, nx: 0, nz: 1, len: L }, // back wall
+      { sx: 0.0, sz: 0.0, dx: 1, dz: 0, nx: 0, nz: 1, len: L, back: true }, // back wall
       { sx: L, sz: 0.0, dx: 0, dz: 1, nx: -1, nz: 0, len: IN_D }, // far side wall
       { sx: 0.0, sz: IN_D, dx: 1, dz: 0, nx: 0, nz: -1, len: L }, // facade inner face
     ];
@@ -3447,44 +3446,62 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       m.rotation.y = ry;
       group.add(m);
       // Tiny brass tacks pinning the hoist corners flat to the wall.
+      const tackR = 0.008 * Math.max(1, h / ph);
+      const tackInset = 0.022 * (h / ph);
       for (const sy of [-1, 1]) {
-        const t = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), tackMat);
+        const t = new THREE.Mesh(new THREE.SphereGeometry(tackR, 8, 6), tackMat);
         // Hoist is on the mesh's local -x, which maps to world (-nz, nx) for rotation.y = atan2(nx, nz).
         const hx = -r.nz; // local -x (toward the hoist)
         const hz = r.nx;
         const cxp = r.sx + r.dx * u + r.nx * (off + 0.004);
         const czp = r.sz + r.dz * u + r.nz * (off + 0.004);
-        t.position.set(cxp + hx * (w / 2 - 0.022), y + sy * (h / 2 - 0.022), czp + hz * (w / 2 - 0.022));
+        t.position.set(cxp + hx * (w / 2 - tackInset), y + sy * (h / 2 - tackInset), czp + hz * (w / 2 - tackInset));
         group.add(t);
       }
     };
+    // Evenly spaced centres for n pennants of width w across a run, keeping side margins.
+    const spread = (len: number, n: number, w: number, margin: number) => {
+      const usable = len - margin * 2;
+      const step = n > 1 ? (usable - w) / (n - 1) : 0;
+      return Array.from({ length: n }, (_, i) => (n > 1 ? margin + w / 2 + step * i : len / 2));
+    };
     for (const r of runs) {
       if (r.end) {
-        // Entrance-end wall: the "RETRO 90s KEEPER JERSEYS" header (u 0.79..2.45, top ~2.735) stays clear;
-        // one pennant on the wall beside it on each side, level with the header.
+        // Entrance-end wall: the "RETRO KEEPER JERSEYS" header (u 0.79..2.45, top ~2.735) stays clear;
+        // one slightly larger pennant on the wall beside it on each side, level with the header.
         const hdrL = 1.62 - 0.83;
         const hdrR = 1.62 + 0.83;
-        const ew = 0.56;
+        const ew = 0.62;
         const left = (0.1 + hdrL - 0.05) / 2;
         const right = (hdrR + 0.05 + r.len - 0.1) / 2;
         if (hdrL - 0.15 > ew) put(r, left, ew, ew / 2.4, 2.66);
         if (r.len - hdrR - 0.15 > ew) put(r, right, ew, ew / 2.4, 2.66);
         continue;
       }
-      const margin = 0.24;
-      const usable = r.len - margin * 2;
-      const pitch = 0.8;
-      const n = Math.max(1, Math.floor((usable + (pitch - pw)) / pitch));
-      const step = n > 1 ? (usable - pw) / (n - 1) : 0;
-      for (let i = 0; i < n; i++) {
-        const u = n > 1 ? margin + pw / 2 + step * i : r.len / 2;
-        put(r, u, pw, ph, cy);
+      if (r.back) {
+        // Back wall above the bookcase (cornice top 1.95 m, ceiling 2.92 m): two rows of 1.6x pennants.
+        const bw = pw * 1.6;
+        const bh = ph * 1.6;
+        const rows = [2.67, 2.205]; // top row, bottom row centres
+        for (const y of rows) for (const u of spread(r.len, 5, bw, 0.3)) put(r, u, bw, bh, y);
+        continue;
       }
+      if (r.nz === -1) {
+        // Facade inner face: one row of larger pennants in the band above the window/door heads (2.34 m).
+        const fw = pw * 1.45;
+        const fh = ph * 1.45;
+        for (const u of spread(r.len, 6, fw, 0.26)) put(r, u, fw, fh, 2.655);
+        continue;
+      }
+      // Far side wall above the tee rail: one row of larger pennants.
+      const sw = pw * 1.35;
+      const sh = ph * 1.35;
+      for (const u of spread(r.len, 3, sw, 0.2)) put(r, u, sw, sh, 2.71);
     }
     itemHit(
       "Country Pennants",
-      "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in a row along the top of the Museum Shop walls.",
-      0, L, 2.55, 2.9, 0, 0.12,
+      "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in two rows above the back-wall bookcase and along the top of the other Museum Shop walls.",
+      0, L, 1.99, 2.9, 0, 0.12,
     );
   }
 
