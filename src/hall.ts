@@ -5098,8 +5098,6 @@ function placeDesk(
   const top = H + 0.013;
   // Finished end-cap on the counter's drum-side end, facing the staff exit gap.
   add(new THREE.BoxGeometry(0.025, H - 0.1, CD - 0.04), walnut, counterShiftX + CW / 2 + 0.012, 0.08 + (H - 0.12) / 2, cz0);
-  // Walnut end-cap trim on the drum-side cheek wall corner beside the exit gap.
-  add(new THREE.BoxGeometry(0.03, recessH, 0.03), walnut, W2 - 0.015, recessH / 2, frontZ + 0.005);
 
   // Papers: a small neat stack near the host side of the top, plus a loose page.
   const paperMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf7ee }));
@@ -6980,7 +6978,7 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
 /** Guest book on the visitor's left-hand front corner of the reception desk (moved from the right corner, which now opens into the staff exit gap). */
 function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage: Garbage): { x: number; z: number } {
   const { hx, hz, yaw } = hostPlacement();
-  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * -0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK);
+  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * -0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK - Math.sin(yaw) * -0.62);
   const gb = buildGuestBookProp(desk, yaw);
   scene.add(adopt(gb.group, garbage));
   pickables.push(gb.hitMesh);
