@@ -7,9 +7,12 @@ import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, type P2 } f
  * Exterior grounds planting for the Hall of Fame: living Mediterranean museum
  * trees (sculpted olive / holm-oak canopies with tapered, forking trunks and
  * slender layered cypresses), each grounded on a mulch ring inside a low
- * sandstone tree curb, plus layered border plantings, sandstone bed edging,
- * warm-brass bollard lights, travertine-and-walnut bench pockets and a few
- * terracotta planters along the outdoor walkways.
+ * sandstone tree curb, plus a few curated, framed planting beds anchored only
+ * to architectural moments (front-entrance forecourt / approach, courtyard-door
+ * approach, and the bench pockets), travertine-and-walnut bench pockets and a
+ * few terracotta planters. The long walkway stretches and the field loop are
+ * left as clean open lawn meeting the paving with a crisp edge; the warm-brass
+ * bollard lights along the walkways are refinished in outdoorPaving.ts.
  *
  * Built in the outdoor local frame (the same frame as the garden, fountain,
  * walkways and Goalkeeper Wars field in hall.ts / gkWarsOutdoor.ts), so the
@@ -600,6 +603,81 @@ function planter(batch: Batch, x: number, y: number, z: number, r: number, rnd: 
   }
 }
 
+// ---------------------------------------------------------------- curated framed planting beds
+const CURB_W = 0.16; // sandstone curb-frame width
+const CURB_H = 0.12; // curb top above the lawn
+const MULCH_TOP = 0.045; // mulch surface above the lawn
+const HEDGE_W = 0.46;
+const HEDGE_H = 0.46;
+
+/**
+ * Crisp contemporary-museum planting bed: a continuous low sandstone curb frame,
+ * a dark mulch bed, a low clipped boxwood hedge along the back edge and one
+ * rhythmic drift of alternating fountain grass and lavender toward the front.
+ * Local frame: +x along the bed length, +z toward the back (hedge) side.
+ */
+function framedBed(
+  batch: Batch,
+  rnd: () => number,
+  anchor: BedAudit["anchor"],
+  c: P2,
+  l: P2,
+  b: P2,
+  len: number,
+  depth: number,
+  audit: LandscapingAudit,
+) {
+  const yaw = Math.atan2(-l.z, l.x); // rotation about Y mapping local +x onto l
+  const P = (lx: number, lz: number): P2 => ({ x: c.x + l.x * lx + b.x * lz, z: c.z + l.z * lx + b.z * lz });
+  const put = (bucket: string, col: number, lx: number, y: number, lz: number, sx: number, sy: number, sz: number) => {
+    const p = P(lx, lz);
+    batch.add(bucket, GEO.box, col, trs(p.x, y, p.z, 0, yaw, 0, sx, sy, sz));
+  };
+  const y0 = LAWN_Y;
+  const hl = len / 2;
+  const hd = depth / 2;
+  // continuous curb frame (long sides full length, short sides between them)
+  for (const sz of [-1, 1]) put("stone", SANDSTONE, 0, y0 + (CURB_H - 0.04) / 2, sz * (hd - CURB_W / 2), len, CURB_H + 0.04, CURB_W);
+  for (const sx of [-1, 1]) put("stone", SANDSTONE, sx * (hl - CURB_W / 2), y0 + (CURB_H - 0.04) / 2, 0, CURB_W, CURB_H + 0.04, depth - 2 * CURB_W);
+  // dark mulch bed inside the frame, slightly raised above the lawn
+  put("soil", MULCH, 0, y0 + (MULCH_TOP - 0.03) / 2, 0, len - 2 * CURB_W, MULCH_TOP + 0.03, depth - 2 * CURB_W);
+  const yM = y0 + MULCH_TOP;
+
+  // back: low clipped boxwood hedge, one continuous crisp block
+  const hedgeLen = len - 2 * CURB_W - 0.2;
+  const hedgeZ = hd - CURB_W - 0.08 - HEDGE_W / 2;
+  put("foliage", BOXWOOD[0], 0, yM + HEDGE_H / 2 - 0.02, hedgeZ, hedgeLen, HEDGE_H, HEDGE_W);
+  const hc = P(0, hedgeZ);
+  audit.plants.push({ x: hc.x, z: hc.z, kind: "boxwood", r: HEDGE_W / 2 });
+
+  // front: rhythmic drift alternating fountain grass and lavender
+  const driftLen = len - 2 * CURB_W - 0.7;
+  const n = Math.max(3, Math.round(driftLen / 0.6) + 1);
+  const frontZ = -hd + CURB_W + 0.12;
+  const backZ = hedgeZ - HEDGE_W / 2 - 0.1;
+  const driftZ = (frontZ + backZ) / 2;
+  for (let i = 0; i < n; i++) {
+    const lx = n === 1 ? 0 : -driftLen / 2 + (driftLen * i) / (n - 1);
+    const kind: PlantKind = i % 2 === 0 ? "grass" : "lavender";
+    const p = P(lx, driftZ);
+    plant(batch, kind, rnd, p.x, yM, p.z, kind === "grass" ? 0.62 : 0.8);
+    audit.plants.push({ x: p.x, z: p.z, kind, r: 0.3 });
+  }
+
+  audit.beds.push({
+    anchor,
+    x: c.x,
+    z: c.z,
+    lx: l.x,
+    lz: l.z,
+    bx: b.x,
+    bz: b.z,
+    len,
+    depth,
+    corners: [P(-hl, -hd), P(hl, -hd), P(hl, hd), P(-hl, hd)],
+  });
+}
+
 // ---------------------------------------------------------------- layout
 type TreeSpot = { x: number; z: number; kind: TreeKind; s: number; curb: number };
 
@@ -609,7 +687,23 @@ export type LandscapingAudit = {
   bollards: P2[];
   benches: (P2 & { yaw: number })[];
   planters: (P2 & { r: number })[];
-  beds: { x: number; z: number; yaw: number; len: number }[];
+  beds: BedAudit[];
+};
+
+export type BedAudit = {
+  /** Anchor moment this bed belongs to. */
+  anchor: "front-forecourt" | "courtyard-door" | "bench-pocket";
+  x: number;
+  z: number;
+  /** Unit vector along the bed length, and unit vector toward the bed's back (hedge) side. */
+  lx: number;
+  lz: number;
+  bx: number;
+  bz: number;
+  len: number;
+  depth: number;
+  /** Outer curb-frame corners, for clearance audits. */
+  corners: P2[];
 };
 
 export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group: THREE.Group; audit: LandscapingAudit } {
@@ -753,7 +847,6 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     }
   }
 
-  const nearGlass = (x: number, z: number) => site.buildingDist(x, z) < 1.4;
   const inFountainPlaza = (x: number, z: number) => Math.hypot(x - 1.5, z - 12.5) < 9.4;
 
   // Existing furniture to keep clear: park benches and sideline benches, organizer, scoreboard.
@@ -842,114 +935,78 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   // (~5 m apart) along the walkway edges; they are refinished in warm brass with warm
   // lenses in outdoorPaving.ts rather than doubled up with a second row here.
 
-  // ---------------- layered border plantings + sandstone bed edging ----------------
-  const kindsCycle: PlantKind[] = ["grass", "lavender", "boxwood", "grass", "rosemary", "bloom", "agave", "lavender", "grass", "boxwood"];
-  let ki = 0;
-  let run: EdgeSample[] = [];
-  const flushBed = () => {
-    if (run.length >= 3) {
-      // low sandstone edging strip on the lawn side of the bed, behind the plants
-      for (let i = 0; i < run.length - 1; i++) {
-        const a = run[i];
-        const b = run[i + 1];
-        const ax = a.x + a.nx * 2.05, az = a.z + a.nz * 2.05;
-        const bx = b.x + b.nx * 2.05, bz = b.z + b.nz * 2.05;
-        const len = Math.hypot(bx - ax, bz - az);
-        if (len > 2.2) continue;
-        const yaw = Math.atan2(bx - ax, bz - az);
-        batch.add("stone", GEO.box, SANDSTONE, trs((ax + bx) / 2, LAWN_Y + 0.035, (az + bz) / 2, 0, yaw, 0, 0.12, 0.08, len + 0.02));
-        audit.beds.push({ x: (ax + bx) / 2, z: (az + bz) / 2, yaw, len });
-      }
-    }
-    run = [];
-  };
-  for (const smp of samples) {
-    const px = smp.x + smp.nx * 1.2;
-    const pz = smp.z + smp.nz * 1.2;
-    const okHere =
-      !site.paved(px, pz) &&
-      site.distPaving(px, pz) > 0.85 &&
-      !inFountainPlaza(px, pz) &&
-      !nearGlass(px, pz) &&
-      site.buildingDist(px, pz) > 1.6 &&
-      !site.inFrontParking(px, pz, 1.5) &&
-      !site.inPitch(px, pz, 0.2) &&
-      !site.inSideField(px, pz, 0.6) &&
-      clearKeepOut(px, pz, 0.7) &&
-      clearOfOccupied(px, pz, 0.55) &&
-      !(Math.abs(px + 15) < 3.2 && Math.abs(pz - 48.75) < 1.6);
-    if (!okHere) {
-      flushBed();
-      continue;
-    }
-    run.push(smp);
-    const kind = kindsCycle[ki++ % kindsCycle.length];
-    const s = 0.85 + rnd() * 0.35;
-    const jx = px + smp.tx * (rnd() - 0.5) * 0.3 + smp.nx * (rnd() - 0.5) * 0.25;
-    const jz = pz + smp.tz * (rnd() - 0.5) * 0.3 + smp.nz * (rnd() - 0.5) * 0.25;
-    plant(batch, kind, rnd, jx, LAWN_Y, jz, s);
-    const r = kind === "grass" ? 0.42 : 0.4;
-    audit.plants.push({ x: jx, z: jz, kind, r: r * s });
-    // back row of the bed: lower boxwood / rosemary, offset toward the lawn
-    if (ki % 2 === 0) {
-      const bx = smp.x + smp.nx * 1.72 + smp.tx * 0.45;
-      const bz = smp.z + smp.nz * 1.72 + smp.tz * 0.45;
-      if (!site.paved(bx, bz) && clearOfOccupied(bx, bz, 0.45) && clearKeepOut(bx, bz, 0.45) && !site.inPitch(bx, bz, 0.2) && site.buildingDist(bx, bz) > 1.6) {
-        const k2: PlantKind = ki % 4 === 0 ? "boxwood" : "rosemary";
-        plant(batch, k2, rnd, bx, LAWN_Y, bz, 0.8 + rnd() * 0.25);
-        audit.plants.push({ x: bx, z: bz, kind: k2, r: 0.36 });
-      }
-    }
-  }
-  flushBed();
+  // ---------------- curated framed planting beds ----------------
+  // Restraint over scatter: the long walkway stretches and the field loop stay
+  // clean open lawn. Structured beds sit only at three architectural anchors:
+  //   1. front-entrance forecourt / approach: symmetrical beds beside the approach walkway
+  //   2. courtyard-door approach: paired beds flanking the straight walkway from the doors
+  //   3. the three bench pockets: a backing bed behind each bench
+  // The fountain courtyard centre stays clear for the courtyard planter review.
 
-
-  // ---------------- front entrance: approach walkway and parking lot edges ----------------
-  // The front-door parking lot (src/frontParking.ts) is laid out in the entrance frame
-  // (u along the entrance wall, v straight out of the doors). Everything here stays on the
-  // lawn outside its curbs: approach walkway |u| <= 2.28, apron |u| <= 5.18,
-  // lot |u| <= 14.48, v <= 26.78.
+  // 1. Front entrance: one framed bed each side of the approach walkway, between the
+  //    forecourt apron and the parking lot (outside the walkway curb and bollards,
+  //    inside the terracotta planters at |u| 6.3).
   {
     const fr = o.frameAt(-5.88);
     const U = { x: fr.lx, z: fr.lz };
     const O = { x: -fr.tx, z: -fr.tz };
     const F = (u: number, v: number): P2 => o.toLocal(fr.x + U.x * u + O.x * v, fr.z + U.z * u + O.z * v);
-    const frontKinds: PlantKind[] = ["lavender", "grass", "boxwood", "rosemary", "grass", "bloom", "lavender", "agave"];
-    let fi = 0;
-    const frontPlant = (u: number, v: number, kind?: PlantKind, sc = 1) => {
-      const p = F(u, v);
-      if (site.buildingDist(p.x, p.z) < 1.0) return;
-      const k = kind ?? frontKinds[fi++ % frontKinds.length];
-      plant(batch, k, rnd, p.x, LAWN_Y, p.z, (0.85 + rnd() * 0.3) * sc);
-      audit.plants.push({ x: p.x, z: p.z, kind: k, r: 0.4 });
+    const Fdir = (du: number, dv: number): P2 => {
+      const a = F(0, 0);
+      const b = F(du, dv);
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
     };
-    const bedStrip = (u0: number, v0: number, u1: number, v1: number) => {
-      const a = F(u0, v0);
-      const b = F(u1, v1);
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-      batch.add("stone", GEO.box, SANDSTONE, trs((a.x + b.x) / 2, LAWN_Y + 0.035, (a.z + b.z) / 2, 0, yaw, 0, 0.12, 0.08, len));
-      audit.beds.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw, len });
-    };
+    const along = Fdir(0, 1);
     for (const sd of [-1, 1]) {
-      // layered border along the approach walkway, outside its curb and bollards
-      for (let v = 4.0; v <= 7.3; v += 1.1) frontPlant(sd * 3.3, v);
-      for (let v = 4.5; v <= 7.0; v += 1.25) frontPlant(sd * 4.0, v, fi % 2 ? "rosemary" : "boxwood", 0.85);
-      bedStrip(sd * 4.5, 3.65, sd * 4.5, 8.2);
-      // apron flanks beside the forecourt
-      for (let v = 0.9; v <= 2.4; v += 0.95) frontPlant(sd * 6.35, v);
-      bedStrip(sd * 7.1, 0.4, sd * 7.1, 3.1);
-      // lot side edges, outside the side curbs
-      for (let v = 9.6; v <= 25.8; v += 1.35) frontPlant(sd * 15.55, v);
-      bedStrip(sd * 16.35, 8.6, sd * 16.35, 26.9);
+      // bed spans |u| 3.0..5.6, v 3.7..7.9; back (hedge) side faces away from the walkway
+      framedBed(batch, rnd, "front-forecourt", F(sd * 4.3, 5.8), along, Fdir(sd, 0), 4.2, 2.6, audit);
+    }
+  }
+
+  // 2. Courtyard-door approach: paired beds flanking the straight walkway from the
+  //    Goalkeeper Wars doors, between the doors and the terracotta planters.
+  {
+    const D = (a: number, b: number): P2 => ({
+      x: site.doorLoc.x + a * DOOR_WALL_DIR.x + b * DOOR_OUT_DIR.x,
+      z: site.doorLoc.z + a * DOOR_WALL_DIR.z + b * DOOR_OUT_DIR.z,
+    });
+    const along: P2 = { x: DOOR_OUT_DIR.x, z: DOOR_OUT_DIR.z };
+    for (const sd of [-1, 1]) {
+      // bed spans |a| 2.15..3.75, b 2.9..5.3 (walkway edge at |a| 1.7)
+      framedBed(batch, rnd, "courtyard-door", D(sd * 2.95, 4.1), along, { x: sd * DOOR_WALL_DIR.x, z: sd * DOOR_WALL_DIR.z }, 2.4, 1.6, audit);
+    }
+  }
+
+  // 3. Bench pockets: a backing bed just behind each bench pad, so each bench reads
+  //    as an intentional seating alcove.
+  for (const c of chosen) {
+    const fx = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw); // bench front (+z local) faces the walkway
+    const back = { x: -fx, z: -fz };
+    const along = { x: -fz, z: fx };
+    // pad half-depth 0.75; bed spans 0.92..2.12 m behind the bench centre
+    const bc = { x: c.x + back.x * 1.52, z: c.z + back.z * 1.52 };
+    framedBed(batch, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
+    site.occupied.push({ x: bc.x, z: bc.z, r: 2.0 });
+  }
+
+  // ---------------- front entrance: terracotta planters flanking the forecourt ----------------
+  // The front-door parking lot (src/frontParking.ts) is laid out in the entrance frame
+  // (u along the entrance wall, v straight out of the doors). Planters and trees stay
+  // on the lawn outside its curbs: approach walkway |u| <= 2.28, apron |u| <= 5.18,
+  // lot |u| <= 14.48, v <= 26.78. The lot edges themselves stay clean lawn.
+  {
+    const fr = o.frameAt(-5.88);
+    const U = { x: fr.lx, z: fr.lz };
+    const O = { x: -fr.tx, z: -fr.tz };
+    const F = (u: number, v: number): P2 => o.toLocal(fr.x + U.x * u + O.x * v, fr.z + U.z * u + O.z * v);
+    for (const sd of [-1, 1]) {
       // terracotta planters flanking the walkway-to-lot transition
       const pp = F(sd * 6.3, 4.0);
       planter(batch, pp.x, LAWN_Y, pp.z, 0.42, rnd);
       audit.planters.push({ ...pp, r: 0.42 });
     }
-    // beyond the far lot curb
-    for (let u = -13.5; u <= 13.5; u += 1.5) frontPlant(u, 27.9);
-    bedStrip(-14.6, 28.7, 14.6, 28.7);
 
     // trees: cypress sentinels beside the forecourt, olives and oaks around the lot
     const frontTrees: [number, number, TreeKind, number][] = [
