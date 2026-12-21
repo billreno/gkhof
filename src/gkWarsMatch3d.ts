@@ -1386,11 +1386,14 @@ export class GkWarsMatch3D {
         const tz = act.channel ?? 0;
         // After dribbling, a keeper who wants to throw / volley from her hands picks the ball
         // back up while standing still; a keeper with the ball at her feet from a pass shoots off the turf.
-        const then: Carry["then"] = isThrowStyle(style) ? "PICKUP" : "FEET";
+        // Volleys / drop kicks are struck from the hands: unless the ball came from a teammate's
+        // pass (then she shoots off the turf), she picks it back up while standing still.
+        const fromPass = !!h && h.viaPass === true;
+        const then: Carry["then"] = isThrowStyle(style) || !fromPass ? "PICKUP" : "FEET";
         this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: 0.5, tx, tz, moveT: 0, then };
         return;
       }
-      if (holderFeet && isThrowStyle(style) && !this.prepPickupDone) {
+      if (holderFeet && (isThrowStyle(style) || !(h && h.viaPass === true)) && !this.prepPickupDone) {
         // A throw needs the ball in the hands: pick it up while standing still.
         this.prepPickupDone = true;
         this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
@@ -1406,12 +1409,13 @@ export class GkWarsMatch3D {
       }
       if (actor.anim.pickup) return;
       this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
-      const relStyle = style;
-      // A keeper with the ball at her feet strikes it off the turf (never picks it up to volley).
+      // A keeper with the ball at her feet from a teammate's pass strikes it off the turf.
       this.shotFromFeet = holderFeet;
+      const relStyle: ReleaseStyle = holderFeet && !isThrowStyle(style) && !isGroundStyle(style) ? "GROUND_KICK" : style;
       this.startRelease(actor, relStyle, () => {
         this.shotReleased = true;
         this.logRelease(actor, relStyle, true);
+        act.style = relStyle;
         this.launchShot(act);
       });
       if (inHands) this.debug.carries.stationaryHandShots++;
@@ -2240,22 +2244,6 @@ export class GkWarsMatch3D {
       // Shot off the turf: the ball stays on the ground at the feet through the wind-up.
       return P(M(0.45), BALL_R, 0);
     }
-    if (isThrowStyle(r.style)) {
-      const load = Math.min(1, t / Math.max(0.05, c - 0.22));
-      const whip = THREE.MathUtils.clamp((t - (c - 0.22)) / 0.22, 0, 1);
-      if (r.style === "OVERHEAD_THROW") {
-        // chest -> cocked high behind the head -> whipped forward overhead
-        const back = THREE.MathUtils.lerp(0.3, -0.22, load) ;
-        const fwd = THREE.MathUtils.lerp(back, 0.62, whip);
-        const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(M(1.15), M(1.95), load), M(2.05), whip);
-        return P(M(fwd), y, M(0.2));
-      }
-      // sidearm: low beside the hip behind, sweeping forward and up
-      const back = THREE.MathUtils.lerp(0.28, -0.3, load);
-      const fwd = THREE.MathUtils.lerp(back, 0.6, whip);
-      const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(M(0.95), M(0.55), load), M(0.8), whip);
-      return P(M(fwd), y, M(THREE.MathUtils.lerp(0.22, 0.34, load) * (1 - whip * 0.6)));
-    }
     if (isGroundStyle(r.style) && r.style !== "GROUND_ROLL") {
       return P(M(0.45), BALL_R, 0);
     }
@@ -2325,12 +2313,12 @@ export class GkWarsMatch3D {
     if (shot && this.shotFromFeet) {
       const f = this.fwd(k);
       cp.set(k.curX + f.fx * M(0.5), BALL_R, k.curZ + f.fz * M(0.5));
+    }
     if (isGroundStyle(style)) {
       // ground pass / roll-out / ground shot: leaves at turf height
       const f = this.fwd(k);
       if (style === "GROUND_ROLL") cp.y = Math.max(BALL_R, Math.min(cp.y, BALL_R + M(0.04)));
       else cp.set(k.curX + f.fx * M(0.5), BALL_R, k.curZ + f.fz * M(0.5));
-    }
     }
     this.ball.position.copy(cp);
     this.debug.releases.push({ t: this.simT, style, shot, gap: cp.distanceTo(this.ball.position), ballY: this.ball.position.y });
