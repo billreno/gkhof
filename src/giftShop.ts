@@ -2480,7 +2480,107 @@ function drawNordbyKit(g: CanvasRenderingContext2D) {
   g.restore();
 }
 
-type WallKit = "dk" | "scurry" | "nordby";
+
+/** Mary Earps' England goalkeeper jersey, FIFA Women's World Cup 2023 (Nike): bright volt/lime green body with a fine tonal
+ *  line texture, dark slate geometric shoulder and sleeve panels, dark V-neck collar with a volt inner trim, Nike swoosh on the
+ *  wearer's right chest, England Three Lions crest on the left chest and the No. 1 at centre. */
+function drawEarpsKit(g: CanvasRenderingContext2D) {
+  const W = 1536, H = 1248;
+  const o = retroOutline();
+  const VOLT = "#b8e12a";
+  const VOLT_DK = "#a6d422";
+  const SLATE = "#2b3140";
+  const SLATE_LT = "#3a4254";
+  g.save(); g.shadowColor = "rgba(20,12,6,0.55)"; g.shadowBlur = 34; g.shadowOffsetX = 14; g.shadowOffsetY = 22;
+  g.fillStyle = VOLT; g.fill(o); g.restore();
+  g.save(); g.clip(o);
+  g.fillStyle = VOLT; g.fillRect(0, 0, W, H);
+  // Fine tonal texture of the knit body: faint vertical volt lines and a subtle lighter sheen.
+  for (let x = 0; x < W; x += 10) { g.fillStyle = "rgba(90,120,10,0.07)"; g.fillRect(x, 0, 3, H); }
+  const bodySheen = g.createLinearGradient(440, 0, 1100, 0);
+  bodySheen.addColorStop(0, "rgba(255,255,255,0)"); bodySheen.addColorStop(0.5, "rgba(255,255,255,0.10)"); bodySheen.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = bodySheen; g.fillRect(440, 300, 660, 830);
+
+  // Dark slate shoulder and sleeve panels with an angular geometric texture.
+  const sleevePanel = () => {
+    g.beginPath();
+    g.moveTo(150, 0); g.lineTo(640, 0); g.lineTo(560, 250); g.lineTo(470, 330);
+    g.lineTo(462, 1000); g.lineTo(150, 1000); g.closePath();
+  };
+  for (const mirror of [false, true]) {
+    g.save();
+    if (mirror) { g.translate(W, 0); g.scale(-1, 1); }
+    g.fillStyle = SLATE; sleevePanel(); g.fill();
+    g.save(); sleevePanel(); g.clip();
+    const facet = (pts: number[][], col: string) => { g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); };
+    facet([[150, 180], [420, 120], [520, 300], [330, 380], [150, 330]], SLATE_LT);
+    facet([[150, 420], [330, 470], [300, 640], [150, 610]], "#242a37");
+    facet([[330, 520], [470, 470], [462, 700], [320, 720]], SLATE_LT);
+    facet([[150, 700], [300, 740], [280, 900], [150, 880]], SLATE_LT);
+    facet([[320, 800], [462, 770], [462, 930], [310, 950]], "#242a37");
+    facet([[420, 0], [640, 0], [560, 200], [470, 150]], "#242a37");
+    // Thin volt accent lines tracing the geometry.
+    g.strokeStyle = "rgba(184,225,42,0.55)"; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(150, 400); g.lineTo(340, 450); g.lineTo(470, 400); g.stroke();
+    g.beginPath(); g.moveTo(150, 690); g.lineTo(310, 730); g.lineTo(462, 690); g.stroke();
+    g.restore();
+    // Dark cuff band with a fine volt edge.
+    g.fillStyle = "#222836"; g.fillRect(150, 930, 330, 70);
+    g.fillStyle = VOLT_DK; g.fillRect(150, 926, 330, 6);
+    g.restore();
+  }
+
+  historicSeams(g);
+  historicKitFinish(g, o);
+  g.restore();
+
+  // Collar: dark slate V-neck with a volt inner trim.
+  g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 12; g.shadowOffsetY = 6;
+  g.fillStyle = SLATE; g.beginPath();
+  g.moveTo(636, 166); g.quadraticCurveTo(700, 176, 768, 268); g.quadraticCurveTo(836, 176, 900, 166);
+  g.lineTo(916, 208); g.quadraticCurveTo(840, 224, 768, 336); g.quadraticCurveTo(696, 224, 620, 208); g.closePath(); g.fill();
+  g.restore();
+  g.strokeStyle = VOLT_DK; g.lineWidth = 6; g.beginPath();
+  g.moveTo(628, 200); g.quadraticCurveTo(700, 216, 768, 322); g.quadraticCurveTo(836, 216, 908, 200); g.stroke();
+  // Inner back-neck.
+  g.fillStyle = "#1b2029"; g.beginPath();
+  g.moveTo(656, 190); g.quadraticCurveTo(768, 262, 880, 190); g.quadraticCurveTo(768, 236, 656, 190); g.closePath(); g.fill();
+
+  // Nike swoosh on the wearer's right chest (viewer's left).
+  g.save(); g.translate(600, 372); g.scale(1.25, 1.25);
+  g.fillStyle = SLATE; g.beginPath();
+  g.moveTo(-58, 4); g.bezierCurveTo(-30, 22, 0, 20, 62, -30); g.bezierCurveTo(18, 2, -10, 8, -34, -2); g.bezierCurveTo(-44, -6, -52, -4, -58, 4);
+  g.closePath(); g.fill(); g.restore();
+
+  // England Three Lions crest on the wearer's left chest (viewer's right): navy shield, three gold lions.
+  g.save(); g.translate(936, 392);
+  const shield = () => { g.beginPath(); g.moveTo(-50, -58); g.lineTo(50, -58); g.lineTo(50, 10); g.quadraticCurveTo(48, 48, 0, 70); g.quadraticCurveTo(-48, 48, -50, 10); g.closePath(); };
+  g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 6; g.shadowOffsetY = 3;
+  shield(); g.fillStyle = "#1b2a5e"; g.fill(); g.shadowColor = "transparent";
+  g.strokeStyle = "#f1eee6"; g.lineWidth = 4; shield(); g.stroke();
+  const lion = (cx: number, cy: number, sc: number) => {
+    g.save(); g.translate(cx, cy); g.scale(sc, sc);
+    g.fillStyle = "#e8c34a";
+    // Simplified passant-guardant lion: body, head, legs and raised tail.
+    g.beginPath(); g.ellipse(0, 0, 26, 10, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(24, -8, 9, 0, Math.PI * 2); g.fill();
+    g.fillRect(-20, 6, 6, 14); g.fillRect(-6, 6, 6, 14); g.fillRect(6, 6, 6, 14); g.fillRect(17, 6, 6, 14);
+    g.strokeStyle = "#e8c34a"; g.lineWidth = 4; g.beginPath(); g.moveTo(-24, -4); g.quadraticCurveTo(-36, -14, -30, -26); g.stroke();
+    g.restore();
+  };
+  lion(-16, -34, 0.62); lion(18, -34, 0.62); lion(0, 6, 0.62);
+  g.restore();
+
+  // No. 1 at centre: dark slate.
+  g.save();
+  g.font = "700 250px " + SIGN_FONT;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.shadowColor = "rgba(255,255,255,0.25)"; g.shadowBlur = 4; g.shadowOffsetY = 2;
+  g.fillStyle = SLATE; g.fillText("1", 768, 640);
+  g.restore();
+}
+
+type WallKit = "dk" | "scurry" | "nordby" | "earps";
 
 /** Shadow-box interior for one of the three framed historic women's keeper jerseys. */
 function historicShadowBoxTexture(kit: WallKit): THREE.CanvasTexture {
@@ -2488,6 +2588,7 @@ function historicShadowBoxTexture(kit: WallKit): THREE.CanvasTexture {
   return canvasTex(1536, 1248, (g) => {
     retroLinen(g, 1536, 1248, kit === "scurry" ? 12 : 13);
     if (kit === "scurry") drawScurryKit(g);
+    else if (kit === "earps") drawEarpsKit(g);
     else drawNordbyKit(g);
   });
 }
@@ -3270,18 +3371,28 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const hdr = track(textTexture(768, 96, "#33231a", [{ text: "RETRO KEEPER JERSEYS", size: 52, color: "#ead3a0", spacing: 5 }], "#b8914a"));
     wallPanel(hdr, 1.6, 0.2, 1.62, 2.62, 0.1);
     wallBox(C.walnutDark, 1.66, 0.23, 0.02, 1.62, 2.62, 0.075);
-    // Three realistic retro 90s long-sleeve keeper jerseys, each pinned inside a recessed walnut shadow box on archival linen.
+    // Four realistic retro women's goalkeeper jerseys in a 2 x 2 grid, each pinned inside a recessed
+    // walnut shadow box on archival linen. Larger boxes (1.00 x 0.84 m, was 0.85 x 0.71 m) so each
+    // reads as a full-scale goalkeeper jersey, with roomy gaps between the columns and the rows.
     const kits: { kit: WallKit; label: string }[] = [
       { kit: "nordby", label: "NORWAY 1995" },
       { kit: "scurry", label: "USA 1999" },
-      { kit: "dk", label: "DICK, KERR LADIES  \u00b7  1917" },
+      { kit: "dk", label: "DICK, KERR LADIES" },
+      { kit: "earps", label: "MARY EARPS  \u00b7  ENGLAND 2023" },
     ];
-    kits.forEach((k, i) => {
-      const u = 0.72 + i * 0.9;
-      const yc = 1.94;
-      const FW = 0.85;
-      const FH = 0.71;
-      const fr = 0.042; // frame moulding width
+    const J_UC = 1.62; // grid centred under the header
+    const J_FW = 1.06;
+    const J_FH = 0.885;
+    const J_COLS = [J_UC - 0.66, J_UC + 0.66]; // column gap 0.26 m
+    const J_ROWS = [1.975, 0.845]; // top row, bottom row: vertical gap ~0.13 m between a plaque and the box below
+    const J_PLQ_DY = 0.5275; // plaque centre below the box centre
+    const jerseySpots = kits.map((k, i) => ({ ...k, u: J_COLS[i % 2], yc: J_ROWS[Math.floor(i / 2)] }));
+    jerseySpots.forEach((k) => {
+      const u = k.u;
+      const yc = k.yc;
+      const FW = J_FW;
+      const FH = J_FH;
+      const fr = 0.048; // frame moulding width
       // Back board of the shadow box.
       wallBox(C.walnutDark, FW, FH, 0.02, u, yc, 0.07);
       // Linen backing with the jersey painted in, recessed behind the moulding.
@@ -3299,13 +3410,12 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       wallBox(C.brass, iw + 0.008, 0.006, 0.004, u, yc - ih / 2 - 0.003, 0.15);
       wallBox(C.brass, 0.006, ih + 0.008, 0.004, u - iw / 2 - 0.003, yc, 0.15);
       wallBox(C.brass, 0.006, ih + 0.008, 0.004, u + iw / 2 + 0.003, yc, 0.15);
-      const wide = true;
-      const cap = track(textTexture(wide ? 512 : 384, 64, "#f3ead8", [{ text: k.label, size: wide ? 30 : 32, spacing: 2 }], "#b8914a"));
-      wallBox(C.brass, wide ? 0.62 : 0.46, 0.065, 0.01, u, 1.52, 0.086);
-      wallPanel(cap, wide ? 0.6 : 0.44, 0.058, u, 1.52, 0.098);
+      const cap = track(textTexture(512, 64, "#f3ead8", [{ text: k.label, size: 30, spacing: 2 }], "#b8914a"));
+      wallBox(C.brass, 0.72, 0.072, 0.01, u, yc - J_PLQ_DY, 0.086);
+      wallPanel(cap, 0.7, 0.064, u, yc - J_PLQ_DY, 0.098);
     });
-    // Brass picture rail above the mounted jerseys.
-    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
+    // Brass picture rail above the mounted jerseys, lifted just under the header to clear the larger top row.
+    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.47, 0.1);
 
     // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
     //  as a tilted easel tray on the top shelf of the T-shirts bay — see below.)
@@ -3314,12 +3424,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       nordby: ["Retro Norway 1995 Goalkeeper Jersey", "Black, maroon and gold retro Norway 1995 goalkeeper jersey, framed in a walnut shadow box on archival linen."],
       scurry: ["1999 Retro USWNT Goalkeeper Jersey", "Navy retro USWNT 1999 goalkeeper jersey with the white No. 1 outlined in red, framed in a walnut shadow box on archival linen."],
       dk: ["Dick, Kerr Ladies Heritage Jersey \u00b7 1917", "The Dick, Kerr Ladies heritage jersey (1917): black-and-white vertical stripes with a white lace-up collar, centred in a walnut shadow box on archival linen. The matching black-and-white panelled wool caps are stacked on the shelf."],
+      earps: [
+        "Mary Earps \u00b7 England 2023 Goalkeeper Jersey",
+        "Mary Earps' bright volt-green England Nike goalkeeper jersey from the 2023 FIFA Women's World Cup, where she won the Golden Glove. When replica versions of the shirt were not initially sold, fans' disappointment sparked a worldwide campaign and demand for women's goalkeeper shirts, framed in a walnut shadow box on archival linen.",
+      ],
     };
-    kits.forEach((k, i) => {
-      const u = 0.72 + i * 0.9;
-      const q0 = at(u - 0.44, 0.02);
-      const q1 = at(u + 0.44, 0.24);
-      itemHit(kitInfo[k.kit][0], kitInfo[k.kit][1], Math.min(q0.x, q1.x), Math.max(q0.x, q1.x), 1.48, 2.32, Math.min(q0.z, q1.z), Math.max(q0.z, q1.z));
+    // One click target per shadow box, covering the box and its plaque.
+    jerseySpots.forEach((k) => {
+      const q0 = at(k.u - J_FW / 2 - 0.06, 0.02);
+      const q1 = at(k.u + J_FW / 2 + 0.06, 0.24);
+      itemHit(kitInfo[k.kit][0], kitInfo[k.kit][1], Math.min(q0.x, q1.x), Math.max(q0.x, q1.x), k.yc - J_PLQ_DY - 0.05, k.yc + J_FH / 2 + 0.03, Math.min(q0.z, q1.z), Math.max(q0.z, q1.z));
     });
   }
 
