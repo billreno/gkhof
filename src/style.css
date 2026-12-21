@@ -1665,3 +1665,13 @@ html.is-fullscreen-game .keeper-list {
   .gkw-slots { grid-template-columns: repeat(2, 1fr); }
   .gkw-hud-bottom { grid-template-columns: 1fr; }
 }
+
+/* Goalkeeper Wars ratings preview (SHOW_GK_RATINGS_PREVIEW) */
+.gkw-rating-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #2b3a4a; color: #f7e7bd; font: 700 12px Montserrat, sans-serif; vertical-align: middle; }
+.gkw-avg-pill { display: inline-block; margin: 0 6px; padding: 1px 8px; border-radius: 999px; background: #b08a47; color: #fffaf0; font: 700 12px Montserrat, sans-serif; vertical-align: middle; white-space: nowrap; }
+.gkw-pick-rating { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: #2b3a4a; color: #f7e7bd; font: 700 13px Montserrat, sans-serif; }
+
+/* Live match HUD: keep it minimal so the pitch stays clear. */
+.gkw-hud-bottom { grid-template-columns: minmax(170px, 0.8fr) minmax(260px, 1.6fr) minmax(170px, 0.8fr); }
+.gkw-hud-team, .gkw-pbp { opacity: 0.94; }
+.gkw-stand-btn { background: rgba(24, 20, 16, 0.85) !important; color: #f3ead7 !important; border-color: rgba(196, 156, 86, 0.65) !important; }

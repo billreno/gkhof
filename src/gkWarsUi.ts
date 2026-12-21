@@ -12,6 +12,11 @@ import {
 } from "./gkWarsEngine";
 import type { MatchHudSnapshot } from "./gkWarsMatch3d";
 
+const ratingPill = (r: number) =>
+  SHOW_GK_RATINGS_PREVIEW ? '<span class="gkw-rating-pill" title="Rating">' + r + '</span>' : "";
+const avgPill = (t: GkTeam) =>
+  SHOW_GK_RATINGS_PREVIEW ? '<span class="gkw-avg-pill" title="Average team rating">Avg ' + t.overallRating.toFixed(1) + '</span>' : "";
+
 export interface GkWarsControllerHooks {
   onStartLiveMatch: (
     teamA: GkTeam,
@@ -20,6 +25,7 @@ export interface GkWarsControllerHooks {
   ) => void;
   onStopLiveMatch: () => void;
   onSetSpeed: (mult: 1 | 2) => void;
+  onSkipToFinal?: () => void;
 }
 
 type ViewMode = "closed" | "intro" | "draft" | "bracket" | "live" | "reveal";
@@ -38,6 +44,9 @@ let userPicks: GkPlayer[] = [];
 let tournament: TournamentState | null = null;
 let matchSpeed: 1 | 2 = 1;
 let lastSnap: MatchHudSnapshot | null = null;
+/** True while the bracket is shown on top of a live match that keeps playing. */
+let peekBracket = false;
+let liveMatchRunning = false;
 
 export function isGkWarsOpen(): boolean {
   return mode !== "closed";
@@ -64,6 +73,17 @@ export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks)
   parent.append(hudEl);
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mode === "live") {
+      e.preventDefault();
+      if (peekBracket) closeGkWars();
+      else standUpFromMatch();
+      return;
+    }
+    if ((e.key === "b" || e.key === "B") && mode === "live" && !peekBracket) {
+      e.preventDefault();
+      standUpFromMatch();
+      return;
+    }
     if (e.key === "Escape" && mode !== "closed" && mode !== "live") {
       e.preventDefault();
       closeGkWars();
@@ -73,6 +93,11 @@ export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks)
 
 export function openGkWars(): void {
   if (!overlayEl) return;
+  if (mode === "live" && liveMatchRunning) {
+    peekBracket = true;
+    render();
+    return;
+  }
   if (mode === "closed") {
     mode = tournament && !tournament.finished ? "bracket" : "intro";
   }
@@ -80,6 +105,13 @@ export function openGkWars(): void {
 }
 
 export function closeGkWars(): void {
+  if (mode === "live" && peekBracket) {
+    // Closing the bracket overlay returns to walking around the live match.
+    peekBracket = false;
+    if (overlayEl) overlayEl.hidden = true;
+    if (hudEl) hudEl.hidden = false;
+    return;
+  }
   if (mode === "live") {
     hooksRef?.onStopLiveMatch();
   }
@@ -117,6 +149,8 @@ function launchNextUserMatch(): void {
 
   mode = "live";
   lastSnap = null;
+  peekBracket = false;
+  liveMatchRunning = true;
   if (overlayEl) overlayEl.hidden = true;
   if (hudEl) hudEl.hidden = false;
 
@@ -127,8 +161,21 @@ function launchNextUserMatch(): void {
   });
 }
 
+/** Open the bracket over the live match (the match keeps playing). Records the result if finished. */
+function standUpFromMatch(): void {
+  if (mode !== "live" || !tournament) return;
+  if (lastSnap && lastSnap.finished) {
+    finishLiveMatch();
+    return;
+  }
+  peekBracket = true;
+  render();
+}
+
 function finishLiveMatch(): void {
   if (!tournament || !lastSnap || !lastSnap.finished) return;
+  liveMatchRunning = false;
+  peekBracket = false;
   hooksRef?.onStopLiveMatch();
   completeCurrentRound(tournament, lastSnap.stateA.score, lastSnap.stateB.score);
   mode = tournament.finished ? "reveal" : "bracket";
@@ -160,6 +207,23 @@ function themeBadgeHtml(theme?: GkTeamTheme): string {
 
 function render(): void {
   if (!overlayEl || !hudEl) return;
+  if (mode === "live" && peekBracket) {
+    hudEl.hidden = true;
+    overlayEl.hidden = false;
+    renderBracket();
+    const watch = overlayEl.querySelector("[data-watch-match]");
+    if (watch) {
+      watch.textContent = "Back to Live Match";
+      watch.removeAttribute("data-watch-match");
+      watch.setAttribute("data-back-live", "");
+      watch.addEventListener("click", closeGkWars);
+    }
+    overlayEl.querySelectorAll("[data-close]").forEach((b) => {
+      b.removeAttribute("data-close");
+      b.addEventListener("click", closeGkWars);
+    });
+    return;
+  }
 
   if (mode === "closed") {
     overlayEl.hidden = true;
@@ -328,7 +392,7 @@ function renderBracket(): void {
   `;
 
   overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
-  overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
+  if (!(mode === "live" && peekBracket)) overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
 }
 
 function renderLiveHud(snap: MatchHudSnapshot): void {
@@ -351,13 +415,14 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
           <div class="gkw-hud-player">
             <span class="gkw-role">${slot.role}</span>
             <span>${esc(slot.player.name)}</span>
+            ${ratingPill(slot.player.rating)}
           </div>
         `,
           )
           .join("")}
       </div>
       <div class="gkw-hud-bench">
-        <span>Bench:</span> ${st.bench.map((b) => esc(b.name)).join(" · ")}
+        <span>Bench:</span> ${st.bench.map((b) => esc(b.name) + (SHOW_GK_RATINGS_PREVIEW ? ` (${b.rating})` : "")).join(" · ")}
       </div>
     </div>
   `;
@@ -367,12 +432,13 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
       <div class="gkw-scoreboard">
         <span class="gkw-sb-round">${roundName} · First to 5</span>
         <div class="gkw-sb-teams">
-          <span class="gkw-sb-name"><i class="gkw-dot" style="background:${snap.stateA.team.cssColor}"></i>${esc(snap.stateA.team.name)}</span>
+          <span class="gkw-sb-name"><i class="gkw-dot" style="background:${snap.stateA.team.cssColor}"></i>${esc(snap.stateA.team.name)}${avgPill(snap.stateA.team)}</span>
           <span class="gkw-sb-score">${snap.stateA.score} – ${snap.stateB.score}</span>
-          <span class="gkw-sb-name">${esc(snap.stateB.team.name)}<i class="gkw-dot" style="background:${snap.stateB.team.cssColor}"></i></span>
+          <span class="gkw-sb-name">${avgPill(snap.stateB.team)}${esc(snap.stateB.team.name)}<i class="gkw-dot" style="background:${snap.stateB.team.cssColor}"></i></span>
         </div>
       </div>
       <div class="gkw-hud-controls">
+        ${snap.finished ? "" : '<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-skip-btn" data-skip-final>Skip to Final Score</button>'}
         <button type="button" class="gkw-speed-btn ${matchSpeed === 1 ? "is-active" : ""}" data-speed="1">1×</button>
         <button type="button" class="gkw-speed-btn ${matchSpeed === 2 ? "is-active" : ""}" data-speed="2">2×</button>
         ${
@@ -380,6 +446,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
             ? '<button type="button" class="gkw-btn gkw-btn-primary gkw-btn-sm" data-finish-match>Continue to Bracket</button>'
             : ""
         }
+        <button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-stand-up>Open Bracket</button>
       </div>
     </div>
     <div class="gkw-hud-bottom">
@@ -400,6 +467,8 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
     });
   });
   hudEl.querySelector("[data-finish-match]")?.addEventListener("click", finishLiveMatch);
+  hudEl.querySelector("[data-stand-up]")?.addEventListener("click", standUpFromMatch);
+  hudEl.querySelector("[data-skip-final]")?.addEventListener("click", () => hooksRef?.onSkipToFinal?.());
 }
 
 function renderReveal(): void {

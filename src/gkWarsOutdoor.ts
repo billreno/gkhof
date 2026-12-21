@@ -101,48 +101,147 @@ function makeLintelTexture(): THREE.CanvasTexture {
 }
 
 function makeClipboardSheetTexture(): THREE.CanvasTexture {
+  // High-resolution portrait sheet (aspect matches the 0.24 x 0.33 sheet plane).
+  const W = 960;
+  const H = 1320;
   const cv = document.createElement("canvas");
-  cv.width = 160;
-  cv.height = 220;
+  cv.width = W;
+  cv.height = H;
   const g = cv.getContext("2d")!;
   g.fillStyle = "#fbf8f0";
-  g.fillRect(0, 0, 160, 220);
-  g.fillStyle = "#26211c";
-  g.font = "700 15px Montserrat, sans-serif";
-  g.fillText("GK WARS", 42, 28);
+  g.fillRect(0, 0, W, H);
+
+  // Header
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#8a6b35";
+  g.font = "600 36px Montserrat, sans-serif";
+  g.fillText("GOALKEEPER WARS", W / 2, 62);
+  g.fillStyle = "#211c17";
+  g.font = "700 66px Teko, Montserrat, sans-serif";
+  g.fillText("16-TEAM BRACKET", W / 2, 126);
   g.strokeStyle = "#9c742c";
-  g.lineWidth = 2;
+  g.lineWidth = 4;
   g.beginPath();
-  g.moveTo(16, 38);
-  g.lineTo(144, 38);
+  g.moveTo(60, 170);
+  g.lineTo(W - 60, 170);
   g.stroke();
-  // Mini bracket lines
-  g.strokeStyle = "#5c5347";
-  g.lineWidth = 1.5;
-  for (let i = 0; i < 6; i++) {
-    const y = 58 + i * 24;
+
+  // Round labels
+  g.fillStyle = "#6b5f50";
+  g.font = "700 24px Montserrat, sans-serif";
+  const labelY = 208;
+  g.fillText("R16", 116, labelY);
+  g.fillText("QF", 258, labelY);
+  g.fillText("SF", 370, labelY);
+  g.fillText("FINAL", W / 2, labelY);
+  g.fillText("SF", W - 370, labelY);
+  g.fillText("QF", W - 258, labelY);
+  g.fillText("R16", W - 116, labelY);
+
+  // Symmetrical split bracket: 8 seeds on the left feeding right, 8 on the right
+  // feeding left, meeting at the centre Final / Champion.
+  const top = 262;
+  const bottom = 1170;
+  const n = 8;
+  const step = (bottom - top) / (n - 1);
+  const seedsL = [1, 8, 4, 5, 2, 7, 3, 6];
+  const seedsR = [7, 3, 6, 2, 5, 4, 8, 1];
+  const ink = "#4a4238";
+  g.lineCap = "square";
+
+  const slot = (x0: number, x1: number, y: number, text: string, mirror: boolean) => {
+    g.strokeStyle = ink;
+    g.lineWidth = 3;
     g.beginPath();
-    g.moveTo(16, y);
-    g.lineTo(68, y);
+    g.moveTo(x0, y);
+    g.lineTo(x1, y);
     g.stroke();
-  }
-  for (let i = 0; i < 3; i++) {
-    const y = 70 + i * 48;
-    g.beginPath();
-    g.moveTo(68, y - 12);
-    g.lineTo(68, y + 12);
-    g.moveTo(68, y);
-    g.lineTo(116, y);
-    g.stroke();
-  }
+    g.fillStyle = "#26211c";
+    g.font = "700 26px Montserrat, sans-serif";
+    g.textAlign = mirror ? "right" : "left";
+    if (mirror) g.fillText(text, x0 - 8, y - 18);
+    else g.fillText(text, x0 + 8, y - 18);
+  };
+
+  // Column x positions (left side); right side is mirrored.
+  const c0a = 36;
+  const c0b = 196; // seed slots
+  const c1 = 312; // R16 winners
+  const c2 = 414; // QF winners
+  const c3 = 468; // SF winners -> final
+  const mx = (a: number) => W - a;
+
+  const drawHalf = (mirror: boolean, seeds: number[]): number => {
+    const X = (x: number) => (mirror ? mx(x) : x);
+    const ys = seeds.map((_, i) => top + i * step);
+    seeds.forEach((sd, i) => slot(X(c0a), X(c0b), ys[i], String(sd), mirror));
+    const link = (xa: number, xb: number, ya: number, yb: number) => {
+      const ym = (ya + yb) / 2;
+      g.strokeStyle = ink;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(X(xa), ya);
+      g.lineTo(X(xa), yb);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(X(xa), ym);
+      g.lineTo(X(xb), ym);
+      g.stroke();
+      return ym;
+    };
+    const r16: number[] = [];
+    for (let i = 0; i < 4; i++) r16.push(link(c0b, c1, ys[2 * i], ys[2 * i + 1]));
+    const qf: number[] = [];
+    for (let i = 0; i < 2; i++) qf.push(link(c1, c2, r16[2 * i], r16[2 * i + 1]));
+    return link(c2, c3, qf[0], qf[1]);
+  };
+  const sfL = drawHalf(false, seedsL);
+  drawHalf(true, seedsR);
+
+  // Centre final: both semifinal winners feed into the champion box.
+  const finalY = sfL;
+  g.strokeStyle = "#9c742c";
+  g.lineWidth = 4;
   g.beginPath();
-  g.moveTo(116, 70);
-  g.lineTo(116, 166);
-  g.moveTo(116, 118);
-  g.lineTo(146, 118);
+  g.moveTo(c3, finalY);
+  g.lineTo(W - c3, finalY);
   g.stroke();
+  const bw = 170;
+  const bh = 120;
+  const boxTop = finalY - bh - 30;
+  g.fillStyle = "#f3e7c9";
+  g.fillRect(W / 2 - bw / 2, boxTop, bw, bh);
+  g.strokeStyle = "#9c742c";
+  g.lineWidth = 4;
+  g.strokeRect(W / 2 - bw / 2, boxTop, bw, bh);
+  // Little trophy cup
+  g.fillStyle = "#b08a47";
+  const ty = boxTop + 18;
+  g.beginPath();
+  g.moveTo(W / 2 - 28, ty);
+  g.lineTo(W / 2 + 28, ty);
+  g.lineTo(W / 2 + 17, ty + 36);
+  g.lineTo(W / 2 - 17, ty + 36);
+  g.closePath();
+  g.fill();
+  g.fillRect(W / 2 - 5, ty + 36, 10, 14);
+  g.fillRect(W / 2 - 24, ty + 50, 48, 9);
+  g.fillStyle = "#6b4f1d";
+  g.font = "700 24px Montserrat, sans-serif";
+  g.textAlign = "center";
+  g.fillText("CHAMPION", W / 2, finalY + 34);
+
+  // Footer legend
+  g.fillStyle = "#6b5f50";
+  g.font = "600 26px Montserrat, sans-serif";
+  g.fillText("ROUND OF 16   \u203A   QUARTERFINALS   \u203A   SEMIFINALS   \u203A   FINAL", W / 2, 1252);
+  g.font = "500 24px Montserrat, sans-serif";
+  g.fillText("3v3 Goalkeeper Wars  \u00b7  First to 5 points", W / 2, 1290);
+
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 

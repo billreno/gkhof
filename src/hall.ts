@@ -50,7 +50,7 @@ let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen() || isGkhofBookOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && !isGkWarsLiveMatch()) || isGkhofBookOpen();
 }
 
 const EYE = 1.62;
@@ -296,24 +296,31 @@ async function boot(
   mountGkWarsUi(hall, {
     onStartLiveMatch: (teamA, teamB, onHudUpdate) => {
       savedCamBeforeMatch = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: mobileYaw };
-      if (controls.isLocked) controls.unlock();
       outside.setTrainingVisible(false);
       gkMatch.startMatch(teamA, teamB, onHudUpdate);
-      const pose = gkMatch.getSpectatorCameraPose();
-      camera.position.copy(pose.pos);
-      camera.lookAt(pose.lookAt);
+      // Stay in normal first-person mode. If the visitor launched from far away or
+      // inside the hall, gently place them on the near sideline facing the pitch;
+      // otherwise leave them exactly where they are.
+      const of = outside.outFrame;
+      const here = of.toLocal(camera.position.x, camera.position.z);
+      const nearOutdoorComplex = here.x > -44 && here.x < 14 && here.z > 4 && here.z < 52;
+      if (!nearOutdoorComplex) {
+        const spot = of.toWorld(-15, 21.6);
+        const look = of.toWorld(-15, 33);
+        camera.position.set(spot.x, EYE, spot.z);
+        mobileYaw = Math.atan2(-(look.x - spot.x), -(look.z - spot.z));
+        mobilePitch = 0;
+        applyLook(mobileYaw, 0);
+      }
+      savedCamBeforeMatch = null;
     },
     onStopLiveMatch: () => {
       gkMatch.stopMatch();
       outside.setTrainingVisible(true);
-      if (savedCamBeforeMatch) {
-        camera.position.set(savedCamBeforeMatch.x, savedCamBeforeMatch.y, savedCamBeforeMatch.z);
-        mobileYaw = savedCamBeforeMatch.yaw;
-        applyLook(mobileYaw, 0);
-        savedCamBeforeMatch = null;
-      }
+      savedCamBeforeMatch = null;
     },
     onSetSpeed: (mult) => gkMatch.setSpeed(mult),
+    onSkipToFinal: () => gkMatch.skipToFinalScore(),
   });
   scene.add(adopt(buildScenicLandscape(), garbage));
   scene.add(buildSideVolleyField());
@@ -1179,9 +1186,6 @@ async function boot(
     bookcaseBrowser.update(dt, now / 1000);
     if (liveMatch) {
       gkMatch.update(dt, now / 1000);
-      const pose = gkMatch.getSpectatorCameraPose();
-      camera.position.copy(pose.pos);
-      camera.lookAt(pose.lookAt);
     }
     visitors.update(now / 1000, dt);
     library.update(now / 1000, camera.position.x, camera.position.z);
@@ -5092,8 +5096,8 @@ function placeGlassWall(
   }
   // Clean, proportional pitch markings. All lines share one thickness and sit on
   // clearly separated heights (grass -0.01, stripes -0.008, lines -0.004) so nothing
-  // z-fights. The goals are double regulation size, so the boxes are drawn centred on
-  // each goal, a little wider than the goal mouth, with clear grass on both flanks.
+  // z-fights. The goals are regulation size (7.32 m x 2.44 m), so the boxes are drawn
+  // centred on each goal, a little wider than the goal mouth, with clear grass on both flanks.
   const line = flat(0xf4f1e6);
   const T = 0.12; // uniform painted line thickness
   const YL = -0.004;
@@ -5107,7 +5111,7 @@ function placeGlassWall(
     else mark(x0, (z0 + z1) / 2, T, Math.abs(z1 - z0) + T);
   };
   const HALF_LEN = 12.5; // endlines run through the goal lines
-  const HALF_WID = 8.2; // touchlines: leaves ~1.8 of grass beside each double-size goal post
+  const HALF_WID = 8.2; // touchlines: leaves ~5 of grass beside each regulation goal post
   // Outer rectangle: touchlines + endlines.
   seg(-HALF_LEN, -HALF_WID, HALF_LEN, -HALF_WID);
   seg(-HALF_LEN, HALF_WID, HALF_LEN, HALF_WID);
@@ -5128,22 +5132,22 @@ function placeGlassWall(
     seg(gx, halfW, fx, halfW);
   };
   for (const side of [-1, 1] as const) {
-    box(side, 4.6, 7.25); // penalty area
-    box(side, 2.0, 6.75); // goal area
-    const ps = add(new THREE.CircleGeometry(0.15, 20), line, fieldX + side * (HALF_LEN - 3.3), YL, fieldZ, pitch);
+    box(side, 4.0, 5.0); // penalty area (goal mouth half-width 3.18 + ~1.8 each side)
+    box(side, 1.8, 4.2); // goal area (goal mouth half-width 3.18 + ~1.0 each side)
+    const ps = add(new THREE.CircleGeometry(0.15, 20), line, fieldX + side * (HALF_LEN - 2.9), YL, fieldZ, pitch);
     ps.rotation.x = -Math.PI / 2;
   }
-  // Goals at each end, twice regulation size (14.64 m wide x 4.88 m tall x 4.0 m
-  // deep in world units; the pitch group is scaled 1.15) so they read in proportion
-  // with the enlarged training keepers seen through the glass. White posts, soft net.
+  // Goals at each end, regulation size (7.32 m wide x 2.44 m tall x 2.0 m deep in
+  // world units; the pitch group is scaled 1.15) so they read in proportion with the
+  // life-size (~1.75 m) keepers. White posts, soft net.
   const goalMat = flat(0xfbfaf5);
   const PS = pitch.scale.x;
-  const GOAL_SCALE = 2;
+  const GOAL_SCALE = 1;
   const GW = (7.32 * GOAL_SCALE) / PS;
   const GH = (2.44 * GOAL_SCALE) / PS;
   const GD = (2.0 * GOAL_SCALE) / PS;
   const GTOP = (0.85 * GOAL_SCALE) / PS; // top bars run back level, then the back bar slopes to the ground
-  const POST_R = (0.06 * 1.6) / PS;
+  const POST_R = 0.06 / PS; // ~0.12 m post / crossbar diameter
   const netTex = canvasTexture((g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = "rgba(255, 255, 255, 0.85)";
@@ -5222,8 +5226,8 @@ function placeGlassWall(
     legL: THREE.Mesh;
     legR: THREE.Mesh;
   };
-  const skinTones = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xe8b48c, 0xa8714e];
-  const hairTones = [0x3a2a22, 0x1f1a17, 0x6b4a2e, 0x2a2420, 0x4a3328];
+  // Life-size training figures: the unscaled sculpt is ~1.34 units tall head-to-cleats.
+  const PERSON_SCALE = 1.135;
   const person = (
     x: number,
     z: number,
@@ -5236,14 +5240,14 @@ function placeGlassWall(
   ): Person => {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    g.scale.setScalar(2.3);
+    g.scale.setScalar(PERSON_SCALE); // life-size: ~1.75 m tall in world units
     pitch.add(g);
-    const skin = flat(skinTones[seed % 5]);
+    // Ambiguous sculptural mannequin finish: uniform warm ivory stone, no skin tone, no hair.
+    const skin = flat(0xe9e1d2);
     const shirtM = flat(shirt);
     const shorts = flat(shortsColor);
     const sockM = flat(0xe9e6dc);
     const shoeM = flat(0x1c1a18);
-    const hairM = flat(hairTones[seed % 5]);
     // Smooth tapered limb (lathe) with rounded ends, like the indoor visitors: no
     // capsule seams or bulbous joints. Pivot at the top; the top dome rises `up`.
     const limbGeo = (r0: number, r1: number, len: number, up: number) => {
@@ -5337,26 +5341,8 @@ function placeGlassWall(
     const headY = 0.64;
     const head = add(new THREE.SphereGeometry(0.13, 16, 12), skin, 0, headY, 0, upper);
     head.scale.set(0.95, 1.08, 1.0);
-    // Understated athletic hairstyles, varied by seed: buzz, short crop, low tie, messy bun.
-    const style = seed % 4;
-    const shellGeo = (phi: number) => trackGeo(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * phi));
-    if (style === 0) {
-      const h = add(shellGeo(0.46), hairM, 0, headY + 0.012, -0.004, upper);
-      h.scale.set(0.127, 0.142, 0.133);
-    } else if (style === 1) {
-      const h = add(shellGeo(0.55), hairM, 0, headY + 0.008, -0.008, upper);
-      h.scale.set(0.131, 0.15, 0.138);
-    } else if (style === 2) {
-      const h = add(shellGeo(0.56), hairM, 0, headY + 0.01, -0.008, upper);
-      h.scale.set(0.13, 0.15, 0.138);
-      const tie = add(new THREE.SphereGeometry(1, 10, 8), hairM, 0, headY - 0.05, -0.125, upper);
-      tie.scale.set(0.035, 0.06, 0.035);
-    } else {
-      const h = add(shellGeo(0.56), hairM, 0, headY + 0.01, -0.008, upper);
-      h.scale.set(0.13, 0.15, 0.138);
-      const bun = add(new THREE.SphereGeometry(1, 10, 8), hairM, 0, headY + 0.06, -0.115, upper);
-      bun.scale.set(0.05, 0.048, 0.05);
-    }
+    void seed;
+
     const arm = (sx: number) => {
       const p = new THREE.Group();
       p.position.set(sx * 0.15, 0.4, 0);
@@ -5474,7 +5460,7 @@ function placeGlassWall(
   const trainingProps = new THREE.Group();
   trainingProps.name = "pitch-training-props";
   const pileOfBalls = (cx: number, cz: number, seed: number) => {
-    const R = 0.25;
+    const R = 0.11 / 1.15; // FIFA size 5 ball radius in pitch-local units
     const d = R * 2.0;
     const rot = seed * 0.7 + 0.35;
     const shadow = (x: number, z: number, w: number, o = 1) => {
@@ -5530,6 +5516,7 @@ function placeGlassWall(
   };
 
   const ballMat = flat(0xfbfaf5);
+  const BALL_RL = 0.11 / 1.15;
   const ballSpot = flat(0x2a2a2a);
 
   const makeGroup = (side: 1 | -1, gi: number) => {
@@ -5539,10 +5526,10 @@ function placeGlassWall(
     const kx = gx + inward * 0.8;
     const slots = {
       keeper: [kx, fieldZ] as [number, number],
-      // Waiting keepers stand off to the side of the (double-size) goal mouth.
+      // Waiting keepers stand off to the side of the goal mouth.
       wait: [
-        [gx + inward * 1.7, fieldZ + side * 5.9],
-        [gx + inward * 2.9, fieldZ + side * 6.6],
+        [gx + inward * 1.7, fieldZ + side * 5.0],
+        [gx + inward * 2.9, fieldZ + side * 5.7],
       ] as [number, number][],
     };
     const shirts = keeperShirts[gi];
@@ -5562,8 +5549,8 @@ function placeGlassWall(
     // Pile of classic black-and-white training soccer balls beside the coaches, kept in
     // trainingProps so it is hidden during a live Goalkeeper Wars match.
     pileOfBalls(gx + inward * 9.8, fieldZ + 0.3, gi);
-    const ball = add(new THREE.SphereGeometry(0.24, 10, 8), ballMat, gx + inward * 8, 0.24, fieldZ, pitch);
-    add(new THREE.SphereGeometry(0.08, 6, 5), ballSpot, 0, 0.2, 0.08, ball);
+    const ball = add(new THREE.SphereGeometry(BALL_RL, 10, 8), ballMat, gx + inward * 8, BALL_RL, fieldZ, pitch);
+    add(new THREE.SphereGeometry(BALL_RL / 3, 6, 5), ballSpot, 0, BALL_RL * 0.83, BALL_RL / 3, ball);
     groups.push({ side, keeper, waiting, coaches, ball, slots, phase: gi * 2.3, lastN: -1 });
   };
   makeGroup(-1, 0);
@@ -5604,7 +5591,7 @@ function placeGlassWall(
 
     // Keeper in goal: athletic set, explosive dive (big full-extension save), land, recover.
     const k = gr.keeper;
-    const HIP = 0.56 * 2.3;
+    const HIP = 0.56 * PERSON_SCALE;
     const isDive = kind !== 2;
     const high = kind === 1;
     // Which way the body must roll so the head travels toward dir * z.
@@ -5619,7 +5606,7 @@ function placeGlassWall(
     const horiz = smooth((u - 0.42) / 0.1) * (1 - smooth((u - 0.73) / 0.12));
     const down = smooth((u - 0.52) / 0.1) * (1 - smooth((u - 0.73) / 0.12));
     const rise = smooth((u - 0.73) / 0.13);
-    const latMax = high ? 3.1 : 3.4;
+    const latMax = (high ? 3.1 : 3.4) * (PERSON_SCALE / 2.3);
     const stepLat = 0.45;
     const bounce = Math.abs(Math.sin(t * 3.2 + gr.phase)) * 0.04;
 
@@ -5631,11 +5618,11 @@ function placeGlassWall(
     if (isDive) {
       lat = stepLat * step * (1 - flight) + (stepLat + (latMax - stepLat) * flight) * flight;
       // small dip on the load, launch up, parabolic arc, land on the hip/shoulder.
-      const peak = high ? 1.55 : 0.55;
-      const lieHip = 0.36;
-      const launchH = HIP - 0.22 * load;
-      if (u < 0.52) hipH = lerp(launchH, (high ? 1.75 : 0.95), flight) + Math.sin(flight * Math.PI) * peak * 0.35;
-      else hipH = lerp(high ? 1.75 : 0.95, lieHip, smooth((u - 0.52) / 0.1));
+      const peak = (high ? 1.55 : 0.55) * (PERSON_SCALE / 2.3);
+      const lieHip = 0.56 * PERSON_SCALE * 0.3;
+      const launchH = HIP - 0.22 * (PERSON_SCALE / 2.3) * load;
+      if (u < 0.52) hipH = lerp(launchH, HIP + ((high ? 1.75 : 0.95) - 0.56 * 2.3) * (PERSON_SCALE / 2.3), flight) + Math.sin(flight * Math.PI) * peak * 0.35;
+      else hipH = lerp(HIP + ((high ? 1.75 : 0.95) - 0.56 * 2.3) * (PERSON_SCALE / 2.3), lieHip, smooth((u - 0.52) / 0.1));
       hipH = lerp(hipH, HIP, rise);
       // After getting back up, jog back to the middle of the goal before the next
       // serve; without this the keeper stood at the dive spot until the cycle
@@ -5647,9 +5634,9 @@ function placeGlassWall(
       roll += rollSign * 0.08 * down;
     } else {
       // Step and catch: crouch, step across, gather the ball at the chest.
-      lat = 0.8 * smooth((u - 0.38) / 0.14) * (1 - smooth((u - 0.78) / 0.18));
+      lat = 0.8 * (PERSON_SCALE / 2.3) * smooth((u - 0.38) / 0.14) * (1 - smooth((u - 0.78) / 0.18));
       crouch = smooth((u - 0.3) / 0.08) * (1 - smooth((u - 0.62) / 0.12));
-      hipH = HIP - 0.18 * crouch + bounce * (1 - crouch);
+      hipH = HIP - 0.18 * (PERSON_SCALE / 2.3) * crouch + bounce * (1 - crouch);
     }
     // Place the root so the hip (local (0, HIP, 0)) ends up at the intended spot,
     // compensating for the roll pivoting around the feet.
@@ -5766,7 +5753,7 @@ function placeGlassWall(
 
     // Ball: held by server, flies to the keeper, is caught, then rolled back.
     const sp = server.g.position;
-    const start = new THREE.Vector3(sp.x + inward * 0.3, 1.6, sp.z);
+    const start = new THREE.Vector3(sp.x + inward * 0.3, 1.15, sp.z);
     // Serve targets the keeper's gloves: midpoint of the two gloves, wherever the dive
     // has carried them, so the ball meets the outstretched hands at full extension.
     const target = new THREE.Vector3();
@@ -5781,11 +5768,11 @@ function placeGlassWall(
     }
     if (u < 0.26) {
       gr.ball.position.copy(start);
-      gr.ball.position.y = 1.3 + 0.8 * smooth((u - 0.05) / 0.15);
+      gr.ball.position.y = 0.95 + 0.4 * smooth((u - 0.05) / 0.15);
     } else if (u < 0.52) {
       const m = (u - 0.26) / 0.26;
       gr.ball.position.lerpVectors(start, target, m);
-      gr.ball.position.y += Math.sin(m * Math.PI) * (kind === 0 ? 1.0 : 1.8);
+      gr.ball.position.y += Math.sin(m * Math.PI) * (kind === 0 ? 0.5 : 0.9);
     } else if (u < 0.72) {
       // Caught: the ball stays in the keeper's gloves through the landing and the push-up.
       const m = smooth((u - 0.6) / 0.12);
@@ -5797,10 +5784,10 @@ function placeGlassWall(
       if (u < 0.6) gr.ball.position.copy(target);
     } else {
       const m = smooth((u - 0.66) / 0.3);
-      const from = new THREE.Vector3(gr.slots.keeper[0], 0.3, gr.slots.keeper[1]);
-      const back = new THREE.Vector3(sp.x + inward * 0.4, 0.24, sp.z);
+      const from = new THREE.Vector3(gr.slots.keeper[0], BALL_RL + 0.06, gr.slots.keeper[1]);
+      const back = new THREE.Vector3(sp.x + inward * 0.4, BALL_RL, sp.z);
       gr.ball.position.lerpVectors(from, back, m);
-      gr.ball.position.y = 0.24 + Math.abs(Math.sin(m * Math.PI * 3)) * 0.25 * (1 - m);
+      gr.ball.position.y = BALL_RL + Math.abs(Math.sin(m * Math.PI * 3)) * 0.13 * (1 - m);
     }
     gr.ball.rotation.x += 0.05;
     void gx;
