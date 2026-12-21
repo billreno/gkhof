@@ -5064,9 +5064,20 @@ function placeGloveStatue(
   const f = frameAt(STATUE_S);
   const x = f.x + f.lx * STATUE_LAT;
   const z = f.z + f.lz * STATUE_LAT;
-  // Face the middle of the corridor, turned slightly toward approaching visitors.
-  const aim = frameAt(STATUE_S - 2.2);
-  const yaw = Math.atan2(aim.x - x, aim.z - z);
+  // Face the Champions board on the right wall straight on: aim along the wall's
+  // inward normal at the point directly across the corridor (perpendicular, no turn).
+  let footS = STATUE_S;
+  let bestD = Infinity;
+  for (let s = STATUE_S - 4; s <= STATUE_S + 4; s += 0.001) {
+    const g = frameAt(s);
+    const d = Math.hypot(g.right.x - x, g.right.z - z);
+    if (d < bestD) {
+      bestD = d;
+      footS = s;
+    }
+  }
+  const foot = frameAt(footS);
+  const yaw = Math.atan2(foot.right.x - x, foot.right.z - z);
 
   // Lighting for the metallic bronze. Basic materials elsewhere ignore lights.
   const pmrem = new THREE.PMREMGenerator(renderer);
