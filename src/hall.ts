@@ -23,6 +23,7 @@ import { isLibrarySearchOpen, mountLibrarySearch, openLibrarySearch } from "./li
 import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
+import { placeExtraVisitors } from "./extraVisitors";
 import { buildScenicLandscape } from "./landscape";
 import { lawnMaterial, lawnWorldUVs, lawnWorldUVsScaled, pitchMaterial } from "./lawnTexture";
 import { gkWarsWoodMaterial, walnutMaterial } from "./woodFigure";
@@ -411,6 +412,20 @@ async function boot(
     spots: { stars: starsSpot, foundations: foundationsSpot, map: mapSpot, murals: muralSpots },
     obstacles,
     contactShadow: contactShadowTexture,
+  });
+  const extraVisitors = placeExtraVisitors({
+    scene,
+    trackGeo,
+    trackMat,
+    garbage,
+    contactShadow: contactShadowTexture,
+    library,
+    coveRings: layout.branches[0],
+    outFrame: outside.outFrame,
+    outdoorWalkable: (x, z) => gkOutdoor.walkable(x, z),
+    indoorWalkable: (x, z) => (insideAny(corridors, x, z) || shopWalkable(x, z)) && !hitObstacle(obstacles, x, z),
+    obstacles,
+    existingIndoorCount: visitors.count,
   });
   pickables.push(host.hit);
 
@@ -1425,6 +1440,7 @@ async function boot(
       gkMatch.update(dt, now / 1000);
     }
     visitors.update(now / 1000, dt);
+    extraVisitors.update(now / 1000, dt);
     library.update(now / 1000, camera.position.x, camera.position.z);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
@@ -1459,6 +1475,7 @@ async function boot(
       lectern,
       guestBook,
       visitors: () => visitors.positions(),
+      extraVisitors,
     };
   }
 

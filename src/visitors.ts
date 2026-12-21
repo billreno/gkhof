@@ -59,7 +59,7 @@ export interface Look {
   build: number;
 }
 
-function mulberry(seed: number) {
+export function mulberry(seed: number) {
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -72,7 +72,7 @@ function mulberry(seed: number) {
 
 // ---------------------------------------------------------------- shared geometry
 
-class Geo {
+export class Geo {
   cache = new Map<string, THREE.BufferGeometry>();
   constructor(private track: TrackGeo) {}
   get(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
@@ -123,7 +123,7 @@ function lathe(geo: Geo, key: string, pts: [number, number][], seg = 22): THREE.
 
 // ---------------------------------------------------------------- figure
 
-interface Rig {
+export interface Rig {
   root: THREE.Group;
   body: THREE.Group;
   hips: THREE.Group[];
@@ -137,7 +137,7 @@ interface Rig {
   legLen: number;
 }
 
-function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, shadowMat: THREE.Material): Rig {
+export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Material, shadowMat: THREE.Material): Rig {
   const H = look.height;
   const child = look.child;
   const root = new THREE.Group();
