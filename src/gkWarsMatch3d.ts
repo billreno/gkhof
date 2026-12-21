@@ -19,6 +19,7 @@ import {
   applyRelease,
   applySetPosition,
   applyShuffle,
+  applySupportReact,
   isGroundStyle,
   isThrowStyle,
   neutralPose,
@@ -28,6 +29,7 @@ import {
   type DiveKind,
   type KeeperAnim,
   type ReleaseStyle,
+  type SupportReactKind,
 } from "./gkWarsActions";
 
 export interface MatchHudSnapshot {
@@ -197,6 +199,15 @@ type Fetch = {
   dropT: number;
   spot: { x: number; z: number };
   ball: THREE.Mesh | null;
+  fast?: boolean;
+};
+
+type ReboundCollect = {
+  side: Side;
+  idx: number;
+  x: number;
+  z: number;
+  t: number;
 };
 
 type Retrieve = {
@@ -596,6 +607,10 @@ export class GkWarsMatch3D {
   private goalDrop: GoalDrop | null = null;
   private looseBall: { x: number; z: number } | null = null;
   private ballAnchor: THREE.Vector3 | null = null;
+  private lastSaveKind: DiveKind | null = null;
+  private recentSaveKinds: DiveKind[] = [];
+  private currentSaveKind: DiveKind | null = null;
+  private reboundCollect: ReboundCollect | null = null;
   readonly debug = {
     shots: [] as ShotLog[],
     releases: [] as ReleaseLog[],
@@ -605,6 +620,27 @@ export class GkWarsMatch3D {
     handTravel: { maxEpisodeM: 0, totalM: 0, episodes: 0, violations: 0 },
     passes: [] as { t: number; fromSide: Side; fromIdx: number; toSide: Side; toIdx: number; style: ReleaseStyle | "ROLL"; teammate: boolean; receiverMode: "HANDS" | "FEET"; startY: number; maxY: number; endY: number }[],
     collapses: [] as { t: number; outcome: string; targetY: number; lateral: number; saver: boolean }[],
+    saveKinds: {
+      KNEE_DROP_SCOOP: 0,
+      LEGS_OUT_LOW: 0,
+      KICK_SAVE: 0,
+      BASKET_CATCH: 0,
+      HIGH_CATCH: 0,
+      STRETCH_DIVE: 0,
+    } as Record<DiveKind, number>,
+    rebounds: {
+      cleanCatches: 0,
+      inBounds: 0,
+      outOfBounds: 0,
+      oobChases: 0,
+      oobImmediateRestarts: 0,
+    },
+    supportReacts: {
+      BACK_POST_COVER: 0,
+      REBOUND_LANE_DROP: 0,
+      TRACK_STANCE: 0,
+    } as Record<SupportReactKind, number>,
+    simultaneousTeamDives: 0,
     frames: 0,
     nan: 0,
     minRootY: Infinity,
@@ -780,6 +816,11 @@ export class GkWarsMatch3D {
     this.retrieveStarted = false;
     this.retrieveThenRestart = null;
     this.fetch = null;
+    this.reboundCollect = null;
+    this.lastSaveKind = null;
+    this.recentSaveKinds = [];
+    this.currentSaveKind = null;
+    this.shotPlan = null;
     this.dist = null;
     this.activePass = null;
     this.ballAnchor = null;
@@ -845,6 +886,14 @@ export class GkWarsMatch3D {
     this.currentAction = null;
     this.phase = "IDLE";
     this.ballHolder = null;
+    this.reboundCollect = null;
+    this.fetch = null;
+    this.retrieve = null;
+    this.retrieveThenRestart = null;
+    this.goalDrop = null;
+    this.looseBall = null;
+    this.shotPlan = null;
+    this.currentSaveKind = null;
     for (const c of this.chases) {
       const k = this.list(c.side)[c.idx];
       k.outOfPlay = false;
@@ -873,6 +922,11 @@ export class GkWarsMatch3D {
         k.elbowR.rotation.set(0, 0, 0);
         k.runAmt = 0;
         k.jogAmt = 0;
+        k.anim.dive = null;
+        k.anim.support = null;
+        k.anim.pickup = null;
+        k.anim.release = null;
+        k.anim.react = null;
       }
     }
     this.ball.position.set(0, BALL_R, 0);
@@ -1246,6 +1300,7 @@ export class GkWarsMatch3D {
     this.updateBench(dt, t);
     this.updatePiles(dt);
     this.updateFetch(dt);
+    this.updateReboundCollect(dt);
     this.updateRetrieve(dt);
     this.updateGoalDrop(dt);
     this.moveKeepers(dt, t);
@@ -1295,7 +1350,7 @@ export class GkWarsMatch3D {
       else if (this.retrieve && this.retrieve.stage === "drop" && h.side === this.retrieve.side && h.idx === this.retrieve.idx)
         hp = this.dropPoint(h.side, h.idx, this.retrieve.dropT / 0.45);
       else if (h.mode === "FEET") hp = this.feetPoint(h.side, h.idx, true);
-      else if (k.anim.dive && k.anim.dive.kind === "COLLAPSE") hp = this.collapseBallPoint(k);
+      else if (k.anim.dive && (k.anim.dive.kind === "KNEE_DROP_SCOOP" || k.anim.dive.kind === "LEGS_OUT_LOW" || k.anim.dive.kind === "HIGH_CATCH")) hp = this.saveBallPoint(k);
       else hp = this.heldPoint(h.side, h.idx);
       if (rel && !rel.released) this.ball.position.copy(hp);
       else this.ball.position.lerp(hp, Math.min(1, dt * 22));
@@ -1451,20 +1506,29 @@ export class GkWarsMatch3D {
     return new THREE.Vector3(THREE.MathUtils.lerp(a.x, b.x, e), THREE.MathUtils.lerp(a.y, b.y, e), THREE.MathUtils.lerp(a.z, b.z, e));
   }
 
-  /** Ball smothered against the chest / stomach during a forward collapse (and hugged while rising). */
-  private collapseBallPoint(k: KeeperMesh): THREE.Vector3 {
+  /** Ball position in the gloves during specialized clean-catch save poses. */
+  private saveBallPoint(k: KeeperMesh): THREE.Vector3 {
     const d = k.anim.dive;
     const f = this.fwd(k);
-    let down = 0;
-    if (d) {
-      if (d.t < 0.08) down = 0;
-      else if (d.t < d.flight) down = (d.t - 0.08) / (d.flight - 0.08);
-      else if (d.t < d.flight + d.hold) down = 1;
-      else down = 1 - Math.min(1, (d.t - d.flight - d.hold) / d.getup);
-      down = down * down * (3 - 2 * down);
+    if (!d) return new THREE.Vector3(k.curX + f.fx * M(0.34), M(1.08), k.curZ + f.fz * M(0.34));
+    if (d.kind === "HIGH_CATCH") {
+      let high = 0;
+      if (d.t < d.flight) high = smooth(d.t / Math.max(0.05, d.flight));
+      else if (d.t < d.flight + d.hold) high = 1;
+      else high = 1 - smooth((d.t - d.flight - d.hold) / Math.max(0.05, d.getup));
+      const y = THREE.MathUtils.lerp(M(1.1), M(1.95) + k.root.position.y, high);
+      return new THREE.Vector3(k.curX + f.fx * M(0.3), y, k.curZ + f.fz * M(0.3));
     }
-    const fwd = THREE.MathUtils.lerp(M(0.34), M(0.5), down);
-    const y = THREE.MathUtils.lerp(M(1.08), BALL_R + M(0.04), down);
+    // KNEE_DROP_SCOOP or LEGS_OUT_LOW: low smother/scoop rising cleanly to chest
+    const start = d.kind === "KNEE_DROP_SCOOP" ? (d.shuffleDur ?? 0.2) : 0.06;
+    let down = 0;
+    if (d.t < start) down = 0;
+    else if (d.t < d.flight) down = (d.t - start) / Math.max(0.05, d.flight - start);
+    else if (d.t < d.flight + d.hold) down = 1;
+    else down = 1 - Math.min(1, (d.t - d.flight - d.hold) / Math.max(0.05, d.getup));
+    down = smooth(down);
+    const fwd = THREE.MathUtils.lerp(M(0.34), M(0.48), down);
+    const y = THREE.MathUtils.lerp(M(1.08), BALL_R + M(0.05), down);
     return new THREE.Vector3(k.curX + f.fx * fwd, y, k.curZ + f.fz * fwd);
   }
 
@@ -1543,7 +1607,9 @@ export class GkWarsMatch3D {
     this.debug.frames++;
     const v = new THREE.Vector3();
     for (const side of ["A", "B"] as const) {
+      let divingCount = 0;
       for (const k of this.list(side)) {
+        if (k.anim.dive) divingCount++;
         const nums = [k.curX, k.curZ, k.root.position.y, k.root.rotation.y, k.body.rotation.x, k.body.rotation.z, k.armL.rotation.x, k.legR.rotation.x];
         if (nums.some((n) => !Number.isFinite(n))) this.debug.nan++;
         this.debug.minRootY = Math.min(this.debug.minRootY, k.root.position.y);
@@ -1554,6 +1620,7 @@ export class GkWarsMatch3D {
           this.debug.minJointWorldY = Math.min(this.debug.minJointWorldY, v.y);
         }
       }
+      if (divingCount > 1) this.debug.simultaneousTeamDives++;
     }
     if (![this.ball.position.x, this.ball.position.y, this.ball.position.z].every(Number.isFinite)) this.debug.nan++;
   }
@@ -1633,15 +1700,24 @@ export class GkWarsMatch3D {
     this.shotPlan = null;
 
     if (act.outcome === "SAVE") {
-      this.ballHolder = { side: defSide, idx: act.saverIdx, mode: "HANDS" };
+      const saveKind: DiveKind = this.currentSaveKind ?? "STRETCH_DIVE";
+      this.debug.saveKinds[saveKind]++;
       for (const k of this.list(defSide)) if (!k.outOfPlay) k.anim.react = null;
-      this.after(0.75, () => {
-        for (const k of this.list(defSide)) if (!k.outOfPlay && !k.anim.dive) k.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
-        if (!saver.anim.dive) saver.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
-      });
-      this.playByPlay = "SAVE! " + saverName + " dives and denies " + actorName + "!";
-      this.emitHud();
-      this.after(1.35, () => this.beginNextAction());
+
+      const reboundP = this.reboundChanceFor(saveKind);
+      if (Math.random() < reboundP) {
+        this.launchRebound(act, defSide, saverName, actorName, saveKind);
+      } else {
+        this.debug.rebounds.cleanCatches++;
+        this.ballHolder = { side: defSide, idx: act.saverIdx, mode: "HANDS" };
+        this.after(0.75, () => {
+          for (const k of this.list(defSide)) if (!k.outOfPlay && !k.anim.dive) k.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
+          if (!saver.anim.dive) saver.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
+        });
+        this.playByPlay = this.savePlayByPlay(saveKind, saverName, actorName, false);
+        this.emitHud();
+        this.after(1.35, () => this.beginNextAction());
+      }
     } else if (act.outcome === "MISS_CHASE") {
       const sev = act.missSeverity ?? 2;
       this.startChase(act.side, act.actorIdx, this.ball.position.clone(), sev, actorName);
@@ -1700,10 +1776,244 @@ export class GkWarsMatch3D {
     }
   }
 
+  private reboundChanceFor(kind: DiveKind): number {
+    switch (kind) {
+      case "KICK_SAVE":
+        return 0.92;
+      case "LEGS_OUT_LOW":
+        return 0.58;
+      case "STRETCH_DIVE":
+        return 0.55;
+      case "HIGH_CATCH":
+        return 0.28;
+      case "KNEE_DROP_SCOOP":
+        return 0.12;
+      case "BASKET_CATCH":
+        return 0.08;
+    }
+  }
+
+  private oobChanceFor(kind: DiveKind): number {
+    switch (kind) {
+      case "HIGH_CATCH":
+        return 0.52;
+      case "STRETCH_DIVE":
+        return 0.46;
+      case "KICK_SAVE":
+        return 0.4;
+      case "LEGS_OUT_LOW":
+        return 0.34;
+      case "KNEE_DROP_SCOOP":
+        return 0.25;
+      case "BASKET_CATCH":
+        return 0.25;
+    }
+  }
+
+  private savePlayByPlay(kind: DiveKind, saverName: string, actorName: string, isRebound: boolean): string {
+    if (isRebound) {
+      switch (kind) {
+        case "KICK_SAVE":
+          return "KICK SAVE! " + saverName + " sticks out a boot and deflects " + actorName + "'s drive away!";
+        case "LEGS_OUT_LOW":
+          return "PARRY! " + saverName + " kicks her legs out, snaps her hands down low and rebounds " + actorName + "'s shot!";
+        case "HIGH_CATCH":
+          return "TIP! " + saverName + " springs up and parries " + actorName + "'s high strike away!";
+        case "STRETCH_DIVE":
+          return "PARRY! " + saverName + " stretches out and palms " + actorName + "'s shot away!";
+        default:
+          return "REBOUND! " + saverName + " blocks " + actorName + "'s shot back out!";
+      }
+    }
+    switch (kind) {
+      case "KNEE_DROP_SCOOP":
+        return "SAVE! " + saverName + " shuffles across, drops a knee and scoops " + actorName + "'s shot cleanly!";
+      case "LEGS_OUT_LOW":
+        return "SAVE! " + saverName + " kicks her legs out and smothers " + actorName + "'s low drive!";
+      case "KICK_SAVE":
+        return "KICK SAVE! " + saverName + " blocks " + actorName + "'s low strike with her boot!";
+      case "BASKET_CATCH":
+        return "SAVE! " + saverName + " steps behind it and takes a clean basket catch against " + actorName + "!";
+      case "HIGH_CATCH":
+        return "SAVE! " + saverName + " hops up and plucks " + actorName + "'s high shot out of the air!";
+      case "STRETCH_DIVE":
+        return "SAVE! " + saverName + " flies across at full stretch to deny " + actorName + "!";
+    }
+  }
+
+  /** Deflect a parried/rebounded shot either into the defending box or out of bounds. */
+  private launchRebound(
+    act: RallyAction,
+    defSide: Side,
+    saverName: string,
+    actorName: string,
+    kind: DiveKind,
+  ): void {
+    const dir = this.dirOf(act.side); // shot direction; defending goal line is at dir * GOAL_LINE
+    const impact = this.ball.position.clone();
+    impact.y = Math.max(BALL_R, impact.y);
+    this.ballHolder = null;
+    const isOob = Math.random() < this.oobChanceFor(kind);
+    const sgn = Math.sign(impact.z) || (Math.random() < 0.5 ? -1 : 1);
+
+    if (isOob) {
+      this.debug.rebounds.outOfBounds++;
+      const pastEndline = kind === "HIGH_CATCH" || Math.random() < 0.62;
+      let bounceSpot: THREE.Vector3;
+      let restPos: THREE.Vector3;
+      let apex: number;
+      if (pastEndline) {
+        const past = M(1.4 + Math.random() * 2.4);
+        const wideZ = THREE.MathUtils.clamp(impact.z + sgn * M(1.3 + Math.random() * 2.4), -SIDE_Z + 0.5, SIDE_Z - 0.5);
+        bounceSpot = new THREE.Vector3(dir * (GOAL_LINE + past * 0.65), BALL_R, THREE.MathUtils.lerp(impact.z, wideZ, 0.7));
+        restPos = new THREE.Vector3(dir * (GOAL_LINE + past), BALL_R, wideZ);
+        apex = kind === "HIGH_CATCH" ? M(1.25) : kind === "STRETCH_DIVE" ? M(0.75) : M(0.42);
+      } else {
+        // Deflected wide past the touchline in the defending half
+        const outZ = sgn * (TOUCH_Z + M(1.0 + Math.random() * 1.5));
+        const backX = dir * (GOAL_LINE - M(1.4 + Math.random() * 3.8));
+        bounceSpot = new THREE.Vector3(THREE.MathUtils.lerp(impact.x, backX, 0.65), BALL_R, THREE.MathUtils.lerp(impact.z, outZ, 0.72));
+        restPos = new THREE.Vector3(backX, BALL_R, outZ);
+        apex = kind === "KICK_SAVE" ? M(0.55) : M(0.38);
+      }
+      this.phase = "FLIGHT";
+      this.playByPlay = this.savePlayByPlay(kind, saverName, actorName, true);
+      this.emitHud();
+      this.startFlight(impact, bounceSpot, apex, 0.42, undefined, () => {
+        if (this.finished) return;
+        this.startFlight(
+          bounceSpot,
+          restPos,
+          0,
+          0.34,
+          { dir: new THREE.Vector3(), dist: 0, bounce: M(0.24) },
+          () => this.onReboundOutOfBounds(act, defSide, act.saverIdx, saverName, restPos),
+        );
+      });
+    } else {
+      this.debug.rebounds.inBounds++;
+      // Deflected back out into the defending half (in bounds)
+      const backX = this.clampHalf(defSide, dir * (GOAL_LINE - M(2.4 + Math.random() * 4.0)));
+      const deflZ = THREE.MathUtils.clamp(impact.z + sgn * M(1.1 + Math.random() * 2.5), -6.2, 6.2);
+      const bounceSpot = new THREE.Vector3(THREE.MathUtils.lerp(impact.x, backX, 0.62), BALL_R, THREE.MathUtils.lerp(impact.z, deflZ, 0.68));
+      const restPos = new THREE.Vector3(backX, BALL_R, deflZ);
+      const apex = kind === "KICK_SAVE" ? M(0.62) : kind === "STRETCH_DIVE" ? M(0.55) : M(0.3);
+      this.looseBall = { x: restPos.x, z: restPos.z };
+      this.phase = "FLIGHT";
+      this.playByPlay = this.savePlayByPlay(kind, saverName, actorName, true);
+      this.emitHud();
+      this.startFlight(impact, bounceSpot, apex, 0.4, undefined, () => {
+        if (this.finished) return;
+        this.startFlight(
+          bounceSpot,
+          restPos,
+          0,
+          0.36,
+          { dir: new THREE.Vector3(), dist: 0, bounce: M(0.22) },
+          () => {
+            if (this.finished) return;
+            this.phase = "POST";
+            this.startReboundCollect(defSide, act.saverIdx, restPos);
+          },
+        );
+      });
+    }
+  }
+
+  /** Out-of-bounds rebound: deflecting keeper chases like a shank; attacking team gets a fresh ball ASAP. */
+  private onReboundOutOfBounds(
+    act: RallyAction,
+    defSide: Side,
+    saverIdx: 0 | 1 | 2,
+    saverName: string,
+    restPos: THREE.Vector3,
+  ): void {
+    if (this.finished) return;
+    this.debug.rebounds.oobChases++;
+    const saver = this.list(defSide)[saverIdx];
+    saver.anim.dive = null;
+    saver.anim.support = null;
+    saver.divePhase = 0;
+
+    const overDist = Math.max(Math.abs(restPos.x) - GOAL_LINE, Math.abs(restPos.z) - TOUCH_Z);
+    const sev: 1 | 2 | 3 = overDist > M(2.9) ? 3 : overDist > M(1.8) ? 2 : 1;
+    this.startChase(defSide, saverIdx, restPos.clone(), sev, saverName);
+
+    // Prepend an immediate attacking action for the team that forced the OOB rebound!
+    const atkSide = act.side;
+    const atkIdx = this.availableIdx(atkSide, (act.actorIdx + 1) % 3) as 0 | 1 | 2;
+    const defAvail = this.availableIdx(defSide, (saverIdx + 1) % 3) as 0 | 1 | 2;
+    const bonusOutcome: "SAVE" | "GOAL" = Math.random() < 0.34 ? "GOAL" : "SAVE";
+    const bonusKind: "HOLD_THROW" | "DRIBBLE_KICK" = Math.random() < 0.45 ? "HOLD_THROW" : "DRIBBLE_KICK";
+    this.rallyQueue.unshift({
+      kind: bonusKind,
+      side: atkSide,
+      actorIdx: atkIdx,
+      outcome: bonusOutcome,
+      saverIdx: defAvail,
+      targetY: M(0.35) + Math.random() * M(1.6),
+      targetZ: (Math.random() - 0.5) * 2 * (GOAL_HALF_W - M(0.35)),
+    });
+    this.debug.rebounds.oobImmediateRestarts++;
+
+    const atkTeamName = this.state(atkSide).team.name;
+    this.playByPlay =
+      "REBOUND OUT! " +
+      saverName +
+      " parries it out of bounds and must chase it (" +
+      sev +
+      (sev === 1 ? " opposing attack" : " opposing attacks") +
+      " out, 2v3) — " +
+      atkTeamName +
+      " grabs a fresh ball to attack again ASAP!";
+    this.emitHud();
+    this.phase = "PASS";
+    this.startFetch(atkSide, true);
+  }
+
+  private startReboundCollect(defSide: Side, saverIdx: 0 | 1 | 2, pos: THREE.Vector3): void {
+    const list = this.list(defSide);
+    let bestIdx = saverIdx;
+    let bestScore = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (list[i].outOfPlay) continue;
+      const d = Math.hypot(list[i].curX - pos.x, list[i].curZ - pos.z);
+      // Slight preference for an upright covering teammate over a recovering diver
+      const penalty = list[i].anim.dive ? 1.8 : 0;
+      if (d + penalty < bestScore) {
+        bestScore = d + penalty;
+        bestIdx = i as 0 | 1 | 2;
+      }
+    }
+    this.reboundCollect = { side: defSide, idx: bestIdx, x: pos.x, z: pos.z, t: 0 };
+  }
+
+  private updateReboundCollect(dt: number): void {
+    const rc = this.reboundCollect;
+    if (!rc) return;
+    const k = this.list(rc.side)[rc.idx];
+    if (k.outOfPlay) {
+      rc.idx = this.availableIdx(rc.side, rc.idx);
+      return;
+    }
+    if (k.anim.dive) return; // let the saver finish getting up before running to the loose ball
+    rc.t += dt;
+    const d = this.stepToward(k, rc.x, rc.z, 5.6, dt);
+    if (d < 0.22 || rc.t > 5) {
+      this.reboundCollect = null;
+      this.looseBall = null;
+      this.ballHolder = { side: rc.side, idx: rc.idx, mode: "FEET" };
+      this.after(0.25, () => this.beginNextAction());
+    }
+  }
+
   private startChase(side: Side, idx: number, ballPos: THREE.Vector3, sev: 1 | 2 | 3, name: string): void {
     const k = this.list(side)[idx];
     k.outOfPlay = true;
-    // Move the shanked ball to the retrieval mesh so the live ball can be replaced by the spare.
+    k.anim.dive = null;
+    k.anim.support = null;
+    k.divePhase = 0;
+    // Move the loose out-of-bounds ball to the retrieval mesh so the live ball can be replaced by a fresh one.
     this.chaseBall.visible = true;
     this.chaseBall.position.copy(ballPos);
     const lane = ballPos.z >= 0 ? 1 : -1;
@@ -1711,15 +2021,25 @@ export class GkWarsMatch3D {
     const ownGoalX = -this.dirOf(side) * (GOAL_LINE - 1.2);
     const pile = this.pileSpot(side);
     const pileSide = Math.sign(pile.z);
-    const path = [
-      { x: k.curX, z: sz }, // out to the sideline on own side
-      { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // along the outside past halfway to the ball's end
-      { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) }, // to the ball
-      { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // back out to the sideline
-      { x: ownGoalX, z: lane * SIDE_Z }, // back along the outside to own half
-      { x: pile.x - this.dirOf(side) * 0.0 + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z }, // round behind own goal line
-      { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 }, // to own ball pile beside the goal she defends
-    ];
+    const onOwnHalf = ballPos.x * -this.dirOf(side) > 0;
+    const path = onOwnHalf
+      ? [
+          { x: k.curX, z: sz }, // step outside touchline on own side
+          { x: ballPos.x, z: sz }, // along outside to the OOB rebound's x
+          { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) }, // to the ball (seg 3 -> pickedUp)
+          { x: ballPos.x, z: sz }, // back outside the line
+          { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z }, // round behind own goal
+          { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 }, // to own ball pile
+        ]
+      : [
+          { x: k.curX, z: sz }, // out to the sideline on own side
+          { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // along the outside past halfway to the ball's end
+          { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) }, // to the ball (seg 3 -> pickedUp)
+          { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // back out to the sideline
+          { x: ownGoalX, z: lane * SIDE_Z }, // back along the outside to own half
+          { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z }, // round behind own goal line
+          { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 }, // to own ball pile beside the goal she defends
+        ];
     this.chases.push({
       active: true,
       side,
@@ -1734,9 +2054,9 @@ export class GkWarsMatch3D {
       arrivedHome: false,
       name,
       deposited: false,
-      depositIdx: 7,
+      depositIdx: path.length,
     });
-    this.ballVisibleMain = false; // live ball is now the spare; shanked ball shown by chaseBall
+    this.ballVisibleMain = false; // live ball is now the fresh pile ball; loose OOB ball shown by chaseBall
     this.ballHolder = null;
     this.updateDeficitHud();
   }
@@ -1925,9 +2245,10 @@ export class GkWarsMatch3D {
   /** Keepers controlled by a scripted routine. */
   private isBusy(k: KeeperMesh): boolean {
     const a = k.anim;
-    if (a.dive) return true;
+    if (a.dive || a.support) return true;
     if (a.release || a.pickup) return true;
     if (this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k) return true;
+    if (this.reboundCollect && this.list(this.reboundCollect.side)[this.reboundCollect.idx] === k) return true;
     if (this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k) return true;
     if (this.dist && this.list(this.dist.side)[this.dist.idx] === k) return true;
     return false;
@@ -2150,8 +2471,10 @@ export class GkWarsMatch3D {
       d.t += dt;
       applyDive(k, d);
       // travel (a saver who has caught the ball stays where she landed: no-carry rule)
-      if (d.t >= 0.07 && this.handsHolderNow() !== k) {
-        const u = Math.min(1, (d.t - 0.07) / (d.flight - 0.07));
+      const moveStart = d.kind === "KNEE_DROP_SCOOP" ? 0 : 0.07;
+      if (d.t >= moveStart && this.handsHolderNow() !== k) {
+        const denom = Math.max(0.05, d.flight - moveStart);
+        const u = Math.min(1, (d.t - moveStart) / denom);
         const e = 1 - (1 - u) * (1 - u);
         k.curX = THREE.MathUtils.lerp(d.startX, d.endX, e);
         k.curZ = THREE.MathUtils.lerp(d.startZ, d.endZ, e);
@@ -2190,6 +2513,21 @@ export class GkWarsMatch3D {
         launch?.();
       }
       if (r.t >= r.dur) a.release = null;
+    } else if (a.support) {
+      const sp = a.support;
+      sp.t += dt;
+      applySupportReact(k, sp);
+      if (sp.t >= 0 && this.handsHolderNow() !== k) {
+        const u = Math.min(1, sp.t / Math.max(0.1, sp.dur * 0.72));
+        const e = 1 - (1 - u) * (1 - u);
+        k.curX = THREE.MathUtils.lerp(sp.startX, sp.endX, e);
+        k.curZ = THREE.MathUtils.lerp(sp.startZ, sp.endZ, e);
+      }
+      if (sp.t >= sp.dur) {
+        a.support = null;
+        a.prevX = k.curX;
+        a.prevZ = k.curZ;
+      }
     } else if (a.react) {
       a.react.t += dt;
       applyReact(k, a.react);
@@ -2225,6 +2563,7 @@ export class GkWarsMatch3D {
   private startRelease(k: KeeperMesh, style: ReleaseStyle, launch: () => void): void {
     const tm = RELEASE_TIMING[style];
     k.anim.release = { style, t: 0, contact: tm.contact, dur: tm.dur, released: false, launch, dropAt: tm.dropAt };
+    k.anim.support = null;
     k.anim.react = null;
   }
 
@@ -2329,7 +2668,7 @@ export class GkWarsMatch3D {
     k.root.rotation.y = yaw2(x - k.curX, z - k.curZ);
   }
 
-  // ---------------------------------------------------------------- dives
+  // ---------------------------------------------------------------- saves & off-ball support
   private startDive(
     k: KeeperMesh,
     kind: DiveKind,
@@ -2337,27 +2676,64 @@ export class GkWarsMatch3D {
     endX: number,
     endZ: number,
     saver: boolean,
+    targetY: number,
   ): void {
-    // Face along the pitch toward the opponent; lateral = world z.
-    const side = k.root.rotation.y; // unused
-    void side;
     const dz = endZ - k.curZ;
-    let lat = Math.sign(dz) || 1;
-    // root local +X maps to world (-sin(yaw+90deg))... compute from yaw:
-    const localXx = Math.cos(k.root.rotation.y);
+    const lat = Math.sign(dz) || (Math.random() < 0.5 ? 1 : -1);
     const localXz = -Math.sin(k.root.rotation.y);
-    const dot = localXz * lat; // world direction (0, lat) dot local +X
-    void localXx;
+    const dot = localXz * lat;
     const localSide = dot >= 0 ? 1 : -1;
     // positive body.rotation.z moves the head toward local -X
     const bodySide = -localSide;
-    const spec = {
-      LOW: { peak: M(0.42), ground: M(0.3), roll: 1.5 },
-      MID: { peak: M(1.0), ground: M(0.34), roll: 1.52 },
-      HIGH: { peak: M(1.5), ground: M(0.36), roll: 1.22 },
-      COLLAPSE: { peak: 0, ground: 0, roll: 0 },
-    }[kind];
-    const flight = 0.36;
+
+    let peak = 0;
+    let ground = 0;
+    let roll = 0;
+    let flight = 0.35;
+    let hold = 0.24;
+    let getup = 0.48;
+    let shuffleDur: number | undefined;
+    let reachVar: number | undefined;
+    let legSplit: number | undefined;
+    let pitchBias: number | undefined;
+
+    if (kind === "KNEE_DROP_SCOOP") {
+      shuffleDur = 0.18 + Math.random() * 0.07;
+      flight = shuffleDur + 0.22;
+      hold = 0.26;
+      getup = 0.4;
+    } else if (kind === "LEGS_OUT_LOW") {
+      flight = 0.3;
+      hold = 0.24;
+      getup = 0.5;
+    } else if (kind === "KICK_SAVE") {
+      flight = 0.28;
+      hold = 0.2;
+      getup = 0.36;
+    } else if (kind === "BASKET_CATCH") {
+      flight = 0.28;
+      hold = 0.22;
+      getup = 0.24;
+    } else if (kind === "HIGH_CATCH") {
+      peak = M(0.28 + Math.random() * 0.18);
+      flight = 0.34;
+      hold = 0.18;
+      getup = 0.3;
+    } else {
+      // STRETCH_DIVE: varied power dive scaled to shot height
+      const high = targetY > M(1.45);
+      const low = targetY < M(0.75);
+      peak = low ? M(0.36 + Math.random() * 0.14) : high ? M(1.15 + Math.random() * 0.32) : M(0.78 + Math.random() * 0.26);
+      ground = M(0.3 + Math.random() * 0.06);
+      roll = high ? 1.18 + Math.random() * 0.18 : 1.38 + Math.random() * 0.2;
+      flight = 0.34 + Math.random() * 0.06;
+      hold = 0.22 + Math.random() * 0.06;
+      getup = 0.48 + Math.random() * 0.08;
+      reachVar = 0.9 + Math.random() * 0.2;
+      legSplit = (Math.random() - 0.5) * 0.42;
+      pitchBias = high ? -0.22 + Math.random() * 0.08 : 0.04 + Math.random() * 0.12;
+    }
+
     k.anim.dive = {
       kind,
       delay,
@@ -2368,102 +2744,187 @@ export class GkWarsMatch3D {
       endX,
       endZ,
       saver,
-      peak: spec.peak,
-      ground: spec.ground,
-      roll: spec.roll,
+      peak,
+      ground,
+      roll,
       flight,
-      hold: kind === "COLLAPSE" ? 0.42 : 0.24,
-      getup: kind === "COLLAPSE" ? 0.7 : 0.5,
+      hold,
+      getup,
       launched: false,
       landed: false,
+      reachVar,
+      legSplit,
+      pitchBias,
+      shuffleDur,
     };
+    k.anim.support = null;
     k.anim.react = null;
     k.anim.release = null;
   }
 
-  private diveKindFor(targetY: number, lateral: number): DiveKind {
-    if (targetY < M(0.75) ) return lateral > 0.6 || Math.random() < 0.7 ? "LOW" : "MID";
-    if (targetY > M(1.6)) return "HIGH";
-    return Math.random() < 0.75 ? "MID" : "HIGH";
+  /**
+   * Context-aware save technique selection with anti-repeat memory so consecutive saves
+   * showcase realistic goalkeeper variety instead of repetitive identical dives.
+   */
+  private chooseSaveKind(
+    targetY: number,
+    lateral: number,
+    style: ReleaseStyle | undefined,
+    outcome: RallyAction["outcome"],
+  ): DiveKind {
+    if (outcome === "GOAL") {
+      if (targetY < M(0.75) && lateral < 1.5 && Math.random() < 0.35) return "KICK_SAVE";
+      if (targetY > M(1.65) && lateral < 1.4 && Math.random() < 0.3) return "HIGH_CATCH";
+      return "STRETCH_DIVE";
+    }
+
+    const fast = style === "SIDE_VOLLEY" || style === "LOW_VOLLEY" || style === "GROUND_KICK";
+    const candidates: { kind: DiveKind; weight: number }[] = [];
+
+    if (targetY < M(0.92)) {
+      if (lateral < 1.6) {
+        candidates.push({ kind: "KNEE_DROP_SCOOP", weight: fast ? 3.0 : 4.0 });
+        candidates.push({ kind: "LEGS_OUT_LOW", weight: fast ? 3.0 : 2.4 });
+        candidates.push({ kind: "KICK_SAVE", weight: fast ? 2.8 : 2.2 });
+      } else if (lateral < 2.5) {
+        candidates.push({ kind: "KNEE_DROP_SCOOP", weight: 2.8 });
+        candidates.push({ kind: "LEGS_OUT_LOW", weight: 2.6 });
+        candidates.push({ kind: "KICK_SAVE", weight: 2.4 });
+        candidates.push({ kind: "STRETCH_DIVE", weight: 1.8 });
+      } else {
+        candidates.push({ kind: "STRETCH_DIVE", weight: 3.0 });
+        candidates.push({ kind: "LEGS_OUT_LOW", weight: 1.4 });
+        candidates.push({ kind: "KICK_SAVE", weight: 1.2 });
+      }
+    } else if (targetY < M(1.52)) {
+      if (lateral < 1.85) {
+        candidates.push({ kind: "BASKET_CATCH", weight: 3.4 });
+        if (targetY < M(1.22)) candidates.push({ kind: "KNEE_DROP_SCOOP", weight: 1.8 });
+        if (targetY < M(1.12) && fast) candidates.push({ kind: "LEGS_OUT_LOW", weight: 1.4 });
+        if (targetY > M(1.32)) candidates.push({ kind: "HIGH_CATCH", weight: 1.5 });
+      } else {
+        candidates.push({ kind: "STRETCH_DIVE", weight: 2.8 });
+        candidates.push({ kind: "BASKET_CATCH", weight: 1.3 });
+        if (targetY > M(1.3)) candidates.push({ kind: "HIGH_CATCH", weight: 1.4 });
+      }
+    } else {
+      if (lateral < 2.15) {
+        candidates.push({ kind: "HIGH_CATCH", weight: 3.4 });
+        candidates.push({ kind: "STRETCH_DIVE", weight: 1.4 });
+      } else {
+        candidates.push({ kind: "STRETCH_DIVE", weight: 3.0 });
+        candidates.push({ kind: "HIGH_CATCH", weight: 1.5 });
+      }
+    }
+
+    const weighted = candidates.map((c) => {
+      let w = c.weight;
+      if (c.kind === this.lastSaveKind) w *= 0.12;
+      else if (this.recentSaveKinds.includes(c.kind)) w *= 0.55;
+      return { kind: c.kind, weight: w };
+    });
+    const total = weighted.reduce((s, c) => s + c.weight, 0);
+    let r = Math.random() * total;
+    for (const c of weighted) {
+      r -= c.weight;
+      if (r <= 0) return c.kind;
+    }
+    return weighted[0].kind;
   }
 
-  /** Plan multi-keeper dives for a shot on goal. */
+  /**
+   * Plan the primary shot-stopper's save technique AND distinct, staggered off-ball support
+   * reactions for non-saving defending teammates (zero synchronized or mirrored dives).
+   */
   private planDives(act: RallyAction, target: THREE.Vector3, arrive: number): void {
     const defSide = this.other(act.side);
     const dir = this.dirOf(act.side);
+    const own = -this.dirOf(defSide);
     const list = this.list(defSide);
     const avail = [0, 1, 2].filter((i) => !list[i].outOfPlay);
-    // saver: requested if available, otherwise nearest to the target line
     let saver = act.saverIdx as number;
     if (!avail.includes(saver)) {
       saver = avail.slice().sort((a, b) => Math.abs(list[a].curZ - target.z) - Math.abs(list[b].curZ - target.z))[0] ?? saver;
     }
     act.saverIdx = saver as 0 | 1 | 2;
-    let count = avail.length;
-    if (avail.length >= 3) count = Math.random() < 0.6 ? 3 : 2;
-    const others = avail.filter((i) => i !== saver).sort((a, b) => Math.abs(list[a].curZ - target.z) - Math.abs(list[b].curZ - target.z));
-    const divers = [saver, ...others].slice(0, Math.max(1, Math.min(count, avail.length)));
-    // Forward collapse: a low, central ball (or a low ball arriving straight at the saver) is
-    // smothered by collapsing forward onto it rather than diving sideways.
-    const sv0 = list[saver];
-    const saverLat = Math.abs(target.z - sv0.curZ);
-    const lowBall = target.y < M(0.95);
-    const central = saverLat < 1.0 || (Math.abs(target.z) < GOAL_HALF_W * 0.5 && saverLat < 1.6);
-    const collapse = act.outcome === "SAVE" && lowBall && central && Math.random() < 0.88;
-    const launchBase = Math.max(0.05, arrive - 0.36);
-    const kinds: string[] = [];
-    divers.forEach((idx, order) => {
+
+    const sv = list[saver];
+    sv.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const saverLat = Math.abs(target.z - sv.curZ);
+    const kind = this.chooseSaveKind(target.y, saverLat, act.style, act.outcome);
+    this.currentSaveKind = kind;
+    if (act.outcome === "SAVE") {
+      this.lastSaveKind = kind;
+      this.recentSaveKinds.push(kind);
+      if (this.recentSaveKinds.length > 2) this.recentSaveKinds.shift();
+    }
+
+    let endX: number;
+    let endZ: number;
+    if (act.outcome === "SAVE") {
+      endX = target.x - dir * M(0.15);
+      endZ = kind === "KICK_SAVE" ? THREE.MathUtils.lerp(sv.curZ, target.z, 0.72) : target.z;
+    } else {
+      endX = sv.curX + dir * (0.2 + Math.random() * 0.35);
+      endZ = THREE.MathUtils.lerp(sv.curZ, target.z, 0.65);
+    }
+
+    const estFlight =
+      kind === "KNEE_DROP_SCOOP" ? 0.44 : kind === "LEGS_OUT_LOW" ? 0.3 : kind === "KICK_SAVE" ? 0.28 : kind === "BASKET_CATCH" ? 0.28 : kind === "HIGH_CATCH" ? 0.34 : 0.36;
+    const delay = Math.max(0.02, arrive - estFlight);
+    this.startDive(sv, kind, delay, endX, endZ, true, target.y);
+    if (kind === "KNEE_DROP_SCOOP" || kind === "LEGS_OUT_LOW") {
+      this.debug.collapses.push({ t: this.simT, outcome: act.outcome, targetY: target.y, lateral: saverLat, saver: true });
+    }
+
+    const others = avail.filter((i) => i !== saver);
+    const pool: SupportReactKind[] = ["BACK_POST_COVER", "REBOUND_LANE_DROP", "TRACK_STANCE"];
+    const shift = Math.floor(Math.random() * pool.length);
+    others.forEach((idx, order) => {
       const k = list[idx];
-      // face across the pitch toward the shooter before diving
-      k.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-      const isSaver = idx === saver;
-      const lateral = Math.abs(target.z - k.curZ);
-      let kind = this.diveKindFor(target.y, lateral);
-      let endX: number;
-      let endZ: number;
-      if (isSaver && act.outcome === "SAVE") {
-        endX = target.x - dir * M(0.15);
-        endZ = target.z;
-        if (target.y < M(0.7)) kind = "LOW";
+      k.anim.dive = null;
+      k.anim.react = null;
+      const roleKind = pool[(shift + order) % pool.length];
+      this.debug.supportReacts[roleKind]++;
+      const reactDelay = 0.08 + order * 0.14 + Math.random() * 0.1;
+      const dur = 0.72 + Math.random() * 0.28;
+      let tx = k.curX;
+      let tz = k.curZ;
+      const oppPost = -(Math.sign(target.z) || (idx % 2 === 0 ? 1 : -1));
+      if (roleKind === "BACK_POST_COVER") {
+        tx = this.clampHalf(defSide, own * (GOAL_LINE - M(1.6 + Math.random() * 1.2)));
+        tz = THREE.MathUtils.clamp(oppPost * (GOAL_HALF_W * 0.55) + (Math.random() - 0.5) * 0.8, -5.8, 5.8);
+      } else if (roleKind === "REBOUND_LANE_DROP") {
+        tx = this.clampHalf(defSide, own * (GOAL_LINE - M(3.4 + Math.random() * 1.8)));
+        tz = THREE.MathUtils.clamp(target.z * 0.38 + (idx === 1 ? -0.9 : 0.9), -5.5, 5.5);
       } else {
-        // backup / beaten coverage: dive across the goalmouth toward the shot line
-        const sgn = Math.sign(target.z - k.curZ) || (idx % 2 === 0 ? 1 : -1);
-        const reach = isSaver ? Math.min(lateral, 2.6) : Math.min(Math.max(lateral * 0.8, 1.3), 2.8);
-        endZ = THREE.MathUtils.clamp(k.curZ + sgn * reach, -GOAL_HALF_W - 0.6, GOAL_HALF_W + 0.6);
-        endX = k.curX + dir * (0.25 + Math.random() * 0.45);
-        if (isSaver && act.outcome === "GOAL") {
-          // beaten: dive toward the ball but fall short
-          endZ = THREE.MathUtils.lerp(k.curZ, target.z, 0.7);
-        }
+        tx = this.clampHalf(defSide, k.curX + (Math.random() - 0.5) * 0.5);
+        tz = THREE.MathUtils.clamp(k.curZ + Math.sign(target.z - k.curZ || 1) * (0.35 + Math.random() * 0.35), -5.8, 5.8);
       }
-      const stagger = order === 0 ? 0 : 0.025 + Math.random() * 0.055 + (order - 1) * 0.02;
-      const delay = Math.max(0, launchBase + stagger - (isSaver ? 0 : 0));
-      // vary heights a little between teammates
-      if (!isSaver && kind === "MID" && Math.random() < 0.4) kind = target.y > M(1.2) ? "HIGH" : "LOW";
-      if (isSaver && collapse) {
-        // step forward into the shot line and collapse forward over the low ball
-        kind = "COLLAPSE";
-        endX = k.curX + dir * 0.55;
-        endZ = THREE.MathUtils.lerp(k.curZ, target.z, 0.85);
-        this.startDive(k, kind, Math.max(0, arrive - 0.46), endX, endZ, true);
-        k.anim.dive!.flight = 0.44;
-        this.debug.collapses.push({ t: this.simT, outcome: act.outcome, targetY: target.y, lateral: saverLat, saver: true });
-        kinds.push(kind);
-        return;
-      }
-      this.startDive(k, kind, delay, endX, endZ, isSaver);
-      // small variation of extension timing
-      k.anim.dive!.flight = 0.34 + Math.random() * 0.05;
-      kinds.push(kind);
+      k.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      k.anim.support = {
+        kind: roleKind,
+        delay: reactDelay,
+        t: -reactDelay,
+        dur,
+        leanSide: Math.sign(target.z - k.curZ) || (order === 0 ? 1 : -1),
+        startX: k.curX,
+        startZ: k.curZ,
+        endX: tx,
+        endZ: tz,
+        stepPhase: idx * 2.1 + Math.random() * 2.0,
+      };
     });
+
+    const divers = [saver];
     this.shotPlan = { act, defSide, arrive, clock: 0, divers, resolved: false };
-    this.pendingShotLog = { defenders: avail.length, divers: divers.length, kinds, saverDived: divers.includes(saver) };
+    this.pendingShotLog = { defenders: avail.length, divers: 1, kinds: [kind], saverDived: true };
   }
 
   private pendingShotLog: { defenders: number; divers: number; kinds: string[]; saverDived: boolean } | null = null;
 
   // ---------------------------------------------------------------- pile fetch after a shank
-  private startFetch(side: Side): void {
+  private startFetch(side: Side, fast = false): void {
     const list = this.list(side);
     const p = this.piles![side];
     let idx = -1;
@@ -2479,13 +2940,13 @@ export class GkWarsMatch3D {
     if (idx < 0) {
       // Nobody from this team is on the pitch right now: wait for a chaser to return.
       this.after(0.3, () => {
-        if (!this.fetch && this.phase === "PASS") this.startFetch(side);
+        if (!this.fetch && this.phase === "PASS") this.startFetch(side, fast);
       });
       return;
     }
     // stand just inside the pile
     const spot = { x: p.x - Math.sign(p.x) * 0.55, z: p.z - Math.sign(p.z) * 0.45 };
-    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null };
+    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null, fast };
     this.ballHolder = null;
   }
 
@@ -2508,13 +2969,13 @@ export class GkWarsMatch3D {
     const k = this.list(f.side)[f.idx];
     const p = this.piles[f.side];
     if (f.stage === "toPile") {
-      const d = this.stepToward(k, f.spot.x, f.spot.z, 6.0, dt);
+      const d = this.stepToward(k, f.spot.x, f.spot.z, f.fast ? 7.4 : 6.0, dt);
       if (d < 0.12) {
         f.stage = "pickup";
         this.faceToward(k, p.x, p.z);
         k.anim.pickup = {
           t: 0,
-          dur: 0.85,
+          dur: f.fast ? 0.55 : 0.85,
           grabbed: false,
           onGrab: () => {
             // take the top ball off the pile
@@ -2538,7 +2999,7 @@ export class GkWarsMatch3D {
     } else if (f.stage === "drop") {
       f.dropT += dt;
       if (f.ball) f.ball.position.lerp(this.feetPoint(f.side, f.idx, true), Math.min(1, dt * 8));
-      if (f.dropT >= 0.45) {
+      if (f.dropT >= (f.fast ? 0.28 : 0.45)) {
         f.stage = "back";
         this.debug.carries.drops++;
       }
@@ -2546,7 +3007,7 @@ export class GkWarsMatch3D {
       const dir = this.dirOf(f.side);
       const hx = -dir * 8.6;
       const hz = 0;
-      const d = this.stepToward(k, hx, hz, 4.2, dt);
+      const d = this.stepToward(k, hx, hz, f.fast ? 5.4 : 4.2, dt);
       if (d < 0.15) {
         // put the fresh ball into play
         if (f.ball) {
@@ -2556,8 +3017,9 @@ export class GkWarsMatch3D {
         this.ballVisibleMain = true;
         this.ballHolder = { side: f.side, idx: f.idx, mode: "FEET" };
         this.debug.carries.fetchDribbles++;
+        const fastRestart = !!f.fast;
         this.fetch = null;
-        this.after(0.2, () => this.beginNextAction());
+        this.after(fastRestart ? 0.08 : 0.2, () => this.beginNextAction());
       }
     }
   }
