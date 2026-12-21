@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MASCOT_PINS, mascotCardTexture, type MascotPin } from "./mascotPins";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -2479,7 +2480,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
   }
 
-  // ===== Entrance-end wall: framed limited-edition prints + enamel pin board =====
+  // ===== Entrance-end wall: retro 90s keeper jerseys + Women's World Cup mascot pin board =====
   {
     // Frame on the slanted end wall: position by distance u from the back wall, offset o into the room.
     const zA = 0;
@@ -2547,118 +2548,47 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     // Brass picture rail above the mounted jerseys.
     wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
-    // Enamel pin board below.
-    const bu0 = 0.5;
-    const bu1 = 2.75;
-    wallBox(C.walnut, bu1 - bu0, 0.74, 0.035, (bu0 + bu1) / 2, 0.9, 0.086);
-    wallBox(0xb08a62, bu1 - bu0 - 0.08, 0.66, 0.04, (bu0 + bu1) / 2, 0.9, 0.086);
-    const pinDefs: { title: string; draw: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void; bg: string }[] = [
-      {
-        title: "GOLDEN GLOVE",
-        bg: "#b8914a",
-        draw: (g, cx, cy, r) => {
-          g.fillStyle = "#f4e3b2";
-          g.beginPath();
-          g.roundRect(cx - r * 0.42, cy - r * 0.1, r * 0.84, r * 0.62, r * 0.16);
-          g.fill();
-          for (let i = 0; i < 4; i++) g.fillRect(cx - r * 0.4 + i * r * 0.21, cy - r * 0.55, r * 0.14, r * 0.5);
-          g.fillRect(cx + r * 0.36, cy - r * 0.02, r * 0.26, r * 0.16);
-        },
-      },
-      {
-        title: "GOAL FRAME",
-        bg: "#2f3e5c",
-        draw: (g, cx, cy, r) => {
-          g.strokeStyle = "#f4f1ea";
-          g.lineWidth = r * 0.14;
-          g.strokeRect(cx - r * 0.6, cy - r * 0.42, r * 1.2, r * 0.84);
-          g.lineWidth = r * 0.04;
-          for (let i = 1; i < 4; i++) {
-            g.beginPath();
-            g.moveTo(cx - r * 0.6 + i * r * 0.3, cy - r * 0.42);
-            g.lineTo(cx - r * 0.6 + i * r * 0.3, cy + r * 0.42);
-            g.stroke();
-          }
-        },
-      },
-      {
-        title: "'99 PENALTY SAVE",
-        bg: "#2a1e16",
-        draw: (g, cx, cy, r) => {
-          g.fillStyle = "#ead3a0";
-          g.font = "700 " + Math.round(r * 0.8) + "px " + SIGN_FONT;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText("'99", cx, cy + r * 0.04);
-        },
-      },
-      {
-        title: "EVERYBODY SOCCER",
-        bg: "#f6efe2",
-        draw: (g, cx, cy, r) => {
-          g.strokeStyle = "#d15b27";
-          g.lineWidth = r * 0.1;
-          g.beginPath();
-          g.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-          g.stroke();
-          g.fillStyle = "#d15b27";
-          g.font = "600 " + Math.round(r * 0.62) + "px " + SIGN_FONT;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText("GK", cx, cy + r * 0.04);
-        },
-      },
-      {
-        title: "GKHOF CREST",
-        bg: "#6e8575",
-        draw: (g, cx, cy, r) => {
-          g.fillStyle = "#ead3a0";
-          g.beginPath();
-          g.moveTo(cx, cy - r * 0.62);
-          g.lineTo(cx + r * 0.52, cy - r * 0.36);
-          g.lineTo(cx + r * 0.42, cy + r * 0.3);
-          g.lineTo(cx, cy + r * 0.64);
-          g.lineTo(cx - r * 0.42, cy + r * 0.3);
-          g.lineTo(cx - r * 0.52, cy - r * 0.36);
-          g.closePath();
-          g.fill();
-          g.fillStyle = "#2a1e16";
-          g.font = "700 " + Math.round(r * 0.34) + "px " + SIGN_FONT;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText("GKHOF", cx, cy);
-        },
-      },
+    // Women's World Cup mascot hard-enamel pin board below (replaces the old enamel pins).
+    // Wall-mounted walnut-framed board with deep burgundy velvet, on the slanted entrance-end wall.
+    const bu0 = 0.3;
+    const bu1 = 2.96;
+    const bTop = 1.5;
+    const bBot = 0.3;
+    const bMid = (bTop + bBot) / 2;
+    wallBox(C.walnut, bu1 - bu0, bTop - bBot, 0.035, (bu0 + bu1) / 2, bMid, 0.086);
+    wallBox(0x5a1f2b, bu1 - bu0 - 0.08, bTop - bBot - 0.08, 0.04, (bu0 + bu1) / 2, bMid, 0.086);
+    // Brass title plate along the top rail of the board.
+    const bh = track(textTexture(1024, 80, "#33231a", [{ text: "WOMEN'S WORLD CUP MASCOT PINS  \u00b7  1991 \u2013 2027", size: 48, color: "#ead3a0", spacing: 4 }], "#b8914a"));
+    wallBox(C.walnutDark, 1.5, 0.13, 0.02, (bu0 + bu1) / 2, bTop - 0.1, 0.1);
+    wallPanel(bh, 1.44, 0.112, (bu0 + bu1) / 2, bTop - 0.1, 0.1295);
+    const cardH = 0.455;
+    const cardW = cardH * (360 / 500);
+    const rows: { ids: MascotPin[]; y: number }[] = [
+      { ids: MASCOT_PINS.slice(0, 5), y: 1.085 },
+      { ids: MASCOT_PINS.slice(5), y: 0.585 },
     ];
-    pinDefs.forEach((pd, i) => {
-      const tex = track(
-        canvasTex(192, 192, (g) => {
-          g.fillStyle = "#c9a45a";
-          g.beginPath();
-          g.arc(96, 96, 92, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = pd.bg;
-          g.beginPath();
-          g.arc(96, 96, 80, 0, Math.PI * 2);
-          g.fill();
-          pd.draw(g, 96, 96, 80);
-        }),
-      );
-      const u = bu0 + 0.3 + i * ((bu1 - bu0 - 0.6) / 4);
-      const y = 1.0;
-      wallPanel(tex, 0.17, 0.17, u, y, 0.128);
-      const lab = track(textTexture(256, 56, "#f3ead8", [{ text: pd.title, size: 34, spacing: 1 }], "#b8914a"));
-      wallPanel(lab, 0.3, 0.066, u, 0.8, 0.128);
-    });
-    const bh = track(textTexture(512, 80, "#33231a", [{ text: "ENAMEL PINS", size: 50, color: "#ead3a0", spacing: 5 }], "#b8914a"));
-    wallPanel(bh, 0.7, 0.11, (bu0 + bu1) / 2, 1.36, 0.1);
-    wallBox(C.walnutDark, 0.74, 0.14, 0.02, (bu0 + bu1) / 2, 1.36, 0.078);
+    for (const row of rows) {
+      const n = row.ids.length;
+      const pitch = (bu1 - bu0 - 0.16) / 5;
+      row.ids.forEach((m, i) => {
+        const u = (bu0 + bu1) / 2 + (i - (n - 1) / 2) * pitch;
+        const tex = track(mascotCardTexture(m));
+        wallPanel(tex, cardW, cardH, u, row.y, 0.1295);
+        // Individual click target for this pin's detail modal.
+        const c0 = at(u - pitch / 2 + 0.004, 0.02);
+        const c1 = at(u + pitch / 2 - 0.004, 0.2);
+        itemHit(m.name + " \u00b7 " + m.year, "Women's World Cup mascot pin", Math.min(c0.x, c1.x), Math.max(c0.x, c1.x), row.y - cardH / 2 - 0.01, row.y + cardH / 2 + 0.01, Math.min(c0.z, c1.z), Math.max(c0.z, c1.z));
+        const hit = itemHits[itemHits.length - 1];
+        hit.userData.shopItem.action = "mascot";
+        hit.userData.shopItem.mascot = m.id;
+      });
+    }
     const e0 = at(0.3, 0);
     const e1 = at(3.0, 0.2);
     itemHit(
-      "Retro 90s Keeper Jerseys & Enamel Pins",
-      "Three realistic retro 90s long-sleeve throwback goalkeeper jerseys (early, mid and late 90s kits) pinned in walnut shadow boxes on linen, above enamel pins: Golden Glove, Goal Frame, '99 Penalty Save, Everybody Soccer and the GKHOF crest.",
-      Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 0.5, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
+      "Retro 90s Keeper Jerseys",
+      "Three realistic retro 90s long-sleeve throwback goalkeeper jerseys (early, mid and late 90s kits) pinned in walnut shadow boxes on linen, above the Women's World Cup mascot enamel pin board.",
+      Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 1.52, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
     );
   }
 

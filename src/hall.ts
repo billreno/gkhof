@@ -27,6 +27,7 @@ import { buildHost3D, type Host3D } from "./host3d";
 import { buildExteriorBurstBall } from "./burstBall";
 import { buildCollegeBookPedestal } from "./collegeBookPedestal";
 import { isCollegeBookOpen, openCollegeBook } from "./collegeBook";
+import { isMascotPinsOpen, mountMascotPins, openMascotPin } from "./mascotPins";
 import { buildGuestBookProp } from "./guestBookProp";
 import { isGuestBookOpen, openGuestBook } from "./guestBook";
 import { isIntlSoccerOpen, openIntlSoccer } from "./intlSoccer";
@@ -50,7 +51,7 @@ let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen();
 }
 
 const EYE = 1.62;
@@ -268,6 +269,7 @@ async function boot(
     applyWallPlaster,
   });
   mountChalkboardInspect(hall, library.chalkboardCanvases);
+  mountMascotPins(hall);
   mountPre1991Overlay(hall);
   const lectern = library.spots.shelves;
   // Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies" feature wall
@@ -419,12 +421,21 @@ async function boot(
   /** Nearest exhibit hit that is not hidden behind a solid wall. */
   const OCCLUSION_EPS = 0.04;
   /** Which shop book (if any) is under the centre of the view, within reach. */
-  const shopBookAction = (): "college" | "gkhof" | null => {
+  type ShopItemData = { title: string; text: string; action?: "college" | "gkhof" | "mascot"; mascot?: string };
+  const shopBookAction = (): "college" | "gkhof" | "mascot" | null => {
     shopBookRay.setFromCamera(shopBookCentre, camera);
     const hit = pickExhibit(shopBookRay);
-    const item = hit?.object.userData.shopItem as { action?: "college" | "gkhof" } | undefined;
+    const item = hit?.object.userData.shopItem as ShopItemData | undefined;
     if (!hit || !item?.action || hit.distance > 4.2) return null;
     return item.action;
+  };
+  /** Mascot pin under the centre of the view (for its prompt and Enter). */
+  const shopMascotId = (): string | null => {
+    shopBookRay.setFromCamera(shopBookCentre, camera);
+    const hit = pickExhibit(shopBookRay);
+    const item = hit?.object.userData.shopItem as ShopItemData | undefined;
+    if (!hit || item?.action !== "mascot" || hit.distance > 4.2) return null;
+    return item.mascot ?? null;
   };
   const shopBookRay = new THREE.Raycaster();
   const shopBookCentre = new THREE.Vector2(0, 0);
@@ -808,7 +819,11 @@ async function boot(
       return;
     }
     if (hit.object.userData.giftShop) {
-      const item = hit.object.userData.shopItem as { title: string; text: string; action?: "college" | "gkhof" } | undefined;
+      const item = hit.object.userData.shopItem as ShopItemData | undefined;
+      if (item?.action === "mascot" && item.mascot) {
+        openMascotPin(item.mascot);
+        return;
+      }
       // Shop books open what they represent: the College Yearbook opens the College Encyclopedia,
       // the Hall of Fame Inductee Bios book opens the flip-through GKHOF companion book.
       if (item?.action === "college") {
@@ -1142,7 +1157,9 @@ async function boot(
     else if (!blocked && shopBookSpots && shopWalkable(camera.position.x, camera.position.z) && shopBookAction()) {
       const act = shopBookAction();
       spec =
-        act === "gkhof"
+        act === "mascot"
+          ? { key: "shopMascotPin-" + (shopMascotId() ?? ""), text: "View Mascot Pin", run: () => { const id = shopMascotId(); if (id) openMascotPin(id); } }
+          : act === "gkhof"
           ? { key: "shopGkhofBook", text: "Open the GKHOF Book", run: () => openGkhofBook() }
           : { key: "shopCollegeBook", text: "Open College Encyclopedia", run: () => openCollegeBook() };
     }
