@@ -2969,12 +2969,9 @@ function placeMapExhibit(
   const mapW = framedW - 2 * MAT;
   const mapH = mapW * (520 / 960);
   const framedH = mapH + 2 * MAT;
-  // Centre vertically in the space above the plaque: top margin to the ceiling equals
-  // the gap under the plaque down to the floor.
-  const LABEL_H = 0.4;
-  const LABEL_GAP = 0.14;
-  const below = LABEL_GAP + LABEL_H; // plaque block under the frame
-  const cy = (CEILING + below) / 2;
+  // No plaque under the map: centre the framed map vertically on the wall face
+  // between the top of the baseboard (BASE) and the ceiling (CEILING).
+  const cy = (BASE + CEILING) / 2;
 
   const canvas = mapTextureCanvas();
   const tex = new THREE.CanvasTexture(canvas);
@@ -3003,35 +3000,6 @@ function placeMapExhibit(
   matBoard.position.set(end.x + nx * 0.038, cy, end.z + nz * 0.038);
   matBoard.rotation.y = yaw;
   scene.add(matBoard);
-
-  // Small museum wall label below the frame.
-  const labelTex = canvasTexture((g, w, h) => {
-    g.fillStyle = "#f7f1e6";
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#2a1e16";
-    g.lineWidth = 6;
-    g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = "#2a1e16";
-    g.textAlign = "left";
-    g.textBaseline = "middle";
-    g.font = "600 92px Teko, sans-serif";
-    g.fillText("MAP", 44, 92);
-    g.fillStyle = "#e07a28";
-    g.fillRect(44, 140, 70, 7);
-    g.fillStyle = "#2a1e16";
-    g.font = "500 34px Montserrat, sans-serif";
-    g.fillText("Where the inductees come from.", 44, 196);
-    g.fillText("Select the map to explore", 44, 244);
-    g.fillText("countries & continental champions.", 44, 288);
-  }, 640, 330);
-  garbage.maps.add(labelTex);
-  const label = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.78, 0.4)),
-    trackMat(new THREE.MeshBasicMaterial({ map: labelTex, side: THREE.DoubleSide })),
-  );
-  label.position.set(end.x + nx * 0.03, cy - framedH / 2 - LABEL_GAP - LABEL_H / 2, end.z + nz * 0.03);
-  label.rotation.y = yaw;
-  scene.add(label);
 
   return { x: panel.position.x, z: panel.position.z };
 }
