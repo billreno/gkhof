@@ -2943,13 +2943,97 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   shell.add(floor);
   // Plank seams on the interior floor.
   for (let i = 1; i < 14; i++) P.box(0x9c7348, 0.02, FLOOR_Y, (IN_D / 14) * i, L - 0.04, 0.002, 0.006);
-  // Warm light strips along the interior ceiling.
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff1d2 });
-  for (const lz of [0.35, IN_D / 2, IN_D - 0.3]) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.4, 0.05), lightMat);
-    strip.rotation.x = Math.PI / 2;
-    strip.position.set(L / 2, IN_H - 0.004, lz);
-    shell.add(strip);
+  // Museum Shop ceiling: the same quiet, contemporary museum ceiling as the main hall and Research
+  // Library (see hallCeiling.ts) instead of the three bare glowing light strips. Warm plaster plane
+  // (0xf6f1e7), a slim tone-on-tone plaster perimeter band with a soft reveal, three shallow recessed
+  // coffer panels in a row along the shop, and flush pinhole downlights (one centred in each coffer,
+  // plus one in each gap / end margin). Everything hangs within 14 mm of the 2.92 m ceiling plane,
+  // well above the pennant tops (2.895 m), and no two faces are coplanar.
+  ceil.material = new THREE.MeshBasicMaterial({ color: 0xf6f1e7, side: THREE.DoubleSide });
+  {
+    const ceilDetail = new THREE.Group();
+    ceilDetail.name = "gift-shop-ceiling";
+    const flatDown = (color: number) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    const panelMat = flatDown(0xfaf7f0); // recessed coffer face, a touch lighter
+    const bandMat = flatDown(0xf1ebdf); // shallow perimeter band / coffer surround
+    const shadowMat = flatDown(0xe3dac9); // soft shadow side of a reveal
+    const litMat = flatDown(0xf3eee3); // lit side of a reveal
+    const rimMat = flatDown(0xd9d0c0);
+    const coreMat = flatDown(0xfff3dc); // soft warm lens, reads against the coffer face
+    const x0 = meetsFront ? END_FACE_X + 0.001 : 0.005;
+    const x1 = L - 0.005;
+    const z0 = 0.005;
+    const z1 = IN_D - 0.014; // facade interior crown strip face (fz - 0.014)
+    const down = (m: THREE.Mesh, x: number, y: number, z: number) => {
+      m.rotation.x = Math.PI / 2;
+      m.position.set(x, y, z);
+      m.raycast = () => {};
+      ceilDetail.add(m);
+      return m;
+    };
+    const plate = (mat: THREE.Material, xa: number, xb: number, za: number, zb: number, y: number) =>
+      down(new THREE.Mesh(new THREE.PlaneGeometry(xb - xa, zb - za), mat), (xa + xb) / 2, y, (za + zb) / 2);
+    // Vertical reveal face along x (at fixed z) or along z (at fixed x).
+    const revealX = (mat: THREE.Material, xa: number, xb: number, z: number, yTop: number, yBot: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(xb - xa, yTop - yBot), mat);
+      m.position.set((xa + xb) / 2, (yTop + yBot) / 2, z);
+      m.raycast = () => {};
+      ceilDetail.add(m);
+    };
+    const revealZ = (mat: THREE.Material, za: number, zb: number, x: number, yTop: number, yBot: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(zb - za, yTop - yBot), mat);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(x, (yTop + yBot) / 2, (za + zb) / 2);
+      m.raycast = () => {};
+      ceilDetail.add(m);
+    };
+    // Perimeter band: 0.16 m wide, dropped 8 mm, with a 8 mm reveal on its inner edge.
+    const BW = 0.16;
+    const BAND_Y = IN_H - 0.008;
+    const bx0 = x0 + BW, bx1 = x1 - BW, bz0 = z0 + BW, bz1 = z1 - BW;
+    plate(bandMat, x0, x1, z0, bz0, BAND_Y);
+    plate(bandMat, x0, x1, bz1, z1, BAND_Y);
+    plate(bandMat, x0, bx0, bz0, bz1, BAND_Y);
+    plate(bandMat, bx1, x1, bz0, bz1, BAND_Y);
+    revealX(shadowMat, bx0, bx1, bz0, IN_H - 0.0005, BAND_Y);
+    revealX(litMat, bx0, bx1, bz1, IN_H - 0.0005, BAND_Y);
+    revealZ(litMat, bz0, bz1, bx0, IN_H - 0.0005, BAND_Y);
+    revealZ(shadowMat, bz0, bz1, bx1, IN_H - 0.0005, BAND_Y);
+    // Three shallow coffers in a row inside the band, each with a 0.07 m lighter surround
+    // dropped 4 mm below the ceiling (4 mm above the perimeter band, so edges read as steps).
+    const N = 3;
+    const GAP = 0.34;
+    const inset = 0.2;
+    const cx0 = bx0 + inset, cx1 = bx1 - inset;
+    const cz0 = bz0 + inset, cz1 = bz1 - inset;
+    const cw = (cx1 - cx0 - GAP * (N - 1)) / N;
+    const SUR_Y = IN_H - 0.004;
+    const PAN_Y = IN_H - 0.012;
+    const SW = 0.07;
+    const centres: [number, number][] = [];
+    for (let i = 0; i < N; i++) {
+      const xa = cx0 + i * (cw + GAP), xb = xa + cw;
+      plate(bandMat, xa, xb, cz0, cz1, SUR_Y);
+      plate(panelMat, xa + SW, xb - SW, cz0 + SW, cz1 - SW, PAN_Y);
+      // reveal between surround and recessed panel
+      revealX(shadowMat, xa + SW, xb - SW, cz0 + SW, SUR_Y, PAN_Y);
+      revealX(litMat, xa + SW, xb - SW, cz1 - SW, SUR_Y, PAN_Y);
+      revealZ(litMat, cz0 + SW, cz1 - SW, xa + SW, SUR_Y, PAN_Y);
+      revealZ(shadowMat, cz0 + SW, cz1 - SW, xb - SW, SUR_Y, PAN_Y);
+      centres.push([(xa + xb) / 2, (cz0 + cz1) / 2]);
+    }
+    // Flush pinhole downlights.
+    const pin = (x: number, z: number, faceY: number) => {
+      down(new THREE.Mesh(new THREE.CircleGeometry(0.052, 20), rimMat), x, faceY - 0.0025, z);
+      down(new THREE.Mesh(new THREE.CircleGeometry(0.036, 20), coreMat), x, faceY - 0.005, z);
+    };
+    for (const [x, z] of centres) pin(x, z, PAN_Y);
+    const midZ = (cz0 + cz1) / 2;
+    pin((cx0 + cw + GAP / 2), midZ, IN_H); // gap between coffers 1 and 2
+    pin(cx0 + 2 * cw + 1.5 * GAP, midZ, IN_H); // gap between coffers 2 and 3
+    pin((bx0 + cx0) / 2, midZ, IN_H); // end margin
+    pin((cx1 + bx1) / 2, midZ, IN_H);
+    shell.add(ceilDetail);
   }
   group.add(shell);
 
