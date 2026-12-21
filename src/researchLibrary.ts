@@ -1014,6 +1014,125 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
     }
 
+    // Left International quarter: regroup the international volumes so each league/tournament is one
+    // matching bound series. Reading order runs shelf by shelf from the top shelf down, left to right
+    // (around the full-height case post); series follow in museum order and, within a series, strictly
+    // oldest -> newest. Every volume of a series shares one binding colour, height, depth, thickness
+    // and spine banding, with a small breathing gap between different series.
+    const seriesKeyOf = (v: BookVolume): string => {
+      if (v.kind === "tournament") {
+        // The U.S. pro champions archive spans three distinct leagues; each league is its own series.
+        if (v.tournamentId === "uscl") {
+          const lg = /\b(WUSA|WPS|NWSL)\b/.exec(v.title);
+          return lg ? `uscl:${lg[1]}` : "uscl";
+        }
+        return `tourn:${v.tournamentId}`;
+      }
+      return v.id.split(":")[0];
+    };
+    // Warm, understated museum bindings: cloth colour index into bookPalette, height, depth.
+    const SERIES_STYLE: Record<string, { pal: number; h: number; d: number }> = {
+      "tourn:wwc": { pal: 0, h: 0.305, d: 0.27 }, // oxblood burgundy
+      "tourn:oly": { pal: 2, h: 0.29, d: 0.262 }, // archival navy
+      "tourn:euro": { pal: 1, h: 0.3, d: 0.268 }, // heritage forest
+      "tourn:uwcl": { pal: 6, h: 0.295, d: 0.265 }, // espresso cloth
+      "uscl:WUSA": { pal: 4, h: 0.285, d: 0.26 }, // chestnut leather
+      "uscl:WPS": { pal: 7, h: 0.285, d: 0.26 }, // mahogany
+      "uscl:NWSL": { pal: 5, h: 0.29, d: 0.262 }, // antique ochre
+      "tourn:concacaf": { pal: 8, h: 0.29, d: 0.262 }, // slate teal
+      "tourn:copa": { pal: 7, h: 0.29, d: 0.262 }, // mahogany
+      "tourn:afc": { pal: 1, h: 0.3, d: 0.268 }, // heritage forest
+      "tourn:caf": { pal: 2, h: 0.295, d: 0.265 }, // archival navy
+      "tourn:ofc": { pal: 5, h: 0.285, d: 0.26 }, // antique ochre
+      wsl: { pal: 0, h: 0.29, d: 0.262 }, // oxblood burgundy
+      fbl: { pal: 6, h: 0.3, d: 0.268 }, // espresso cloth
+      d1f: { pal: 2, h: 0.295, d: 0.265 }, // archival navy
+      dam: { pal: 1, h: 0.29, d: 0.262 }, // heritage forest
+      jpn: { pal: 4, h: 0.29, d: 0.262 }, // chestnut leather
+      alw: { pal: 8, h: 0.285, d: 0.26 }, // slate teal
+      ligaf: { pal: 7, h: 0.295, d: 0.265 }, // mahogany
+      seriea: { pal: 5, h: 0.3, d: 0.268 }, // antique ochre
+      algarve: { pal: 0, h: 0.285, d: 0.26 }, // oxblood burgundy
+      shebelieves: { pal: 2, h: 0.285, d: 0.26 }, // archival navy
+      fawc: { pal: 1, h: 0.3, d: 0.268 }, // heritage forest
+      dfbf: { pal: 6, h: 0.295, d: 0.265 }, // espresso cloth
+      cdlr: { pal: 7, h: 0.29, d: 0.262 }, // mahogany
+      cdff: { pal: 4, h: 0.285, d: 0.26 }, // chestnut leather
+    };
+    {
+      const leftIdx: number[] = [];
+      orderedSlots.forEach((s, i) => {
+        if (topicOf(catalog[i]) === 0) leftIdx.push(i);
+      });
+      if (leftIdx.length > 0) {
+        // Series order = order of first appearance (museum order); within a series, chronological.
+        const seriesRank = new Map<string, number>();
+        for (const i of leftIdx) {
+          const k = seriesKeyOf(catalog[i]);
+          if (!seriesRank.has(k)) seriesRank.set(k, seriesRank.size);
+        }
+        const leftVols = leftIdx
+          .map((i) => ({ v: catalog[i], i }))
+          .sort(
+            (a, b) =>
+              seriesRank.get(seriesKeyOf(a.v))! - seriesRank.get(seriesKeyOf(b.v))! ||
+              (a.v.seasonYear ?? 0) - (b.v.seasonYear ?? 0) ||
+              a.i - b.i,
+          )
+          .map((e) => e.v);
+
+        // Free shelf stretches of the International quarter (clear of end bookend, case post and
+        // the quarter divider), in reading order: top shelf first, left stretch then right stretch.
+        type Run = { row: number; x0: number; x1: number; shelfTop: number };
+        const runs: Run[] = [];
+        for (let row = shelfYs.length - 1; row >= 0; row--) {
+          for (const [x0, x1] of freeSegments(quarterEdge(0), quarterEdge(1), 0)) {
+            runs.push({ row, x0, x1, shelfTop: shelfYs[row] + 0.016 });
+          }
+        }
+
+        const BW = 0.0195; // uniform series thickness (slot width; mesh is 4 mm slimmer)
+        const GAP = 0.0015; // hairline gap between neighbouring volumes of one series
+        const SERIES_GAP = 0.01; // breathing gap between two different series on the same stretch
+        const placements: { run: Run; left: number }[] = [];
+        let vi = 0;
+        for (const run of runs) {
+          let cursor = run.x0;
+          let prevKey: string | null = null;
+          while (vi < leftVols.length) {
+            const key = seriesKeyOf(leftVols[vi]);
+            const lead = prevKey === null ? 0 : prevKey !== key ? SERIES_GAP : GAP;
+            if (cursor + lead + BW > run.x1 + 1e-9) break;
+            placements.push({ run, left: cursor + lead });
+            cursor += lead + BW;
+            prevKey = key;
+            vi++;
+          }
+        }
+        if (vi === leftVols.length && placements.length === leftIdx.length) {
+          const slots = leftIdx.map((i) => orderedSlots[i]);
+          placements.forEach((p, j) => {
+            const s = slots[j];
+            const v = leftVols[j];
+            const st = SERIES_STYLE[seriesKeyOf(v)] ?? { pal: 6, h: 0.29, d: 0.262 };
+            s.bw = BW;
+            s.bh = st.h;
+            s.bd = st.d;
+            s.x = p.left + BW / 2;
+            s.y = p.run.shelfTop + st.h / 2;
+            s.z = -shelfD / 2 + 0.04 + st.d / 2 + 0.05;
+            s.bay = Math.min(bays - 1, Math.max(0, Math.floor((s.x + totalW / 2) / bayW)));
+            s.row = p.run.row;
+            s.colorIdx = st.pal;
+            s.hasBand = true;
+            catalog[leftIdx[j]] = v;
+          });
+        } else {
+          console.warn("Research Library: international series regrouping skipped (does not fit)", vi, leftVols.length);
+        }
+      }
+    }
+
     // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
     // plus bookends at both ends of every shelf row.
     {
