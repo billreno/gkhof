@@ -1,4 +1,4 @@
-import { data, cardFile, findKeeper, flagImage, stat, type Inductee } from "./data";
+import { data, cardFile, findKeeper, flagImage, stat, websiteBioParagraphs, type Inductee } from "./data";
 
 let open = false;
 let showingBack = false;
@@ -201,7 +201,10 @@ function fromTransform(): string {
   return `translate(${sx}px, ${sy}px) scale(${scale})`;
 }
 
-export function openKeeper(year: number, source?: DOMRect | null): void {
+/** Where the keeper was opened from: the Cards view shows the card-back text; everywhere else (hall portraits, list, map, champions) shows the official website bio. */
+export type KeeperSource = "card" | "portrait";
+
+export function openKeeper(year: number, source?: DOMRect | null, from: KeeperSource = "portrait"): void {
   const keeper = findKeeper(year);
   if (!keeper || !root) return;
   if (open && !closing) return;
@@ -236,7 +239,17 @@ export function openKeeper(year: number, source?: DOMRect | null): void {
   q(".cb-caps").textContent = stat(keeper.caps, keeper.estimate);
   q(".cb-wct").textContent = stat(keeper.wct, keeper.estimate);
   q(".cb-acc").textContent = keeper.accomplishments;
-  q(".cb-bio").textContent = keeper.bio;
+  const bioEl = q<HTMLElement>(".cb-bio");
+  bioEl.textContent = "";
+  if (from === "card") {
+    bioEl.textContent = keeper.bio;
+  } else {
+    for (const para of websiteBioParagraphs(keeper)) {
+      const p = document.createElement("p");
+      p.textContent = para;
+      bioEl.append(p);
+    }
+  }
   q(".cb-scroll").scrollTop = 0;
 
   const flipper = q<HTMLElement>(".ov-flipper");

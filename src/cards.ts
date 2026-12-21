@@ -100,7 +100,7 @@ function card(keeper: Inductee): HTMLElement {
   inner.append(front);
   flip.append(inner);
   flip.addEventListener("click", () => {
-    openKeeper(keeper.year, flip.getBoundingClientRect());
+    openKeeper(keeper.year, flip.getBoundingClientRect(), "card");
   });
 
   const meta = document.createElement("div");
@@ -125,7 +125,7 @@ function card(keeper: Inductee): HTMLElement {
   open.type = "button";
   open.className = "text-btn";
   open.textContent = "Read bio";
-  open.addEventListener("click", () => openKeeper(keeper.year, flip.getBoundingClientRect()));
+  open.addEventListener("click", () => openKeeper(keeper.year, flip.getBoundingClientRect(), "card"));
   row.append(open);
   if (keeper.cardStatus === "placeholder") {
     const tag = document.createElement("p");

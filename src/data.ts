@@ -1,4 +1,5 @@
 import raw from "./data/inductees.json";
+import websiteBios from "./data/websiteBios.json";
 import eng from "flag-icons/flags/4x3/gb-eng.svg";
 import it from "flag-icons/flags/4x3/it.svg";
 import dk from "flag-icons/flags/4x3/dk.svg";
@@ -120,4 +121,16 @@ export function stat(n: number | null, estimate: boolean): string {
 export function countryNames(): string[] {
   const names = new Set(inductees.map((k) => k.country));
   return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Official website bios, paragraph by paragraph, copied verbatim from the four
+ * Everybody Soccer GKHOF bio pages (each inductee's bioUrl). The bio field in
+ * inductees.json is the printed card-back text, which is shorter and differs.
+ */
+const WEBSITE_BIOS = websiteBios as Record<string, string[]>;
+
+/** Website bio paragraphs for an induction year; falls back to the card bio only if missing. */
+export function websiteBioParagraphs(keeper: Inductee): string[] {
+  return WEBSITE_BIOS[String(keeper.year)] ?? [keeper.bio];
 }

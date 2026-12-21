@@ -843,6 +843,8 @@ select, .btn, .text-btn {
 .cb-stats dd { margin: 0; font-family: Teko, sans-serif; font-size: 32px; line-height: 1; }
 .cb-acc { margin: 0 0 10px; font-weight: 600; font-size: 14px; }
 .cb-bio { margin: 0; font-size: 14.5px; line-height: 1.62; }
+.cb-bio p { margin: 0 0 0.8em; }
+.cb-bio p:last-child { margin-bottom: 0; }
 .cb-link { margin: 14px 0 0; font-size: 13px; }
 .cb-link a { color: var(--deep); }
 
