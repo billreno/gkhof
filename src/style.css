@@ -1603,6 +1603,17 @@ html.is-fullscreen-game .keeper-list {
 .gkw-badge-top100 { background: #dcebd9; color: #1e4620; }
 .gkw-badge-enc { background: #e8dfed; color: #422552; }
 .gkw-badge-col { background: #ece5d8; color: #544736; }
+.gkw-badge-intl { background: #d6eceb; color: #12454a; }
+.gkw-pick-rating { margin-top: auto; padding-top: 4px; font-size: 11.5px; color: #1f3954; }
+.gkw-slot-rating { font-style: normal; font-size: 11px; color: #5f4b28; font-weight: 600; }
+.gkw-theme-pill { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; flex-shrink: 0; line-height: 1.35; vertical-align: middle; }
+.gkw-theme-nat { background: #dce8f8; color: #193c6d; }
+.gkw-theme-state { background: #dfeee0; color: #1f4f28; }
+.gkw-theme-school { background: #f3e4d2; color: #6e3d12; }
+.gkw-b-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gkw-b-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 6px; }
+.gkw-b-rating { font-size: 10px; font-weight: 700; color: #6b5836; background: rgba(181, 141, 70, 0.16); padding: 1px 5px; border-radius: 4px; }
+.gkw-hud-rating { margin-left: 4px; font-size: 10px; font-weight: 700; color: #f3d285; background: rgba(196, 156, 86, 0.22); padding: 1px 5px; border-radius: 4px; }
 .gkw-bracket-grid { display: grid; grid-template-columns: repeat(4, minmax(175px, 1fr)); gap: 12px; margin-bottom: 14px; overflow-x: auto; }
 .gkw-b-col-title { font-family: "Teko", sans-serif; font-size: 20px; letter-spacing: 0.04em; color: #7c5c23; text-transform: uppercase; margin-bottom: 8px; }
 .gkw-b-col-list { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; height: calc(100% - 28px); }

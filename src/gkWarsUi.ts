@@ -7,6 +7,7 @@ import {
   ROUND_NAMES,
   type GkPlayer,
   type GkTeam,
+  type GkTeamTheme,
   type TournamentState,
 } from "./gkWarsEngine";
 import type { MatchHudSnapshot } from "./gkWarsMatch3d";
@@ -24,6 +25,9 @@ export interface GkWarsControllerHooks {
 type ViewMode = "closed" | "intro" | "draft" | "bracket" | "live" | "reveal";
 
 let mode: ViewMode = "closed";
+/** Temporary preview toggle so Billy can inspect player & avg team ratings right now. */
+export const SHOW_GK_RATINGS_PREVIEW = true;
+
 let overlayEl: HTMLDivElement | null = null;
 let hudEl: HTMLDivElement | null = null;
 let hooksRef: GkWarsControllerHooks | null = null;
@@ -144,7 +148,14 @@ function badgeClass(badge: string): string {
   if (badge === "Today's Stars") return "gkw-badge-stars";
   if (badge === "Top 100") return "gkw-badge-top100";
   if (badge === "Encyclopedia") return "gkw-badge-enc";
+  if (badge === "International") return "gkw-badge-intl";
   return "gkw-badge-col";
+}
+
+function themeBadgeHtml(theme?: GkTeamTheme): string {
+  if (!theme) return "";
+  const cls = theme === "Nationality" ? "gkw-theme-nat" : theme === "State" ? "gkw-theme-state" : "gkw-theme-school";
+  return `<span class="gkw-theme-pill ${cls}">${theme}</span>`;
 }
 
 function render(): void {
@@ -180,7 +191,7 @@ function renderIntro(): void {
       <h2 class="gkw-title">Goalkeeper Wars</h2>
       <p class="gkw-lead">
         Step up to the clipboard and draft a 5-goalkeeper squad from <strong>${GK_POOL.length} real goalkeepers</strong>
-        spanning the Hall of Fame, Today's Stars, the U.S. Top 100 &amp; Encyclopedia, and the College Encyclopedia.
+        spanning the Hall of Fame, Today's Stars, the U.S. Top 100 &amp; Encyclopedia, College Yearbooks, and International Leagues.
       </p>
       <div class="gkw-rules-grid">
         <div class="gkw-rule">
@@ -188,8 +199,8 @@ function renderIntro(): void {
           <p>Choose 1 of 10 unique goalkeepers each round (no repeats). Every GK has a hidden permanent 0–100 rating revealed only after the tournament.</p>
         </div>
         <div class="gkw-rule">
-          <h3>16-Team Seeded Bracket</h3>
-          <p>Your 5-GK team enters a 16-team bracket seeded so the opposition grows tougher every round from the Round of 16 to the Final.</p>
+          <h3>16-Team Themed Bracket</h3>
+          <p>Face 15 themed squads drawn fresh each run from 60 Nationality, U.S. State, and School programs—climbing from ~50 in the Round of 16 to ~80 in the Final.</p>
         </div>
         <div class="gkw-rule">
           <h3>3v3 Live Spectator Play</h3>
@@ -216,7 +227,7 @@ function renderDraft(): void {
   const slotsHtml = Array.from({ length: 5 }, (_, i) => {
     const p = userPicks[i];
     if (p) {
-      return `<div class="gkw-slot is-filled"><span class="gkw-slot-num">${i + 1}</span><span class="gkw-slot-name">${esc(p.name)}</span></div>`;
+      return `<div class="gkw-slot is-filled"><span class="gkw-slot-num">${i + 1}</span><span class="gkw-slot-name">${esc(p.name)}${SHOW_GK_RATINGS_PREVIEW ? ` <em class="gkw-slot-rating">(${p.rating})</em>` : ""}</span></div>`;
     }
     return `<div class="gkw-slot ${i === draftStep ? "is-current" : ""}"><span class="gkw-slot-num">${i + 1}</span><span class="gkw-slot-name">${i === draftStep ? "Picking now..." : "Open slot"}</span></div>`;
   }).join("");
@@ -228,7 +239,7 @@ function renderDraft(): void {
         <span class="gkw-badge ${badgeClass(g.badge)}">${esc(g.badge)}</span>
         <span class="gkw-pick-name">${esc(g.name)}</span>
         <span class="gkw-pick-detail">${esc(g.detail)}</span>
-        <span class="gkw-pick-hidden">Rating hidden until finale</span>
+        ${SHOW_GK_RATINGS_PREVIEW ? `<span class="gkw-pick-rating">Rating: <strong>${g.rating}</strong></span>` : `<span class="gkw-pick-hidden">Rating hidden until finale</span>`}
       </button>
     `,
     )
@@ -242,7 +253,7 @@ function renderDraft(): void {
           <p class="gkw-eyebrow">BLIND DRAFT · ROUND ${draftStep + 1} OF 5</p>
           <h2 class="gkw-title">Select Goalkeeper #${draftStep + 1}</h2>
         </div>
-        <p class="gkw-draft-note">10 unique keepers · no repeats · ratings stay hidden until tournament end</p>
+        <p class="gkw-draft-note">10 unique keepers · no repeats · ${SHOW_GK_RATINGS_PREVIEW ? "ratings preview enabled" : "ratings stay hidden until tournament end"}</p>
       </div>
       <div class="gkw-slots">${slotsHtml}</div>
       <div class="gkw-pick-grid">${cardsHtml}</div>
@@ -276,8 +287,8 @@ function renderBracket(): void {
             const isWin = m.completed && m.winner?.id === t.id;
             return `
               <div class="gkw-b-row ${t.isUser ? "is-user" : ""} ${isWin ? "is-winner" : ""}">
-                <span class="gkw-b-name"><i class="gkw-dot" style="background:${t.cssColor}"></i>${esc(t.name)}</span>
-                <span class="gkw-b-score">${score !== null ? score : "–"}</span>
+                <span class="gkw-b-name"><i class="gkw-dot" style="background:${t.cssColor}"></i><span class="gkw-b-label">${esc(t.name)}</span>${themeBadgeHtml(t.theme)}</span>
+                <span class="gkw-b-right">${SHOW_GK_RATINGS_PREVIEW ? `<span class="gkw-b-rating">${t.overallRating.toFixed(1)}</span>` : ""}<span class="gkw-b-score">${score !== null ? score : "–"}</span></span>
               </div>
             `;
           };
@@ -301,8 +312,8 @@ function renderBracket(): void {
       <div class="gkw-bracket-head">
         <div>
           <p class="gkw-eyebrow">16-TEAM SEEDED BRACKET · ${roundName.toUpperCase()}</p>
-          <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"}</h2>
-          <p class="gkw-draft-note">All team &amp; player ratings remain hidden until the tournament concludes.</p>
+          <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"} ${opp ? themeBadgeHtml(opp.theme) : ""}</h2>
+          <p class="gkw-draft-note">${SHOW_GK_RATINGS_PREVIEW ? `Ratings Preview: Your Squad <strong>${tournament.userTeam.overallRating.toFixed(1)}</strong> vs ${opp ? `${esc(opp.name)} <strong>${opp.overallRating.toFixed(1)}</strong>` : "TBD"} · 60-team themed pool (R16 ~50 → QF ~60 → SF ~70 → Final ~80)` : "15 themed squads drawn from 60 Nationality, State &amp; School programs · ratings reveal at finale."}</p>
         </div>
         <div class="gkw-actions">
           <button type="button" class="gkw-btn gkw-btn-primary" data-watch-match>Watch ${roundName} Live (3v3)</button>
@@ -311,7 +322,7 @@ function renderBracket(): void {
       <div class="gkw-bracket-grid">${colsHtml}</div>
       <div class="gkw-roster-strip">
         <strong>Your 5-GK Squad:</strong>
-        ${tournament.userTeam.roster.map((g) => `<span>${esc(g.name)}</span>`).join("")}
+        ${tournament.userTeam.roster.map((g) => `<span>${esc(g.name)}${SHOW_GK_RATINGS_PREVIEW ? ` <b>(${g.rating})</b>` : ""}</span>`).join("")}
       </div>
     </div>
   `;
@@ -329,6 +340,8 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
       <div class="gkw-hud-team-head">
         <span class="gkw-dot" style="background:${st.team.cssColor}"></span>
         <strong>${esc(st.team.name)}</strong>
+        ${themeBadgeHtml(st.team.theme)}
+        ${SHOW_GK_RATINGS_PREVIEW ? `<span class="gkw-hud-rating">${st.team.overallRating.toFixed(1)}</span>` : ""}
         ${isDeficit ? '<span class="gkw-deficit-pill">2v3 DEFICIT</span>' : ""}
       </div>
       <div class="gkw-hud-lineup">
@@ -417,7 +430,7 @@ function renderReveal(): void {
       (t, i) => `
       <tr class="${t.isUser ? "is-user-row" : ""}">
         <td>#${i + 1}</td>
-        <td><i class="gkw-dot" style="background:${t.cssColor}"></i><strong>${esc(t.name)}</strong> ${tournament!.champion?.id === t.id ? "🏆" : ""}</td>
+        <td><i class="gkw-dot" style="background:${t.cssColor}"></i><strong>${esc(t.name)}</strong> ${themeBadgeHtml(t.theme)} ${tournament!.champion?.id === t.id ? "🏆" : ""}</td>
         <td class="gkw-roster-mini">${t.roster.map((g) => `${esc(g.name)} (${g.rating})`).join(", ")}</td>
         <td class="gkw-rating-cell">${t.overallRating.toFixed(1)}</td>
       </tr>

@@ -1,4 +1,7 @@
 import rawPool from "./data/gkWarsPool.json";
+import { THEMED_TEAM_CATALOG, type GkTeamTheme, type ThemedTeamDef } from "./gkWarsThemedCatalog";
+
+export type { GkTeamTheme };
 
 export interface GkPlayer {
   id: string;
@@ -6,25 +9,42 @@ export interface GkPlayer {
   detail: string;
   badge: string;
   rating: number;
+  country?: string;
+  schools?: string[];
+  states?: string[];
 }
 
-export const GK_POOL: readonly GkPlayer[] = (
-  rawPool as { id: string; n: string; d: string; b: string; r: number }[]
-).map((g) => ({
+interface RawPoolRow {
+  id: string;
+  n: string;
+  d: string;
+  b: string;
+  r: number;
+  c?: string;
+  s?: string[];
+  st?: string[];
+}
+
+export const GK_POOL: readonly GkPlayer[] = (rawPool as RawPoolRow[]).map((g) => ({
   id: g.id,
   name: g.n,
   detail: g.d,
   badge: g.b,
   rating: g.r,
+  country: g.c,
+  schools: g.s,
+  states: g.st,
 }));
 
 export interface GkTeam {
   id: string;
   name: string;
   isUser: boolean;
+  /** Theme category for opposing squads ("Nationality" | "State" | "School") */
+  theme?: GkTeamTheme;
   /** 5 drafted goalkeepers */
   roster: GkPlayer[];
-  /** Mean of the 5 GKs' ratings (hidden from user until tournament ends) */
+  /** Mean of the 5 GKs' ratings */
   overallRating: number;
   /** Primary kit hex */
   kitPrimary: number;
@@ -79,35 +99,6 @@ export interface TournamentState {
   finished: boolean;
 }
 
-const AI_CLUB_NAMES = [
-  "Preston Keepers",
-  "Goodison Five",
-  "Deepdale United",
-  "Highbury Gloves",
-  "Anfield Wall",
-  "Craven Union",
-  "Bramall Athletic",
-  "Villa Park XI",
-  "Molineux Rovers",
-  "Hillsborough FC",
-  "Meadow Lane",
-  "Elland Keepers",
-  "St. James Union",
-  "Roker Park Five",
-  "Maine Road XI",
-];
-
-const AI_KIT_PALETTE: { primary: number; secondary: number; css: string }[] = [
-  { primary: 0xb93838, secondary: 0x2a1c1c, css: "#b93838" },
-  { primary: 0x2d6a4f, secondary: 0x1b3329, css: "#2d6a4f" },
-  { primary: 0x3b5998, secondary: 0x1d2a44, css: "#3b5998" },
-  { primary: 0x7a3e8c, secondary: 0x2c1b33, css: "#7a3e8c" },
-  { primary: 0xc26a28, secondary: 0x332215, css: "#c26a28" },
-  { primary: 0x1f7a8c, secondary: 0x14333a, css: "#1f7a8c" },
-  { primary: 0x9c3d54, secondary: 0x30171f, css: "#9c3d54" },
-  { primary: 0x4b6e3c, secondary: 0x1f2d19, css: "#4b6e3c" },
-];
-
 export function shuffleCopy<T>(arr: readonly T[], rng: () => number = Math.random): T[] {
   const out = arr.slice();
   for (let i = out.length - 1; i > 0; i--) {
@@ -153,7 +144,6 @@ export function matchWinProbability(ratingA: number, ratingB: number): number {
 export function firstToFiveMatchProb(p: number): number {
   const q = 1 - p;
   const p5 = p * p * p * p * p;
-  // Binomial coefficients C(4+k, k) for k = 0..4 are: 1, 5, 15, 35, 70
   return p5 * (1 + 5 * q + 15 * q * q + 35 * q * q * q + 70 * q * q * q * q);
 }
 
@@ -180,7 +170,6 @@ export function pointWinProbabilityForRatings(ratingA: number, ratingB: number):
  */
 export function createTeamMatchState(team: GkTeam): TeamMatchState {
   const sorted = team.roster.slice().sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
-  // Indices: 0 = 1st best, 1 = 2nd best, 2 = 3rd best, 3 = 4th best, 4 = 5th best
   const onField: [ActiveKeeperSlot, ActiveKeeperSlot, ActiveKeeperSlot] = [
     { player: sorted[0], role: "GK", stintPoints: 0, totalPoints: 0 },
     { player: sorted[3], role: "SW", stintPoints: 0, totalPoints: 0 },
@@ -235,20 +224,133 @@ export function applyPostPointSubstitution(state: TeamMatchState): {
   return state.lastSub;
 }
 
+// ── Themed Team Eligibility & Target-Rating Roster Assembly ──────────────────
+
+function eligibleForTeam(def: ThemedTeamDef, usedIds: ReadonlySet<string>): GkPlayer[] {
+  const out: GkPlayer[] = [];
+  for (const g of GK_POOL) {
+    if (usedIds.has(g.id)) continue;
+    if (def.theme === "Nationality" && g.country === def.matchKey) {
+      out.push(g);
+    } else if (def.theme === "State" && g.states?.includes(def.matchKey)) {
+      out.push(g);
+    } else if (def.theme === "School" && g.schools?.includes(def.matchKey)) {
+      out.push(g);
+    }
+  }
+  return out;
+}
+
 /**
- * Build the 16-team tournament bracket (User + 15 AI teams from remaining pool).
- * AI teams are sorted weakest -> strongest and placed so the user faces progressively
- * tougher opposition each round (R16 -> QF -> SF -> Final) if higher-rated teams advance.
+ * Select 5 distinct GKs from `eligible` whose average rating is as close as possible
+ * to `targetAvg`, while preserving natural variety across runs via randomized seeding
+ * and 1-swap local search.
+ */
+function pickFiveForTarget(
+  eligible: readonly GkPlayer[],
+  targetAvg: number,
+  rng: () => number,
+): GkPlayer[] | null {
+  if (eligible.length < 5) return null;
+
+  const targetSum = targetAvg * 5;
+  const shuffled = shuffleCopy(eligible, rng);
+  // Start with the 5 GKs individually closest to targetAvg (with slight random tie-break from shuffle)
+  const sortedByProximity = shuffled
+    .slice()
+    .sort((a, b) => Math.abs(a.rating - targetAvg) - Math.abs(b.rating - targetAvg));
+
+  const picked = sortedByProximity.slice(0, 5);
+  const rest = sortedByProximity.slice(5);
+  let sum = picked.reduce((s, g) => s + g.rating, 0);
+
+  // Fast 1-swap hill climb to nail targetSum within <= 0.4 avg (<= 2 sum pts)
+  for (let pass = 0; pass < 16; pass++) {
+    const curErr = Math.abs(sum - targetSum);
+    if (curErr <= 1.5) break;
+
+    let bestI = -1;
+    let bestJ = -1;
+    let bestErr = curErr;
+
+    for (let i = 0; i < 5; i++) {
+      for (let j = 0; j < rest.length; j++) {
+        const nextSum = sum - picked[i].rating + rest[j].rating;
+        const err = Math.abs(nextSum - targetSum);
+        if (err < bestErr - 1e-6) {
+          bestErr = err;
+          bestI = i;
+          bestJ = j;
+        }
+      }
+    }
+
+    if (bestI < 0) break;
+    const tmp = picked[bestI];
+    picked[bestI] = rest[bestJ];
+    rest[bestJ] = tmp;
+    sum = picked.reduce((s, g) => s + g.rating, 0);
+  }
+
+  return picked;
+}
+
+interface BracketSlotSpec {
+  slotKey: string;
+  targetAvg: number;
+  maxTolerance: number;
+}
+
+/**
+ * 15 opposing bracket slots ordered from hardest-to-fill (~80 Final contenders)
+ * down to easiest (~50 Round of 16 opponent).
+ *
+ * Bracket mapping (user is r16-m0 teamA):
+ * - r16Opp          -> r16-m0 teamB (~50) -> User's Round of 16 opponent
+ * - qfA, qfB        -> r16-m1 (~60, ~60)  -> Winner faces User in Quarterfinals (~60)
+ * - sfA..sfD        -> r16-m2 & r16-m3 (~70 each) -> Quadrant winner faces User in Semifinals (~70)
+ * - fin1..fin4      -> r16-m4..m7 teamA (~80 each) -> Elite Final contenders on opposite half
+ * - opp1..opp4      -> r16-m4..m7 teamB (~74–76 each) -> Opposite-half challengers
+ */
+const SLOT_SPECS: readonly BracketSlotSpec[] = [
+  // Opposite half elite Final contenders (target ~80)
+  { slotKey: "fin1", targetAvg: 81.0, maxTolerance: 2.5 },
+  { slotKey: "fin2", targetAvg: 80.5, maxTolerance: 2.5 },
+  { slotKey: "fin3", targetAvg: 80.0, maxTolerance: 2.5 },
+  { slotKey: "fin4", targetAvg: 80.0, maxTolerance: 2.5 },
+  // Opposite half R16 challengers (target ~75 so an ~80 powerhouse emerges as Finalist)
+  { slotKey: "opp1", targetAvg: 75.0, maxTolerance: 3.0 },
+  { slotKey: "opp2", targetAvg: 74.5, maxTolerance: 3.0 },
+  { slotKey: "opp3", targetAvg: 74.5, maxTolerance: 3.0 },
+  { slotKey: "opp4", targetAvg: 74.0, maxTolerance: 3.0 },
+  // User's Semifinal quadrant (all 4 teams ~70 so Semifinal opponent is reliably ~70)
+  { slotKey: "sf1", targetAvg: 70.5, maxTolerance: 2.5 },
+  { slotKey: "sf2", targetAvg: 69.5, maxTolerance: 2.5 },
+  { slotKey: "sf3", targetAvg: 70.5, maxTolerance: 2.5 },
+  { slotKey: "sf4", targetAvg: 69.5, maxTolerance: 2.5 },
+  // User's Quarterfinal pod (both teams ~60 so Quarterfinal opponent is reliably ~60)
+  { slotKey: "qf1", targetAvg: 60.0, maxTolerance: 2.5 },
+  { slotKey: "qf2", targetAvg: 60.0, maxTolerance: 2.5 },
+  // User's Round of 16 opponent (~50)
+  { slotKey: "r16Opp", targetAvg: 50.0, maxTolerance: 2.5 },
+];
+
+/**
+ * Build the 16-team tournament bracket (User + 15 distinct themed AI teams drawn from
+ * the 60-team Nationality / State / School catalog, with zero duplicate GKs and exact
+ * ~50 / ~60 / ~70 / ~80 round-by-round opposing difficulty).
  */
 export function createTournament(
   userRoster: GkPlayer[],
   rng: () => number = Math.random,
 ): TournamentState {
   const usedIds = new Set(userRoster.map((g) => g.id));
-  const remaining = shuffleCopy(
-    GK_POOL.filter((g) => !usedIds.has(g.id)),
-    rng,
-  );
+  const usedTeamIds = new Set<string>();
+  const themeCounts: Record<GkTeamTheme, number> = {
+    Nationality: 0,
+    State: 0,
+    School: 0,
+  };
 
   const userTeam: GkTeam = {
     id: "user",
@@ -261,40 +363,76 @@ export function createTournament(
     cssColor: "#b8841f",
   };
 
-  const clubNames = shuffleCopy(AI_CLUB_NAMES, rng);
-  const aiTeams: GkTeam[] = [];
-  for (let i = 0; i < 15; i++) {
-    const roster = remaining.slice(i * 5, (i + 1) * 5);
-    const kit = AI_KIT_PALETTE[i % AI_KIT_PALETTE.length];
-    aiTeams.push({
-      id: `ai-${i + 1}`,
-      name: clubNames[i],
-      isUser: false,
-      roster,
-      overallRating: teamOverallRating(roster),
-      kitPrimary: kit.primary,
-      kitSecondary: kit.secondary,
-      cssColor: kit.css,
+  const assignedBySlot: Record<string, GkTeam> = {};
+
+  for (const spec of SLOT_SPECS) {
+    const candidates = shuffleCopy(
+      THEMED_TEAM_CATALOG.filter((def) => !usedTeamIds.has(def.id)),
+      rng,
+    );
+
+    // Evaluate all available themed teams that can assemble a valid 5-GK squad near spec.targetAvg
+    const feasible: { def: ThemedTeamDef; roster: GkPlayer[]; avg: number; err: number }[] = [];
+    for (const def of candidates) {
+      const elig = eligibleForTeam(def, usedIds);
+      if (elig.length < 5) continue;
+      const roster = pickFiveForTarget(elig, spec.targetAvg, rng);
+      if (!roster) continue;
+      const avg = teamOverallRating(roster);
+      const err = Math.abs(avg - spec.targetAvg);
+      feasible.push({ def, roster, avg, err });
+    }
+
+    // Prefer teams within tolerance; among those, favor under-represented themes for a rich mix
+    let poolChoices = feasible.filter((f) => f.err <= spec.maxTolerance);
+    if (!poolChoices.length) {
+      feasible.sort((a, b) => a.err - b.err);
+      poolChoices = feasible.slice(0, 3);
+    }
+
+    // Sort by theme balance (with randomness preserved among ties) so each bracket mixes Nationality, State & School
+    poolChoices.sort((a, b) => {
+      const diffTheme = themeCounts[a.def.theme] - themeCounts[b.def.theme];
+      if (diffTheme !== 0) return diffTheme;
+      return a.err - b.err;
     });
+
+    // Pick randomly among the top balanced choices so every tournament feels fresh
+    const minThemeCount = poolChoices.length ? themeCounts[poolChoices[0].def.theme] : 0;
+    const topBand = poolChoices.filter(
+      (c) => themeCounts[c.def.theme] <= minThemeCount + 1 && c.err <= spec.maxTolerance + 0.5,
+    );
+    const pickPool = topBand.length ? topBand : poolChoices;
+    const chosen = pickPool[Math.floor(rng() * Math.min(pickPool.length, 6))];
+
+    usedTeamIds.add(chosen.def.id);
+    themeCounts[chosen.def.theme] += 1;
+    for (const g of chosen.roster) usedIds.add(g.id);
+
+    assignedBySlot[spec.slotKey] = {
+      id: chosen.def.id,
+      name: chosen.def.name,
+      isUser: false,
+      theme: chosen.def.theme,
+      roster: chosen.roster,
+      overallRating: chosen.avg,
+      kitPrimary: chosen.def.kitPrimary,
+      kitSecondary: chosen.def.kitSecondary,
+      cssColor: chosen.def.cssColor,
+    };
   }
 
-  // Sort AI teams from weakest (0) to strongest (14)
-  aiTeams.sort((a, b) => a.overallRating - b.overallRating);
+  const aiTeams = Object.values(assignedBySlot);
 
-  // Seed 16-team bracket so user's expected opponent strength climbs each round:
-  // R16: User vs ai[0] (weakest)
-  // QF quarter: winner of ai[1] vs ai[3] (lower-mid)
-  // SF half: winner from {ai[2], ai[6], ai[4], ai[8]} (mid-upper)
-  // Final opposite half: winner from {ai[5], ai[11], ai[7], ai[13], ai[9], ai[12], ai[10], ai[14]} (strongest!)
   const r16Pairs: [GkTeam, GkTeam][] = [
-    [userTeam, aiTeams[0]],
-    [aiTeams[1], aiTeams[3]],
-    [aiTeams[2], aiTeams[6]],
-    [aiTeams[4], aiTeams[8]],
-    [aiTeams[5], aiTeams[11]],
-    [aiTeams[7], aiTeams[13]],
-    [aiTeams[9], aiTeams[12]],
-    [aiTeams[10], aiTeams[14]],
+    [userTeam, assignedBySlot.r16Opp],
+    [assignedBySlot.qf1, assignedBySlot.qf2],
+    [assignedBySlot.sf1, assignedBySlot.sf2],
+    [assignedBySlot.sf3, assignedBySlot.sf4],
+    [assignedBySlot.fin1, assignedBySlot.opp1],
+    [assignedBySlot.fin2, assignedBySlot.opp2],
+    [assignedBySlot.fin3, assignedBySlot.opp3],
+    [assignedBySlot.fin4, assignedBySlot.opp4],
   ];
 
   const makeEmpty = (round: 0 | 1 | 2 | 3, count: number): BracketMatch[] =>
@@ -408,7 +546,6 @@ export function completeCurrentRound(
   }
 
   if (t.userEliminated) {
-    // Finish simulating the rest of the bracket so the user sees the full tournament outcome & ratings reveal
     for (let rr = (r + 1) as 1 | 2 | 3; rr <= 3; rr = (rr + 1) as 1 | 2 | 3) {
       const ms = t.rounds[rr];
       for (const m of ms) {
