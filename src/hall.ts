@@ -24,6 +24,7 @@ import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
+import { lawnMaterial, lawnWorldUVs } from "./lawnTexture";
 import { gkWarsWoodMaterial, walnutMaterial } from "./woodFigure";
 import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
@@ -5674,7 +5675,9 @@ function placeGlassWall(
   skyCap.rotation.x = Math.PI / 2;
 
   // Ground: lawn, with a pale plaza around the fountain.
-  const ground = add(new THREE.CircleGeometry(150, 64), flat(0xa9c48a), 0, -0.02, 0);
+  // Lush sunlit museum-park lawn (procedural seamless texture, world-metre UVs).
+  const ground = add(lawnWorldUVs(new THREE.CircleGeometry(150, 64)), trackMat(lawnMaterial()), 0, -0.02, 0);
+  ground.name = "exterior-lawn";
   ground.rotation.x = -Math.PI / 2;
   const plaza = add(new THREE.CircleGeometry(6.2, 40), flat(0xe3d6bc), 1.5, -0.005, 12.5);
   plaza.rotation.x = -Math.PI / 2;

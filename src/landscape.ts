@@ -62,7 +62,7 @@ function defaultFrame(): { origin: { x: number; z: number }; yaw: number } {
 }
 
 // ---- Palette (warm, matte, mid-century illustrated). ----
-const LAWN = 0xa9c48a; // existing outdoor lawn colour, for seamless blending
+const LAWN = 0x77a450; // average colour of the lush outdoor lawn texture (lawnTexture.ts), for seamless blending
 const HILL_SUN = 0xbccb86;
 const HILL_MEADOW = 0xa6bf7c;
 const HILL_SAGE = 0x8fae7a;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildKeeperMesh } from "./gkWarsMatch3d";
 import { createSoccerBall } from "./soccerBall";
+import { lawnMaterial, lawnWorldUVs } from "./lawnTexture";
 
 /**
  * Second outdoor training field, to the LEFT of the existing training pitch as
@@ -119,7 +120,7 @@ export function buildSideVolleyField(): THREE.Group {
   };
 
   // ---- Field surface: slightly wider mown surround, then the pitch. ----
-  const surround = ground(new THREE.PlaneGeometry(FX1 - FX0 + 4, FZ1 - FZ0 + 4), flat(0x8fb877), FCX, -0.014, FCZ);
+  const surround = ground(lawnWorldUVs(new THREE.PlaneGeometry(FX1 - FX0 + 4, FZ1 - FZ0 + 4), FCX, FCZ), lawnMaterial(), FCX, -0.014, FCZ);
   void surround;
   ground(new THREE.PlaneGeometry(FX1 - FX0, FZ1 - FZ0), flat(TURF), FCX, -0.01, FCZ);
   const stripeM = flat(STRIPE);
