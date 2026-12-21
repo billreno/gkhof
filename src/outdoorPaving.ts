@@ -364,6 +364,8 @@ function addParkDetails(group: THREE.Group, loops: P2[][], doorLoc: P2) {
       if (pz < doorLoc.z + 2.6 && Math.abs(px - doorLoc.x) < 5) continue;
       if (pointInLoops(px, pz, loops)) continue;
       if (spots.some((s) => Math.hypot(s.x - px, s.z - pz) < 3.6)) continue;
+      // never plant a bollard inside the courtyard fountain basin (centre 1.5, 12.5; basin r 2.6)
+      if (Math.hypot(px - 1.5, pz - 12.5) < 2.75) continue;
       spots.push({ x: px, z: pz });
     }
   }

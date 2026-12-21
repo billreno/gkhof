@@ -45,7 +45,7 @@ import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
-import { addFountainWater } from "./fountainWater";
+import { buildGardenFountain } from "./gardenFountain";
 import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
 import { GkWarsMatch3D } from "./gkWarsMatch3d";
 import { createSoccerBall } from "./soccerBall";
@@ -5502,33 +5502,9 @@ function placeGlassWall(
   tree(-33, 30, 2.2, treeDark);
   tree(20, 36, 2.1, treeMid);
 
-  // Fountain: round stone basin, central column, two tiers.
-  const stone = flat(0xe8dfcc);
-  const stoneShade = flat(0xd3c6ad);
-  const water = flat(0x9cc6d3);
-  const fx = 1.5;
-  const fz = 12.5;
-  const basin = add(new THREE.CylinderGeometry(2.3, 2.45, 0.55, 32), stone, fx, 0.275, fz);
-  void basin;
-  const rim = add(new THREE.TorusGeometry(2.3, 0.12, 8, 32), stoneShade, fx, 0.55, fz);
-  rim.rotation.x = Math.PI / 2;
-  const pool = add(new THREE.CircleGeometry(2.2, 32), water, fx, 0.5, fz);
-  pool.rotation.x = -Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.28, 0.38, 1.3, 16), stone, fx, 1.1, fz);
-  add(new THREE.CylinderGeometry(1.05, 0.85, 0.18, 24), stone, fx, 1.78, fz);
-  const upper = add(new THREE.CircleGeometry(0.92, 24), water, fx, 1.88, fz);
-  upper.rotation.x = -Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.12, 0.16, 0.7, 12), stone, fx, 2.2, fz);
-  add(new THREE.SphereGeometry(0.2, 12, 8), stoneShade, fx, 2.6, fz);
-  // Water jets: thin translucent cones.
-  const jetMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xd9eef4, transparent: true, opacity: 0.7 }));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const jet = add(new THREE.CylinderGeometry(0.025, 0.04, 1.25, 6), jetMat, fx + Math.cos(a) * 0.55, 2.2, fz + Math.sin(a) * 0.55);
-    jet.rotation.z = Math.cos(a) * 0.35;
-    jet.rotation.x = -Math.sin(a) * 0.35;
-  }
-  const fountainWater = addFountainWater(out);
+  // Fountain: contemporary travertine / brushed-brass architectural fountain with
+  // animated water (src/gardenFountain.ts). Same footprint as the original basin.
+  const fountainWater = buildGardenFountain(out, trackGeo, trackMat);
 
   // Soccer field farther away, to the right of the fountain.
   const pitchX = -15;
