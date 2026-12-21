@@ -470,7 +470,7 @@ function treeCurb(batch: Batch, r: number, paved: boolean) {
 }
 
 // ---------------------------------------------------------------- border plantings
-type PlantKind = "grass" | "lavender" | "rosemary" | "boxwood" | "agave" | "bloom";
+type PlantKind = "grass" | "lavender" | "rosemary" | "boxwood" | "agave" | "bloom" | "shrub";
 
 function grassTuft(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
   const n = 9 + Math.floor(rnd() * 5);
@@ -607,14 +607,72 @@ function planter(batch: Batch, x: number, y: number, z: number, r: number, rnd: 
 const CURB_W = 0.16; // sandstone curb-frame width
 const CURB_H = 0.12; // curb top above the lawn
 const MULCH_TOP = 0.045; // mulch surface above the lawn
-const HEDGE_W = 0.46;
-const HEDGE_H = 0.46;
+const HEDGE_W = 0.46; // former clipped-hedge strip depth; the shrub row keeps this footprint
+const SHRUB_MAX_H = 0.6; // tallest shrub top above the mulch
+const SHRUB_TONES = [0x5d7a48, 0x68844f, 0x557142, 0x74875c, 0x4f6a42, 0x7f8f66, 0x637a52];
+
+/** Radius of the largest blob vertex relative to its unit scale (blob noise grows vertices slightly). */
+function blobExtent(g: THREE.BufferGeometry): number {
+  const p = g.getAttribute("position");
+  let m = 0;
+  for (let i = 0; i < p.count; i++) m = Math.max(m, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
+  return m;
+}
+
+/**
+ * Soft, irregular multi-lobe rounded shrub: a main dome with 3-4 overlapping
+ * smaller lobes of varied radius around it, each a noise-displaced icosahedron,
+ * in mixed sage / olive / deep-green tones. All lobes stay inside the given
+ * half-extents (half along the bed, half across it) and below maxH.
+ */
+function organicShrub(
+  batch: Batch,
+  rnd: () => number,
+  P: (lx: number, lz: number) => P2,
+  lx: number,
+  lz: number,
+  y: number,
+  halfL: number,
+  halfD: number,
+  maxH: number,
+) {
+  const blobs = [GEO.blobA, GEO.blobB, GEO.tuft];
+  const lobes = 4 + Math.floor(rnd() * 2);
+  const base = Math.min(halfL, halfD);
+  for (let i = 0; i < lobes; i++) {
+    const g = blobs[Math.floor(rnd() * blobs.length)];
+    const ext = blobExtent(g);
+    const main = i === 0;
+    const r = main ? base * (0.78 + rnd() * 0.08) : base * (0.42 + rnd() * 0.22);
+    const flat = main ? 0.78 + rnd() * 0.12 : 0.7 + rnd() * 0.2;
+    const a = rnd() * 6.28;
+    const tilt = main ? 0 : 0.2;
+    const hr = ext * r * (1 + 0.25 * tilt);
+    const sx = hr * (0.95 + rnd() * 0.1);
+    const sz = hr * (0.9 + rnd() * 0.15);
+    const roomL = Math.max(0, halfL - sx);
+    const roomD = Math.max(0, halfD - sz);
+    const ox = main ? 0 : Math.sin(a) * roomL * (0.7 + rnd() * 0.3);
+    const oz = main ? 0 : Math.cos(a) * roomD * (0.6 + rnd() * 0.4);
+    const hTop = main ? maxH * (0.86 + rnd() * 0.14) : maxH * (0.55 + rnd() * 0.3);
+    const sy = Math.min(r * flat, (hTop + 0.03) / (2 * ext));
+    const cy = y - 0.03 + sy * ext * 0.9;
+    const p = P(lx + ox, lz + oz);
+    batch.add(
+      "foliage",
+      g,
+      SHRUB_TONES[Math.floor(rnd() * SHRUB_TONES.length)],
+      trs(p.x, cy, p.z, (rnd() - 0.5) * tilt, rnd() * 6.28, (rnd() - 0.5) * tilt, r, sy, r * (0.92 + rnd() * 0.16)),
+      (_x, yy) => 0.86 + 0.2 * clamp01((yy - (y - 0.03)) / Math.max(0.1, hTop)),
+    );
+  }
+}
 
 /**
  * Crisp contemporary-museum planting bed: a continuous low sandstone curb frame,
- * a dark mulch bed, a low clipped boxwood hedge along the back edge and one
+ * a dark mulch bed, a soft row of rounded multi-lobe shrubs along the back edge and one
  * rhythmic drift of alternating fountain grass and lavender toward the front.
- * Local frame: +x along the bed length, +z toward the back (hedge) side.
+ * Local frame: +x along the bed length, +z toward the back (shrub) side.
  */
 function framedBed(
   batch: Batch,
@@ -643,12 +701,26 @@ function framedBed(
   put("soil", MULCH, 0, y0 + (MULCH_TOP - 0.03) / 2, 0, len - 2 * CURB_W, MULCH_TOP + 0.03, depth - 2 * CURB_W);
   const yM = y0 + MULCH_TOP;
 
-  // back: low clipped boxwood hedge, one continuous crisp block
+  // back: soft row of organic rounded shrubs filling the former clipped-hedge strip,
+  // varied in size and height, with the odd tuft of ornamental grass between them
   const hedgeLen = len - 2 * CURB_W - 0.2;
   const hedgeZ = hd - CURB_W - 0.08 - HEDGE_W / 2;
-  put("foliage", BOXWOOD[0], 0, yM + HEDGE_H / 2 - 0.02, hedgeZ, hedgeLen, HEDGE_H, HEDGE_W);
-  const hc = P(0, hedgeZ);
-  audit.plants.push({ x: hc.x, z: hc.z, kind: "boxwood", r: HEDGE_W / 2 });
+  const nS = Math.max(3, Math.round(hedgeLen / 0.56));
+  const step = hedgeLen / nS;
+  const halfD = HEDGE_W / 2 - 0.01;
+  for (let i = 0; i < nS; i++) {
+    const lx = -hedgeLen / 2 + step * (i + 0.5) + (rnd() - 0.5) * step * 0.12;
+    const lz = hedgeZ + (rnd() - 0.5) * 0.04;
+    const halfL = step * 0.5 * (1.08 + rnd() * 0.08); // neighbours overlap softly
+    const maxH = SHRUB_MAX_H * (0.78 + rnd() * 0.22);
+    organicShrub(batch, rnd, P, lx, lz, yM, Math.min(halfL, hedgeLen / 2 - Math.abs(lx) + 0.02), halfD, maxH);
+    const pc = P(lx, lz);
+    audit.plants.push({ x: pc.x, z: pc.z, kind: "shrub", r: halfD });
+    if (i < nS - 1 && rnd() < 0.45) {
+      const gp = P(lx + step * 0.5, hedgeZ - halfD + 0.1);
+      grassTuft(batch, rnd, gp.x, yM, gp.z, 0.42 + rnd() * 0.1);
+    }
+  }
 
   // front: rhythmic drift alternating fountain grass and lavender
   const driftLen = len - 2 * CURB_W - 0.7;
@@ -694,7 +766,7 @@ export type BedAudit = {
   anchor: "front-forecourt" | "courtyard-door" | "bench-pocket";
   x: number;
   z: number;
-  /** Unit vector along the bed length, and unit vector toward the bed's back (hedge) side. */
+  /** Unit vector along the bed length, and unit vector toward the bed's back (shrub) side. */
   lx: number;
   lz: number;
   bx: number;
@@ -954,7 +1026,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     };
     const along = Fdir(0, 1);
     for (const sd of [-1, 1]) {
-      // bed spans |u| 3.0..5.6, v 3.7..7.9; back (hedge) side faces away from the walkway
+      // bed spans |u| 3.0..5.6, v 3.7..7.9; back (shrub) side faces away from the walkway
       framedBed(batch, rnd, "front-forecourt", F(sd * 4.3, 5.8), along, Fdir(sd, 0), 4.2, 2.6, audit);
     }
   }
