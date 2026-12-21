@@ -196,21 +196,17 @@ export function buildSideVolleyField(): THREE.Group {
     ground(new THREE.PlaneGeometry(LW, 16.0), lineM, qx, -0.004, FCZ);
     ground(new THREE.CircleGeometry(0.14, 10), lineM, gx - s * 3.6, -0.003, FCZ);
   }
-  // Full-size goals on the goal lines: exactly the same size and styling as the
-  // goals on the main training pitch (twice regulation: 14.64 m wide x 4.88 m tall
-  // x 4.0 m deep, white posts, gridded soft net).
+  // Regulation goals on the goal lines: exactly the same size and styling as the
+  // goals on the main training pitch (regulation: 7.32 m wide x 2.44 m tall x 2.0 m
+  // deep, white posts, gridded soft net), in proportion to the life-size keepers.
   const postM = flat(0xfbfaf5);
-  // The main training pitch group is scaled 1.15 and its goal sizes are divided by
-  // 1.15 so they end up 14.64 x 4.88 x 4.0 m in world units, while its keepers
-  // (scale 2.3) are enlarged by the same 1.15. This field is unscaled and its
-  // keepers are 2.3, so to read in the same proportion to the keepers (and sit
-  // cleanly inside the 6-yard box) the goals here use the main pitch's local sizes.
-  const GS = 1 / 1.15;
-  const GW = 7.32 * 2 * GS;
-  const GH = 2.44 * 2 * GS;
-  const GD = 2.0 * 2 * GS;
-  const GTOP = 0.85 * 2 * GS;
-  const POST_R = 0.06 * 1.6 * GS;
+  // This field is unscaled, so the goals use the main pitch's world sizes directly
+  // (regulation 7.32 x 2.44 x 2.0 m, ~0.12 m post / crossbar diameter).
+  const GW = 7.32;
+  const GH = 2.44;
+  const GD = 2.0;
+  const GTOP = 0.85; // top bars run back level, then the back bar slopes to the ground
+  const POST_R = 0.06; // ~0.12 m post / crossbar diameter
   const netTex = (() => {
     const cv = document.createElement("canvas");
     cv.width = 64;
@@ -254,7 +250,7 @@ export function buildSideVolleyField(): THREE.Group {
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     parent.add(new THREE.Mesh(geo, netMat));
   };
-  const GOAL_INSET = 5.0; // goal line distance from the turf edge, leaving room for the 4 m deep goal behind
+  const GOAL_INSET = 5.0; // goal line distance from the turf edge, leaving room for the 2 m deep goal behind
   for (const s of [-1, 1] as const) {
     const gx = s < 0 ? FX0 + GOAL_INSET : FX1 - GOAL_INSET;
     const goal = new THREE.Group();
