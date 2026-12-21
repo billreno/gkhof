@@ -86,11 +86,14 @@ export interface SearchSignBuild {
 
 /**
  * Builds the sign in bookcase-local coordinates (x across the shelves, +z toward the room).
- * The open book sits in the centre bay on shelf row 2; the shelf above it is row 3.
+ * The open book sits on shelf row 3 (moved up one row, Billy t687u); the shelf above it is row 4.
  */
 export function buildLibrarySearchSign(d: SearchSignDims): SearchSignBuild {
   const { shelfYs, shelfThickness: T, brassMat, walnutMat, trackGeo, trackMat, garbage } = d;
-  const underside = shelfYs[3] - T / 2; // underside of the shelf directly above the open book
+  // Billy (t687u): the open book moved up one row to row 3, so the sign hangs from the shelf above it (row 4).
+  // That compartment is 4 cm shorter (0.42 m vs 0.46 m), so the rods are shortened from 0.048 m to 0.010 m to
+  // keep the sign's board and click hitbox clear above the open book's raised back edge.
+  const underside = shelfYs[4] - T / 2; // underside of the shelf directly above the open book
   const group = new THREE.Group();
   group.name = "library-search-sign";
 
@@ -99,7 +102,7 @@ export function buildLibrarySearchSign(d: SearchSignDims): SearchSignBuild {
   const BOARD_T = 0.012;
   const FRAME = 0.014; // walnut frame border around the parchment
   const Z = 0.1; // sign plane depth inside the niche, in front of the open book's raised back edge
-  const drop = 0.048; // rod length from shelf underside to the top of the sign frame
+  const drop = 0.010; // rod length from shelf underside to the top of the sign frame
   const frameTop = underside - drop;
   const frameH = SIGN_H + FRAME * 2;
   const frameW = SIGN_W + FRAME * 2;

@@ -1001,6 +1001,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       segs.sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
       return (segs[0][0] + segs[0][1]) / 2;
     })();
+    // Billy (t687u): "move the open yearbook up a row" -> shelf row 3 (was row 2), same bay.
+    const NICHE_ROW = 3;
     const NICHE_HALF = 0.4; // open book + cradle half-width plus breathing room, kept clear of books on its shelf
 
     // First pass: generate book slot geometry across all 29 bay-shelves (leaving center niche bay=2, row=2 for open showcase)
@@ -1025,7 +1027,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       for (let si = 0; si < shelfYs.length; si++) {
         const sy = shelfYs[si] + 0.016;
         const maxH = (si < shelfYs.length - 1 ? shelfYs[si + 1] - shelfYs[si] : totalH - shelfYs[si]) - 0.06;
-        if (b === centerBay && si === 2) {
+        if (b === centerBay && si === NICHE_ROW) {
           // Center showcase niche: angled walnut book cradle + open hardcover College Yearbook!
           const cradle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.04, 0.34)), walnutDarkMat);
           cradle.position.set(nicheX, sy + 0.08, 0.02);
@@ -1111,7 +1113,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             .sort((p, q) => (bySlotIndex.get(p)! - bySlotIndex.get(q)!) || p.x - q.x);
           if (!books.length) continue;
           let segs = freeSegments(quarterEdge(k), quarterEdge(k + 1), k);
-          if (k === 1 && si === 2) {
+          if (k === 1 && si === NICHE_ROW) {
             // Keep the open showcase clear on its shelf.
             const cut: [number, number][] = [];
             for (const [a, b] of segs) {
@@ -1413,7 +1415,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         const out: QSeg[] = [];
         for (let row = shelfYs.length - 1; row >= 0; row--) {
           let segs = freeSegments(quarterEdge(k), quarterEdge(k + 1), k);
-          if (k === 1 && row === 2) {
+          if (k === 1 && row === NICHE_ROW) {
             const cut: [number, number][] = [];
             for (const [a, b] of segs) {
               if (nicheX + NICHE_HALF <= a || nicheX - NICHE_HALF >= b) { cut.push([a, b]); continue; }
@@ -1568,7 +1570,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         }
         push(a, innerR - 0.012);
       }
-      const nicheOn = (c: Col, row: number) => row === 2 && !(nicheX + NICHE_HALF <= c.a || nicheX - NICHE_HALF >= c.b);
+      const nicheOn = (c: Col, row: number) => row === NICHE_ROW && !(nicheX + NICHE_HALF <= c.a || nicheX - NICHE_HALF >= c.b);
       const shelfTopOf = (row: number) => shelfYs[row] + 0.016;
       const meshW = (s: RawSlot) => s.bw - 0.004;
       const COL_GAP = 0.0025;
