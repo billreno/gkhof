@@ -8,8 +8,26 @@ import {
   type TeamMatchState,
 } from "./gkWarsEngine";
 import type { OutdoorFrame } from "./gkWarsOutdoor";
-import { walnutMaterial } from "./woodFigure";
+import { gkWarsWoodMaterial } from "./woodFigure";
 import { createSoccerBall } from "./soccerBall";
+import {
+  angleDamp,
+  applyDive,
+  applyIdle,
+  applyPickup,
+  applyReact,
+  applyRelease,
+  applySetPosition,
+  applyShuffle,
+  isThrowStyle,
+  neutralPose,
+  newAnim,
+  RELEASE_TIMING,
+  type Dive,
+  type DiveKind,
+  type KeeperAnim,
+  type ReleaseStyle,
+} from "./gkWarsActions";
 
 export interface MatchHudSnapshot {
   stateA: TeamMatchState;
@@ -45,6 +63,8 @@ const JOG_MPS = 3.2;
 
 type Chase = {
   active: boolean;
+  deposited: boolean;
+  depositIdx: number;
   side: Side;
   idx: number;
   path: { x: number; z: number }[];
@@ -83,6 +103,7 @@ type KeeperMesh = {
   gait: number; // stride phase (radians)
   runAmt: number; // 0..1 sprint blend
   jogAmt: number; // 0..1 jog blend
+  anim: KeeperAnim;
 };
 
 type RallyAction = {
@@ -97,6 +118,97 @@ type RallyAction = {
   missSeverity?: 1 | 2 | 3;
   landX?: number;
   landZ?: number;
+  style?: ReleaseStyle;
+  channel?: number;
+};
+
+type Duty = {
+  tx: number;
+  tz: number;
+  pace: number; // m/s cap
+  shuffle: boolean; // face the ball and side-shuffle
+  frozen: boolean;
+};
+
+type ShotPlan = {
+  act: RallyAction;
+  defSide: Side;
+  arrive: number;
+  clock: number;
+  divers: number[];
+  resolved: boolean;
+};
+
+type Pile = { side: Side; x: number; z: number; balls: THREE.Mesh[]; count: number; replenishT: number };
+type PileAnim = {
+  mesh: THREE.Mesh;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  dur: number;
+  hide: boolean;
+};
+
+type GoalDrop = {
+  t: number;
+  dir: number;
+  x: number;
+  z: number;
+  y0: number;
+  vy: number;
+  settled: boolean;
+  rollVz: number;
+  bounced: boolean;
+  settleT?: number;
+};
+
+type ShotLog = { t: number; outcome: string; defenders: number; divers: number; kinds: string[]; saverDived: boolean };
+type ReleaseLog = { t: number; style: ReleaseStyle; shot: boolean; gap: number; ballY: number };
+type GoalLog = { t: number; minYAfterNet: number; settledY: number; retrieverDist: number; pickedUp: boolean; maxBend: number; fell: boolean };
+
+
+const yaw2 = (dx: number, dz: number) => Math.atan2(dx, dz);
+const PILE_START = 6;
+/** Pile slots: 4 base balls, 3 above, 1 on top, then a second tier of extras (dx, y, dz). */
+const PILE_SLOTS: [number, number, number][] = (() => {
+  const R = BALL_R;
+  const d = R * 2.02;
+  const up = d * Math.sqrt(2 / 3);
+  const base = R * 0.97;
+  const out: [number, number, number][] = [];
+  const ring = (n: number, rad: number, y: number, off: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = off + (i * Math.PI * 2) / n;
+      out.push([Math.cos(a) * rad, y, Math.sin(a) * rad]);
+    }
+  };
+  ring(4, d * 0.71, base, 0.4);
+  ring(3, d * 0.58, base + up, 0.9);
+  out.push([0, base + 2 * up, 0]);
+  ring(3, d * 1.9, base, 0.2);
+  return out;
+})();
+
+type Fetch = {
+  side: Side;
+  idx: number;
+  stage: "toPile" | "pickup" | "back";
+  spot: { x: number; z: number };
+  ball: THREE.Mesh | null;
+};
+
+type Retrieve = {
+  side: Side;
+  idx: number;
+  stage: "wait" | "go" | "pickup" | "out";
+  log: GoalLog;
+};
+
+type Dist = {
+  side: Side;
+  idx: number;
+  style: ReleaseStyle;
+  launch: () => void;
 };
 
 type Flight = {
@@ -168,7 +280,7 @@ export function buildKeeperMesh(
   const root = new THREE.Group();
   root.scale.setScalar(KEEPER_SCALE);
 
-  const woodMat = walnutMaterial();
+  const woodMat = gkWarsWoodMaterial();
   const shirtMat = new THREE.MeshLambertMaterial({ color: kitPrimary });
   const shortsMat = new THREE.MeshLambertMaterial({ color: kitSecondary });
   const sockMat = new THREE.MeshLambertMaterial({ color: kitSecondary });
@@ -328,6 +440,7 @@ export function buildKeeperMesh(
     gait: 0,
     runAmt: 0,
     jogAmt: 0,
+    anim: newAnim(),
   };
 }
 
@@ -447,6 +560,28 @@ export class GkWarsMatch3D {
   private kickoffPending = false;
   private chases: Chase[] = [];
 
+  // GKH-144 action state
+  private simT = 0;
+  private seq = 0;
+  private lanes: Record<Side, number[]> = { A: [0, 1, 2], B: [0, 1, 2] };
+  private duties = new Map<KeeperMesh, Duty>();
+  private shotPlan: ShotPlan | null = null;
+  private piles: Record<Side, Pile> | null = null;
+  private pileAnims: PileAnim[] = [];
+  private goalDrop: GoalDrop | null = null;
+  private looseBall: { x: number; z: number } | null = null;
+  private ballAnchor: THREE.Vector3 | null = null;
+  readonly debug = {
+    shots: [] as ShotLog[],
+    releases: [] as ReleaseLog[],
+    piles: [] as { t: number; side: Side; count: number; why: string }[],
+    goals: [] as GoalLog[],
+    frames: 0,
+    nan: 0,
+    minRootY: Infinity,
+    minJointWorldY: Infinity,
+  };
+
   constructor(outFrame: OutdoorFrame) {
     this.outFrame = outFrame;
     this.group = new THREE.Group();
@@ -485,10 +620,10 @@ export class GkWarsMatch3D {
     this.pitchGroup.add(hemi, sun, fill);
   }
 
-  /** Sideline substitution zone for a team: just outside the FAR touchline (across the pitch from the seated spectator), in that team's half. */
+  /** Substitutes wait behind their own goal, either side of the net. */
   private benchSpot(side: Side, slot: 0 | 1): { x: number; z: number } {
-    const base = side === "A" ? -6.6 : 6.6;
-    return { x: base + (slot === 0 ? -0.75 : 0.75) * (side === "A" ? 1 : -1), z: TOUCH_Z + 1.7 };
+    const x = side === "A" ? -15.0 : 15.0;
+    return { x, z: slot === 0 ? -1.35 : 1.35 };
   }
 
   private buildBench(teamA: GkTeam, teamB: GkTeam): void {
@@ -500,8 +635,8 @@ export class GkWarsMatch3D {
         k.homeX = k.curX = sp.x;
         k.homeZ = k.curZ = sp.z;
         k.root.position.set(sp.x, 0, sp.z);
-        // Face in toward the pitch (-Z is into the field from the far sideline).
-        k.root.rotation.y = Math.PI;
+        // Face in toward the pitch from behind the goal.
+        k.root.rotation.y = side === "A" ? Math.PI / 2 : -Math.PI / 2;
         // Relaxed ready stance: elbows slightly bent, gloves in front of the hips.
         k.armL.rotation.x = -0.25;
         k.armR.rotation.x = -0.25;
@@ -557,7 +692,14 @@ export class GkWarsMatch3D {
       const dx = ballX - b.baseX;
       const dz = ballZ - b.baseZ;
       const want = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.7, 0.7);
-      k.root.rotation.y = damp(k.root.rotation.y, want, 2.5, dt);
+      const base = b.side === "A" ? Math.PI / 2 : -Math.PI / 2;
+      k.root.rotation.y = angleDamp(k.root.rotation.y, base + want * 0.6, 2.5, dt);
+      // Occasional stretch: arms overhead.
+      const stretch = Math.max(0, Math.sin(t * 0.45 + b.slot * 2.2 + (b.side === "B" ? 2.0 : 0)) - 0.85) / 0.15;
+      if (stretch > 0) {
+        k.armL.rotation.x = THREE.MathUtils.lerp(k.armL.rotation.x, -2.9, stretch);
+        k.armR.rotation.x = THREE.MathUtils.lerp(k.armR.rotation.x, -2.9, stretch);
+      }
       // Substitution swap: a quick hop and spin-settle so the change reads cleanly.
       if (b.swapT > 0) {
         b.swapT = Math.max(0, b.swapT - dt * 1.6);
@@ -637,6 +779,8 @@ export class GkWarsMatch3D {
       this.keepersB.push(kb);
     }
     this.buildBench(teamA, teamB);
+    this.clearPiles();
+    this.buildPiles();
 
     this.refreshKeeperLabels();
     this.playByPlay = "Kickoff! " + teamA.name + " vs " + teamB.name + " — First to 5 points (1-1-1 Goalkeeper Wars).";
@@ -726,6 +870,7 @@ export class GkWarsMatch3D {
     this.benchFigs = [];
     this.keepersA = [];
     this.keepersB = [];
+    this.clearPiles();
     this.chaseBall.visible = false;
     this.spareBall.visible = false;
   }
@@ -860,16 +1005,26 @@ export class GkWarsMatch3D {
     next.saverIdx = this.availableIdx(this.other(next.side), next.saverIdx) as 0 | 1 | 2;
 
     const actor = this.list(next.side)[next.actorIdx];
+    this.seq++;
+    // Rotate lanes organically between sequences.
+    for (const sd of ["A", "B"] as const) {
+      const l = this.lanes[sd];
+      if (Math.random() < 0.7) this.lanes[sd] = Math.random() < 0.5 ? [l[1], l[2], l[0]] : [l[2], l[0], l[1]];
+    }
+    next.style = this.pickStyle(next.kind);
+    next.kind = isThrowStyle(next.style) ? "HOLD_THROW" : "DRIBBLE_KICK";
+    next.channel = [-3.6, 0, 3.6][Math.floor(Math.random() * 3)];
+    this.shotReleased = false;
     const startPrep = () => {
-      this.ballHolder = { side: next.side, idx: next.actorIdx, mode: next.kind === "HOLD_THROW" ? "HANDS" : "FEET" };
+      this.ballHolder = { side: next.side, idx: next.actorIdx, mode: "HANDS" };
       this.prepT = 0;
       this.phase = "PREP";
       const st = this.state(next.side);
       const actorName = st.onField[next.actorIdx].player.name;
       this.playByPlay =
         next.kind === "HOLD_THROW"
-          ? actorName + " holds the ball planted — winds up to throw!"
-          : actorName + " drops the ball to her feet and dribbles into space...";
+          ? actorName + " charges forward with the ball — winds up to throw!"
+          : actorName + " charges forward with the ball and sets up her kick...";
       this.emitHud();
     };
 
@@ -883,15 +1038,56 @@ export class GkWarsMatch3D {
       this.startFlight(this.ball.position.clone(), to, M(0.0), 0.9, undefined, startPrep, true);
     } else if (h && h.side === next.side && h.idx === next.actorIdx) {
       startPrep();
-    } else if (h) {
-      // Pass / roll from the current holder (teammate, or the opposing keeper after a save/goal) to the actor.
+    } else if (h && this.list(h.side)[h.idx].outOfPlay) {
+      // The holder has gone off to retrieve a shanked ball: an on-pitch teammate takes the ball
+      // (rolled over, no teleport) and distributes it.
       this.phase = "PASS";
       const from = this.ball.position.clone();
+      const repIdx = this.availableIdx(h.side, (h.idx + 1) % 3);
+      const teamSide = h.side;
       this.ballHolder = null;
-      const mode = next.kind === "HOLD_THROW" ? "HANDS" : "FEET";
-      const to = this.holdPoint(next.side, next.actorIdx, mode);
-      const ground = mode === "FEET";
-      this.startFlight(from, to, ground ? 0 : M(0.9), 0.85, ground ? { dir: new THREE.Vector3(), dist: 0, bounce: 0 } : undefined, startPrep, ground);
+      if (this.list(teamSide)[repIdx].outOfPlay) {
+        // nobody on the pitch: roll it to the next actor directly
+        const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
+        this.startFlight(from, to, M(0.6), 0.9, undefined, startPrep);
+      } else {
+        const to = this.heldPoint(teamSide, repIdx);
+        this.startFlight(from, to, 0, 0.7, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
+          this.ballHolder = { side: teamSide, idx: repIdx, mode: "HANDS" };
+          // continue delivering the SAME action (do not consume the next one)
+          if (this.currentAction) this.rallyQueue.unshift(this.currentAction);
+          this.beginNextAction();
+        }, true);
+      }
+    } else if (h) {
+      // Distribution from the current holder (teammate, or the opposing keeper after a save/goal):
+      // a clearly animated kick or throw, released exactly at the contact frame.
+      this.phase = "PASS";
+      const passer = this.list(h.side)[h.idx];
+      const style: ReleaseStyle =
+        h.side === next.side
+          ? this.pickStyle(Math.random() < 0.5 ? "HOLD_THROW" : "DRIBBLE_KICK")
+          : Math.random() < 0.6
+            ? this.pickStyle("HOLD_THROW")
+            : "LOW_VOLLEY";
+      const side = h.side;
+      const idx = h.idx;
+      this.ballHolder = { side, idx, mode: "HANDS" };
+      this.dist = { side, idx, style, launch: () => {} };
+      const begin = () => {
+        this.faceToward(passer, actor.curX, actor.curZ);
+        this.startRelease(passer, style, () => {
+          this.logRelease(passer, style, false);
+          const from = this.ball.position.clone();
+          this.dist = null;
+          const thrown = isThrowStyle(style);
+          const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
+          this.startFlight(from, to, thrown ? M(1.0) : M(1.6), thrown ? 0.85 : 0.95, undefined, startPrep);
+        });
+      };
+      // let a diving keeper get back up first
+      if (passer.anim.dive || passer.outOfPlay) this.waitForPasser(side, idx, begin, 0);
+      else begin();
       void actor;
     } else {
       startPrep();
@@ -945,44 +1141,20 @@ export class GkWarsMatch3D {
   update(dtRaw: number, t: number): void {
     if (!this.active) return;
     const dt = Math.min(0.05, dtRaw) * this.speed;
+    this.simT += dt;
 
-    // Standing keepers: legs hang straight, feet flat, elbows relaxed.
-    // Runners / dribblers re-apply their gait below.
-    for (const k of [...this.keepersA, ...this.keepersB]) {
-      k.legL.rotation.set(0, 0, 0);
-      k.legR.rotation.set(0, 0, 0);
-      k.kneeL.rotation.set(0, 0, 0);
-      k.kneeR.rotation.set(0, 0, 0);
-      if (k.divePhase <= 0) {
-        k.elbowL.rotation.x *= 0.85;
-        k.elbowR.rotation.x *= 0.85;
-        if (k.runAmt < 0.01 && k.jogAmt < 0.01) {
-          k.armL.rotation.x *= 0.8;
-          k.armR.rotation.x *= 0.8;
-        }
-      }
-      k.runAmt = damp(k.runAmt, 0, 9, dt);
-      k.jogAmt = damp(k.jogAmt, 0, 9, dt);
-    }
     this.updateChases(dt, t);
     this.updateBench(dt, t);
+    this.updatePiles(dt);
+    this.updateFetch(dt);
+    this.updateRetrieve(dt);
+    this.updateGoalDrop(dt);
+    this.moveKeepers(dt, t);
 
-    // Keeper dive recoveries & idle stances
-    for (const k of [...this.keepersA, ...this.keepersB]) {
-      if (k.divePhase > 0) {
-        k.divePhase = Math.max(0, k.divePhase - dt * 1.9);
-        const p = Math.sin(k.divePhase * Math.PI);
-        k.body.rotation.x = k.diveDir * p * 1.05;
-        k.body.position.y = p * 0.25;
-        k.armL.rotation.z = -p * 1.4;
-        k.armR.rotation.z = p * 1.4;
-      } else if (k.runAmt > 0.02 || k.jogAmt > 0.02) {
-        // Gait owns the torso lean / bounce this frame.
-      } else {
-        k.body.rotation.x *= 0.85;
-        k.body.position.y *= 0.85;
-        k.armL.rotation.z *= 0.85;
-        k.armR.rotation.z *= 0.85;
+    for (const side of ["A", "B"] as const) {
+      for (const k of this.list(side)) {
+        if (!k.outOfPlay) this.updateLocomotion(k, side, dt, t);
+        this.poseKeeper(k, side, dt, t);
       }
     }
 
@@ -991,18 +1163,36 @@ export class GkWarsMatch3D {
       const f = this.flight;
       f.t += dt;
       const u = Math.min(1, f.t / f.dur);
-      this.ball.position.lerpVectors(f.from, f.to, f.roll && f.apex === 0 ? u : u);
+      this.ball.position.lerpVectors(f.from, f.to, u);
       if (f.apex > 0) this.ball.position.y += Math.sin(u * Math.PI) * f.apex;
       if (f.roll && f.roll.bounce > 0) this.ball.position.y = BALL_R + Math.abs(Math.sin(u * Math.PI * 3)) * f.roll.bounce * (1 - u);
       this.ball.rotation.x += dt * 9;
+      if (this.shotPlan && !this.shotPlan.resolved) this.shotPlan.clock += dt;
       if (u >= 1) {
         this.flight = null;
         f.onDone();
       }
-    } else if (this.ballHolder) {
-      const hp = this.holdPoint(this.ballHolder.side, this.ballHolder.idx, this.ballHolder.mode);
-      // Follow smoothly (no snapping) if the holder moves.
-      this.ball.position.lerp(hp, Math.min(1, dt * 14));
+    } else if (this.ballAnchor) {
+      this.ball.position.lerp(this.ballAnchor, Math.min(1, dt * 18));
+    } else if (this.ballHolder && !this.goalDrop) {
+      const h = this.ballHolder;
+      const k = this.list(h.side)[h.idx];
+      const rel = k.anim.release;
+      let hp: THREE.Vector3;
+      if (rel && !rel.released) hp = this.releaseBallPos(k, rel);
+      else if (k.anim.pickup && !k.anim.pickup.grabbed) hp = this.ball.position.clone();
+      else if (rel && rel.released) hp = this.ball.position.clone(); // follow-through: ball already gone
+      else hp = this.heldPoint(h.side, h.idx);
+      if (rel && !rel.released) this.ball.position.copy(hp);
+      else this.ball.position.lerp(hp, Math.min(1, dt * 22));
+    }
+    // Carried pile ball during a fetch
+    if (this.fetch && this.fetch.ball && this.fetch.stage !== "toPile") {
+      const k = this.list(this.fetch.side)[this.fetch.idx];
+      const hp = this.heldPoint(this.fetch.side, this.fetch.idx);
+      if (k.anim.pickup && !k.anim.pickup.grabbed) {
+        // stays on the pile until grabbed
+      } else this.fetch.ball.position.lerp(hp, Math.min(1, dt * 18));
     }
     this.ball.visible = this.ballVisibleMain;
 
@@ -1015,97 +1205,97 @@ export class GkWarsMatch3D {
       for (const fn of due) fn();
     }
 
+    this.checkSanity();
     if (this.finished) return;
     const act = this.currentAction;
-    if (!act || this.phase !== "PREP") {
-      this.returnHome(dt);
-      return;
-    }
+    if (!act || this.phase !== "PREP") return;
 
     const actor = this.list(act.side)[act.actorIdx];
-    const dir = this.dirOf(act.side);
     this.prepT += dt;
-    const prepDur = act.kind === "HOLD_THROW" ? 0.72 : 1.05;
-    const u = Math.min(1, this.prepT / prepDur);
-    if (act.kind === "HOLD_THROW") {
-      actor.armR.rotation.x = -u * 2.1;
-      const hp = this.holdPoint(act.side, act.actorIdx, "HANDS");
-      this.ball.position.set(hp.x, hp.y + u * M(0.45), hp.z);
-    } else {
-      const stepX = actor.homeX + dir * Math.sin(u * Math.PI * 0.85) * 2.0;
-      const stepZ = actor.homeZ + Math.sin(u * Math.PI * 1.5) * 1.15;
-      actor.curX = this.clampHalf(act.side, stepX);
-      actor.curZ = stepZ;
-      actor.root.position.set(actor.curX, 0, actor.curZ);
-      actor.jogAmt = Math.min(1, actor.jogAmt + dt * 8);
-      actor.runAmt = 0;
-      actor.gait += (dt * M(JOG_MPS) * Math.PI * 2) / M(2.6);
-      applyGait(actor, 0, actor.jogAmt);
-      const fp = this.holdPoint(act.side, act.actorIdx, "FEET");
-      this.ball.position.copy(fp);
-    }
-    this.returnHome(dt, actor);
-
-    if (this.prepT >= prepDur) {
-      actor.armR.rotation.x = 0;
-      actor.jogAmt = 0;
-      resetPose(actor);
-      this.launchShot(act);
+    const style = act.style!;
+    // Approach: run / step toward the shooting zone, then start the wind-up.
+    if (!actor.anim.release && !this.shotReleased) {
+      const approach = isThrowStyle(style) ? 0.42 : 0.62;
+      if (this.prepT >= approach) {
+        this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
+        this.startRelease(actor, style, () => {
+          this.shotReleased = true;
+          this.logRelease(actor, style, true);
+          this.launchShot(act);
+        });
+      }
     }
   }
+
+  private shotReleased = false;
 
   private clampHalf(side: Side, x: number): number {
     return side === "A" ? Math.min(x, -HALF_MARGIN) : Math.max(x, HALF_MARGIN);
   }
 
-  private returnHome(dt: number, except?: KeeperMesh): void {
+  private heldPoint(side: Side, idx: number): THREE.Vector3 {
+    const k = this.list(side)[idx];
+    const f = this.fwd(k);
+    return new THREE.Vector3(k.curX + f.fx * M(0.34), M(1.08), k.curZ + f.fz * M(0.34));
+  }
+
+  private checkSanity(): void {
+    this.debug.frames++;
+    const v = new THREE.Vector3();
     for (const side of ["A", "B"] as const) {
       for (const k of this.list(side)) {
-        if (k === except || k.outOfPlay) continue;
-        k.curX += (k.homeX - k.curX) * Math.min(1, dt * 4.5);
-        k.curZ += (k.homeZ - k.curZ) * Math.min(1, dt * 4.5);
-        k.curX = this.clampHalf(side, k.curX);
-        k.root.position.set(k.curX, 0, k.curZ);
+        const nums = [k.curX, k.curZ, k.root.position.y, k.root.rotation.y, k.body.rotation.x, k.body.rotation.z, k.armL.rotation.x, k.legR.rotation.x];
+        if (nums.some((n) => !Number.isFinite(n))) this.debug.nan++;
+        this.debug.minRootY = Math.min(this.debug.minRootY, k.root.position.y);
+        k.root.updateMatrixWorld(true);
+        for (const j of [k.body, k.kneeL, k.kneeR, k.elbowL, k.elbowR, k.armL, k.armR]) {
+          j.getWorldPosition(v);
+          // joint origins; limbs have ~0.05 radius, so a small tolerance is allowed
+          this.debug.minJointWorldY = Math.min(this.debug.minJointWorldY, v.y);
+        }
       }
     }
+    if (![this.ball.position.x, this.ball.position.y, this.ball.position.z].every(Number.isFinite)) this.debug.nan++;
   }
 
   private launchShot(act: RallyAction): void {
     this.phase = "FLIGHT";
     const dir = this.dirOf(act.side);
     const goalX = dir * (GOAL_LINE + 0.1);
-    const saver = this.list(this.other(act.side))[act.saverIdx];
     const from = this.ball.position.clone();
     this.ballHolder = null;
-    this.shotClock = 0;
-    this.shotDiveDone = false;
+    this.looseBall = null;
+    const style = act.style ?? "DROP_KICK";
+    const thr = isThrowStyle(style);
+    const apexScale = style === "OVERHEAD_THROW" ? 1.0 : style === "SIDEARM_THROW" ? 0.7 : style === "LOW_VOLLEY" ? 0.45 : 0.8;
+    void thr;
 
-    if (act.outcome === "SAVE") {
-      const to = new THREE.Vector3(saver.homeX + dir * M(0.3), Math.max(BALL_R, act.targetY * 0.8), THREE.MathUtils.clamp(act.targetZ, -GOAL_HALF_W, GOAL_HALF_W));
-      this.startFlight(from, to, act.kind === "HOLD_THROW" ? M(1.2) : M(0.8), 0.72, undefined, () => this.resolveShot(act));
-    } else if (act.outcome === "GOAL") {
-      // Through the goal mouth into the net.
-      const to = new THREE.Vector3(goalX + dir * M(1.1), Math.min(act.targetY, CROSSBAR - M(0.25)), act.targetZ);
-      this.startFlight(from, to, act.kind === "HOLD_THROW" ? M(1.0) : M(0.6), 0.72, undefined, () => this.resolveShot(act));
+    if (act.outcome === "SAVE" || act.outcome === "GOAL") {
+      const arrive = 0.95;
+      let to: THREE.Vector3;
+      if (act.outcome === "SAVE") {
+        // The saving keeper meets the ball in front of her goal.
+        to = new THREE.Vector3(dir * (GOAL_LINE - 1.25), Math.max(BALL_R, Math.min(act.targetY, CROSSBAR - M(0.2))), THREE.MathUtils.clamp(act.targetZ, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2));
+      } else {
+        // Through the goal mouth into the back net.
+        to = new THREE.Vector3(dir * (GOAL_LINE + M(1.75)), Math.min(act.targetY, CROSSBAR - M(0.25)), act.targetZ);
+      }
+      this.planDives(act, to, arrive);
+      this.startFlight(from, to, M(1.1) * apexScale, arrive, undefined, () => this.resolveShot(act));
     } else if (act.missKind === "OVER") {
-      // Clearly over the crossbar, then drops and bounces out past the endline.
       const cross = new THREE.Vector3(goalX, act.targetY, act.targetZ);
-      this.startFlight(from, cross, M(0.3), 0.62, undefined, () => {
+      this.startFlight(from, cross, M(0.3), 0.7, undefined, () => {
         const land = new THREE.Vector3(act.landX!, BALL_R, act.landZ!);
         this.startFlight(cross, land, M(0.2), 0.55, undefined, () => this.rollOut(act, land));
       });
     } else {
-      // Clearly wide of the post, then rolls on past the endline.
       const beside = new THREE.Vector3(goalX, Math.max(BALL_R, act.targetY), act.targetZ);
-      this.startFlight(from, beside, act.kind === "HOLD_THROW" ? M(0.6) : M(0.3), 0.66, undefined, () => {
+      this.startFlight(from, beside, M(0.5) * apexScale, 0.72, undefined, () => {
         const land = new THREE.Vector3(act.landX!, BALL_R, act.landZ!);
         this.startFlight(beside, land, 0, 0.6, { dir: new THREE.Vector3(), dist: 0, bounce: M(0.25) }, () => this.resolveShot(act));
       });
     }
   }
-
-  private shotClock = 0;
-  private shotDiveDone = false;
 
   private rollOut(act: RallyAction, land: THREE.Vector3): void {
     const dir = this.dirOf(act.side);
@@ -1125,14 +1315,23 @@ export class GkWarsMatch3D {
 
     // Any shot by the opponent at a chasing keeper's goal counts as one attack.
     this.countAttack(defSide);
+    if (this.shotPlan) this.shotPlan.resolved = true;
+    if (this.pendingShotLog && (act.outcome === "SAVE" || act.outcome === "GOAL")) {
+      this.debug.shots.push({ t: this.simT, outcome: act.outcome, ...this.pendingShotLog });
+    }
+    this.pendingShotLog = null;
+    this.shotPlan = null;
 
     if (act.outcome === "SAVE") {
-      saver.divePhase = 1;
-      saver.diveDir = act.targetZ >= saver.curZ ? 1 : -1;
       this.ballHolder = { side: defSide, idx: act.saverIdx, mode: "HANDS" };
+      for (const k of this.list(defSide)) if (!k.outOfPlay) k.anim.react = null;
+      this.after(0.75, () => {
+        for (const k of this.list(defSide)) if (!k.outOfPlay && !k.anim.dive) k.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
+        if (!saver.anim.dive) saver.anim.react = { kind: "CLAP", t: 0, dur: 0.8 };
+      });
       this.playByPlay = "SAVE! " + saverName + " dives and denies " + actorName + "!";
       this.emitHud();
-      this.after(0.5, () => this.beginNextAction());
+      this.after(1.35, () => this.beginNextAction());
     } else if (act.outcome === "MISS_CHASE") {
       const sev = act.missSeverity ?? 2;
       this.startChase(act.side, act.actorIdx, this.ball.position.clone(), sev, actorName);
@@ -1141,41 +1340,33 @@ export class GkWarsMatch3D {
         (sev === 3 ? "WAY OFF! " : "WIDE! ") + actorName + "'s shot " + how +
         " and rolls out of play — she has to go around the sideline to retrieve it (" + sev + (sev === 1 ? " opposing attack" : " opposing attacks") + " out, 2v3)!";
       this.emitHud();
-      // Spare ball from the supply behind the defending goal rolls out to the defending keeper.
-      const gx = -dir * GOAL_LINE;
-      this.spareBall.visible = true;
-      this.spareBall.position.set(gx - dir * M(1.6), BALL_R, M(1.2));
-      const gkIdx = this.availableIdx(defSide, 0);
-      const gk = this.list(defSide)[gkIdx];
+      // The defending team grabs a fresh ball from its own pile beside its goal and puts it in play.
       this.phase = "PASS";
-      this.after(0.35, () => {
-        const target = new THREE.Vector3(gk.curX - dir * M(0.4), BALL_R, gk.curZ);
-        this.startSpareRoll(target, () => {
-          // Keeper picks up the spare: it becomes the live ball, held in her hands.
-          this.spareBall.visible = false;
-          this.ball.position.copy(this.spareBall.position);
-          this.ballHolder = { side: defSide, idx: gkIdx, mode: "HANDS" };
-          this.after(0.3, () => this.beginNextAction());
-        });
-      });
+      this.startFetch(defSide);
     } else {
       atkState.score += 1;
+      // Celebration: the scoring team pumps fists / raises arms.
+      for (const k of this.list(act.side)) if (!k.outOfPlay) k.anim.react = { kind: "CELEBRATE", t: 0, dur: 1.6 };
+      this.startGoalDrop(dir);
       const isMatchOver = atkState.score >= 5;
       if (isMatchOver) {
         this.finished = true;
         this.winner = atkState.team;
         this.playByPlay = "GOAL! " + actorName + " scores! " + atkState.team.name + " wins " + this.stateA.score + "–" + this.stateB.score + "!";
         this.emitHud();
+        this.retrieveThenRestart = null;
       } else {
         const subA = applyPostPointSubstitution(this.stateA);
         const subB = applyPostPointSubstitution(this.stateB);
         this.refreshKeeperLabels();
         this.playByPlay = "GOAL by " + actorName + "! (" + this.stateA.score + "–" + this.stateB.score + ") · Subs: " + lastNameOf(subA.in.name) + " in for " + lastNameOf(subA.out.name) + "; " + lastNameOf(subB.in.name) + " in for " + lastNameOf(subB.out.name) + ".";
         this.emitHud();
-        this.after(1.0, () => this.restartAfterGoal(defSide, dir));
+        this.retrieveThenRestart = { defSide };
       }
     }
   }
+
+  private retrieveThenRestart: { defSide: Side } | null = null;
 
   private spareRoll: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; done: () => void } | null = null;
   private startSpareRoll(to: THREE.Vector3, done: () => void): void {
@@ -1184,16 +1375,10 @@ export class GkWarsMatch3D {
 
   /** After a goal the conceding keeper collects the ball from her net and it is passed on. */
   private restartAfterGoal(defSide: Side, shotDir: number): void {
+    void shotDir;
     this.scheduleNextPoint();
-    const gkIdx = this.availableIdx(defSide, 0);
-    const gk = this.list(defSide)[gkIdx];
-    // Roll the ball from the net back to the conceding keeper's feet/hands.
-    const to = new THREE.Vector3(gk.curX + shotDir * M(0.35), M(1.05), gk.curZ);
-    this.phase = "PASS";
-    this.startFlight(this.ball.position.clone(), to, 0, 0.9, { dir: new THREE.Vector3(), dist: 0, bounce: M(0.15) }, () => {
-      this.ballHolder = { side: defSide, idx: gkIdx, mode: "HANDS" };
-      this.after(0.35, () => this.beginNextAction());
-    });
+    this.beginNextAction();
+    void defSide;
   }
 
   private countAttack(defendingSide: Side): void {
@@ -1214,12 +1399,16 @@ export class GkWarsMatch3D {
     const lane = ballPos.z >= 0 ? 1 : -1;
     const sz = lane * SIDE_Z;
     const ownGoalX = -this.dirOf(side) * (GOAL_LINE - 1.2);
+    const pile = this.pileSpot(side);
+    const pileSide = Math.sign(pile.z);
     const path = [
       { x: k.curX, z: sz }, // out to the sideline on own side
       { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // along the outside past halfway to the ball's end
       { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) }, // to the ball
       { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz }, // back out to the sideline
-      { x: ownGoalX, z: sz }, // back along the outside to own half
+      { x: ownGoalX, z: lane * SIDE_Z }, // back along the outside to own half
+      { x: pile.x - this.dirOf(side) * 0.0 + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z }, // round behind own goal line
+      { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 }, // to own ball pile beside the goal she defends
     ];
     this.chases.push({
       active: true,
@@ -1234,6 +1423,8 @@ export class GkWarsMatch3D {
       attacksLeft: sev,
       arrivedHome: false,
       name,
+      deposited: false,
+      depositIdx: 7,
     });
     this.ballVisibleMain = false; // live ball is now the spare; shanked ball shown by chaseBall
     this.ballHolder = null;
@@ -1285,6 +1476,13 @@ export class GkWarsMatch3D {
           if (c.seg === 3 && !c.pickedUp) {
             c.pickedUp = true; // reached the ball
           }
+          if (c.seg === c.depositIdx && !c.deposited) {
+            // puts the retrieved ball onto her own team's pile beside the goal she defends
+            c.deposited = true;
+            c.pickedUp = false;
+            this.tossOntoPile(c.side, this.chaseBall.position.clone());
+            this.chaseBall.visible = false;
+          }
           if (c.seg >= c.path.length) c.arrivedHome = true;
         }
       } else {
@@ -1295,8 +1493,8 @@ export class GkWarsMatch3D {
         else applyGait(k, k.runAmt, 0);
       }
 
-      // Re-enter only once the required opposing attacks have happened and she is back on her own side.
-      if (c.arrivedHome && c.attacksLeft <= 0) {
+      // Re-enter only once the required opposing attacks have happened and the ball is back on her pile.
+      if (c.arrivedHome && c.deposited && c.attacksLeft <= 0) {
         c.active = false;
         k.outOfPlay = false;
         k.runAmt = 0;
@@ -1309,5 +1507,808 @@ export class GkWarsMatch3D {
       k.root.position.set(k.curX, 0, k.curZ);
     }
     this.chases = this.chases.filter((c) => c.active);
+  }
+
+  // =========================================================================
+  // GKH-144: ball piles, substitutes behind the goals, full-half movement,
+  // kick / throw releases, multi-keeper dives, goal drops and retrievals.
+  // =========================================================================
+
+  private pileSpot(side: Side): { x: number; z: number } {
+    return side === "A" ? { x: -12.55, z: 5.15 } : { x: 12.55, z: -5.15 };
+  }
+
+  private buildPiles(): void {
+    this.piles = {} as Record<Side, Pile>;
+    for (const side of ["A", "B"] as const) {
+      const sp = this.pileSpot(side);
+      const balls: THREE.Mesh[] = [];
+      for (let i = 0; i < PILE_SLOTS.length; i++) {
+        const b = createSoccerBall(BALL_R, "gkWarsPileBall");
+        const o = PILE_SLOTS[i];
+        b.position.set(sp.x + o[0], o[1], sp.z + o[2]);
+        b.rotation.set(i * 1.3, i * 2.1, i * 0.7);
+        b.visible = i < PILE_START;
+        this.pitchGroup.add(b);
+        balls.push(b);
+      }
+      this.piles[side] = { side, x: sp.x, z: sp.z, balls, count: PILE_START, replenishT: 0 };
+    }
+  }
+
+  private clearPiles(): void {
+    if (!this.piles) return;
+    for (const side of ["A", "B"] as const) for (const b of this.piles[side].balls) this.pitchGroup.remove(b);
+    for (const a of this.pileAnims) this.pitchGroup.remove(a.mesh);
+    this.pileAnims = [];
+    this.piles = null;
+  }
+
+  private syncPile(p: Pile): void {
+    p.balls.forEach((b, i) => (b.visible = i < p.count));
+  }
+
+  private pileTop(p: Pile, index: number): THREE.Vector3 {
+    const i = Math.max(0, Math.min(PILE_SLOTS.length - 1, index));
+    const o = PILE_SLOTS[i];
+    return new THREE.Vector3(p.x + o[0], o[1], p.z + o[2]);
+  }
+
+  /** A ball arcs from `from` onto the top of the pile (returned shank). */
+  private tossOntoPile(side: Side, from: THREE.Vector3): void {
+    if (!this.piles) return;
+    const p = this.piles[side];
+    const m = createSoccerBall(BALL_R, "gkWarsPileToss");
+    m.position.copy(from);
+    this.pitchGroup.add(m);
+    p.count = Math.min(PILE_SLOTS.length, p.count + 1);
+    this.pileAnims.push({ mesh: m, from: from.clone(), to: this.pileTop(p, p.count - 1), t: 0, dur: 0.55, hide: true });
+    this.debug.piles.push({ t: this.simT, side, count: p.count, why: "deposit" });
+    const pile = p;
+    this.after(0.55, () => this.syncPile(pile));
+  }
+
+  private updatePiles(dt: number): void {
+    if (!this.piles) return;
+    for (const side of ["A", "B"] as const) {
+      const p = this.piles[side];
+      if (p.count <= 0) {
+        p.replenishT += dt;
+        if (p.replenishT > 1.2) {
+          p.count = 4;
+          p.replenishT = 0;
+          this.syncPile(p);
+          this.debug.piles.push({ t: this.simT, side, count: p.count, why: "replenish" });
+        }
+      } else p.replenishT = 0;
+    }
+    for (const a of this.pileAnims) {
+      a.t += dt;
+      const u = Math.min(1, a.t / a.dur);
+      a.mesh.position.lerpVectors(a.from, a.to, u);
+      a.mesh.position.y += Math.sin(u * Math.PI) * M(0.5);
+      if (u >= 1) a.mesh.visible = false;
+    }
+    this.pileAnims = this.pileAnims.filter((a) => {
+      if (a.t >= a.dur) {
+        this.pitchGroup.remove(a.mesh);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  // ---------------------------------------------------------------- duties
+  private duty(k: KeeperMesh, tx: number, tz: number, pace: number, shuffle = false): void {
+    this.duties.set(k, { tx, tz, pace, shuffle, frozen: false });
+  }
+
+  private laneZ(side: Side, idx: number): number {
+    return (this.lanes[side][idx] - 1) * 3.3;
+  }
+
+  /** Keepers controlled by a scripted routine. */
+  private isBusy(k: KeeperMesh): boolean {
+    const a = k.anim;
+    if (a.dive) return true;
+    if (a.release || a.pickup) return true;
+    if (this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k) return true;
+    if (this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k) return true;
+    if (this.dist && this.list(this.dist.side)[this.dist.idx] === k) return true;
+    return false;
+  }
+
+  private fetch: Fetch | null = null;
+  private retrieve: Retrieve | null = null;
+  private dist: Dist | null = null;
+
+  private planDuties(t: number): void {
+    this.duties.clear();
+    const act = this.currentAction;
+    const ph = this.phase;
+    const wob = (k: KeeperMesh, f: number, amp: number) => Math.sin(t * f + k.homeX * 1.7 + k.homeZ) * amp;
+    for (const side of ["A", "B"] as const) {
+      const dir = this.dirOf(side);
+      const list = this.list(side);
+      const own = -dir;
+      const attacking = !!act && act.side === side && (ph === "PREP" || ph === "PASS");
+      const defending = !!act && act.side !== side && (ph === "PREP" || ph === "PASS");
+      list.forEach((k, idx) => {
+        if (k.outOfPlay || this.isBusy(k)) return;
+        const lane = this.laneZ(side, idx);
+        if (attacking && act) {
+          const ch = act.channel ?? 0;
+          if (idx === act.actorIdx && ph === "PREP") {
+            const standOff = isThrowStyle(act.style ?? "DROP_KICK") ? 3.4 : 2.7;
+            this.duty(k, -dir * standOff, ch, 5.8);
+          } else if (idx === act.actorIdx) {
+            this.duty(k, k.curX, k.curZ, 2.0);
+          } else {
+            const others = [0, 1, 2].filter((j) => j !== idx && j !== act.actorIdx && !list[j].outOfPlay);
+            const isCover = others.length === 0 ? idx !== act.actorIdx && this.lanes[side][idx] === 0 || others.every((j) => idx < j) : idx < others[0];
+            if (isCover) this.duty(k, own * 9.8 + wob(k, 0.7, 0.5), wob(k, 1.1, 2.4), 5.2);
+            else {
+              const flank = ch > 0.5 ? -4.0 : ch < -0.5 ? 4.0 : (lane || 3.8);
+              this.duty(k, -dir * (4.6 + wob(k, 0.6, 1.2)), flank + wob(k, 1.3, 0.7), 4.8);
+            }
+          }
+        } else if (defending && act) {
+          const shooter = this.list(act.side)[act.actorIdx];
+          const track = THREE.MathUtils.clamp(shooter.curZ * 0.45, -3.2, 3.2);
+          const stepUp = 1.0 + 0.9 * Math.sin(t * 1.3 + idx * 1.7);
+          const depth = idx === 0 ? 11.2 - stepUp * 0.4 : idx === 1 ? 9.3 - stepUp : 7.4 - stepUp * 1.3;
+          const spread = (this.lanes[side][idx] - 1) * 2.6;
+          const sweep = Math.sin(t * (0.9 + idx * 0.2) + idx * 2.1 + this.seq) * 1.4;
+          this.duty(k, own * depth, THREE.MathUtils.clamp(spread + track * 0.6 + sweep, -6.2, 6.2), 4.4, true);
+        } else {
+          const roamX = own * (4.2 + idx * 2.5) + wob(k, 0.5 + idx * 0.12, 1.7);
+          const roamZ = lane * 1.15 + Math.sin(t * (0.75 + idx * 0.2) + idx * 1.9 + this.seq * 0.7) * 2.4;
+          this.duty(k, roamX, roamZ, 4.2);
+        }
+      });
+    }
+    if (this.looseBall && (ph === "POST" || ph === "PASS" || ph === "IDLE")) {
+      const lb = this.looseBall;
+      const side: Side = lb.x < 0 ? "A" : "B";
+      let best: KeeperMesh | null = null;
+      let bd = Infinity;
+      for (const k of this.list(side)) {
+        if (k.outOfPlay || this.isBusy(k)) continue;
+        const dd = Math.hypot(k.curX - lb.x, k.curZ - lb.z);
+        if (dd < bd) {
+          bd = dd;
+          best = k;
+        }
+      }
+      if (best && bd > 0.9) this.duty(best, this.clampHalf(side, lb.x), lb.z, 6.2);
+    }
+  }
+
+  private moveKeepers(dt: number, t: number): void {
+    this.planDuties(t);
+    for (const side of ["A", "B"] as const) {
+      for (const k of this.list(side)) {
+        if (k.outOfPlay || this.isBusy(k)) continue;
+        const d = this.duties.get(k);
+        if (!d) continue;
+        const dx = d.tx - k.curX;
+        const dz = d.tz - k.curZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.06) {
+          const pace = M(d.pace) * Math.min(1, 0.3 + dist / 1.0);
+          const step = Math.min(dist, pace * dt);
+          k.curX += (dx / dist) * step;
+          k.curZ += (dz / dist) * step;
+        }
+      }
+    }
+    this.separateAndClamp();
+  }
+
+  private separateAndClamp(): void {
+    const all: { k: KeeperMesh; side: Side }[] = [];
+    for (const side of ["A", "B"] as const) for (const k of this.list(side)) if (!k.outOfPlay) all.push({ k, side });
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i].k;
+        const b = all[j].k;
+        const dx = b.curX - a.curX;
+        const dz = b.curZ - a.curZ;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.62 && d > 1e-4) {
+          const push = (0.62 - d) / 2;
+          a.curX -= (dx / d) * push;
+          a.curZ -= (dz / d) * push;
+          b.curX += (dx / d) * push;
+          b.curZ += (dz / d) * push;
+        }
+      }
+    }
+    for (const { k, side } of all) {
+      const diving = !!k.anim.dive;
+      if (!diving) k.curX = this.clampHalf(side, k.curX);
+      k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
+      if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k)) {
+        k.curX = Math.sign(k.curX) * (GOAL_LINE - 0.3);
+      }
+    }
+  }
+
+  private updateLocomotion(k: KeeperMesh, side: Side, dt: number, t: number): void {
+    const a = k.anim;
+    if (Number.isNaN(a.prevX)) {
+      a.prevX = k.curX;
+      a.prevZ = k.curZ;
+    }
+    const dx = k.curX - a.prevX;
+    const dz = k.curZ - a.prevZ;
+    a.prevX = k.curX;
+    a.prevZ = k.curZ;
+    const moved = Math.hypot(dx, dz);
+    if (moved < 1.5) {
+      a.travel += moved;
+      a.minX = Math.min(a.minX, k.curX);
+      a.maxX = Math.max(a.maxX, k.curX);
+      a.minZ = Math.min(a.minZ, k.curZ);
+      a.maxZ = Math.max(a.maxZ, k.curZ);
+    }
+    a.speed = dt > 0 ? moved / dt : 0;
+    const busy = this.isBusy(k);
+    const d = this.duties.get(k);
+    const moving = a.speed > M(0.4) && !busy;
+    const b = this.ball.position;
+    const act = this.currentAction;
+    let wantYaw = k.root.rotation.y;
+    const faceBall = () => yaw2(b.x - k.curX, b.z - k.curZ);
+    if (a.dive || a.release || a.pickup) {
+      // scripted facing
+    } else if (this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k) {
+      if (moving) wantYaw = yaw2(dx, dz);
+    } else if (d?.shuffle) {
+      wantYaw = faceBall();
+    } else if (moving) {
+      wantYaw = yaw2(dx, dz);
+    } else if (act && act.side !== side) {
+      wantYaw = faceBall();
+    } else if (this.ballHolder && this.list(this.ballHolder.side)[this.ballHolder.idx] !== k && Math.hypot(b.x - k.curX, b.z - k.curZ) > 0.5) {
+      wantYaw = faceBall();
+    } else {
+      wantYaw = side === "A" ? Math.PI / 2 : -Math.PI / 2;
+    }
+    if (!(a.dive || a.release || a.pickup)) k.root.rotation.y = angleDamp(k.root.rotation.y, wantYaw, 9, dt);
+
+    const fx = Math.sin(k.root.rotation.y);
+    const fz = Math.cos(k.root.rotation.y);
+    const fwd = moved > 1e-6 ? (dx * fx + dz * fz) / moved : 1;
+    const lateral = moving && (Math.abs(fwd) < 0.55 || (!!d?.shuffle && Math.abs(fwd) < 0.8));
+    a.shuffle = damp(a.shuffle, lateral ? Math.min(1, a.speed / M(2.0)) : 0, 10, dt);
+    if (lateral) a.shufflePh += dt * 9.5;
+    const sprint = moving && !lateral ? THREE.MathUtils.clamp((a.speed - M(1.2)) / M(3.4), 0, 1) : 0;
+    const jog = moving && !lateral ? Math.min(1, a.speed / M(2.2)) * (1 - sprint) : 0;
+    if (moving && !lateral) k.gait += (moved * Math.PI * 2) / M(sprint > 0.5 ? 3.3 : 2.6);
+    k.runAmt = sprint > k.runAmt ? sprint : damp(k.runAmt, sprint, 8, dt);
+    k.jogAmt = jog;
+    // split-step just before the shot is struck
+    const defendingSet =
+      !!act && act.side !== side && this.phase === "PREP" && !!this.list(act.side)[act.actorIdx].anim.release &&
+      this.list(act.side)[act.actorIdx].anim.release!.t > this.list(act.side)[act.actorIdx].anim.release!.contact - 0.32;
+    a.setPos = damp(a.setPos, defendingSet && !moving ? 1 : 0, 12, dt);
+    const holder = this.ballHolder && this.list(this.ballHolder.side)[this.ballHolder.idx] === k ? 1 : 0;
+    a.holdHands = damp(a.holdHands, holder && this.ballHolder!.mode === "HANDS" ? 1 : 0, 8, dt);
+    void t;
+  }
+
+  /** Hold a distribution until the passer is back on the pitch and on her feet. */
+  private waitForPasser(side: Side, idx: number, begin: () => void, waited: number): void {
+    const passer = this.list(side)[idx];
+    if ((!passer.anim.dive && !passer.outOfPlay) || waited > 30) {
+      begin();
+      return;
+    }
+    this.after(0.15, () => this.waitForPasser(side, idx, begin, waited + 0.15));
+  }
+
+  // ---------------------------------------------------------------- poses
+  private poseKeeper(k: KeeperMesh, side: Side, dt: number, t: number): void {
+    const a = k.anim;
+    neutralPose(k);
+    if (k.outOfPlay && !a.pickup && !a.release && !a.dive) {
+      if (k.runAmt > 0.05) applyGait(k, k.runAmt, 0);
+      else applyIdle(k, t);
+      k.root.position.set(k.curX, 0, k.curZ);
+      this.clampToGround(k);
+      return;
+    }
+    if (a.dive) {
+      const d = a.dive;
+      d.t += dt;
+      applyDive(k, d);
+      // travel
+      if (d.t >= 0.07) {
+        const u = Math.min(1, (d.t - 0.07) / (d.flight - 0.07));
+        const e = 1 - (1 - u) * (1 - u);
+        k.curX = THREE.MathUtils.lerp(d.startX, d.endX, e);
+        k.curZ = THREE.MathUtils.lerp(d.startZ, d.endZ, e);
+      }
+      if (d.t >= d.flight + d.hold + d.getup) {
+        a.dive = null;
+        k.divePhase = 0;
+        a.prevX = k.curX;
+        a.prevZ = k.curZ;
+      }
+    } else if (a.pickup) {
+      const p = a.pickup;
+      p.t += dt;
+      applyPickup(k, p);
+      if (!p.grabbed && p.t >= p.dur * 0.5) {
+        p.grabbed = true;
+        p.onGrab?.();
+      }
+      if (p.t >= p.dur) a.pickup = null;
+    } else if (a.release) {
+      const r = a.release;
+      r.t += dt;
+      applyRelease(k, r);
+      // run-up strides early in a kick
+      if (!isThrowStyle(r.style) && r.t < r.dropAt - 0.05 && a.speed > M(0.6)) {
+        applyGait(k, 0, 0.8);
+      }
+      if (!r.released && r.t >= r.contact) {
+        r.released = true;
+        const launch = r.launch;
+        r.launch = null;
+        launch?.();
+      }
+      if (r.t >= r.dur) a.release = null;
+    } else if (a.react) {
+      a.react.t += dt;
+      applyReact(k, a.react);
+      if (a.react.t >= a.react.dur) a.react = null;
+    } else {
+      applyIdle(k, t);
+      if (k.runAmt > 0.02 || k.jogAmt > 0.02) applyGait(k, k.runAmt, k.jogAmt);
+      if (a.shuffle > 0.02) applyShuffle(k, a.shuffle);
+      if (a.setPos > 0.02 && a.shuffle < 0.5) applySetPosition(k, a.setPos, t);
+    }
+    k.root.position.x = k.curX;
+    k.root.position.z = k.curZ;
+    this.clampToGround(k);
+    void side;
+  }
+
+  private groundBox = new THREE.Box3();
+  /** Lift the figure just enough that no limb sinks through the turf. */
+  private clampToGround(k: KeeperMesh): void {
+    k.root.updateMatrixWorld(true);
+    this.groundBox.setFromObject(k.body);
+    const minY = this.groundBox.min.y / PS; // world -> pitch local
+    if (minY < 0) k.root.position.y += -minY + 0.002;
+  }
+
+  // ---------------------------------------------------------------- releases
+  private pickStyle(kind: "HOLD_THROW" | "DRIBBLE_KICK"): ReleaseStyle {
+    if (kind === "HOLD_THROW") return Math.random() < 0.55 ? "OVERHEAD_THROW" : "SIDEARM_THROW";
+    const r = Math.random();
+    return r < 0.4 ? "DROP_KICK" : r < 0.72 ? "SIDE_VOLLEY" : "LOW_VOLLEY";
+  }
+
+  private startRelease(k: KeeperMesh, style: ReleaseStyle, launch: () => void): void {
+    const tm = RELEASE_TIMING[style];
+    k.anim.release = { style, t: 0, contact: tm.contact, dur: tm.dur, released: false, launch, dropAt: tm.dropAt };
+    k.anim.react = null;
+  }
+
+  private fwd(k: KeeperMesh): { fx: number; fz: number; rx: number; rz: number } {
+    const y = k.root.rotation.y;
+    return { fx: Math.sin(y), fz: Math.cos(y), rx: Math.cos(y), rz: -Math.sin(y) };
+  }
+
+  /** Ball position while a keeper winds up a kick / throw (before release). */
+  private releaseBallPos(k: KeeperMesh, r: { style: ReleaseStyle; t: number; contact: number; dropAt: number }): THREE.Vector3 {
+    const f = this.fwd(k);
+    const t = Math.min(r.t, r.contact);
+    const c = r.contact;
+    const P = (forward: number, y: number, right: number) =>
+      new THREE.Vector3(k.curX + f.fx * forward + f.rx * right, y, k.curZ + f.fz * forward + f.rz * right);
+    if (isThrowStyle(r.style)) {
+      const load = Math.min(1, t / Math.max(0.05, c - 0.22));
+      const whip = THREE.MathUtils.clamp((t - (c - 0.22)) / 0.22, 0, 1);
+      if (r.style === "OVERHEAD_THROW") {
+        // chest -> cocked high behind the head -> whipped forward overhead
+        const back = THREE.MathUtils.lerp(0.3, -0.22, load) ;
+        const fwd = THREE.MathUtils.lerp(back, 0.62, whip);
+        const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(M(1.15), M(1.95), load), M(2.05), whip);
+        return P(M(fwd), y, M(0.2));
+      }
+      // sidearm: low beside the hip behind, sweeping forward and up
+      const back = THREE.MathUtils.lerp(0.28, -0.3, load);
+      const fwd = THREE.MathUtils.lerp(back, 0.6, whip);
+      const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(M(0.95), M(0.55), load), M(0.8), whip);
+      return P(M(fwd), y, M(THREE.MathUtils.lerp(0.22, 0.34, load) * (1 - whip * 0.6)));
+    }
+    // Kicks: carried in both hands, dropped / tossed, then met by the foot.
+    if (t < r.dropAt) return P(M(0.34), M(1.05), 0);
+    const u = THREE.MathUtils.clamp((t - r.dropAt) / (c - r.dropAt), 0, 1);
+    if (r.style === "DROP_KICK") {
+      // dropped from the hands, falls to just above the foot at contact
+      const y = THREE.MathUtils.lerp(M(1.05), M(0.42), u * u);
+      return P(M(THREE.MathUtils.lerp(0.34, 0.5, u)), y, M(0.08));
+    }
+    if (r.style === "SIDE_VOLLEY") {
+      // tossed out to the side, struck at hip/knee height on the swing across
+      const y = M(1.05) - M(0.45) * u + M(0.12) * Math.sin(u * Math.PI);
+      return P(M(THREE.MathUtils.lerp(0.34, 0.42, u)), y, M(THREE.MathUtils.lerp(0, 0.42, u)));
+    }
+    // low volley: dropped, bounces once, struck low off the bounce
+    const y = BALL_R + M(0.95) * Math.abs(Math.cos(u * Math.PI * 1.0)) * (1 - u) + M(0.08) * u;
+    return P(M(THREE.MathUtils.lerp(0.36, 0.55, u)), Math.max(BALL_R, y), M(0.08));
+  }
+
+  /** Contact point used to measure release sync (foot or throwing hand). */
+  private contactPoint(k: KeeperMesh, style: ReleaseStyle): THREE.Vector3 {
+    k.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    if (isThrowStyle(style)) {
+      k.elbowR.updateMatrixWorld(true);
+      v.set(0, -0.27, 0.02);
+      k.elbowR.localToWorld(v);
+    } else {
+      k.kneeR.updateMatrixWorld(true);
+      v.set(0, -0.28, 0.1);
+      k.kneeR.localToWorld(v);
+    }
+    this.pitchGroup.worldToLocal(v);
+    return v;
+  }
+
+  private logRelease(k: KeeperMesh, style: ReleaseStyle, shot: boolean): void {
+    // The ball leaves exactly from the boot / throwing glove on the contact frame.
+    const cp = this.contactPoint(k, style);
+    cp.y = Math.max(BALL_R, cp.y);
+    this.ball.position.copy(cp);
+    this.debug.releases.push({ t: this.simT, style, shot, gap: cp.distanceTo(this.ball.position), ballY: this.ball.position.y });
+  }
+
+  /** Turn a keeper to face a world point (instantly, for scripted actions). */
+  private faceToward(k: KeeperMesh, x: number, z: number): void {
+    k.root.rotation.y = yaw2(x - k.curX, z - k.curZ);
+  }
+
+  // ---------------------------------------------------------------- dives
+  private startDive(
+    k: KeeperMesh,
+    kind: DiveKind,
+    delay: number,
+    endX: number,
+    endZ: number,
+    saver: boolean,
+  ): void {
+    // Face along the pitch toward the opponent; lateral = world z.
+    const side = k.root.rotation.y; // unused
+    void side;
+    const dz = endZ - k.curZ;
+    let lat = Math.sign(dz) || 1;
+    // root local +X maps to world (-sin(yaw+90deg))... compute from yaw:
+    const localXx = Math.cos(k.root.rotation.y);
+    const localXz = -Math.sin(k.root.rotation.y);
+    const dot = localXz * lat; // world direction (0, lat) dot local +X
+    void localXx;
+    const localSide = dot >= 0 ? 1 : -1;
+    // positive body.rotation.z moves the head toward local -X
+    const bodySide = -localSide;
+    const spec = {
+      LOW: { peak: M(0.42), ground: M(0.3), roll: 1.5 },
+      MID: { peak: M(1.0), ground: M(0.34), roll: 1.52 },
+      HIGH: { peak: M(1.5), ground: M(0.36), roll: 1.22 },
+    }[kind];
+    const flight = 0.36;
+    k.anim.dive = {
+      kind,
+      delay,
+      t: -delay,
+      side: bodySide,
+      startX: k.curX,
+      startZ: k.curZ,
+      endX,
+      endZ,
+      saver,
+      peak: spec.peak,
+      ground: spec.ground,
+      roll: spec.roll,
+      flight,
+      hold: 0.24,
+      getup: 0.5,
+      launched: false,
+      landed: false,
+    };
+    k.anim.react = null;
+    k.anim.release = null;
+  }
+
+  private diveKindFor(targetY: number, lateral: number): DiveKind {
+    if (targetY < M(0.75) ) return lateral > 0.6 || Math.random() < 0.7 ? "LOW" : "MID";
+    if (targetY > M(1.6)) return "HIGH";
+    return Math.random() < 0.75 ? "MID" : "HIGH";
+  }
+
+  /** Plan multi-keeper dives for a shot on goal. */
+  private planDives(act: RallyAction, target: THREE.Vector3, arrive: number): void {
+    const defSide = this.other(act.side);
+    const dir = this.dirOf(act.side);
+    const list = this.list(defSide);
+    const avail = [0, 1, 2].filter((i) => !list[i].outOfPlay);
+    // saver: requested if available, otherwise nearest to the target line
+    let saver = act.saverIdx as number;
+    if (!avail.includes(saver)) {
+      saver = avail.slice().sort((a, b) => Math.abs(list[a].curZ - target.z) - Math.abs(list[b].curZ - target.z))[0] ?? saver;
+    }
+    act.saverIdx = saver as 0 | 1 | 2;
+    let count = avail.length;
+    if (avail.length >= 3) count = Math.random() < 0.6 ? 3 : 2;
+    const others = avail.filter((i) => i !== saver).sort((a, b) => Math.abs(list[a].curZ - target.z) - Math.abs(list[b].curZ - target.z));
+    const divers = [saver, ...others].slice(0, Math.max(1, Math.min(count, avail.length)));
+    const launchBase = Math.max(0.05, arrive - 0.36);
+    const kinds: string[] = [];
+    divers.forEach((idx, order) => {
+      const k = list[idx];
+      // face across the pitch toward the shooter before diving
+      k.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const isSaver = idx === saver;
+      const lateral = Math.abs(target.z - k.curZ);
+      let kind = this.diveKindFor(target.y, lateral);
+      let endX: number;
+      let endZ: number;
+      if (isSaver && act.outcome === "SAVE") {
+        endX = target.x - dir * M(0.15);
+        endZ = target.z;
+        if (target.y < M(0.7)) kind = "LOW";
+      } else {
+        // backup / beaten coverage: dive across the goalmouth toward the shot line
+        const sgn = Math.sign(target.z - k.curZ) || (idx % 2 === 0 ? 1 : -1);
+        const reach = isSaver ? Math.min(lateral, 2.6) : Math.min(Math.max(lateral * 0.8, 1.3), 2.8);
+        endZ = THREE.MathUtils.clamp(k.curZ + sgn * reach, -GOAL_HALF_W - 0.6, GOAL_HALF_W + 0.6);
+        endX = k.curX + dir * (0.25 + Math.random() * 0.45);
+        if (isSaver && act.outcome === "GOAL") {
+          // beaten: dive toward the ball but fall short
+          endZ = THREE.MathUtils.lerp(k.curZ, target.z, 0.7);
+        }
+      }
+      const stagger = order === 0 ? 0 : 0.025 + Math.random() * 0.055 + (order - 1) * 0.02;
+      const delay = Math.max(0, launchBase + stagger - (isSaver ? 0 : 0));
+      // vary heights a little between teammates
+      if (!isSaver && kind === "MID" && Math.random() < 0.4) kind = target.y > M(1.2) ? "HIGH" : "LOW";
+      this.startDive(k, kind, delay, endX, endZ, isSaver);
+      // small variation of extension timing
+      k.anim.dive!.flight = 0.34 + Math.random() * 0.05;
+      kinds.push(kind);
+    });
+    this.shotPlan = { act, defSide, arrive, clock: 0, divers, resolved: false };
+    this.pendingShotLog = { defenders: avail.length, divers: divers.length, kinds, saverDived: divers.includes(saver) };
+  }
+
+  private pendingShotLog: { defenders: number; divers: number; kinds: string[]; saverDived: boolean } | null = null;
+
+  // ---------------------------------------------------------------- pile fetch after a shank
+  private startFetch(side: Side): void {
+    const list = this.list(side);
+    const p = this.piles![side];
+    let idx = -1;
+    let bd = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (list[i].outOfPlay) continue;
+      const d = Math.hypot(list[i].curX - p.x, list[i].curZ - p.z);
+      if (d < bd) {
+        bd = d;
+        idx = i;
+      }
+    }
+    if (idx < 0) {
+      // Nobody from this team is on the pitch right now: wait for a chaser to return.
+      this.after(0.3, () => {
+        if (!this.fetch && this.phase === "PASS") this.startFetch(side);
+      });
+      return;
+    }
+    // stand just inside the pile
+    const spot = { x: p.x - Math.sign(p.x) * 0.55, z: p.z - Math.sign(p.z) * 0.45 };
+    this.fetch = { side, idx, stage: "toPile", spot, ball: null };
+    this.ballHolder = null;
+  }
+
+  private stepToward(k: KeeperMesh, tx: number, tz: number, paceMps: number, dt: number): number {
+    const dx = tx - k.curX;
+    const dz = tz - k.curZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 1e-4) {
+      const step = Math.min(dist, M(paceMps) * dt);
+      k.curX += (dx / dist) * step;
+      k.curZ += (dz / dist) * step;
+      k.root.rotation.y = angleDamp(k.root.rotation.y, yaw2(dx, dz), 10, dt);
+    }
+    return dist;
+  }
+
+  private updateFetch(dt: number): void {
+    const f = this.fetch;
+    if (!f || !this.piles) return;
+    const k = this.list(f.side)[f.idx];
+    const p = this.piles[f.side];
+    if (f.stage === "toPile") {
+      const d = this.stepToward(k, f.spot.x, f.spot.z, 6.0, dt);
+      if (d < 0.12) {
+        f.stage = "pickup";
+        this.faceToward(k, p.x, p.z);
+        k.anim.pickup = {
+          t: 0,
+          dur: 0.85,
+          grabbed: false,
+          onGrab: () => {
+            // take the top ball off the pile
+            const top = this.pileTop(p, p.count - 1);
+            p.count = Math.max(0, p.count - 1);
+            this.syncPile(p);
+            this.debug.piles.push({ t: this.simT, side: f.side, count: p.count, why: "fetch" });
+            const b = createSoccerBall(BALL_R, "gkWarsFetchedBall");
+            b.position.copy(top);
+            this.pitchGroup.add(b);
+            f.ball = b;
+          },
+        };
+      }
+    } else if (f.stage === "pickup") {
+      if (!k.anim.pickup) {
+        f.stage = "back";
+      }
+    } else if (f.stage === "back") {
+      const dir = this.dirOf(f.side);
+      const hx = -dir * 8.6;
+      const hz = 0;
+      const d = this.stepToward(k, hx, hz, 4.2, dt);
+      if (d < 0.15) {
+        // put the fresh ball into play
+        if (f.ball) {
+          this.ball.position.copy(f.ball.position);
+          this.pitchGroup.remove(f.ball);
+        }
+        this.ballVisibleMain = true;
+        this.ballHolder = { side: f.side, idx: f.idx, mode: "HANDS" };
+        this.fetch = null;
+        this.after(0.2, () => this.beginNextAction());
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- scored ball drops into the goal
+  private startGoalDrop(dir: number): void {
+    const b = this.ball.position;
+    this.goalDrop = {
+      t: 0,
+      dir,
+      x: b.x,
+      z: b.z,
+      y0: b.y,
+      vy: 0,
+      settled: false,
+      rollVz: (Math.random() - 0.5) * M(1.2),
+      bounced: false,
+    };
+    this.ballHolder = null;
+    this.currentGoalLog = { t: this.simT, minYAfterNet: Infinity, settledY: 0, retrieverDist: 0, pickedUp: false, maxBend: 0, fell: false };
+  }
+
+  private currentGoalLog: GoalLog | null = null;
+
+  private updateGoalDrop(dt: number): void {
+    const g = this.goalDrop;
+    if (!g) return;
+    g.t += dt;
+    const G = M(9.81);
+    if (g.t < 0.16) {
+      // net ripple / damping: the ball is checked by the net and rebounds slightly.
+      const u = g.t / 0.16;
+      this.ball.position.x = g.x - g.dir * M(0.12) * Math.sin(u * Math.PI);
+      this.ball.position.y = g.y0;
+      return;
+    }
+    if (!g.settled) {
+      g.vy -= G * dt;
+      let y = this.ball.position.y + g.vy * dt;
+      // drift back off the net a touch
+      const backX = g.dir * (GOAL_LINE + M(1.35));
+      this.ball.position.x += (backX - this.ball.position.x) * Math.min(1, dt * 3);
+      if (y <= BALL_R) {
+        y = BALL_R;
+        if (Math.abs(g.vy) > M(1.2)) {
+          g.vy = -g.vy * 0.42; // small realistic bounce
+          g.bounced = true;
+        } else {
+          g.vy = 0;
+          g.settled = true;
+          g.settleT = 0;
+        }
+      }
+      this.ball.position.y = y;
+      this.ball.rotation.x += dt * 4;
+      if (this.currentGoalLog) {
+        this.currentGoalLog.minYAfterNet = Math.min(this.currentGoalLog.minYAfterNet, y);
+        if (y < g.y0 - M(0.15)) this.currentGoalLog.fell = true;
+      }
+    } else {
+      // short roll inside the goal mouth, then settle
+      g.settleT = (g.settleT ?? 0) + dt;
+      const decay = Math.exp(-g.settleT * 3.2);
+      this.ball.position.z += g.rollVz * decay * dt;
+      this.ball.position.z = THREE.MathUtils.clamp(this.ball.position.z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2);
+      this.ball.position.y = BALL_R;
+      this.ball.rotation.z -= g.rollVz * decay * dt * 3;
+      if (g.settleT > 0.7 && !this.retrieve && !this.retrieveStarted) {
+        this.retrieveStarted = true;
+        if (this.currentGoalLog) this.currentGoalLog.settledY = this.ball.position.y;
+        this.startRetrieve(g.dir > 0 ? "B" : "A");
+      }
+    }
+  }
+
+  private retrieveStarted = false;
+
+  private startRetrieve(defSide: Side): void {
+    const list = this.list(defSide);
+    const bp = this.ball.position;
+    let idx = -1;
+    let bd = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (list[i].outOfPlay) continue;
+      const d = Math.hypot(list[i].curX - bp.x, list[i].curZ - bp.z);
+      if (d < bd) {
+        bd = d;
+        idx = i;
+      }
+    }
+    if (idx < 0) idx = 0;
+    const log = this.currentGoalLog ?? { t: this.simT, minYAfterNet: 0, settledY: 0, retrieverDist: 0, pickedUp: false, maxBend: 0, fell: false };
+    log.retrieverDist = bd;
+    this.debug.goals.push(log);
+    this.retrieve = { side: defSide, idx, stage: "go", log };
+  }
+
+  private updateRetrieve(dt: number): void {
+    const r = this.retrieve;
+    if (!r) return;
+    const k = this.list(r.side)[r.idx];
+    const bp = this.ball.position;
+    if (k.anim.dive) return; // wait until she is back on her feet
+    if (r.stage === "go") {
+      // stand just on the field side of the ball, facing it
+      const dir = this.dirOf(r.side); // defending side attacks toward dir; ball is behind in own goal at -dir
+      const tx = bp.x + dir * 0.42;
+      const d = this.stepToward(k, tx, bp.z, 3.4, dt);
+      if (d < 0.1) {
+        r.stage = "pickup";
+        this.faceToward(k, bp.x, bp.z);
+        k.anim.pickup = {
+          t: 0,
+          dur: 1.0,
+          grabbed: false,
+          onGrab: () => {
+            this.goalDrop = null;
+            this.retrieveStarted = false;
+            this.ballHolder = { side: r.side, idx: r.idx, mode: "HANDS" };
+            r.log.pickedUp = true;
+          },
+        };
+      }
+    } else if (r.stage === "pickup") {
+      r.log.maxBend = Math.max(r.log.maxBend, k.body.rotation.x);
+      if (!k.anim.pickup) r.stage = "out";
+    } else if (r.stage === "out") {
+      const dir = this.dirOf(r.side);
+      const d = this.stepToward(k, -dir * 9.2, k.curZ * 0.5, 3.6, dt);
+      if (d < 0.12) {
+        this.retrieve = null;
+        const rr = this.retrieveThenRestart;
+        this.retrieveThenRestart = null;
+        if (rr && !this.finished) this.restartAfterGoal(rr.defSide, 0);
+      }
+    }
   }
 }

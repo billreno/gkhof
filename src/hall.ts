@@ -24,7 +24,7 @@ import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
-import { walnutMaterial } from "./woodFigure";
+import { gkWarsWoodMaterial, walnutMaterial } from "./woodFigure";
 import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
 import { buildExteriorBurstBall } from "./burstBall";
@@ -5546,8 +5546,8 @@ function placeGlassWall(
   }
   // Clean, proportional pitch markings. All lines share one thickness and sit on
   // clearly separated heights (grass -0.01, stripes -0.008, lines -0.004) so nothing
-  // z-fights. The goals are regulation size (7.32 m x 2.44 m), so the boxes are drawn
-  // centred on each goal, a little wider than the goal mouth, with clear grass on both flanks.
+  // z-fights. The goals are regulation size (7.32 m x 2.44 m) and stand centred
+  // on each endline, with clear grass on both flanks.
   const line = flat(0xf4f1e6);
   const T = 0.12; // uniform painted line thickness
   const YL = -0.004;
@@ -5573,20 +5573,8 @@ function placeGlassWall(
   circle.rotation.x = -Math.PI / 2;
   const spot = add(new THREE.CircleGeometry(0.17, 24), line, fieldX, YL, fieldZ, pitch);
   spot.rotation.x = -Math.PI / 2;
-  // Penalty area + goal area in front of each goal (three sides each, opening onto the endline).
-  const box = (side: 1 | -1, depth: number, halfW: number) => {
-    const gx = fieldX + side * HALF_LEN;
-    const fx = gx - side * depth;
-    seg(fx, -halfW, fx, halfW);
-    seg(gx, -halfW, fx, -halfW);
-    seg(gx, halfW, fx, halfW);
-  };
-  for (const side of [-1, 1] as const) {
-    box(side, 4.0, 5.0); // penalty area (goal mouth half-width 3.18 + ~1.8 each side)
-    box(side, 1.8, 4.2); // goal area (goal mouth half-width 3.18 + ~1.0 each side)
-    const ps = add(new THREE.CircleGeometry(0.15, 20), line, fieldX + side * (HALF_LEN - 2.9), YL, fieldZ, pitch);
-    ps.rotation.x = -Math.PI / 2;
-  }
+  // GK Wars pitch: no penalty (18-yard) or goal (6-yard) areas and no penalty spots;
+  // just the outer lines, halfway line, centre circle and centre spot.
   // Goals at each end, regulation size (7.32 m wide x 2.44 m tall x 2.0 m deep in
   // world units; the pitch group is scaled 1.15) so they read in proportion with the
   // life-size (~1.75 m) keepers. White posts, soft net.
@@ -5692,9 +5680,9 @@ function placeGlassWall(
     g.position.set(x, 0, z);
     g.scale.setScalar(PERSON_SCALE); // life-size: ~1.75 m tall in world units
     pitch.add(g);
-    // Unified hairless medium-walnut turned-wood finish (shared woodFigure material),
-    // same as the Hall of Fame visitors, host and Goalkeeper Wars keepers.
-    const skin: THREE.Material = walnutMaterial();
+    // Hairless turned-wood finish, same sculpt as the Hall of Fame visitors, host and
+    // Goalkeeper Wars keepers, in the 10%-darker Goalkeeper Wars player tone.
+    const skin: THREE.Material = gkWarsWoodMaterial();
     const shirtM = flat(shirt);
     const shorts = flat(shortsColor);
     const sockM = flat(0xe9e6dc);

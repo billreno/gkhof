@@ -15,6 +15,22 @@ export const MEDIUM_WALNUT_HEX = (() => {
 
 let grainTex: THREE.CanvasTexture | null = null;
 
+let gkWarsWood: THREE.MeshLambertMaterial | null = null;
+
+/**
+ * Goalkeeper Wars player wood tone: the shared medium-walnut finish darkened by 10%
+ * (Billy: GK Wars players should have ~10% darker tones so they look richer and less
+ * washed out under the outdoor sun). Used by the match keepers, substitutes, the
+ * side-volley keepers and the pitch-side training keepers / coaches.
+ */
+export function gkWarsWoodMaterial(): THREE.MeshLambertMaterial {
+  if (!gkWarsWood) {
+    gkWarsWood = walnutMaterial().clone();
+    gkWarsWood.color.multiplyScalar(0.9);
+  }
+  return gkWarsWood;
+}
+
 /** Subtle procedural vertical wood grain, used as a light multiplier (near white). */
 export function woodGrainTexture(): THREE.CanvasTexture {
   if (grainTex) return grainTex;
