@@ -90,6 +90,138 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 }
 
+
+/** Wrist centre of the sculpted hand, in hand-local coordinates (fingertip at origin, +Z toward the wrist). */
+const WRIST_C = new THREE.Vector3(0.0225, -0.014, 0.2);
+
+/**
+ * Lighting-independent soft studio shading for the sculpted hand and sleeve. Key light from the upper left,
+ * gentle fill, soft rim, all in view space, so the carving of fingers, knuckles and sleeve reads the same
+ * wherever the hall's many scene lights happen to be.
+ */
+function sculptShadeMaterial(color: THREE.Color, _unused: number): THREE.ShaderMaterial {
+  void _unused;
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: color } },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec3 n = normalize(vN);
+        if (!gl_FrontFacing) n = -n;
+        vec3 v = normalize(vV);
+        vec3 key = normalize(vec3(-0.45, 0.75, 0.55));
+        vec3 fill = normalize(vec3(0.7, -0.2, 0.5));
+        float kd = max(dot(n, key), 0.0);
+        float fd = max(dot(n, fill), 0.0);
+        float hemi = 0.5 + 0.5 * n.y;
+        float shade = 0.40 + 0.46 * kd + 0.10 * fd + 0.08 * hemi;
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+        vec3 col = uColor * shade + vec3(0.06, 0.05, 0.04) * rim * (1.0 - shade * 0.5);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+const _armA = new THREE.Vector3();
+const _armB = new THREE.Vector3();
+const _armD = new THREE.Vector3();
+const _armP = new THREE.Vector3();
+const _armQ = new THREE.Quaternion();
+const _armUp = new THREE.Vector3(0, 1, 0);
+const _invHand = new THREE.Matrix4();
+
+/** Place a unit cylinder (along +Y) between two points given in the parent's local space, with radius r. */
+function placeLimb(mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number): void {
+  _armD.subVectors(b, a);
+  const len = Math.max(_armD.length(), 1e-4);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  _armD.divideScalar(len);
+  _armQ.setFromUnitVectors(_armUp, _armD);
+  mesh.quaternion.copy(_armQ);
+  // CylinderGeometry: radiusTop at +Y (b end), radiusBottom at -Y (a end)
+  mesh.scale.set((r0 + r1) / 2, len, (r0 + r1) / 2 * 0.86);
+  void r1;
+}
+
+/**
+ * Lay out forearm, elbow and upper arm as a proper chain.
+ *  - wrist stays attached to the hand (fixed local point)
+ *  - elbow bends only the natural way: it drops below and swings outside (viewer's right) of the
+ *    shoulder->wrist line, never upward or inward across the body
+ *  - upper arm continues from the elbow down/right past the shoulder and leaves the frame at the
+ *    lower-right edge, like the viewer's own arm
+ * All in world space, then converted into the hand group's local space.
+ */
+function layoutArm(
+  handGroup: THREE.Group,
+  camera: THREE.PerspectiveCamera,
+  shoulder: THREE.Vector3,
+  camRight: THREE.Vector3,
+  camUp: THREE.Vector3,
+): void {
+  const forearm = handGroup.getObjectByName("bookcase-arm-forearm");
+  const upper = handGroup.getObjectByName("bookcase-arm-upper");
+  const elbow = handGroup.getObjectByName("bookcase-arm-elbow");
+  if (!forearm || !upper || !elbow) return;
+  handGroup.updateMatrixWorld(true);
+  const wristW = WRIST_C.clone().applyMatrix4(handGroup.matrixWorld);
+
+  // Shoulder of the viewer: lower right, close to the camera, below the bottom edge.
+  const S = shoulder;
+  const W = wristW;
+  const L1 = 0.3; // upper arm
+  const L2 = 0.27; // forearm (elbow -> wrist)
+  const axis = _armA.subVectors(S, W);
+  let d = axis.length();
+  if (d < 1e-4) return;
+  axis.divideScalar(d);
+  // Pole: down and to the viewer's right, perpendicular to the shoulder-wrist axis
+  const pole = _armP.copy(camUp).multiplyScalar(-0.8).addScaledVector(camRight, 0.85);
+  pole.addScaledVector(axis, -pole.dot(axis));
+  if (pole.lengthSq() < 1e-6) pole.copy(camUp).multiplyScalar(-1);
+  pole.normalize();
+
+  let l1 = L1, l2 = L2;
+  const reach = l1 + l2;
+  if (d > reach * 0.985) {
+    const k = (d / 0.985) / reach;
+    l1 *= k;
+    l2 *= k;
+  }
+  d = Math.max(d, Math.abs(l1 - l2) + 1e-3);
+  const x = (l2 * l2 - l1 * l1 + d * d) / (2 * d); // from wrist toward shoulder
+  const h = Math.sqrt(Math.max(0, l2 * l2 - x * x));
+  const E = W.clone().addScaledVector(axis, x).addScaledVector(pole, h);
+
+  // Upper arm continues past the shoulder, down and to the right, out of frame.
+  const dirUpper = _armB.subVectors(S, E);
+  if (dirUpper.lengthSq() < 1e-8) dirUpper.copy(camUp).multiplyScalar(-1);
+  dirUpper.normalize();
+  const end = S.clone().addScaledVector(dirUpper, 0.42).addScaledVector(camUp, -0.12).addScaledVector(camRight, 0.08);
+
+  _invHand.copy(handGroup.matrixWorld).invert();
+  const wL = W.clone().applyMatrix4(_invHand);
+  const eL = E.clone().applyMatrix4(_invHand);
+  const endL = end.applyMatrix4(_invHand);
+  placeLimb(forearm, eL, wL, 0.036, 0.0265);
+  placeLimb(upper, endL, eL, 0.05, 0.038);
+  elbow.position.copy(eL);
+  elbow.scale.set(0.037, 0.035, 0.034);
+}
+
 /**
  * Sculptural museum-style right hand, relaxed pointing pose, seen from the back.
  * Built as ONE smooth mesh via implicit surfaces (smooth-union of tapered capsules and ellipsoids)
@@ -112,32 +244,34 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
   const cap = (a: V3, b: V3, ra: number, rb: number, flat = 1, k = 0.006) => prims.push({ kind: "cap", a, b, ra, rb, flat, k });
   const ell = (c: V3, r: V3, k = 0.006) => prims.push({ kind: "ell", c, r, k });
 
-  // Index finger, extended with a very slight natural bend
-  cap([0, 0.0, 0.004], [0.0005, 0.001, 0.04], 0.0062, 0.0072, 0.92, 0.004);
-  cap([0.0005, 0.001, 0.04], [0.001, 0.0, 0.086], 0.0072, 0.0086, 0.92, 0.005);
+  // Index finger, extended toward the spine with a very slight natural bend (a touch fuller than before)
+  cap([0, 0.0, 0.004], [0.0005, 0.001, 0.04], 0.0072, 0.0082, 0.9, 0.004);
+  cap([0.0005, 0.001, 0.04], [0.001, 0.0, 0.086], 0.0082, 0.0094, 0.9, 0.005);
 
-  // Middle, ring, pinky: relaxed, gently curled toward the palm, each clearly separated
+  // Middle, ring, pinky: relaxed and curled down into the palm (fingertips tuck under, toward the wrist),
+  // so from the back of the hand you see three knuckles and the rounded backs of the curled fingers.
   const curled = [
-    { x: 0.0195, r: 0.0076, L: 1.0 },
-    { x: 0.0365, r: 0.0071, L: 0.93 },
-    { x: 0.052, r: 0.0062, L: 0.8 },
+    { x: 0.0205, r: 0.0082, L: 1.0 },
+    { x: 0.0375, r: 0.0077, L: 0.93 },
+    { x: 0.0525, r: 0.0067, L: 0.82 },
   ];
   for (const f of curled) {
     const z0 = 0.088;
-    cap([f.x, -0.002, z0], [f.x, -0.009, z0 - 0.028 * f.L], f.r, f.r * 0.95, 0.95, 0.0045);
-    cap([f.x, -0.009, z0 - 0.028 * f.L], [f.x - 0.001, -0.03, z0 - 0.04 * f.L], f.r * 0.95, f.r * 0.88, 0.95, 0.004);
-    cap([f.x - 0.001, -0.03, z0 - 0.04 * f.L], [f.x - 0.001, -0.043, z0 - 0.026 * f.L], f.r * 0.88, f.r * 0.78, 0.95, 0.004);
+    cap([f.x, -0.001, z0], [f.x, -0.004, z0 - 0.026 * f.L], f.r, f.r * 0.95, 0.95, 0.0045);
+    cap([f.x, -0.004, z0 - 0.026 * f.L], [f.x, -0.024, z0 - 0.036 * f.L], f.r * 0.95, f.r * 0.88, 0.95, 0.004);
+    cap([f.x, -0.024, z0 - 0.036 * f.L], [f.x, -0.036, z0 - 0.012 * f.L], f.r * 0.88, f.r * 0.78, 0.95, 0.004);
   }
 
   // Knuckle ridge
-  ell([0.026, -0.004, 0.09], [0.036, 0.011, 0.014], 0.006);
+  ell([0.026, -0.004, 0.091], [0.036, 0.0115, 0.014], 0.006);
   // Palm: broad, softly rounded, slightly thicker at the heel
-  ell([0.023, -0.011, 0.132], [0.04, 0.0145, 0.05], 0.008);
+  ell([0.023, -0.011, 0.132], [0.04, 0.0155, 0.05], 0.008);
   // Thenar eminence at the thumb base
-  ell([-0.004, -0.014, 0.146], [0.017, 0.013, 0.03], 0.007);
-  // Thumb resting along the side, angled forward
-  cap([-0.012, -0.013, 0.15], [-0.029, -0.015, 0.112], 0.0105, 0.0088, 0.92, 0.006);
-  cap([-0.029, -0.015, 0.112], [-0.028, -0.011, 0.078], 0.0088, 0.0072, 0.92, 0.004);
+  ell([-0.004, -0.014, 0.146], [0.017, 0.0135, 0.03], 0.007);
+  // Thumb: relaxed, lying along the curled middle finger on the palm side (not sticking out forward
+  // beside the index finger, which read as a second pointing finger / claw)
+  cap([-0.011, -0.014, 0.15], [-0.03, -0.021, 0.122], 0.011, 0.0094, 0.92, 0.006);
+  cap([-0.03, -0.021, 0.122], [-0.02, -0.033, 0.094], 0.0094, 0.0078, 0.92, 0.0045);
   // Wrist
   cap([0.022, -0.013, 0.165], [0.023, -0.015, 0.222], 0.024, 0.0215, 0.76, 0.008);
 
@@ -251,25 +385,44 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
   handGeo.setIndex(indices);
   handGeo.computeVertexNormals();
   geos.push(handGeo);
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe9dfcf, roughness: 0.58, metalness: 0.0 });
+  // Self-shaded sculpted stone: the hall scene carries several strong hemisphere/directional/spot lights plus a
+  // bright environment map (added for the bronze, wooden figures and host), which clipped this lit standard
+  // material to flat white (pixel values ~254) and erased every finger and knuckle. Shade it ourselves instead.
+  const skinMat = sculptShadeMaterial(new THREE.Color(0xd9c3a6), 0.0);
+  const cuffMat = sculptShadeMaterial(new THREE.Color(0xe6dccb), 0.0);
+  const sleeveMat = sculptShadeMaterial(new THREE.Color(0x2e2823), 0.0);
   mats.push(skinMat);
   group.add(new THREE.Mesh(handGeo, skinMat));
 
-  // Tailored dark sleeve with a slim ivory shirt cuff, starting just past the wrist
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf2ebdd, roughness: 0.8, metalness: 0 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.88, metalness: 0 });
+  // Tailored dark sleeve with a slim ivory shirt cuff. The arm is no longer one rigid straight tube aimed at an
+  // invisible shoulder: it is a real chain wrist -> forearm -> elbow -> upper arm -> shoulder, laid out every
+  // frame by layoutArm() with a natural, always-forward elbow bend, and the upper arm runs off the lower-right
+  // edge of the view toward the viewer's own shoulder.
   mats.push(cuffMat, sleeveMat);
-  const tube = (z0: number, z1: number, r0: number, r1: number, m: THREE.Material, y0: number, y1: number) => {
-    const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 28, 1, false);
-    geos.push(g);
-    const mesh = new THREE.Mesh(g, m);
-    mesh.rotation.x = Math.PI / 2;
-    mesh.scale.z = 0.8; // flatten slightly (local z becomes world y after rotation)
-    mesh.position.set(0.023, (y0 + y1) / 2, (z0 + z1) / 2);
-    group.add(mesh);
+  const cuffGeo = new THREE.CylinderGeometry(0.0252, 0.0242, 0.03, 28, 1, false);
+  geos.push(cuffGeo);
+  const cuff = new THREE.Mesh(cuffGeo, cuffMat);
+  cuff.rotation.x = Math.PI / 2;
+  cuff.scale.z = 0.82;
+  cuff.position.set(WRIST_C.x, WRIST_C.y, 0.216);
+  group.add(cuff);
+
+  // Limb segments are unit cylinders (radius 1, length 1, along +Y) scaled/oriented per frame.
+  const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 1, false);
+  const jointGeo = new THREE.SphereGeometry(1, 24, 16);
+  geos.push(limbGeo, jointGeo);
+  const mkLimb = (name: string) => {
+    const m = new THREE.Mesh(limbGeo, sleeveMat);
+    m.name = name;
+    m.matrixAutoUpdate = true;
+    group.add(m);
+    return m;
   };
-  tube(0.206, 0.228, 0.0235, 0.0245, cuffMat, -0.015, -0.016);
-  tube(0.226, 0.62, 0.0265, 0.04, sleeveMat, -0.016, -0.034);
+  const forearm = mkLimb("bookcase-arm-forearm");
+  const upperArm = mkLimb("bookcase-arm-upper");
+  const elbow = new THREE.Mesh(jointGeo, sleeveMat);
+  elbow.name = "bookcase-arm-elbow";
+  group.add(elbow);
 
   group.traverse((o) => { o.raycast = () => {}; });
   group.visible = false;
@@ -823,6 +976,12 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
     if (!active || !slot) {
       hand.group.visible = handExtend > 0.02;
       selFrame.visible = false;
+      if (hand.group.visible) {
+        camera.updateMatrixWorld();
+        tmpRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+        tmpUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+        layoutArm(hand.group, camera, tmpShoulder, tmpRight, tmpUp);
+      }
       return;
     }
 
@@ -886,6 +1045,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
       hand.group.quaternion.setFromRotationMatrix(tmpMat);
       // Slight natural pronation tilt of a right hand reaching forward
       hand.group.rotateZ(0.18);
+      layoutArm(hand.group, camera, tmpShoulder, tmpRight, tmpUp);
     }
   }
 
