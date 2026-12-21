@@ -1289,15 +1289,15 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     addLocalObstacle(COMP_U + zU * midZ, COMP_V + zV * midZ, (frontZ - backZ) / 2, deskW / 2 + 0.04, compYaw - Math.PI / 2, true);
   }
 
-  // ---- 7. STATION 2: Freestanding islands of archival filing cabinets (center floor) -> Int'l Soccer ----
+  // ---- 7. STATION 2: Two freestanding islands of archival filing cabinets (center floor, centred) -> Int'l Soccer ----
   const ISL_LEN = 2.3; // along v
   const ISL_DEP = 1.34; // along u (two back-to-back banks)
   const ISL_H = 1.12;
+  // Two cabinet islands (reduced from four), side by side with the original central aisle
+  // between them, centred front-to-back on v = 5.0 (the cabinets interaction spot / room middle).
   const islandCenters: { u: number; v: number }[] = [
-    { u: 2.15, v: 3.25 },
-    { u: 5.45, v: 3.25 },
-    { u: 2.15, v: 6.75 },
-    { u: 5.45, v: 6.75 },
+    { u: 2.15, v: 5.0 },
+    { u: 5.45, v: 5.0 },
   ];
   const folioPalette = [0x8b3a2b, 0x2a3b52, 0x5c4632, 0xd9cbb4, 0x3b5240];
   const folioMats = folioPalette.map((hex) => trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 })));
