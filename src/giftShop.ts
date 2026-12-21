@@ -759,12 +759,18 @@ function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
   });
 }
 
-/** Hall of Fame graphic tees: the two approved designs hung face-out on the far-wall tee rail. */
-export type HofTeeId = "goalframe" | "spread" | "newspaper";
+/** Tees hung face-out on the far-wall tee rail: Billy's blue Everybody Soccer crest tee plus the two Hall of Fame graphic tees. */
+export type HofTeeId = "crest" | "goalframe" | "spread" | "newspaper";
 export const HOF_TEES: Record<HofTeeId, { title: string; text: string; cloth: number; collar: number }> = {
+  crest: {
+    title: "Everybody Soccer Tee",
+    text: "Heathered royal-navy cotton tee with the white-outlined Everybody Soccer shield crest \u2014 star and ball over the EVERYBODY SOCCER banner \u2014 on the left chest.",
+    cloth: 0x35447a,
+    collar: 0x2c3968,
+  },
   goalframe: {
     title: "8' \u00d7 24' \u00b7 SINCE 1863. Tee",
-    text: "Washed forest-green cotton tee printed with an architectural blueprint of the regulation goal frame \u2014 8 ft tall by 24 ft wide \u2014 with dimension lines and a hint of netting.",
+    text: "Washed forest-green cotton tee printed with an architectural blueprint of the regulation goal frame \u2014 8 ft tall by 24 ft wide \u2014 with dimension lines.",
     cloth: 0x2f4a38,
     collar: 0x283f30,
   },
@@ -844,7 +850,6 @@ function hofArrow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
 /** The 8' x 24' goal-frame blueprint, drawn in vector strokes so every line stays crisp at any size. */
 function drawGoalFrameGraphic(g: CanvasRenderingContext2D, cx: number, top: number, w: number) {
   const ink = "#e9e2cf";
-  const faint = "rgba(233,226,207,0.42)";
   const u = w / 100; // design units
   const gw = 78 * u; // goal mouth width
   const gh = gw / 3; // 24 ft : 8 ft
@@ -854,64 +859,6 @@ function drawGoalFrameGraphic(g: CanvasRenderingContext2D, cx: number, top: numb
   const yBot = yTop + gh;
   g.save();
   g.lineCap = "butt";
-  // Faint blueprint grid behind the drawing.
-  g.strokeStyle = "rgba(233,226,207,0.10)";
-  g.lineWidth = Math.max(1, 0.25 * u);
-  const gx0 = cx - 48 * u,
-    gx1 = cx + 48 * u,
-    gy0 = top - 3 * u,
-    gy1 = yBot + 22 * u;
-  for (let x = gx0; x <= gx1 + 0.1; x += 4 * u) {
-    g.beginPath();
-    g.moveTo(x, gy0);
-    g.lineTo(x, gy1);
-    g.stroke();
-  }
-  for (let y = gy0; y <= gy1 + 0.1; y += 4 * u) {
-    g.beginPath();
-    g.moveTo(gx0, y);
-    g.lineTo(gx1, y);
-    g.stroke();
-  }
-  // Rear net with a diamond mesh.
-  const inset = 4.5 * u;
-  const depth = 7 * u;
-  const bx0 = x0 + inset,
-    bx1 = x1 - inset,
-    by0 = yTop + depth * 0.55,
-    by1 = yBot - depth * 0.25;
-  g.strokeStyle = faint;
-  g.lineWidth = Math.max(1, 0.28 * u);
-  g.save();
-  g.beginPath();
-  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
-  g.clip();
-  const step = 3.2 * u;
-  for (let k = -40; k < 60; k++) {
-    g.beginPath();
-    g.moveTo(bx0 + k * step, by0);
-    g.lineTo(bx0 + k * step + (by1 - by0), by1);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(bx0 + k * step, by0);
-    g.lineTo(bx0 + k * step - (by1 - by0), by1);
-    g.stroke();
-  }
-  g.restore();
-  g.beginPath();
-  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
-  g.stroke();
-  // Net stays from the frame corners back to the rear net.
-  g.beginPath();
-  g.moveTo(x0, yTop);
-  g.lineTo(bx0, by0);
-  g.moveTo(x1, yTop);
-  g.lineTo(bx1, by0);
-  g.moveTo(x0, yBot);
-  g.lineTo(bx0, by1);
-  g.moveTo(x1, yBot);
-  g.lineTo(bx1, by1);
-  g.stroke();
   // Ground line.
   g.strokeStyle = ink;
   g.lineWidth = Math.max(1.2, 0.45 * u);
@@ -982,7 +929,13 @@ function hofTeeTexture(id: HofTeeId, scale = 2): THREE.CanvasTexture {
   const tex = canvasTex(W, H, (g) => {
     const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
     ls.letterSpacing = "0px";
-    if (id === "goalframe") {
+    if (id === "crest") {
+      // Billy's original blue Everybody Soccer crest tee, exactly as it hung on the rail before.
+      const ct = teeFrontTexture("crest");
+      g.imageSmoothingQuality = "high";
+      g.drawImage(ct.image as HTMLCanvasElement, 0, 0, W, H);
+      ct.dispose();
+    } else if (id === "goalframe") {
       hofFabric(g, W, H, "#2f4a38", true, 17);
       drawGoalFrameGraphic(g, W / 2, H * 0.2, W * 0.6);
     } else if (id === "spread") {
@@ -3048,7 +3001,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     pl.rotation.x = -0.22;
     itemHit(
       "T-Shirts",
-      "Neatly folded navy heather Everybody Soccer crest tees, stacked and banded \u2014 the two Hall of Fame graphic tees hang on the rail by the door.",
+      "Neatly folded navy heather Everybody Soccer crest tees, stacked and banded \u2014 the blue Everybody Soccer crest tee and the two Hall of Fame graphic tees hang on the rail by the door.",
       bayEdges[1], bayEdges[2], 0.3, 1.9, 0, 0.45,
     );
   }
@@ -3253,6 +3206,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     }
     P.add(new THREE.CylinderGeometry(0.011, 0.011, TEE_Z1 - TEE_Z0 + 0.12, 12), C.brass, railX, railY, (TEE_Z0 + TEE_Z1) / 2, Math.PI / 2, 0, 0);
     const shirts: { id: HofTeeId; cloth: number; collar: number }[] = ([
+      "crest",
       "goalframe",
       "spread",
     ] as HofTeeId[]).map((id) => ({ id, cloth: HOF_TEES[id].cloth, collar: HOF_TEES[id].collar }));
@@ -3763,7 +3717,7 @@ export function showHofTeePreview(host: HTMLElement, id: HofTeeId): void {
   inf.className = "hof-tee-info";
   const k = document.createElement("div");
   k.className = "hof-tee-kicker";
-  k.textContent = "Museum Gift Shop \u00b7 Hall of Fame Graphic Tee";
+  k.textContent = id === "crest" ? "Museum Gift Shop \u00b7 Everybody Soccer Tee" : "Museum Gift Shop \u00b7 Hall of Fame Graphic Tee";
   const h = document.createElement("h2");
   h.className = "hof-tee-title";
   h.textContent = info.title;
