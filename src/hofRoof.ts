@@ -346,10 +346,51 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
       b.quad(P3(A[i], y0), P3(A[k], y0), P3(A[k], y1), P3(A[i], y1), hex, shade);
     }
   };
-  const ring = (A: Pt[], B: Pt[], y: number, hex: number, shade = 1) => {
-    for (let i = 0; i < A.length; i++) {
-      const k = (i + 1) % A.length;
-      b.quad(P3(A[i], y), P3(A[k], y), P3(B[k], y), P3(B[i], y), hex, shade);
+  // Horizontal strip between two closed offset loops. The loops are traced
+  // independently and generally have different vertex counts / start points /
+  // winding, so stitch them by normalised arc length instead of by index.
+  const ring = (A0: Pt[], B0: Pt[], y: number, hex: number, shade = 1) => {
+    if (A0.length < 3 || B0.length < 3) return;
+    const cum = (L: Pt[]) => {
+      const c = [0];
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i];
+        const bq = L[(i + 1) % L.length];
+        c.push(c[i] + Math.hypot(bq.x - a.x, bq.z - a.z));
+      }
+      const t = c[L.length] || 1;
+      return c.map((v) => v / t);
+    };
+    const A = A0;
+    let B = B0;
+    if (Math.sign(signedArea(A)) !== Math.sign(signedArea(B))) B = B.slice().reverse();
+    // rotate B so it starts at the vertex nearest A's start
+    let best = 0;
+    let bd = Infinity;
+    B.forEach((p, i) => {
+      const d = (p.x - A[0].x) ** 2 + (p.z - A[0].z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    B = B.slice(best).concat(B.slice(0, best));
+    const ca = cum(A);
+    const cb = cum(B);
+    const nA = A.length;
+    const nB = B.length;
+    let i = 0;
+    let j = 0;
+    const eps = 1e-9;
+    while (i < nA || j < nB) {
+      const advA = i < nA && (j >= nB || ca[i + 1] <= cb[j + 1] + eps);
+      if (advA) {
+        b.tri(P3(A[i % nA], y), P3(A[(i + 1) % nA], y), P3(B[j % nB], y), hex, shade);
+        i++;
+      } else {
+        b.tri(P3(A[i % nA], y), P3(B[(j + 1) % nB], y), P3(B[j % nB], y), hex, shade);
+        j++;
+      }
     }
   };
 
