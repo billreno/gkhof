@@ -2989,7 +2989,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   P.box(C.walnut, bayEdges[0], 1.9, 0.02, bayEdges[4] - bayEdges[0], 0.05, SH_D + 0.01); // top cornice
   for (const x of bayEdges) P.box(C.walnut, x - 0.022, 0, 0.02, 0.044, 1.95, SH_D + 0.005);
   // Bay header labels on the cornice.
-  const bayTitles = ["BOOKS", "T-SHIRTS", "KEEPER GLOVES", "CLEAN SHEETS"];
+  const bayTitles = ["BOOKS", "RETRO", "KEEPER GLOVES", "CLEAN SHEETS"];
   bayTitles.forEach((t, i) => {
     const tex = track(textTexture(512, 80, "#33231a", [{ text: t, size: 50, color: "#ead3a0", spacing: 4 }], "#b8914a"));
     const w = Math.min(1.3, bayEdges[i + 1] - bayEdges[i] - 0.2);
@@ -3080,11 +3080,11 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     bookSpotsLocal.gkhof = [m + 0.37, 1.66, zS + 0.1];
   }
 
-  // ===== Bay 2: T-shirts bay (the folded tee stacks, their shelf placard and hitbox were removed; shirts now hang only on the wall tee rail) =====
+  // ===== Bay 2: Retro bay (formerly signed T-shirts; the folded tee stacks, their shelf placard and hitbox were removed; shirts now hang only on the wall tee rail) =====
   // The Dick, Kerr Ladies wool cap stack and its shelf card stay on the middle shelf.
 
 
-  // ===== Dick, Kerr Ladies 1917 panelled wool caps: a neat stack on the middle shelf of the T-shirts bay =====
+  // ===== Dick, Kerr Ladies 1917 panelled wool caps: a neat stack on the middle shelf of the Retro bay =====
   {
     const m = bayMid(1);
     const shelfTopY = shelfY[1]; // top surface of the middle shelf board
@@ -3187,10 +3187,10 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
   }
 
-  // ===== Women's World Cup mascot pins: walnut-framed burgundy easel tray on the top shelf of the T-shirts bay =====
+  // ===== Women's World Cup mascot pins: walnut-framed burgundy easel tray on the top shelf of the Retro bay =====
   {
     // Moved off the entrance-end wall (below the retro jerseys) onto the eye-level top shelf (1.46 m)
-    // of the T-shirts bay, centred in the bay. The tray leans back PIN_TILT so its face looks up
+    // of the Retro bay, centred in the bay. The tray leans back PIN_TILT so its face looks up
     // toward a visitor standing in the aisle.
     const m = bayMid(1);
     const shelfTop = shelfY[2];
@@ -3281,6 +3281,48 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       hit.userData.shopItem.action = "mascot";
       hit.userData.shopItem.mascot = mm.id;
     });
+  }
+
+  // ===== 1970 retro goalkeeper gloves: the intentionally EMPTY display on the bottom shelf of the Retro bay =====
+  {
+    // Moved off the top shelf of the walnut side unit below the tee rail onto the bottom shelf (0.50 m)
+    // of the Retro bay (bay 2), centred in the bay. A flat linen mat with two dashed glove outlines and
+    // nothing in them, plus a small tilted cream shelf card in front.
+    const m = bayMid(1);
+    const shelfTop = shelfY[0];
+    const matW = 0.44; // along the shelf (x)
+    const matD = 0.2; // depth (z)
+    const matZ = 0.02 + 0.035 + matD / 2; // 35 mm clear of the back of the shelf
+    const mat = new THREE.Mesh(
+      new THREE.PlaneGeometry(matW, matD),
+      new THREE.MeshStandardMaterial({ map: track(gloves1970MatTexture()), roughness: 0.95 }),
+    );
+    mat.rotation.set(-Math.PI / 2, 0, 0); // flat, facing up; caption edge toward the shop (+z)
+    mat.position.set(m, shelfTop + 0.0015, matZ);
+    mat.name = "gloves1970-shelf-mat";
+    group.add(mat);
+    // Cream shelf card in front of the mat, tilted back 0.32 rad, 1.5 mm above the board.
+    const cardTilt = 0.32;
+    const cardW = 0.26;
+    const cardHH = 0.043;
+    const cardBottomZ = 0.02 + SH_D - 0.012;
+    const card = new THREE.Mesh(
+      new THREE.PlaneGeometry(cardW, cardHH * 2),
+      new THREE.MeshStandardMaterial({
+        map: track(placardTexture("1970 RETRO GOALKEEPER GLOVES", "BARE HANDS ONLY \u00b7 $0.00")),
+        roughness: 0.85,
+        side: THREE.DoubleSide,
+      }),
+    );
+    card.rotation.x = -cardTilt;
+    card.position.set(m, shelfTop + 0.0015 + cardHH * Math.cos(cardTilt), cardBottomZ - cardHH * Math.sin(cardTilt));
+    card.name = "gloves1970-shelf-card";
+    group.add(card);
+    itemHit(
+      "1970 Retro Goalkeeper Gloves",
+      "Bare Hands \u00b7 $0.00 (Not Included). In 1970, goalkeepers almost universally played bare-handed, occasionally pulling on thin cotton or wool gloves in pouring rain. Padded latex goalkeeper gloves only began appearing in the mid-to-late 1970s and didn't become standard equipment until the 1980s \u2014 so a truly authentic 1970 goalkeeper glove display is an empty one.",
+      m - matW / 2 - 0.03, m + matW / 2 + 0.03, shelfTop - 0.01, shelfTop + 0.18, 0.02, 0.02 + SH_D + 0.1,
+    );
   }
 
   // ===== Bay 3: goalkeeper gloves on walnut stands =====
@@ -3449,7 +3491,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
     // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
-    //  as a tilted easel tray on the top shelf of the T-shirts bay — see below.)
+    //  as a tilted easel tray on the top shelf of the Retro bay — see below.)
     // Each shadow box opens its own museum label.
     const kitInfo: Record<WallKit, [string, string]> = {
       nordby: ["Retro Norway 1995 Goalkeeper Jersey", "Black, maroon and gold retro Norway 1995 goalkeeper jersey, framed in a walnut shadow box on archival linen."],
@@ -3614,75 +3656,30 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       h.position.set(xm, y + 0.068, z + 0.052);
       group.add(h);
     };
-    // Clean Sheet mugs all stand directly on the shelf (none stacked). The unframed empty 1970 gloves
-    // spot sits in the middle of the top shelf (mat z 1.23..1.67), so the five mugs form one row at one
-    // level: three evenly spaced to its left and two to its right, clear of it and of both end posts.
+    // Clean Sheet mugs all stand directly on the shelf (none stacked): one evenly spaced row of five
+    // along the top shelf, clear of both end posts. (The empty 1970 gloves spot that used to split the
+    // row now sits on the bottom shelf of the Retro bay.)
     // Each mug spans 0.063 m behind its centre and 0.110 m ahead of it (the handle).
     const mugBack = 0.063;
     const mugFront = 0.110;
-    const gloves1970HalfZ = 0.22; // half the 0.44 m linen mat
-    const gloves1970Z = 1.45;
-    const shelfGap = 0.04;
-    const placeMugRow = (n: number, from: number, to: number, first: number) => {
+    {
+      const n = 5;
+      const from = sz0 + 0.03;
+      const to = sz1 - 0.03;
       const gap = (to - from - n * (mugBack + mugFront)) / (n + 1);
       for (let i = 0; i < n; i++) {
         const z = from + gap + mugBack + i * (mugBack + mugFront + gap);
-        mug(mugDefs[(first + i) % 2], z, mugShelfTopY + mugLift);
+        mug(mugDefs[i % 2], z, mugShelfTopY + mugLift);
       }
-    };
-    placeMugRow(3, sz0 + 0.03, gloves1970Z - gloves1970HalfZ - shelfGap, 0);
-    placeMugRow(2, gloves1970Z + gloves1970HalfZ + shelfGap, sz1 - 0.03, 1);
+    }
     const mugLab = track(placardTexture("CLEAN SHEET MUGS", "Matte ceramic \u00b7 0 GA"));
     const ml = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.087), flat(mugLab));
     ml.rotation.y = -Math.PI / 2;
     ml.rotation.x = -0.0;
     ml.position.set(xFront - 0.002, topY - 0.0, zc);
     void ml;
-    // Split around the empty 1970 gloves spot in the middle of the top shelf (z 1.13..1.77).
     const mugDesc = "Matte cream and terracotta ceramic coffee mugs lettered CLEAN SHEET and 0 GA \u2014 a keeper's morning cup.";
-    itemHit("Clean Sheet Mugs", mugDesc, xFront - 0.05, L, topY, topY + 0.25, sz0, 1.13);
-    itemHit("Clean Sheet Mugs", mugDesc, xFront - 0.05, L, topY, topY + 0.25, 1.77, sz1);
-
-    // Intentionally EMPTY 1970 retro goalkeeper gloves: an unframed spot on the top shelf between the
-    // three mugs on its left and the two mugs on its right (all standing, none stacked). A flat linen mat
-    // with two dashed glove outlines and nothing in them, plus a small tilted cream shelf card in front.
-    {
-      const ez = 1.45;
-      const shelfTop = topY;
-      const matW = 0.44; // along the shelf (z)
-      const matD = 0.2; // depth (x)
-      const mat = new THREE.Mesh(
-        new THREE.PlaneGeometry(matW, matD),
-        new THREE.MeshStandardMaterial({ map: track(gloves1970MatTexture()), roughness: 0.95 }),
-      );
-      mat.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); // flat, facing up; caption edge toward the shop (-x)
-      mat.position.set(xm + 0.035, shelfTop + 0.0015, ez);
-      mat.name = "gloves1970-shelf-mat";
-      group.add(mat);
-      // Cream shelf card in front of the mat, tilted back 0.32 rad about the shelf axis (z), 1.5 mm above the board.
-      const cardTilt = 0.32;
-      const cardW = 0.26;
-      const cardHH = 0.043;
-      const cardBottomX = xFront + 0.012;
-      const card = new THREE.Mesh(
-        new THREE.PlaneGeometry(cardW, cardHH * 2),
-        new THREE.MeshStandardMaterial({
-          map: track(placardTexture("1970 RETRO GOALKEEPER GLOVES", "BARE HANDS ONLY \u00b7 $0.00")),
-          roughness: 0.85,
-          side: THREE.DoubleSide,
-        }),
-      );
-      card.rotation.order = "ZYX";
-      card.rotation.set(0, -Math.PI / 2, -cardTilt);
-      card.position.set(cardBottomX + cardHH * Math.sin(cardTilt), shelfTop + 0.0015 + cardHH * Math.cos(cardTilt), ez);
-      card.name = "gloves1970-shelf-card";
-      group.add(card);
-      itemHit(
-        "1970 Retro Goalkeeper Gloves",
-        "Bare Hands \u00b7 $0.00 (Not Included). In 1970, goalkeepers almost universally played bare-handed, occasionally pulling on thin cotton or wool gloves in pouring rain. Padded latex goalkeeper gloves only began appearing in the mid-to-late 1970s and didn't become standard equipment until the 1980s \u2014 so a truly authentic 1970 goalkeeper glove display is an empty one.",
-        xFront - 0.06, L, shelfTop - 0.01, shelfTop + 0.18, 1.13, 1.77,
-      );
-    }
+    itemHit("Clean Sheet Mugs", mugDesc, xFront - 0.05, L, topY, topY + 0.25, sz0, sz1);
 
     // Nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
     // Split across the unit's two lower shelves: five (1991-2011) on the middle shelf and four (2015-2023) on the bottom
