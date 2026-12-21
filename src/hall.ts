@@ -1470,6 +1470,38 @@ function buildLayout(): { main: Ring[]; branches: Ring[][]; mainCol: ColPt[]; br
     cards.push({ year: keeper.year, era: ERAS.some((item) => item.year === keeper.year), s, side });
     arc += pitch;
   }
+  // Card spacing steps evenly along the hall centre line, but the widened Pioneers wall
+  // tapers back toward the corridor between Hastie (1990) and Seghetti (1991), so that
+  // stretch of wall is longer than the centre line: Seghetti sat ~0.17 m closer to Kjems
+  // (1992) than to Hastie. Centre Seghetti on the left wall between her two neighbours,
+  // measuring along the wall itself. Only her position changes.
+  {
+    const hastie = cards.find((c) => c.year === 1990);
+    const seghetti = cards.find((c) => c.year === 1991);
+    const kjems = cards.find((c) => c.year === 1992);
+    if (hastie && seghetti && kjems) {
+      const wallAt = (q: number): Pt => frameAt(q).left;
+      const wallLen = (a: number, b: number): number => {
+        let len = 0;
+        let prev = wallAt(a);
+        const n = 200;
+        for (let i = 1; i <= n; i++) {
+          const p = wallAt(a + ((b - a) * i) / n);
+          len += Math.hypot(p.x - prev.x, p.z - prev.z);
+          prev = p;
+        }
+        return len;
+      };
+      let lo = hastie.s;
+      let hi = kjems.s;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (wallLen(hastie.s, mid) < wallLen(mid, kjems.s)) lo = mid;
+        else hi = mid;
+      }
+      seghetti.s = (lo + hi) / 2;
+    }
+  }
   const endS = ROT_S + 0.6;
   const main = sampleMain(endS);
   const branches = FUTURE_BRANCHES.map((br) => sampleBranch(br));
