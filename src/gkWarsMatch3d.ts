@@ -200,6 +200,9 @@ type GoalLog = { t: number; minYAfterNet: number; settledY: number; retrieverDis
 
 const yaw2 = (dx: number, dz: number) => Math.atan2(dx, dz);
 const PILE_START = 6;
+/** Pile centre |z| (pitch local): A on the far (+z) sideline, B on the near (-z) sideline. */
+const PILE_OUT_Z_A = 9.15;
+const PILE_OUT_Z_B = 9.0;
 /** Pile slots: 4 base balls, 3 above, 1 on top, then a second tier of extras (dx, y, dz). */
 const PILE_SLOTS: [number, number, number][] = (() => {
   const R = BALL_R;
@@ -2521,7 +2524,10 @@ export class GkWarsMatch3D {
   // =========================================================================
 
   private pileSpot(side: Side): { x: number; z: number } {
-    return side === "A" ? { x: -12.55, z: 5.15 } : { x: 12.55, z: -5.15 };
+    // GKH-202 (Billy, t697u): each pile sits wholly off the playing field on the grass apron
+    // outside its goal's touchline (touchline outer chalk edge |z| = 8.26, turf edge |z| = 8.5),
+    // clear of the perimeter walkway paving. Fetch / chase targets derive from this spot.
+    return side === "A" ? { x: -12.55, z: PILE_OUT_Z_A } : { x: 12.55, z: -PILE_OUT_Z_B };
   }
 
   private buildPiles(): void {
