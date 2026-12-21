@@ -687,6 +687,16 @@ export function buildGkWarsOutdoor(
       return true;
     }
 
+    // 8a. Grass apron between the perimeter walkway and the touchlines / endlines, so
+    // visitors can stroll right along either sideline and behind both goals. The playing
+    // area inside the lines stays off-limits so nobody walks through the live match.
+    {
+      const OUT = 1.95;
+      const inApron = x >= FX_MIN - OUT && x <= FX_MAX + OUT && z >= FZ_MIN - OUT && z <= FZ_MAX + OUT;
+      const onPitch = x > -29.375 + 0.05 && x < -0.625 - 0.05 && z > 23.57 + 0.05 && z < 42.43 - 0.05;
+      if (inApron && !onPitch) return true;
+    }
+
     // 8. Complete 4-sided perimeter walkway circling the main field on the right
     if (
       distToSeg(x, z, FX_MIN, FZ_MIN, FX_MAX, FZ_MIN) <= 1.95 ||

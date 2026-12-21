@@ -138,7 +138,7 @@ function drawRoleBadge(cv: HTMLCanvasElement, role: Role111, lastName: string, b
   g.textAlign = "center";
   g.textBaseline = "middle";
   const short = lastName.length > 11 ? lastName.slice(0, 10) + "…" : lastName;
-  g.fillText(role + " · " + short, cv.width / 2, cv.height / 2 + 1);
+  g.fillText(short, cv.width / 2, cv.height / 2 + 1);
 }
 
 function lastNameOf(fullName: string): string {
@@ -634,11 +634,10 @@ export class GkWarsMatch3D {
       this.phase = "PREP";
       const st = this.state(next.side);
       const actorName = st.onField[next.actorIdx].player.name;
-      const role = st.onField[next.actorIdx].role;
       this.playByPlay =
         next.kind === "HOLD_THROW"
-          ? actorName + " (" + role + ") holds the ball planted — winds up to throw!"
-          : actorName + " (" + role + ") drops the ball to her feet and dribbles into space...";
+          ? actorName + " holds the ball planted — winds up to throw!"
+          : actorName + " drops the ball to her feet and dribbles into space...";
       this.emitHud();
     };
 

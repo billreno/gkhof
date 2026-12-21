@@ -47,6 +47,116 @@ let lastSnap: MatchHudSnapshot | null = null;
 /** True while the bracket is shown on top of a live match that keeps playing. */
 let peekBracket = false;
 let liveMatchRunning = false;
+/** "New Batch of Goalkeepers (1 use)": one reroll of the seeded 16-team bracket per tournament. */
+let newBatchUsed = false;
+
+
+// ── Keyboard navigation (WASD / arrows move a focus ring, Enter / Space select) ──
+let kbdIndex = 0;
+let kbdShown = true;
+let kbdModeKey = "";
+
+function kbdOverlayActive(): boolean {
+  return !!overlayEl && !overlayEl.hidden && mode !== "closed" && (mode !== "live" || peekBracket);
+}
+
+function kbdItems(): HTMLButtonElement[] {
+  if (!overlayEl) return [];
+  return [...overlayEl.querySelectorAll<HTMLButtonElement>("button")].filter(
+    (b) => !b.disabled && !b.classList.contains("gkw-close") && b.offsetParent !== null,
+  );
+}
+
+function paintKbdFocus(): void {
+  if (!overlayEl) return;
+  overlayEl.querySelectorAll(".gkw-kbd-focus").forEach((e) => e.classList.remove("gkw-kbd-focus"));
+  if (!kbdOverlayActive()) return;
+  const items = kbdItems();
+  if (!items.length) return;
+  if (kbdIndex >= items.length || kbdIndex < 0) kbdIndex = 0;
+  if (!kbdShown) return;
+  items[kbdIndex].classList.add("gkw-kbd-focus");
+  items[kbdIndex].scrollIntoView({ block: "nearest" });
+}
+
+function moveKbd(dir: "up" | "down" | "left" | "right"): void {
+  const items = kbdItems();
+  if (!items.length) return;
+  if (!kbdShown) {
+    kbdShown = true;
+    kbdIndex = 0;
+    paintKbdFocus();
+    return;
+  }
+  const cur = items[Math.min(kbdIndex, items.length - 1)];
+  const cr = cur.getBoundingClientRect();
+  const cx = cr.left + cr.width / 2;
+  const cy = cr.top + cr.height / 2;
+  let best = -1;
+  let bestScore = Infinity;
+  items.forEach((el, i) => {
+    if (el === cur) return;
+    const r = el.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - cx;
+    const dy = r.top + r.height / 2 - cy;
+    let primary = 0;
+    let secondary = 0;
+    if (dir === "right") { if (dx < 8) return; primary = dx; secondary = Math.abs(dy); }
+    else if (dir === "left") { if (dx > -8) return; primary = -dx; secondary = Math.abs(dy); }
+    else if (dir === "down") { if (dy < 8) return; primary = dy; secondary = Math.abs(dx); }
+    else { if (dy > -8) return; primary = -dy; secondary = Math.abs(dx); }
+    const score = primary + secondary * 2.5;
+    if (score < bestScore) { bestScore = score; best = i; }
+  });
+  if (best >= 0) kbdIndex = best;
+  paintKbdFocus();
+}
+
+function syncKbdAfterRender(): void {
+  if (!overlayEl) return;
+  if (!kbdOverlayActive()) return;
+  const key = mode + (peekBracket ? "-peek" : "") + "-" + draftStep;
+  if (key !== kbdModeKey) {
+    kbdModeKey = key;
+    kbdIndex = 0;
+  }
+  const card = overlayEl.querySelector(".gkw-card");
+  if (card && !card.querySelector(".gkw-kbd-hint")) {
+    const hint = document.createElement("p");
+    hint.className = "gkw-kbd-hint";
+    hint.textContent = "WASD / Arrows to pick · Enter to select";
+    card.append(hint);
+  }
+  paintKbdFocus();
+}
+
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!kbdOverlayActive()) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const dirs: Record<string, "up" | "down" | "left" | "right"> = {
+      w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right",
+    };
+    if (dirs[k]) {
+      e.preventDefault();
+      e.stopPropagation();
+      moveKbd(dirs[k]);
+      return;
+    }
+    if (k === "enter" || k === " ") {
+      const items = kbdItems();
+      if (!items.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (!kbdShown) { kbdShown = true; paintKbdFocus(); return; }
+      items[Math.min(kbdIndex, items.length - 1)].click();
+    }
+  },
+  { capture: true },
+);
 
 export function isGkWarsOpen(): boolean {
   return mode !== "closed";
@@ -54,6 +164,11 @@ export function isGkWarsOpen(): boolean {
 
 export function isGkWarsLiveMatch(): boolean {
   return mode === "live";
+}
+
+/** True while the bracket overlay is shown on top of a live match. */
+export function isGkWarsBracketPeek(): boolean {
+  return mode === "live" && peekBracket;
 }
 
 export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks): void {
@@ -126,6 +241,7 @@ function startNewDraft(): void {
   userPicks = [];
   tournament = null;
   lastSnap = null;
+  newBatchUsed = false; // a brand new tournament restores the 1 use
   mode = "draft";
   render();
 }
@@ -139,6 +255,21 @@ function pickKeeper(player: GkPlayer): void {
   } else {
     draftStep = userPicks.length;
   }
+  render();
+}
+
+/** True before the first match of the tournament has been played. */
+function tournamentNotStarted(): boolean {
+  return !!tournament && tournament.currentRound === 0 && !tournament.rounds[0].some((m) => m.completed);
+}
+
+/** Redraw the 15 opposing themed squads, keeping the user's drafted 5-GK squad. */
+function redrawBracketBatch(): void {
+  if (!tournament || newBatchUsed || !tournamentNotStarted()) return;
+  const previous = new Set(tournament.allTeams.filter((t) => !t.isUser).map((t) => t.id));
+  tournament = createTournament(tournament.userTeam.roster, Math.random, { avoidTeamIds: previous });
+  newBatchUsed = true;
+  lastSnap = null;
   render();
 }
 
@@ -170,6 +301,25 @@ function standUpFromMatch(): void {
   }
   peekBracket = true;
   render();
+}
+
+/** Quit the live match and the tournament entirely, returning to free walking in the museum. */
+function quitLiveMatch(): void {
+  if (mode !== "live") return;
+  liveMatchRunning = false;
+  peekBracket = false;
+  hooksRef?.onStopLiveMatch();
+  tournament = null;
+  lastSnap = null;
+  userPicks = [];
+  draftRounds = [];
+  draftStep = 0;
+  mode = "closed";
+  if (overlayEl) overlayEl.hidden = true;
+  if (hudEl) {
+    hudEl.hidden = true;
+    hudEl.innerHTML = "";
+  }
 }
 
 function finishLiveMatch(): void {
@@ -218,6 +368,7 @@ function render(): void {
       watch.setAttribute("data-back-live", "");
       watch.addEventListener("click", closeGkWars);
     }
+    syncKbdAfterRender();
     overlayEl.querySelectorAll("[data-close]").forEach((b) => {
       b.removeAttribute("data-close");
       b.addEventListener("click", closeGkWars);
@@ -244,6 +395,7 @@ function render(): void {
   else if (mode === "draft") renderDraft();
   else if (mode === "bracket") renderBracket();
   else if (mode === "reveal") renderReveal();
+  syncKbdAfterRender();
 }
 
 function renderIntro(): void {
@@ -268,7 +420,7 @@ function renderIntro(): void {
         </div>
         <div class="gkw-rule">
           <h3>3v3 Live Spectator Play</h3>
-          <p>First to 5 points in a 1-1-1 setup (GK · SW · ST). No movement with the ball in hand; dribble &amp; kick or throw. Miss the frame and you sprint off-field to chase the ball, leaving your side 2v3!</p>
+          <p>First to 5 points in a 1-1-1 setup. No movement with the ball in hand; dribble &amp; kick or throw. Miss the frame and you sprint off-field to chase the ball, leaving your side 2v3!</p>
         </div>
         <div class="gkw-rule">
           <h3>Exact Lineup &amp; Sub Rule</h3>
@@ -339,6 +491,10 @@ function renderBracket(): void {
   const userMatch = getUserMatchForRound(tournament);
   const roundName = ROUND_NAMES[tournament.currentRound];
   const opp = userMatch ? (userMatch.teamA?.isUser ? userMatch.teamB : userMatch.teamA) : null;
+  const showNewBatch = !(mode === "live" && peekBracket) && tournamentNotStarted();
+  const newBatchHtml = showNewBatch
+    ? `<button type="button" class="gkw-btn gkw-btn-ghost gkw-new-batch" data-new-batch ${newBatchUsed ? 'disabled aria-disabled="true"' : ""} title="${newBatchUsed ? "Already used for this tournament" : "Draw a fresh set of 16 bracket teams (once per tournament)"}">${newBatchUsed ? "New Batch Used (0 left)" : "New Batch of Goalkeepers (1 use)"}</button>`
+    : "";
 
   const colsHtml = tournament.rounds
     .map((matches, rIdx) => {
@@ -377,9 +533,9 @@ function renderBracket(): void {
         <div>
           <p class="gkw-eyebrow">16-TEAM SEEDED BRACKET · ${roundName.toUpperCase()}</p>
           <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"} ${opp ? themeBadgeHtml(opp.theme) : ""}</h2>
-          <p class="gkw-draft-note">${SHOW_GK_RATINGS_PREVIEW ? `Ratings Preview: Your Squad <strong>${tournament.userTeam.overallRating.toFixed(1)}</strong> vs ${opp ? `${esc(opp.name)} <strong>${opp.overallRating.toFixed(1)}</strong>` : "TBD"} · 60-team themed pool (R16 ~50 → QF ~60 → SF ~70 → Final ~80)` : "15 themed squads drawn from 60 Nationality, State &amp; School programs · ratings reveal at finale."}</p>
         </div>
         <div class="gkw-actions">
+          ${newBatchHtml}
           <button type="button" class="gkw-btn gkw-btn-primary" data-watch-match>Watch ${roundName} Live (3v3)</button>
         </div>
       </div>
@@ -392,6 +548,7 @@ function renderBracket(): void {
   `;
 
   overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
+  overlayEl.querySelector("[data-new-batch]")?.addEventListener("click", redrawBracketBatch);
   if (!(mode === "live" && peekBracket)) overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
 }
 
@@ -399,38 +556,10 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
   if (!hudEl || !tournament) return;
   const roundName = ROUND_NAMES[tournament.currentRound];
 
-  const teamPanel = (st: typeof snap.stateA, isDeficit: boolean) => `
-    <div class="gkw-hud-team ${isDeficit ? "is-deficit" : ""}">
-      <div class="gkw-hud-team-head">
-        <span class="gkw-dot" style="background:${st.team.cssColor}"></span>
-        <strong>${esc(st.team.name)}</strong>
-        ${themeBadgeHtml(st.team.theme)}
-        ${SHOW_GK_RATINGS_PREVIEW ? `<span class="gkw-hud-rating">${st.team.overallRating.toFixed(1)}</span>` : ""}
-        ${isDeficit ? '<span class="gkw-deficit-pill">2v3 DEFICIT</span>' : ""}
-      </div>
-      <div class="gkw-hud-lineup">
-        ${st.onField
-          .map(
-            (slot) => `
-          <div class="gkw-hud-player">
-            <span class="gkw-role">${slot.role}</span>
-            <span>${esc(slot.player.name)}</span>
-            ${ratingPill(slot.player.rating)}
-          </div>
-        `,
-          )
-          .join("")}
-      </div>
-      <div class="gkw-hud-bench">
-        <span>Bench:</span> ${st.bench.map((b) => esc(b.name) + (SHOW_GK_RATINGS_PREVIEW ? ` (${b.rating})` : "")).join(" · ")}
-      </div>
-    </div>
-  `;
-
   hudEl.innerHTML = `
     <div class="gkw-hud-top">
       <div class="gkw-scoreboard">
-        <span class="gkw-sb-round">${roundName} · First to 5</span>
+        <span class="gkw-sb-round">${roundName} · First to 5${snap.deficitSide ? ` · ${esc((snap.deficitSide === "A" ? snap.stateA : snap.stateB).team.name)} down to 2v3` : ""}</span>
         <div class="gkw-sb-teams">
           <span class="gkw-sb-name"><i class="gkw-dot" style="background:${snap.stateA.team.cssColor}"></i>${esc(snap.stateA.team.name)}${avgPill(snap.stateA.team)}</span>
           <span class="gkw-sb-score">${snap.stateA.score} – ${snap.stateB.score}</span>
@@ -447,16 +576,10 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
             : ""
         }
         <button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-stand-up>Open Bracket</button>
+        <button type="button" class="gkw-btn gkw-btn-sm gkw-quit-btn" data-quit-match title="Quit Goalkeeper Wars and return to walking the museum">Quit</button>
       </div>
     </div>
-    <div class="gkw-hud-bottom">
-      ${teamPanel(snap.stateA, snap.deficitSide === "A")}
-      <div class="gkw-pbp">
-        <span class="gkw-pbp-tag">LIVE SPECTATOR · 1-1-1</span>
-        <p>${esc(snap.playByPlay)}</p>
-      </div>
-      ${teamPanel(snap.stateB, snap.deficitSide === "B")}
-    </div>
+    <div class="gkw-hud-status"><span>${esc(snap.playByPlay)}</span></div>
   `;
 
   hudEl.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((btn) => {
@@ -468,6 +591,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
   });
   hudEl.querySelector("[data-finish-match]")?.addEventListener("click", finishLiveMatch);
   hudEl.querySelector("[data-stand-up]")?.addEventListener("click", standUpFromMatch);
+  hudEl.querySelector("[data-quit-match]")?.addEventListener("click", quitLiveMatch);
   hudEl.querySelector("[data-skip-final]")?.addEventListener("click", () => hooksRef?.onSkipToFinal?.());
 }
 

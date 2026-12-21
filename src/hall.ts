@@ -42,7 +42,7 @@ import { placePortraitThread } from "./portraitThread";
 import { addFountainWater } from "./fountainWater";
 import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
 import { GkWarsMatch3D } from "./gkWarsMatch3d";
-import { isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
+import { isGkWarsBracketPeek, isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
 import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
@@ -50,7 +50,7 @@ let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && !isGkWarsLiveMatch()) || isGkhofBookOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen();
 }
 
 const EYE = 1.62;

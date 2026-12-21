@@ -1675,3 +1675,19 @@ html.is-fullscreen-game .keeper-list {
 .gkw-hud-bottom { grid-template-columns: minmax(170px, 0.8fr) minmax(260px, 1.6fr) minmax(170px, 0.8fr); }
 .gkw-hud-team, .gkw-pbp { opacity: 0.94; }
 .gkw-stand-btn { background: rgba(24, 20, 16, 0.85) !important; color: #f3ead7 !important; border-color: rgba(196, 156, 86, 0.65) !important; }
+
+/* Live match: a single slim status line at the bottom; the pitch and sidelines stay clear for walking. */
+.gkw-hud-status { align-self: center; max-width: min(640px, 80vw); margin-bottom: 6px; padding: 6px 16px; border-radius: 999px; background: rgba(24, 20, 16, 0.72); color: #f5eee0; font-size: 12px; text-align: center; pointer-events: none; }
+.gkw-hud-status span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* New Batch of Goalkeepers (1 use) on the pre-tournament bracket. */
+.gkw-new-batch { white-space: nowrap; }
+.gkw-new-batch:disabled { opacity: 0.55; cursor: default; pointer-events: none; }
+
+/* Keyboard focus ring + hint for WASD / arrow navigation in Goalkeeper Wars screens. */
+.gkw-kbd-focus { outline: 3px solid #c89a3c !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(200, 154, 60, 0.3) !important; }
+.gkw-kbd-hint { margin: 12px 0 0; text-align: center; font-size: 11px; letter-spacing: 0.04em; color: #8a7a5c; }
+
+/* Quit button on the live Goalkeeper Wars HUD. */
+.gkw-quit-btn { background: rgba(140, 42, 34, 0.92) !important; color: #fbeee6 !important; border: 1px solid rgba(226, 150, 130, 0.7) !important; }
+.gkw-quit-btn:hover { background: rgba(168, 52, 42, 0.96) !important; }

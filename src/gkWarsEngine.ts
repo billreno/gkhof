@@ -343,6 +343,7 @@ const SLOT_SPECS: readonly BracketSlotSpec[] = [
 export function createTournament(
   userRoster: GkPlayer[],
   rng: () => number = Math.random,
+  opts: { avoidTeamIds?: ReadonlySet<string> } = {},
 ): TournamentState {
   const usedIds = new Set(userRoster.map((g) => g.id));
   const usedTeamIds = new Set<string>();
@@ -381,6 +382,13 @@ export function createTournament(
       const avg = teamOverallRating(roster);
       const err = Math.abs(avg - spec.targetAvg);
       feasible.push({ def, roster, avg, err });
+    }
+
+    // New Batch reroll: prefer themed teams that were not in the previous bracket (when possible).
+    const avoid = opts.avoidTeamIds;
+    if (avoid && avoid.size) {
+      const fresh = feasible.filter((f) => !avoid.has(f.def.id));
+      if (fresh.some((f) => f.err <= spec.maxTolerance)) feasible.splice(0, feasible.length, ...fresh);
     }
 
     // Prefer teams within tolerance; among those, favor under-represented themes for a rich mix
