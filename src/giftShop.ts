@@ -770,6 +770,317 @@ function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
   });
 }
 
+/** Hall of Fame graphic tees: three approved designs hung face-out on the far-wall tee rail. */
+export type HofTeeId = "goalframe" | "spread" | "newspaper";
+export const HOF_TEES: Record<HofTeeId, { title: string; text: string; cloth: number; collar: number }> = {
+  goalframe: {
+    title: "8' \u00d7 24' \u00b7 SINCE 1863. Tee",
+    text: "Washed forest-green cotton tee printed with an architectural blueprint of the regulation goal frame \u2014 8 ft tall by 24 ft wide \u2014 with dimension lines and a hint of netting.",
+    cloth: 0x2f4a38,
+    collar: 0x283f30,
+  },
+  spread: {
+    title: "FIG. 1 \u2014 THE SPREAD SAVE Tee",
+    text: "Washed charcoal cotton tee printed like a technical plate: the spread save, with callouts for the shoulders, arms, feet, lead leg, back knee and back foot.",
+    cloth: 0x2c2d2a,
+    collar: 0x252623,
+  },
+  newspaper: {
+    title: "1920 / 1921 Newspaper Tee",
+    text: "Newsprint-cream cotton tee printed with two overlapping 1920s British front pages: The Liverpool Post of December 26, 1920 (53,000 Pack Goodison Park) and The London Chronicle of December 5, 1921 (F.A. Bans Women's Football).",
+    cloth: 0xd2c2aa,
+    collar: 0xc4b49c,
+  },
+};
+
+const hofArt = new Map<string, HTMLImageElement>();
+const hofRedraws: (() => void)[] = [];
+function hofImage(file: string): HTMLImageElement {
+  let im = hofArt.get(file);
+  if (!im) {
+    im = new Image();
+    im.onload = () => {
+      for (const r of hofRedraws) r();
+    };
+    im.src = import.meta.env.BASE_URL + "art/" + file;
+    hofArt.set(file, im);
+  }
+  return im;
+}
+const hofReady = (im: HTMLImageElement) => im.complete && im.naturalWidth > 0;
+
+/** Fabric base with subtle weave flecks and soft drape shading. */
+function hofFabric(g: CanvasRenderingContext2D, W: number, H: number, base: string, dark: boolean, seed0: number) {
+  g.fillStyle = base;
+  g.fillRect(0, 0, W, H);
+  let seed = seed0;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const n = Math.round((W * H) / 90);
+  for (let i = 0; i < n; i++) {
+    const light = rnd() < 0.5;
+    const a = 0.025 + rnd() * 0.05;
+    g.fillStyle = light ? "rgba(255,250,235," + a.toFixed(3) + ")" : (dark ? "rgba(0,0,0," : "rgba(90,70,45,") + (a * 1.2).toFixed(3) + ")";
+    g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * (W / 400), 1 + rnd() * (H / 500));
+  }
+  const drape = g.createLinearGradient(0, 0, W, 0);
+  drape.addColorStop(0, "rgba(0,0,0,0.16)");
+  drape.addColorStop(0.18, "rgba(255,255,255,0.05)");
+  drape.addColorStop(0.38, "rgba(0,0,0,0.06)");
+  drape.addColorStop(0.55, "rgba(255,255,255,0.06)");
+  drape.addColorStop(0.76, "rgba(0,0,0,0.05)");
+  drape.addColorStop(1, "rgba(0,0,0,0.17)");
+  g.fillStyle = drape;
+  g.fillRect(0, 0, W, H);
+}
+
+function hofArrow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, s: number) {
+  g.beginPath();
+  g.moveTo(x0, y0);
+  g.lineTo(x1, y1);
+  g.stroke();
+  const ang = Math.atan2(y1 - y0, x1 - x0);
+  for (const [x, y, a] of [
+    [x0, y0, ang],
+    [x1, y1, ang + Math.PI],
+  ] as const) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a + 0.38) * s, y + Math.sin(a + 0.38) * s);
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a - 0.38) * s, y + Math.sin(a - 0.38) * s);
+    g.stroke();
+  }
+}
+
+/** The 8' x 24' goal-frame blueprint, drawn in vector strokes so every line stays crisp at any size. */
+function drawGoalFrameGraphic(g: CanvasRenderingContext2D, cx: number, top: number, w: number) {
+  const ink = "#e9e2cf";
+  const faint = "rgba(233,226,207,0.42)";
+  const u = w / 100; // design units
+  const gw = 78 * u; // goal mouth width
+  const gh = gw / 3; // 24 ft : 8 ft
+  const x0 = cx - gw / 2;
+  const x1 = cx + gw / 2;
+  const yTop = top + 9 * u;
+  const yBot = yTop + gh;
+  g.save();
+  g.lineCap = "butt";
+  // Faint blueprint grid behind the drawing.
+  g.strokeStyle = "rgba(233,226,207,0.10)";
+  g.lineWidth = Math.max(1, 0.25 * u);
+  const gx0 = cx - 48 * u,
+    gx1 = cx + 48 * u,
+    gy0 = top - 3 * u,
+    gy1 = yBot + 22 * u;
+  for (let x = gx0; x <= gx1 + 0.1; x += 4 * u) {
+    g.beginPath();
+    g.moveTo(x, gy0);
+    g.lineTo(x, gy1);
+    g.stroke();
+  }
+  for (let y = gy0; y <= gy1 + 0.1; y += 4 * u) {
+    g.beginPath();
+    g.moveTo(gx0, y);
+    g.lineTo(gx1, y);
+    g.stroke();
+  }
+  // Rear net with a diamond mesh.
+  const inset = 4.5 * u;
+  const depth = 7 * u;
+  const bx0 = x0 + inset,
+    bx1 = x1 - inset,
+    by0 = yTop + depth * 0.55,
+    by1 = yBot - depth * 0.25;
+  g.strokeStyle = faint;
+  g.lineWidth = Math.max(1, 0.28 * u);
+  g.save();
+  g.beginPath();
+  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
+  g.clip();
+  const step = 3.2 * u;
+  for (let k = -40; k < 60; k++) {
+    g.beginPath();
+    g.moveTo(bx0 + k * step, by0);
+    g.lineTo(bx0 + k * step + (by1 - by0), by1);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(bx0 + k * step, by0);
+    g.lineTo(bx0 + k * step - (by1 - by0), by1);
+    g.stroke();
+  }
+  g.restore();
+  g.beginPath();
+  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
+  g.stroke();
+  // Net stays from the frame corners back to the rear net.
+  g.beginPath();
+  g.moveTo(x0, yTop);
+  g.lineTo(bx0, by0);
+  g.moveTo(x1, yTop);
+  g.lineTo(bx1, by0);
+  g.moveTo(x0, yBot);
+  g.lineTo(bx0, by1);
+  g.moveTo(x1, yBot);
+  g.lineTo(bx1, by1);
+  g.stroke();
+  // Ground line.
+  g.strokeStyle = ink;
+  g.lineWidth = Math.max(1.2, 0.45 * u);
+  g.beginPath();
+  g.moveTo(cx - 47 * u, yBot);
+  g.lineTo(cx + 47 * u, yBot);
+  g.stroke();
+  // Goal frame: posts and crossbar.
+  const t = 2.2 * u;
+  g.fillStyle = ink;
+  g.fillRect(x0 - t / 2, yTop - t / 2, t, gh + t / 2);
+  g.fillRect(x1 - t / 2, yTop - t / 2, t, gh + t / 2);
+  g.fillRect(x0 - t / 2, yTop - t / 2, gw + t, t);
+  // Dimension: width 24' below the ground line.
+  g.strokeStyle = ink;
+  g.fillStyle = ink;
+  g.lineWidth = Math.max(1, 0.38 * u);
+  const dy = yBot + 7 * u;
+  g.beginPath();
+  g.moveTo(x0, yBot + 1.5 * u);
+  g.lineTo(x0, dy + 1.8 * u);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x1, yBot + 1.5 * u);
+  g.lineTo(x1, dy + 1.8 * u);
+  g.stroke();
+  const lab = "24'";
+  g.font = "600 " + (5.2 * u).toFixed(1) + "px " + SIGN_FONT;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const lw = g.measureText(lab).width + 3 * u;
+  hofArrow(g, x0, dy, cx - lw / 2, dy, 2.2 * u);
+  hofArrow(g, cx + lw / 2, dy, x1, dy, 2.2 * u);
+  g.fillText(lab, cx, dy);
+  // Dimension: height 8' to the left.
+  const dx = x0 - 6.5 * u;
+  g.beginPath();
+  g.moveTo(x0 - 1.5 * u, yTop);
+  g.lineTo(dx - 1.8 * u, yTop);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x0 - 1.5 * u, yBot);
+  g.lineTo(dx - 1.8 * u, yBot);
+  g.stroke();
+  const hl = "8'";
+  const hh = g.measureText(hl).width + 2.5 * u;
+  const ym = (yTop + yBot) / 2;
+  hofArrow(g, dx, yTop, dx, ym - hh / 2, 2.2 * u);
+  hofArrow(g, dx, ym + hh / 2, dx, yBot, 2.2 * u);
+  g.save();
+  g.translate(dx, ym);
+  g.rotate(-Math.PI / 2);
+  g.fillText(hl, 0, 0);
+  g.restore();
+  // Caption.
+  const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+  g.font = "700 " + (6.4 * u).toFixed(1) + "px " + SIGN_FONT;
+  ls.letterSpacing = (0.6 * u).toFixed(1) + "px";
+  g.fillText("8' \u00d7 24'  \u00b7  SINCE 1863.", cx, dy + 9.5 * u);
+  ls.letterSpacing = "0px";
+  g.restore();
+}
+
+/** Front print for one Hall of Fame graphic tee, mapped onto the shirt bounding box like teeFrontTexture. */
+function hofTeeTexture(id: HofTeeId, scale = 2): THREE.CanvasTexture {
+  const W = 640 * scale;
+  const H = Math.round((W * TEE_H) / TEE_W);
+  const tex = canvasTex(W, H, (g) => {
+    const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
+    ls.letterSpacing = "0px";
+    if (id === "goalframe") {
+      hofFabric(g, W, H, "#2f4a38", true, 17);
+      drawGoalFrameGraphic(g, W / 2, H * 0.2, W * 0.6);
+    } else if (id === "spread") {
+      hofFabric(g, W, H, "#2c2d2a", true, 23);
+      const im = hofImage("hof-spread-alpha.png");
+      if (hofReady(im)) {
+        const gw = W * 0.6;
+        const gh = (gw * im.naturalHeight) / im.naturalWidth;
+        const c = document.createElement("canvas");
+        c.width = im.naturalWidth;
+        c.height = im.naturalHeight;
+        const cg = c.getContext("2d")!;
+        cg.drawImage(im, 0, 0);
+        const d = cg.getImageData(0, 0, c.width, c.height);
+        const px = d.data;
+        for (let i = 0; i < px.length; i += 4) {
+          const a = px[i];
+          px[i] = 198;
+          px[i + 1] = 192;
+          px[i + 2] = 180;
+          px[i + 3] = a;
+        }
+        cg.putImageData(d, 0, 0);
+        g.imageSmoothingQuality = "high";
+        g.drawImage(c, W / 2 - gw / 2, H * 0.17, gw, gh);
+      }
+    } else {
+      hofFabric(g, W, H, "#d2c2aa", false, 31);
+      const im = hofImage("hof-newspaper-graphic.webp");
+      if (hofReady(im)) {
+        const gh = H * 0.74;
+        const gw = (gh * im.naturalWidth) / im.naturalHeight;
+        const c = document.createElement("canvas");
+        c.width = im.naturalWidth;
+        c.height = im.naturalHeight;
+        const cg = c.getContext("2d")!;
+        cg.drawImage(im, 0, 0);
+        const d = cg.getImageData(0, 0, c.width, c.height);
+        const px = d.data;
+        // Shift the print's newsprint ground onto the shirt colour; the dark ink stays dark.
+        const shirt = [210, 194, 170];
+        const paper = [209, 193, 173];
+        for (let i = 0; i < px.length; i += 4) {
+          const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+          if (lum > 120) {
+            for (let k = 0; k < 3; k++) px[i + k] = Math.max(0, Math.min(255, px[i + k] + (shirt[k] - paper[k])));
+          }
+        }
+        cg.putImageData(d, 0, 0);
+        // Feather the print edges into the cloth.
+        const x = W / 2 - gw / 2,
+          y = H * 0.15;
+        g.save();
+        g.imageSmoothingQuality = "high";
+        const m = document.createElement("canvas");
+        m.width = c.width;
+        m.height = c.height;
+        const mg = m.getContext("2d")!;
+        mg.drawImage(c, 0, 0);
+        mg.globalCompositeOperation = "destination-in";
+        const fx = c.width * 0.035,
+          fy = c.height * 0.025;
+        const hgr = mg.createLinearGradient(0, 0, c.width, 0);
+        hgr.addColorStop(0, "rgba(0,0,0,0)");
+        hgr.addColorStop(fx / c.width, "rgba(0,0,0,1)");
+        hgr.addColorStop(1 - fx / c.width, "rgba(0,0,0,1)");
+        hgr.addColorStop(1, "rgba(0,0,0,0)");
+        mg.fillStyle = hgr;
+        mg.fillRect(0, 0, c.width, c.height);
+        const vgr = mg.createLinearGradient(0, 0, 0, c.height);
+        vgr.addColorStop(0, "rgba(0,0,0,0)");
+        vgr.addColorStop(fy / c.height, "rgba(0,0,0,1)");
+        vgr.addColorStop(1 - fy / c.height, "rgba(0,0,0,1)");
+        vgr.addColorStop(1, "rgba(0,0,0,0)");
+        mg.fillStyle = vgr;
+        mg.fillRect(0, 0, c.width, c.height);
+        g.drawImage(m, x, y, gw, gh);
+        g.restore();
+      }
+    }
+  });
+  hofRedraws.push(() => {
+    (tex.userData as { redraw?: () => void }).redraw?.();
+  });
+  return tex;
+}
+
 /** Shape geometry for the shirt front with UVs mapped to the shirt bounding box. */
 function teeFrontGeometry(): THREE.ShapeGeometry {
   const geo = new THREE.ShapeGeometry(teeShape(), 12);
@@ -2712,7 +3023,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     pl.rotation.x = -0.22;
     itemHit(
       "T-Shirts",
-      "Neatly folded tees, stacked and banded: the navy heather Everybody Soccer crest tee, plus Clean Sheet, Stop the Shot and GKHOF \u2014 more hang on the rail by the door.",
+      "Neatly folded tees, stacked and banded: the navy heather Everybody Soccer crest tee, plus Clean Sheet, Stop the Shot and GKHOF \u2014 the Hall of Fame graphic tees hang on the rail by the door.",
       bayEdges[1], bayEdges[2], 0.3, 1.9, 0, 0.45,
     );
   }
@@ -2807,142 +3118,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       addTote(P, C.canvas, x, 2.48, 0.01);
       panel(toteTex, 0.2, 0.226, x, 2.48 - 0.2, 0.01 + 0.02 + 0.0165);
     }
-  }
-
-  // ===== Checkout counter with register & receipt pad, behind the window near the entrance end =====
-  const cx0 = Math.max(xEnd(IN_D) + 0.35, 0.42);
-  const cx1 = cx0 + 1.25;
-  const cz0 = IN_D - 0.5;
-  const cz1 = IN_D - 0.14;
-  {
-    P.box(C.walnut, cx0, 0, cz0, cx1 - cx0, 0.92, cz1 - cz0);
-    P.box(C.oak, cx0 - 0.025, 0.92, cz0 - 0.025, cx1 - cx0 + 0.05, 0.03, cz1 - cz0 + 0.05);
-    P.box(C.walnutDark, cx0 + 0.02, 0.1, cz0 - 0.006, cx1 - cx0 - 0.04, 0.02, 0.006);
-    // Front panel plaque facing the shop interior (-z).
-    const front = track(textTexture(640, 160, "#33231a", [{ text: "MUSEUM SHOP  \u00b7  CHECKOUT", size: 64, color: "#ead3a0", spacing: 5 }], "#b8914a"));
-    panel(front, 0.9, 0.225, (cx0 + cx1) / 2, 0.6, cz0 - 0.004, "-z");
-    // Register.
-    const rx0 = cx1 - 0.42;
-    P.box(C.espresso, rx0, 0.95, cz0 + 0.04, 0.3, 0.11, 0.26);
-    P.add(new THREE.BoxGeometry(0.24, 0.012, 0.12), C.cream, rx0 + 0.15, 1.075, cz0 + 0.21, -0.5, 0, 0);
-    P.add(new THREE.BoxGeometry(0.2, 0.12, 0.02), C.walnutDark, rx0 + 0.15, 1.14, cz0 + 0.06, -0.2, 0, 0);
-    P.add(new THREE.BoxGeometry(0.17, 0.09, 0.004), 0xd7e3d4, rx0 + 0.15, 1.14, cz0 + 0.072, -0.2, 0, 0);
-    // Receipt pad and pen.
-    const receipt = track(textTexture(200, 280, "#fbf7ee", [{ text: "GKHOF", size: 40, gap: 8 }, { text: "MUSEUM SHOP", size: 30, color: "#7a5a32", gap: 18 }, { text: "Thank you", size: 30, font: "italic " + SERIF }], "#b8914a"));
-    P.box(C.walnutDark, cx0 + 0.1, 0.95, cz0 + 0.04, 0.2, 0.012, 0.27);
-    panel(receipt, 0.17, 0.24, cx0 + 0.2, 0.9635, cz0 + 0.175, "up");
-    P.add(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8), C.brass, cx0 + 0.36, 0.958, cz0 + 0.17, Math.PI / 2, 0.4, 0);
-    // Card display stand with three inductee cards on the counter.
-    [2011, 2017, 2025].forEach((yr, i) => {
-      const x = cx0 + 0.5 + i * 0.13;
-      P.box(C.oak, x - 0.055, 0.95, cz0 + 0.1, 0.11, 0.012, 0.08);
-      const c = panel(cardTexture(yr), 0.1, 0.1 / CARD_ASPECT, x, 0.962 + 0.05 / CARD_ASPECT, cz0 + 0.14, "-z");
-      c.rotation.x = 0.18;
-      P.box(C.cream, x - 0.05, 0.962, cz0 + 0.145, 0.1, 0.1 / CARD_ASPECT, 0.006);
-    });
-    obstaclesLocal.push([cx0 - 0.03, cx1 + 0.03, cz0 - 0.03, cz1 + 0.03]);
-    itemHit(
-      "Museum Shop Checkout",
-      "Walnut checkout counter with the shop register, a GKHOF receipt pad and a stand of Everybody Soccer Hall of Fame inductee cards.",
-      cx0, cx1, 0, 1.3, cz0 - 0.1, cz1,
-    );
-  }
-
-  // ===== Centre table: one glass case of rings, cleats & gloves, with room to walk all the way around =====
-  const tableTop = 0.76;
-  const mkTable = (x0: number, x1: number, z0: number, z1: number) => {
-    P.box(C.walnut, x0, tableTop - 0.04, z0, x1 - x0, 0.04, z1 - z0);
-    for (const lx of [x0 + 0.03, x1 - 0.07]) for (const lz of [z0 + 0.03, z1 - 0.07]) P.box(C.walnutDark, lx, 0, lz, 0.04, tableTop - 0.04, 0.04);
-    P.box(C.walnutDark, x0 + 0.05, 0.18, z0 + 0.05, x1 - x0 - 0.1, 0.02, z1 - z0 - 0.1);
-    obstaclesLocal.push([x0 - 0.02, x1 + 0.02, z0 - 0.02, z1 + 0.02]);
-  };
-  {
-    const x0 = 2.55;
-    const x1 = 4.45;
-    const z0 = 1.4;
-    const z1 = 1.88;
-    mkTable(x0, x1, z0, z1);
-    const tm = (z0 + z1) / 2;
-    const gh = 0.32;
-    const gm = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.08, gh, z1 - z0 - 0.08), glassMat);
-    gm.position.set((x0 + x1) / 2, tableTop + gh / 2, tm);
-    group.add(gm);
-    for (const px of [x0 + 0.04, x1 - 0.052]) for (const pz of [z0 + 0.04, z1 - 0.052]) P.box(C.brass, px, tableTop, pz, 0.012, gh, 0.012);
-    {
-      const rx0 = x0 + 0.04, rx1 = x1 - 0.04, rz0 = z0 + 0.04, rz1 = z1 - 0.04, rw = 0.012;
-      P.box(C.brass, rx0, tableTop + gh, rz0, rx1 - rx0, 0.01, rw);
-      P.box(C.brass, rx0, tableTop + gh, rz1 - rw, rx1 - rx0, 0.01, rw);
-      P.box(C.brass, rx0, tableTop + gh, rz0, rw, 0.01, rz1 - rz0);
-      P.box(C.brass, rx1 - rw, tableTop + gh, rz0, rw, 0.01, rz1 - rz0);
-      const lid = new THREE.Mesh(new THREE.PlaneGeometry(rx1 - rx0 - 2 * rw, rz1 - rz0 - 2 * rw), glassMat);
-      lid.rotation.x = -Math.PI / 2;
-      lid.position.set((rx0 + rx1) / 2, tableTop + gh + 0.005, (rz0 + rz1) / 2);
-      group.add(lid);
-    }
-    // Espresso velvet base inside the case.
-    P.box(0x2e1a22, x0 + 0.06, tableTop, z0 + 0.06, x1 - x0 - 0.12, 0.012, z1 - z0 - 0.12);
-    const base = tableTop + 0.012;
-    // Rings on velvet cones (left third).
-    const ringMetal = [0xd4af52, 0xe6e2d8, 0xb8914a];
-    ringMetal.forEach((metal, i) => {
-      const x = x0 + 0.2 + i * 0.2;
-      const z = tm + (i === 1 ? -0.06 : 0.05);
-      P.add(new THREE.CylinderGeometry(0.05, 0.058, 0.012, 16), 0x2e1a22, x, base + 0.006, z);
-      P.add(new THREE.CylinderGeometry(0.018, 0.034, 0.075, 16), 0x3a222b, x, base + 0.012 + 0.0375, z);
-      const ring = new THREE.TorusGeometry(0.024, 0.006, 8, 20);
-      P.add(ring, metal, x, base + 0.05, z);
-      P.add(new THREE.CylinderGeometry(0.011, 0.013, 0.008, 8), i === 1 ? 0x6e8575 : 0x8c2f2f, x, base + 0.05, z + 0.027, Math.PI / 2, 0, 0);
-    });
-    const ringLab = track(placardTexture("HALL OF FAME RINGS", "Inductee keepsakes"));
-    panel(ringLab, 0.3, 0.1, x0 + 0.4, base + 0.03, z1 - 0.075, "+z", 0);
-    // Keeper gloves on walnut stands (middle).
-    const pairs: [number, number][] = [[C.white, C.navy], [C.orange, C.espresso]];
-    pairs.forEach(([c, cuff], i) => {
-      const x = x0 + 0.82 + i * 0.36;
-      P.box(C.walnut, x - 0.14, base, tm - 0.1, 0.28, 0.025, 0.22);
-      addGloveOnStand(P, c, cuff, x - 0.05, base + 0.025, tm, 0.15);
-      addGloveOnStand(P, c, cuff, x + 0.05, base + 0.025, tm - 0.01, -0.15);
-    });
-    // Cleats on angled walnut risers (right third).
-    const cleat = (upper: number, accent: number, x: number, z: number, ry: number) => {
-      const riser = new THREE.Group();
-      void riser;
-      P.add(new THREE.BoxGeometry(0.26, 0.05, 0.14), C.walnut, x, base + 0.025, z, 0, ry, 0);
-      const yb = base + 0.05;
-      const q = (dx: number, dz: number) => ({ x: x + dx * Math.cos(ry) + dz * Math.sin(ry), z: z - dx * Math.sin(ry) + dz * Math.cos(ry) });
-      // Sole plate with studs.
-      let p = q(0, 0);
-      P.add(new THREE.BoxGeometry(0.25, 0.012, 0.085), C.espresso, p.x, yb + 0.018, p.z, 0, ry, 0);
-      for (const [dx, dz] of [[-0.09, -0.025], [-0.09, 0.025], [-0.02, -0.028], [-0.02, 0.028], [0.06, -0.025], [0.06, 0.025]]) {
-        p = q(dx, dz);
-        P.add(new THREE.CylinderGeometry(0.006, 0.009, 0.014, 8), 0xd9d3c5, p.x, yb + 0.007, p.z);
-      }
-      // Upper: toe box, midfoot, heel collar, with a lighter side stripe.
-      p = q(0.07, 0);
-      P.add(new THREE.SphereGeometry(0.042, 12, 8), upper, p.x, yb + 0.04, p.z, 0, ry, 0, 1.35, 0.62, 1);
-      p = q(-0.01, 0);
-      P.add(new THREE.BoxGeometry(0.12, 0.05, 0.08), upper, p.x, yb + 0.048, p.z, 0, ry, 0);
-      p = q(-0.085, 0);
-      P.add(new THREE.BoxGeometry(0.06, 0.085, 0.078), upper, p.x, yb + 0.066, p.z, 0, ry, 0);
-      p = q(-0.085, 0);
-      P.add(new THREE.BoxGeometry(0.04, 0.012, 0.05), C.espresso, p.x, yb + 0.106, p.z, 0, ry, 0); // collar opening
-      p = q(0.0, 0.041);
-      P.add(new THREE.BoxGeometry(0.12, 0.014, 0.003), accent, p.x, yb + 0.05, p.z, 0, ry, 0.25);
-      // Laces.
-      p = q(-0.03, 0);
-      P.add(new THREE.BoxGeometry(0.05, 0.006, 0.05), C.cream, p.x, yb + 0.075, p.z, 0, ry, 0);
-    };
-    cleat(C.white, C.navy, x1 - 0.46, tm - 0.07, 0.35);
-    cleat(C.orange, C.espresso, x1 - 0.2, tm + 0.06, -0.25);
-    // Lower shelf: folded tees and a Clean Sheets stack.
-    for (let k = 0; k < 3; k++) P.box([C.navy, C.cream, C.sage][k], x0 + 0.18, 0.2 + k * 0.03, tm - 0.12, 0.34, 0.027, 0.24);
-    for (let k = 0; k < 4; k++) P.box(k % 2 ? 0xf7f4ec : C.white, x1 - 0.56, 0.2 + k * 0.036, tm - 0.13, 0.4, 0.032, 0.26);
-    P.box(0xb5694a, x1 - 0.39, 0.2, tm - 0.134, 0.06, 0.146, 0.268);
-    itemHit(
-      "Rings, Gloves & Cleats",
-      "A glass case of Hall of Fame rings on velvet cones, replica keeper gloves on walnut stands, and goalkeeper cleats on angled walnut risers. Folded tees and a Clean Sheets stack sit on the shelf below.",
-      x0, x1, 0.1, 1.3, z0, z1,
-    );
   }
 
   // ===== Entrance-end wall: retro 90s keeper jerseys + Women's World Cup mascot pin board =====
@@ -3069,11 +3244,11 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       P.box(C.walnut, L - 0.045, railY - 0.12, bz - 0.014, 0.04, 0.13, 0.028);
     }
     P.add(new THREE.CylinderGeometry(0.011, 0.011, TEE_Z1 - TEE_Z0 + 0.12, 12), C.brass, railX, railY, (TEE_Z0 + TEE_Z1) / 2, Math.PI / 2, 0, 0);
-    const shirts: { kind: TeeKind; cloth: number; collar: number }[] = [
-      { kind: "crest", cloth: 0x35447a, collar: 0x2c3968 },
-      { kind: "cleansheet", cloth: C.navy, collar: 0x283554 },
-      { kind: "gkhof", cloth: C.espresso, collar: 0x221811 },
-    ];
+    const shirts: { id: HofTeeId; cloth: number; collar: number }[] = ([
+      "goalframe",
+      "spread",
+      "newspaper",
+    ] as HofTeeId[]).map((id) => ({ id, cloth: HOF_TEES[id].cloth, collar: HOF_TEES[id].collar }));
     const nT = shirts.length;
     const shirtBottom = 1.17;
     const S = 1.12; // ~1.3x larger: realistic adult tee proportions
@@ -3089,7 +3264,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       bm.scale.set(S, S, 1);
       bm.position.set(railX + 0.009, shirtBottom, tz);
       group.add(bm);
-      const front = new THREE.Mesh(teeFrontGeometry(), new THREE.MeshBasicMaterial({ map: track(teeFrontTexture(sh.kind)) }));
+      const front = new THREE.Mesh(teeFrontGeometry(), new THREE.MeshBasicMaterial({ map: track(hofTeeTexture(sh.id)) }));
       front.rotation.y = -Math.PI / 2;
       front.scale.set(S, S, 1);
       front.position.set(railX - 0.0105, shirtBottom, tz); // 4.5 mm in front of the extruded body face, no z-fighting
@@ -3126,11 +3301,14 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hookPts), 24, 0.0035, 6, false), new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 })));
     });
     obstaclesLocal.push([L - 0.3, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
-    itemHit(
-      "Museum Shop Tees",
-      "Face-out tees on wooden hangers: the navy heather Everybody Soccer crest tee, plus Clean Sheet and GKHOF.",
-      L - 0.32, L, 1.1, 2.05, TEE_Z0, TEE_Z1,
-    );
+    // One click target per Hall of Fame graphic tee: opens the full-size preview.
+    const visZ0h = 0.5;
+    shirts.forEach((sh, i) => {
+      const tz = visZ0h + 0.27 + (i * (TEE_Z1 - visZ0h - 0.54)) / (shirts.length - 1);
+      const half = 0.212 * 1.12;
+      itemHit(HOF_TEES[sh.id].title, HOF_TEES[sh.id].text, L - 0.32, L, 1.1, 2.2, tz - half - 0.01, tz + half + 0.01);
+      itemHits[itemHits.length - 1].userData.shopItem.tee = sh.id;
+    });
   }
 
 
@@ -3449,4 +3627,147 @@ export function showGiftShopToast(host: HTMLElement, item?: { title: string; tex
   requestAnimationFrame(() => node.classList.add("is-on"));
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => node.classList.remove("is-on"), 2800);
+}
+
+const TEE_MODAL_CSS = [
+  ".hof-tee-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(28,20,14,0.62);opacity:0;transition:opacity .18s ease;padding:18px;box-sizing:border-box}",
+  ".hof-tee-modal.is-on{opacity:1}",
+  ".hof-tee-card{position:relative;display:flex;gap:26px;align-items:stretch;max-width:min(1040px,96vw);max-height:92vh;background:#f6efe1;border:1px solid #b8914a;box-shadow:0 18px 60px rgba(0,0,0,.45),inset 0 0 0 6px #fbf7ee,inset 0 0 0 7px #d8c39a;padding:26px 28px;box-sizing:border-box;color:#33231a}",
+  ".hof-tee-art{flex:0 1 auto;display:flex;align-items:center;justify-content:center;min-width:0}",
+  ".hof-tee-art canvas{display:block;max-height:calc(92vh - 56px);max-width:min(52vw,520px);height:auto;width:auto;filter:drop-shadow(0 8px 14px rgba(40,28,18,.28))}",
+  ".hof-tee-info{flex:1 1 260px;min-width:220px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-right:8px}",
+  ".hof-tee-kicker{font:600 13px/1 \"Barlow Condensed\",Teko,\"Arial Narrow\",sans-serif;letter-spacing:3px;color:#9a7536;text-transform:uppercase}",
+  ".hof-tee-title{font:600 30px/1.15 Georgia,\"Times New Roman\",serif;color:#33231a;margin:0}",
+  ".hof-tee-text{font:400 16px/1.5 Georgia,\"Times New Roman\",serif;color:#4a3a2c;margin:0}",
+  ".hof-tee-rule{height:1px;background:#c9ad78;width:64px}",
+  ".hof-tee-close{position:absolute;top:10px;right:12px;width:34px;height:34px;border:1px solid #b8914a;background:#fbf7ee;color:#33231a;font:600 18px/1 Georgia,serif;cursor:pointer;border-radius:2px}",
+  ".hof-tee-close:hover{background:#efe3cc}",
+  "@media (max-width:760px){.hof-tee-card{flex-direction:column;overflow:auto;gap:14px;padding:22px 18px}.hof-tee-art canvas{max-width:86vw;max-height:60vh}.hof-tee-info{min-width:0}}",
+].join("\n");
+
+let teeModal: HTMLElement | null = null;
+function closeHofTeePreview() {
+  if (!teeModal) return;
+  const m = teeModal;
+  teeModal = null;
+  m.classList.remove("is-on");
+  window.setTimeout(() => m.remove(), 200);
+  window.removeEventListener("keydown", teeEsc, true);
+}
+function teeEsc(e: KeyboardEvent) {
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    closeHofTeePreview();
+  }
+}
+
+/** Draw the shirt silhouette with its printed front onto a transparent canvas. */
+function renderHofTeePreview(id: HofTeeId): HTMLCanvasElement {
+  const S = 3;
+  const W = Math.ceil(TEE_W * 1000 * S);
+  const H = Math.ceil(TEE_H * 1000 * S);
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d")!;
+  const px = (x: number) => ((x - TEE_X0) / TEE_W) * W;
+  const py = (y: number) => H - ((y - TEE_Y0) / TEE_H) * H;
+  const path = () => {
+    const pts = teeShape().getPoints(48);
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(px(p.x), py(p.y)) : g.moveTo(px(p.x), py(p.y))));
+    g.closePath();
+  };
+  const cloth = "#" + HOF_TEES[id].cloth.toString(16).padStart(6, "0");
+  path();
+  g.fillStyle = cloth;
+  g.fill();
+  const tex = hofTeeTexture(id, 4);
+  const img = tex.image as HTMLCanvasElement;
+  const paint = () => {
+    g.save();
+    path();
+    g.clip();
+    g.drawImage(img, 0, 0, W, H);
+    g.restore();
+    // Soft edge shading and a fine seam outline.
+    g.save();
+    path();
+    g.clip();
+    const sh = g.createLinearGradient(0, 0, W, 0);
+    sh.addColorStop(0, "rgba(0,0,0,0.10)");
+    sh.addColorStop(0.12, "rgba(0,0,0,0)");
+    sh.addColorStop(0.88, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.10)");
+    g.fillStyle = sh;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+    path();
+    g.lineWidth = 2 * S * 0.6;
+    g.strokeStyle = "rgba(30,22,16,0.35)";
+    g.stroke();
+  };
+  paint();
+  // Artwork may still be loading: repaint when it arrives.
+  const waiter = window.setInterval(() => {
+    if (!cv.isConnected && cv.dataset.done) return;
+    paint();
+  }, 250);
+  window.setTimeout(() => window.clearInterval(waiter), 6000);
+  tex.dispose();
+  return cv;
+}
+
+/** Warm museum-style modal showing one Hall of Fame graphic tee at full resolution. */
+export function showHofTeePreview(host: HTMLElement, id: HofTeeId): void {
+  closeHofTeePreview();
+  if (!document.getElementById("hof-tee-css")) {
+    const st = document.createElement("style");
+    st.id = "hof-tee-css";
+    st.textContent = TEE_MODAL_CSS;
+    document.head.appendChild(st);
+  }
+  const info = HOF_TEES[id];
+  const m = document.createElement("div");
+  m.className = "hof-tee-modal";
+  m.setAttribute("role", "dialog");
+  m.setAttribute("aria-modal", "true");
+  m.setAttribute("aria-label", info.title);
+  const card = document.createElement("div");
+  card.className = "hof-tee-card";
+  const art = document.createElement("div");
+  art.className = "hof-tee-art";
+  art.append(renderHofTeePreview(id));
+  const inf = document.createElement("div");
+  inf.className = "hof-tee-info";
+  const k = document.createElement("div");
+  k.className = "hof-tee-kicker";
+  k.textContent = "Museum Gift Shop \u00b7 Hall of Fame Graphic Tee";
+  const h = document.createElement("h2");
+  h.className = "hof-tee-title";
+  h.textContent = info.title;
+  const rule = document.createElement("div");
+  rule.className = "hof-tee-rule";
+  const t = document.createElement("p");
+  t.className = "hof-tee-text";
+  t.textContent = info.text;
+  inf.append(k, h, rule, t);
+  const close = document.createElement("button");
+  close.className = "hof-tee-close";
+  close.type = "button";
+  close.setAttribute("aria-label", "Close");
+  close.textContent = "\u00d7";
+  close.addEventListener("click", closeHofTeePreview);
+  card.append(art, inf, close);
+  m.append(card);
+  m.addEventListener("pointerdown", (e) => e.stopPropagation());
+  m.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (e.target === m) closeHofTeePreview();
+  });
+  host.append(m);
+  teeModal = m;
+  window.addEventListener("keydown", teeEsc, true);
+  requestAnimationFrame(() => m.classList.add("is-on"));
+  close.focus();
 }

@@ -31,7 +31,7 @@ import { isMascotPinsOpen, mountMascotPins, openMascotPin } from "./mascotPins";
 import { buildGuestBookProp } from "./guestBookProp";
 import { isGuestBookOpen, openGuestBook } from "./guestBook";
 import { isIntlSoccerOpen, openIntlSoccer } from "./intlSoccer";
-import { buildEntranceGiftShop, showGiftShopToast } from "./giftShop";
+import { buildEntranceGiftShop, showGiftShopToast, showHofTeePreview, type HofTeeId } from "./giftShop";
 import { isGkhofBookOpen, openGkhofBook } from "./gkhofBook";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
@@ -424,7 +424,7 @@ async function boot(
   /** Nearest exhibit hit that is not hidden behind a solid wall. */
   const OCCLUSION_EPS = 0.04;
   /** Which shop book (if any) is under the centre of the view, within reach. */
-  type ShopItemData = { title: string; text: string; action?: "college" | "gkhof" | "mascot"; mascot?: string };
+  type ShopItemData = { title: string; text: string; action?: "college" | "gkhof" | "mascot"; mascot?: string; tee?: HofTeeId };
   const shopBookAction = (): "college" | "gkhof" | "mascot" | null => {
     shopBookRay.setFromCamera(shopBookCentre, camera);
     const hit = pickExhibit(shopBookRay);
@@ -835,6 +835,10 @@ async function boot(
       }
       if (item?.action === "gkhof") {
         openGkhofBook();
+        return;
+      }
+      if (item?.tee) {
+        showHofTeePreview(hall, item.tee);
         return;
       }
       showGiftShopToast(hall, item);
