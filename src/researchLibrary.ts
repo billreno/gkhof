@@ -2130,53 +2130,70 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   const ISL_SCREEN_L = 2.22; // along length (v)
   const islandScreenTex = makeIslandScreenTexture(garbage);
   const buildIslandTouchscreen = (H: number): { group: THREE.Group } => {
+    // Built-in (recessed) touchscreen: the limestone top is framed around a cut-out aperture
+    // (see buildIsland), and the display sits down inside that well, a few mm below the counter lip.
     const g = new THREE.Group();
-    const W = ISL_SCREEN_W;
-    const Ln = ISL_SCREEN_L;
+    const W = ISL_SCREEN_W; // aperture across depth (x)
+    const Ln = ISL_SCREEN_L; // aperture along length (z)
     const tag = (m: THREE.Mesh) => {
       m.userData.islandScreen = true;
       g.add(m);
       return m;
     };
-    // Walnut rim tray sitting just above the limestone (no coplanar faces)
-    const trayH = 0.012;
-    const tray = tag(new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W, trayH, Ln)), walnutMat));
-    tray.position.y = H + 0.0015 + trayH / 2;
-    const trayTop = H + 0.0015 + trayH;
-    // Dark-bronze bezel, inset from the tray edge so a slim walnut rim shows
-    const bezInset = 0.018;
-    const bezH = 0.012;
-    const bezel = tag(new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W - bezInset * 2, bezH, Ln - bezInset * 2)), bronzeMat));
-    bezel.position.y = trayTop + bezH / 2;
-    const bezTop = trayTop + bezH;
-    // Brushed-brass hairline around the bezel's outer top edge
-    const hl = 0.006;
-    const bw = W - bezInset * 2;
-    const bl = Ln - bezInset * 2;
-    for (const sx of [-1, 1]) {
-      const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hl, 0.002, bl)), brassMat);
-      strip.position.set(sx * (bw / 2 - hl / 2), bezTop + 0.001, 0);
-      strip.raycast = () => {};
-      g.add(strip);
-    }
-    for (const sz of [-1, 1]) {
-      const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, 0.002, hl)), brassMat);
-      strip.position.set(0, bezTop + 0.001, sz * (bl / 2 - hl / 2));
-      strip.raycast = () => {};
-      g.add(strip);
-    }
-    // Glass display, recessed inside the bezel
-    const glassInset = 0.022;
-    const gw = bw - glassInset * 2;
-    const gl = bl - glassInset * 2;
+    // Rectangular ring of four boxes spanning outer half-extents (ow, ol) to inner (iw, il).
+    const ring = (
+      ow: number, ol: number, iw: number, il: number,
+      yTop: number, h: number, mat: THREE.Material, clickable: boolean,
+    ) => {
+      const y = yTop - h / 2;
+      const parts: [number, number, number, number][] = [
+        [ow - iw, ol * 2, iw + (ow - iw) / 2, 0],
+        [ow - iw, ol * 2, -(iw + (ow - iw) / 2), 0],
+        [iw * 2, ol - il, 0, il + (ol - il) / 2],
+        [iw * 2, ol - il, 0, -(il + (ol - il) / 2)],
+      ];
+      for (const [sx, sz, px, pz] of parts) {
+        const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sx, h, sz)), mat);
+        m.position.set(px, y, pz);
+        if (clickable) tag(m);
+        else {
+          m.raycast = () => {};
+          g.add(m);
+        }
+      }
+    };
+    const aw = W / 2;
+    const al = Ln / 2;
+    // Slim walnut reveal lining the cut limestone edge, top flush with the countertop (H).
+    const walW = 0.008;
+    ring(aw, al, aw - walW, al - walW, H, 0.03, walnutMat, true);
+    // Dark-bronze bezel, top flush with the countertop, dropping into the well.
+    const bezW = 0.016;
+    const hl = 0.003; // brass hairline width
+    const bw = aw - walW;
+    const bl = al - walW;
+    // Bronze starts inside the brass hairline so the two flush top faces never overlap (no z-fighting).
+    ring(bw - hl, bl - hl, bw - bezW, bl - bezW, H, 0.03, bronzeMat, true);
+    // Brushed-brass hairline inlay along the bezel's outer top edge, flush with the countertop.
+    ring(bw, bl, bw - hl, bl - hl, H, 0.0015, brassMat, false);
+    // Well liner: dark walls below the trim and a dark floor, all below the glass.
+    const iw = bw - bezW;
+    const il = bl - bezW;
+    const glassY = H - 0.004; // glass seated 4 mm below the counter lip
+    ring(iw + 0.002, il + 0.002, iw, il, H - 0.012, 0.03, walnutDarkMat, false);
+    const floor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(iw * 2 + 0.004, 0.006, il * 2 + 0.004)), walnutDarkMat);
+    floor.position.y = H - 0.042;
+    floor.raycast = () => {};
+    g.add(floor);
+    // Glass display, recessed inside the bezel (opaque unlit canvas, faces up).
     const glass = tag(
       new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(gw, gl)),
+        trackGeo(new THREE.PlaneGeometry(iw * 2, il * 2)),
         trackMat(new THREE.MeshBasicMaterial({ map: islandScreenTex, toneMapped: false })),
       ),
     );
     glass.rotation.x = -Math.PI / 2;
-    glass.position.y = bezTop + 0.0015;
+    glass.position.y = glassY;
     return { group: g };
   };
 
@@ -2195,10 +2212,27 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D - 0.08, H - 0.13, L - 0.08)), walnutDarkMat);
     body.position.y = 0.08 + (H - 0.13) / 2;
     g.add(body);
-    // Honed limestone top with a slim overhang
-    const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(D + 0.06, 0.05, L + 0.06)), stoneMat);
-    top.position.y = H - 0.025;
-    g.add(top);
+    // Honed limestone top with a slim overhang, framed as four slabs around the recessed
+    // touchscreen aperture (1.26 x 2.22 m) so the counter has a real cut-out well: no stone
+    // surface lies under or coplanar with the built-in screen.
+    {
+      const ow = (D + 0.06) / 2;
+      const ol = (L + 0.06) / 2;
+      const aw = ISL_SCREEN_W / 2;
+      const al = ISL_SCREEN_L / 2;
+      const ty = H - 0.025;
+      const slabs: [number, number, number, number][] = [
+        [ow - aw, ol * 2, aw + (ow - aw) / 2, 0],
+        [ow - aw, ol * 2, -(aw + (ow - aw) / 2), 0],
+        [aw * 2, ol - al, 0, al + (ol - al) / 2],
+        [aw * 2, ol - al, 0, -(al + (ol - al) / 2)],
+      ];
+      for (const [sx, sz, px, pz] of slabs) {
+        const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sx, 0.05, sz)), stoneMat);
+        top.position.set(px, ty, pz);
+        g.add(top);
+      }
+    }
 
     // Drawer fronts on both long sides (+X and -X, the aisle sides)
     const colW = (L - 0.14) / cols;
@@ -2232,9 +2266,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       g.add(inset);
     }
 
-    // Full-tabletop interactive touchscreen (replaces the former folios and standing brass marker):
-    // slim walnut rim tray, dark-bronze bezel with a brushed-brass hairline, and a flush glass display
-    // spanning almost the whole limestone top. Geometry is in island-local axes (+X across depth, +Z along length).
+    // Full-tabletop interactive touchscreen, built flush into the limestone countertop:
+    // recessed well framed by the stone, slim walnut reveal and dark-bronze bezel with a
+    // brushed-brass hairline flush with the counter, and glass seated a few mm below the lip. Geometry is in island-local axes (+X across depth, +Z along length).
     const screen = buildIslandTouchscreen(H);
     g.add(screen.group);
 
