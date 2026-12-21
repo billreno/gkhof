@@ -21,6 +21,23 @@ export type GkWarsOutdoorResult = {
   update: (t: number, camPos: THREE.Vector3) => void;
   setScoreboard: (st: GkWarsScoreboardState) => void;
   scoreboardPos: { x: number; z: number };
+  /**
+   * Drive the pitch-side referee each frame (GKH-200). live = a GK Wars match is under way;
+   * ball = the live ball's outdoor-local position (for subtle ball tracking), if known.
+   */
+  setMatch: (live: boolean, ball: { x: number; z: number } | null) => void;
+  /** Live referee state (world position, facing, clipboard pose) for audits / debugging. */
+  refereeState: () => RefereeState;
+};
+
+export type RefereeState = {
+  mode: "idle" | "toMidfield" | "officiating" | "toHome";
+  world: { x: number; z: number };
+  local: { x: number; z: number };
+  yaw: number;
+  /** 0 = clipboard held up in front (greeting), 1 = lowered naturally at the side. */
+  clipboardLowered: number;
+  hitWorld: { x: number; z: number };
 };
 
 type FrameFn = (s: number) => {
@@ -917,19 +934,28 @@ export function buildGkWarsOutdoor(
   shorts.position.y = 0.8;
   shorts.scale.set(1.05, 1, 0.8);
   body.add(shorts);
+  // Each leg hangs from a hip pivot (top of the shorts, y = 0.86) so the referee can take an
+  // articulated walking stride; at rest (pivot rotation 0) the pose is exactly as before.
+  const HIP_Y = 0.86;
+  const legPivots: THREE.Group[] = [];
   for (const sx of [-0.1, 0.1]) {
+    const hip = new THREE.Group();
+    hip.name = "referee-hip";
+    hip.position.set(sx, HIP_Y, 0);
     const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.08, 0.32, 12), refBlackMat);
     shortLeg.name = "referee-shorts";
-    shortLeg.position.set(sx, 0.7, 0);
+    shortLeg.position.set(0, 0.7 - HIP_Y, 0);
     const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.052, 0.47, 12), refBlackMat);
     sock.name = "referee-sock";
-    sock.position.set(sx, 0.305, 0);
+    sock.position.set(0, 0.305 - HIP_Y, 0);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.067, 0.035, 12), sockBandMat);
     band.name = "referee-sock-band";
-    band.position.set(sx, 0.522, 0);
+    band.position.set(0, 0.522 - HIP_Y, 0);
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoeMat);
-    shoe.position.set(sx, 0.035, 0.045);
-    body.add(shortLeg, sock, band, shoe);
+    shoe.position.set(0, 0.035 - HIP_Y, 0.045);
+    hip.add(shortLeg, sock, band, shoe);
+    body.add(hip);
+    legPivots.push(hip);
   }
 
   // Torso: referee jersey. Turned half a turn so the cylinder's UV seam (u = 0/1) sits at the
@@ -1095,7 +1121,7 @@ export function buildGkWarsOutdoor(
     if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;
 
     // Keep out of the organizer's physical body radius
-    if (Math.hypot(wx - orgWorld.x, wz - orgWorld.z) < 0.58) return false;
+    if (Math.hypot(wx - orgLive.x, wz - orgLive.z) < 0.58) return false;
 
     // 2 + 3. Straight walkway from the doors to the field's near-side perimeter walkway,
     // centred on the doorway and square to it (matches the paved strip, 3.4 m wide).
@@ -1148,31 +1174,210 @@ export function buildGkWarsOutdoor(
     return false;
   };
 
+  // ------------------------------------------------------------------------------------------
+  // GKH-200: match-time referee movement. Idle: stands at the organizer spot greeting visitors
+  // with the clipboard held up in front. When a match starts: turns and walks along the near
+  // grass apron (strictly off the pitch, clear of the sideline benches) to midfield just off the
+  // touchline, turns to face the pitch and lowers the clipboard to the side, subtly tracking the
+  // ball along the pitch. When the match ends: walks back and resumes the greeting pose.
+  // ------------------------------------------------------------------------------------------
+  const REF_MID_LX = -15; // midfield
+  const REF_MID_LZ = 22.5; // ~1.07 m off the near touchline (z = 23.57), on the grass apron
+  const WALK_LZ = 22.3; // walking lane along the apron
+  const WALK_MPS = 1.35;
+  const TURN_RATE = 3.2; // rad/s max facing turn
+  const wrapPi = (a: number) => {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  };
+  // Yaw that makes the referee face outdoor-local direction (dx, dz).
+  const yawForLocalDir = (dx: number, dz: number) => {
+    const a = outFrame.toWorld(0, 0);
+    const b = outFrame.toWorld(dx, dz);
+    return Math.atan2(b.x - a.x, b.z - a.z);
+  };
+  const facePitchYaw = yawForLocalDir(0, 1);
+  type WP = { x: number; z: number };
+  const HOME: WP = { x: ORG_STAND_LX, z: ORG_STAND_LZ };
+  const MID: WP = { x: REF_MID_LX, z: REF_MID_LZ };
+  const pathToMid: WP[] = [HOME, { x: ORG_STAND_LX, z: WALK_LZ }, { x: REF_MID_LX, z: WALK_LZ }, MID];
+  const pathToHome: WP[] = [MID, { x: REF_MID_LX, z: WALK_LZ }, { x: ORG_STAND_LX, z: WALK_LZ }, HOME];
+
+  let mode: RefereeState["mode"] = "idle";
+  let matchLive = false;
+  let ballLocal: { x: number; z: number } | null = null;
+  const cur: WP = { ...HOME };
+  let curYaw = orgBaseYaw;
+  let pathIdx = 1;
+  let speed = 0;
+  let stride = 0;
+  let strideAmp = 0;
+  let lowered = 0;
+  let lastT: number | null = null;
+  const armLGreet = armL.rotation.x;
+  const armRGreet = armR.rotation.x;
+  const clipGreet = {
+    px: clipboard.position.x, py: clipboard.position.y, pz: clipboard.position.z,
+    rx: clipboard.rotation.x, ry: clipboard.rotation.y, rz: clipboard.rotation.z,
+  };
+  // Lowered clipboard: hanging at the referee's left side, face turned outward.
+  const clipLow = { px: -0.31, py: 0.8, pz: 0.05, rx: 0.04, ry: -Math.PI / 2, rz: 0 };
+  const lerp = THREE.MathUtils.lerp;
+  const smooth = (u: number) => u * u * (3 - 2 * u);
+  const orgLive = { x: orgWorld.x, z: orgWorld.z };
+
+  const setMatch = (live: boolean, ball: { x: number; z: number } | null) => {
+    matchLive = live;
+    ballLocal = ball;
+  };
+
+  const turnToward = (target: number, dt: number, rate = TURN_RATE) => {
+    const d = wrapPi(target - curYaw);
+    const step = Math.max(-rate * dt, Math.min(rate * dt, d));
+    curYaw = wrapPi(curYaw + step);
+  };
+
+  const updateMotion = (dt: number) => {
+    if (matchLive && (mode === "idle" || mode === "toHome")) {
+      mode = "toMidfield";
+      pathIdx = 0; // nearest point on the outbound route is found below
+    } else if (!matchLive && (mode === "officiating" || mode === "toMidfield")) {
+      mode = "toHome";
+      pathIdx = 0;
+    }
+    let moving = false;
+    if (mode === "toMidfield" || mode === "toHome") {
+      const path = mode === "toMidfield" ? pathToMid : pathToHome;
+      if (pathIdx === 0) {
+        // Start from wherever we are: pick the first waypoint ahead along the route.
+        let best = 1;
+        let bestD = Infinity;
+        for (let i = 1; i < path.length; i++) {
+          const d = Math.hypot(path[i].x - cur.x, path[i].z - cur.z);
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        pathIdx = best;
+        // If the nearest waypoint is behind us on the route, move on to the next one.
+        if (best < path.length - 1) {
+          const nx = path[best + 1];
+          const dNext = Math.hypot(nx.x - cur.x, nx.z - cur.z);
+          const seg = Math.hypot(nx.x - path[best].x, nx.z - path[best].z);
+          if (dNext < seg) pathIdx = best + 1;
+        }
+      }
+      while (pathIdx < path.length && Math.hypot(path[pathIdx].x - cur.x, path[pathIdx].z - cur.z) < 0.03) pathIdx++;
+      if (pathIdx >= path.length) {
+        speed = 0;
+        mode = mode === "toMidfield" ? "officiating" : "idle";
+      } else {
+        const wp = path[pathIdx];
+        const dx = wp.x - cur.x;
+        const dz = wp.z - cur.z;
+        const dist = Math.hypot(dx, dz);
+        const travelYaw = yawForLocalDir(dx, dz);
+        const faceErr = Math.abs(wrapPi(travelYaw - curYaw));
+        let remaining = dist;
+        for (let i = pathIdx + 1; i < path.length; i++) remaining += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+        let want = WALK_MPS;
+        if (faceErr > 0.35) want = WALK_MPS * Math.max(0.1, 1 - (faceErr - 0.35) / 1.2);
+        want = Math.min(want, Math.max(0.22, remaining * 1.3));
+        const acc = 1.6;
+        speed += Math.max(-acc * dt, Math.min(acc * dt, want - speed));
+        turnToward(travelYaw, dt);
+        const stepLen = Math.min(dist, speed * dt);
+        if (dist > 1e-6) {
+          cur.x += (dx / dist) * stepLen;
+          cur.z += (dz / dist) * stepLen;
+        }
+        stride += stepLen * 2.6;
+        moving = speed > 0.05;
+      }
+    } else {
+      speed = 0;
+    }
+    if (mode === "officiating") {
+      let target = facePitchYaw;
+      if (ballLocal && Number.isFinite(ballLocal.x) && Number.isFinite(ballLocal.z)) {
+        // Subtle body tracking of the ball side to side (clamped).
+        const bx = ballLocal.x - cur.x;
+        const bz = Math.max(1.5, ballLocal.z - cur.z);
+        target = facePitchYaw + Math.max(-0.55, Math.min(0.55, Math.atan2(bx, bz))) * 0.6;
+      }
+      turnToward(target, dt, 1.4);
+    }
+    if (mode === "idle") turnToward(orgBaseYaw, dt, 2.4);
+
+    const ampTarget = moving ? 1 : 0;
+    strideAmp += (ampTarget - strideAmp) * Math.min(1, dt * 6);
+    const sw = Math.sin(stride) * 0.42 * strideAmp;
+    legPivots[0].rotation.x = sw;
+    legPivots[1].rotation.x = -sw;
+    // Clipboard lowered while away from the idle greeting (walking / officiating).
+    const lowTarget = mode === "idle" ? 0 : 1;
+    lowered += (lowTarget - lowered) * Math.min(1, dt * 2.2);
+    if (Math.abs(lowTarget - lowered) < 0.002) lowered = lowTarget;
+    const L = smooth(lowered);
+    const armSwing = Math.sin(stride) * 0.32 * strideAmp * L;
+    armL.rotation.x = lerp(armLGreet, armSwing, L);
+    armR.rotation.x = lerp(armRGreet, -armSwing, L);
+    clipboard.position.set(lerp(clipGreet.px, clipLow.px, L), lerp(clipGreet.py, clipLow.py, L), lerp(clipGreet.pz, clipLow.pz, L));
+    clipboard.rotation.set(lerp(clipGreet.rx, clipLow.rx, L), lerp(clipGreet.ry, clipLow.ry, L), lerp(clipGreet.rz, clipLow.rz, L));
+
+    const w = outFrame.toWorld(cur.x, cur.z);
+    orgGroup.position.set(w.x, 0, w.z);
+    orgGroup.rotation.y = curYaw;
+    orgLive.x = w.x;
+    orgLive.z = w.z;
+  };
+
   // Gentle idle animation + look toward visitor when nearby
   const update = (t: number, camPos: THREE.Vector3) => {
-    body.position.y = Math.sin(t * 1.9) * 0.012;
-    armR.rotation.z = Math.sin(t * 2.6) * 0.04;
-    const dx = camPos.x - orgWorld.x;
-    const dz = camPos.z - orgWorld.z;
+    const dt = lastT === null ? 1 / 60 : Math.max(0, Math.min(0.1, t - lastT));
+    lastT = t;
+    updateMotion(dt);
+    body.position.y = mode === "idle" ? Math.sin(t * 1.9) * 0.012 * (1 - lowered) : Math.abs(Math.sin(stride)) * 0.025 * strideAmp;
+    armR.rotation.z = mode === "idle" && lowered === 0 ? Math.sin(t * 2.6) * 0.04 : 0;
+    const dx = camPos.x - orgLive.x;
+    const dz = camPos.z - orgLive.z;
     const d = Math.hypot(dx, dz);
-    if (d < 8.5) {
+    if (mode === "idle" && lowered === 0 && d < 8.5) {
       const targetYaw = Math.atan2(dx, dz);
-      let diff = targetYaw - orgBaseYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const diff = wrapPi(targetYaw - curYaw);
       headPivot.rotation.y = Math.max(-0.85, Math.min(0.85, diff));
+    } else if (mode === "officiating" && ballLocal) {
+      // Head follows the ball a little further than the body.
+      const bw = outFrame.toWorld(ballLocal.x, ballLocal.z);
+      const diff = wrapPi(Math.atan2(bw.x - orgLive.x, bw.z - orgLive.z) - curYaw);
+      const want = Math.max(-0.7, Math.min(0.7, diff));
+      headPivot.rotation.y += (want - headPivot.rotation.y) * Math.min(1, dt * 3);
     } else {
       headPivot.rotation.y *= 0.94;
     }
   };
 
+  const refereeState = (): RefereeState => {
+    const hp = new THREE.Vector3();
+    organizerHit.getWorldPosition(hp);
+    return {
+      mode,
+      world: { x: orgLive.x, z: orgLive.z },
+      local: { x: cur.x, z: cur.z },
+      yaw: curYaw,
+      clipboardLowered: lowered,
+      hitWorld: { x: hp.x, z: hp.z },
+    };
+  };
+
   return {
     group: root,
-    organizerPos: { x: orgWorld.x, z: orgWorld.z },
+    organizerPos: orgLive,
     organizerHit,
     walkable,
     update,
     setScoreboard: scoreboard.setState,
     scoreboardPos: outFrame.toWorld(GK_WARS_SCOREBOARD.lx, GK_WARS_SCOREBOARD.lz),
+    setMatch,
+    refereeState,
   };
 }

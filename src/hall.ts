@@ -1411,6 +1411,8 @@ async function boot(
     prompt.classList.toggle("is-host-talk", hostPromptOn);
     updateXZoom(dt);
     outsideUpdate(now / 1000);
+    // GKH-200: the pitch-side referee walks to midfield (off the touchline) while a match is in play.
+    gkOutdoor.setMatch(gkMatch.isInPlay(), gkMatch.isInPlay() ? gkMatch.ballOutdoorLocal() : null);
     gkOutdoor.update(now / 1000, camera.position);
     const liveMatch = isGkWarsLiveMatch();
     const browsingBooks = bookcaseBrowser.isActive() || glassCaseFocus.isActive();

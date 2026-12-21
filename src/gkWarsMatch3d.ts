@@ -886,6 +886,17 @@ export class GkWarsMatch3D {
     return this.active;
   }
 
+  /** True while a live match is under way and not yet decided (GKH-200 referee officiating). */
+  isInPlay(): boolean {
+    return this.active && !this.finished;
+  }
+
+  /** Live ball position in outdoor-local coordinates (pitch group sits at (-15, 33), scale PS). */
+  ballOutdoorLocal(): { x: number; z: number } {
+    const b = this.ball.visible || !this.chaseBall.visible ? this.ball : this.chaseBall;
+    return { x: -15 + b.position.x * PS, z: 33 + b.position.z * PS };
+  }
+
   setSpeed(mult: 1 | 2): void {
     this.speed = mult;
   }
