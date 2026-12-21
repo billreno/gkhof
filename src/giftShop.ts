@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MASCOT_PINS, mascotCardTexture, type MascotPin } from "./mascotPins";
+import { MASCOT_PINS, drawMascotPin, type MascotPin } from "./mascotPins";
 import { WWC_BALLS, wwcBallMaterial, wwcBallLabelTexture } from "./wwcBalls";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -2181,8 +2181,8 @@ function dkShadowBoxTexture(): THREE.CanvasTexture {
   return canvasTex(W, H, (g) => {
     retroLinen(g, W, H, 17);
     // Fit the jersey (with a margin) inside the linen, centred.
-    const S = 1240; // px per metre (slightly smaller so the heritage cap fits beside it)
-    const px = (x: number) => W / 2 - 190 + x * S;
+    const S = 1480; // px per metre; the jersey is centred in the linen now that the cap has moved to the shelf
+    const px = (x: number) => W / 2 + x * S;
     const py = (y: number) => 128 + (0.672 - y) * S;
     const pts = DK_JERSEY_PTS;
     const n = pts.length;
@@ -2227,111 +2227,6 @@ function dkShadowBoxTexture(): THREE.CanvasTexture {
     g.lineWidth = 2.5;
     g.stroke(o);
     g.restore();
-    // Dick, Kerr Ladies heritage cap, pinned beside the jersey: a 1920s soft panelled wool cap
-    // seen from the front, six alternating black and white panels, cloth button, short dark peak.
-    {
-      const cx = 1150;
-      const cy = 690;
-      const rx = 215;
-      const ry = 150;
-      // Drop shadow on the linen.
-      g.save();
-      g.shadowColor = "rgba(20,12,6,0.5)";
-      g.shadowBlur = 30;
-      g.shadowOffsetX = 12;
-      g.shadowOffsetY = 20;
-      g.fillStyle = "#232120";
-      g.beginPath();
-      g.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
-      g.lineTo(cx + rx, cy + 30);
-      g.lineTo(cx - rx, cy + 30);
-      g.closePath();
-      g.fill();
-      g.restore();
-      // Peak (behind the crown's lower edge), slightly drooped.
-      g.save();
-      g.fillStyle = "#1d1b1a";
-      g.beginPath();
-      g.ellipse(cx, cy + 34, rx * 0.98, 62, 0, 0, Math.PI);
-      g.closePath();
-      g.fill();
-      const pg = g.createLinearGradient(0, cy + 30, 0, cy + 100);
-      pg.addColorStop(0, "rgba(255,255,255,0.10)");
-      pg.addColorStop(1, "rgba(0,0,0,0.35)");
-      g.fillStyle = pg;
-      g.fill();
-      g.restore();
-      // Crown panels.
-      g.save();
-      g.beginPath();
-      g.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
-      g.quadraticCurveTo(cx + rx * 0.9, cy + 44, cx, cy + 40);
-      g.quadraticCurveTo(cx - rx * 0.9, cy + 44, cx - rx, cy);
-      g.closePath();
-      g.clip();
-      g.fillStyle = "#e8e2d4";
-      g.fillRect(cx - rx - 4, cy - ry - 4, rx * 2 + 8, ry + 60);
-      // Panels radiating from the top button: boundaries curve outward toward the brim.
-      const bounds = [-1, -0.62, -0.22, 0.22, 0.62, 1];
-      const panelEdge = (t: number) => cx + t * rx * 1.02;
-      for (let i = 0; i < bounds.length - 1; i++) {
-        if (i % 2 === 0) continue;
-        g.fillStyle = "#232120";
-        g.beginPath();
-        g.moveTo(cx, cy - ry + 6);
-        g.quadraticCurveTo(panelEdge(bounds[i]) * 0.5 + cx * 0.5, cy - ry * 0.3, panelEdge(bounds[i]), cy + 50);
-        g.lineTo(panelEdge(bounds[i + 1]), cy + 50);
-        g.quadraticCurveTo(panelEdge(bounds[i + 1]) * 0.5 + cx * 0.5, cy - ry * 0.3, cx, cy - ry + 6);
-        g.closePath();
-        g.fill();
-      }
-      // Panel seams.
-      g.strokeStyle = "rgba(120,100,70,0.5)";
-      g.lineWidth = 3;
-      for (const t of bounds.slice(1, -1)) {
-        g.beginPath();
-        g.moveTo(cx, cy - ry + 6);
-        g.quadraticCurveTo(panelEdge(t) * 0.5 + cx * 0.5, cy - ry * 0.3, panelEdge(t), cy + 50);
-        g.stroke();
-      }
-      // Lower band seam above the peak.
-      g.strokeStyle = "rgba(0,0,0,0.28)";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(cx - rx, cy + 8);
-      g.quadraticCurveTo(cx, cy + 30, cx + rx, cy + 8);
-      g.stroke();
-      // Wool tweed flecks.
-      let seed = 5;
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      for (let i = 0; i < 5000; i++) {
-        g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.10)";
-        g.fillRect(cx - rx + rnd() * rx * 2, cy - ry + rnd() * (ry + 50), 2, 2);
-      }
-      // Shading: rounded volume, lit from upper left.
-      const sh = g.createRadialGradient(cx - 70, cy - 80, 20, cx, cy - 20, rx * 1.25);
-      sh.addColorStop(0, "rgba(255,250,235,0.18)");
-      sh.addColorStop(0.55, "rgba(0,0,0,0)");
-      sh.addColorStop(1, "rgba(0,0,0,0.34)");
-      g.fillStyle = sh;
-      g.fillRect(cx - rx - 4, cy - ry - 4, rx * 2 + 8, ry + 60);
-      g.restore();
-      // Crown outline.
-      g.save();
-      g.strokeStyle = "rgba(30,24,18,0.45)";
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
-      g.quadraticCurveTo(cx + rx * 0.9, cy + 44, cx, cy + 40);
-      g.quadraticCurveTo(cx - rx * 0.9, cy + 44, cx - rx, cy);
-      g.stroke();
-      g.restore();
-      // Cloth-covered top button.
-      g.fillStyle = "#2b2927";
-      g.beginPath();
-      g.arc(cx, cy - ry + 8, 11, 0, Math.PI * 2);
-      g.fill();
-    }
   });
 }
 
@@ -2378,7 +2273,7 @@ function starPath(g: CanvasRenderingContext2D, cx: number, cy: number, r: number
   g.closePath();
 }
 
-/** Briana Scurry's 1999 FIFA Women's World Cup goalkeeper jersey (Nike): navy long sleeves, white swoosh outlined red on the wearer's right chest, white No. 1 outlined red at centre, "3-FIFA WOMEN'S WORLD CUP / USA 1999" over the US Soccer crest on the wearer's left chest, red-and-white star at the right cuff. */
+/** 1999 Retro USWNT goalkeeper jersey: navy long sleeves, white No. 1 outlined red at centre, "3-FIFA WOMEN'S WORLD CUP / USA 1999" over the US Soccer crest on the wearer's left chest, red-and-white star at the right cuff. */
 function drawScurryKit(g: CanvasRenderingContext2D) {
   const W = 1536, H = 1248;
   const o = retroOutline();
@@ -2417,20 +2312,6 @@ function drawScurryKit(g: CanvasRenderingContext2D) {
   // Inner back-neck.
   g.fillStyle = "#12162c"; g.beginPath();
   g.moveTo(656, 190); g.quadraticCurveTo(768, 262, 880, 190); g.quadraticCurveTo(768, 236, 656, 190); g.closePath(); g.fill();
-
-  // Nike swoosh on the wearer's right chest (viewer's left), white with a red outline.
-  g.save(); g.translate(600, 372); g.rotate(-0.08); g.scale(1.55, 1.55);
-  g.beginPath();
-  g.moveTo(-62, 4);
-  g.bezierCurveTo(-40, 30, -8, 34, 30, 16);
-  g.bezierCurveTo(58, 2, 78, -16, 92, -34);
-  g.bezierCurveTo(70, -8, 40, 4, 8, 2);
-  g.bezierCurveTo(-16, 0, -34, -8, -44, -22);
-  g.bezierCurveTo(-52, -12, -58, -4, -62, 4);
-  g.closePath();
-  g.lineJoin = "round"; g.strokeStyle = "#c8323a"; g.lineWidth = 9; g.stroke();
-  g.fillStyle = "#f4f1ea"; g.fill();
-  g.restore();
 
   // No. 1 at centre: white with red outline.
   g.save();
@@ -2695,6 +2576,79 @@ function gloves1970LinenTexture(): THREE.CanvasTexture {
     g.fillStyle = "rgba(96,70,40,0.78)";
     g.font = "italic 40px " + SERIF;
     g.fillText("Gloves not yet in use, c. 1970", W / 2, H - 62);
+  });
+}
+
+
+/** Small cream backing card for one collectible-size Women's World Cup mascot hard-enamel pin, with a crisp year label beneath. */
+function mascotPinCardTexture(m: MascotPin): THREE.CanvasTexture {
+  const W = 512;
+  const H = 640;
+  const SIGN = '"Barlow Condensed", Teko, "Arial Narrow", sans-serif';
+  return canvasTex(W, H, (g) => {
+    g.fillStyle = "#f4ecdc";
+    g.fillRect(0, 0, W, H);
+    const shade = g.createLinearGradient(0, 0, W, H);
+    shade.addColorStop(0, "rgba(255,255,255,0.35)");
+    shade.addColorStop(1, "rgba(120,90,50,0.10)");
+    g.fillStyle = shade;
+    g.fillRect(0, 0, W, H);
+    g.lineWidth = 8;
+    g.strokeStyle = "#c9b48a";
+    g.strokeRect(6, 6, W - 12, H - 12);
+    // Pin hole near the top of the card.
+    g.fillStyle = "#d8ccb2";
+    g.beginPath();
+    g.arc(W / 2, 34, 9, 0, Math.PI * 2);
+    g.fill();
+    // The pin: gold-rimmed die-cut oval, 208 units wide in drawMascotPin space.
+    const pinScale = 1.55; // ~4.9 cm wide collectible enamel pin
+    drawMascotPin(g, m.id, W / 2, 60 + 132 * pinScale, pinScale);
+    // Year label.
+    g.strokeStyle = "#b8914a";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(W * 0.22, 528);
+    g.lineTo(W * 0.78, 528);
+    g.stroke();
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#33231a";
+    g.font = "700 84px " + SIGN;
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "6px";
+    g.fillText(String(m.year), W / 2, 584);
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";
+  });
+}
+
+
+/** Side of a Dick, Kerr Ladies panelled wool cap: alternating black and white gores with seams, soft wool shading. */
+function dkCapSideTexture(): THREE.CanvasTexture {
+  const W = 768;
+  const H = 192;
+  return canvasTex(W, H, (g) => {
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? "#e8e2d4" : "#232120";
+      g.fillRect((i * W) / 6, 0, W / 6 + 1, H);
+      g.strokeStyle = "rgba(120,100,70,0.5)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo((i * W) / 6, 0);
+      g.lineTo((i * W) / 6, H);
+      g.stroke();
+    }
+    const sh = g.createLinearGradient(0, 0, 0, H);
+    sh.addColorStop(0, "rgba(255,250,235,0.14)");
+    sh.addColorStop(0.6, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.30)");
+    g.fillStyle = sh;
+    g.fillRect(0, 0, W, H);
+    let seed = 9;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 5000; i++) {
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.10)";
+      g.fillRect(rnd() * W, rnd() * H, 2, 2);
+    }
   });
 }
 
@@ -3077,6 +3031,71 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
   }
 
+
+  // ===== Dick, Kerr Ladies 1917 panelled wool caps: a neat stack on the middle shelf of the T-shirts bay =====
+  {
+    const m = bayMid(1);
+    const shelfTopY = shelfY[1]; // top surface of the middle shelf board
+    const cx = m;
+    const cz = zS - 0.015;
+    const R = 0.115; // crown radius (~23 cm cap)
+    const crownH = 0.034;
+    const bandH = 0.012;
+    const step = 0.03; // vertical pitch of the stack
+    const sideTex = track(dkCapSideTexture());
+    const topTex = track(dkCapTopTexture());
+    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.95 });
+    const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.95 });
+    const peakMat = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 0.7 });
+    const nCaps = 5;
+    for (let k = 0; k < nCaps; k++) {
+      const cap = new THREE.Group();
+      // Bottom cap rests exactly on the shelf top; each cap above nests into the one below.
+      cap.position.set(cx, shelfTopY + 0.0005 + k * step, cz);
+      cap.rotation.y = (k % 2 ? 0.22 : -0.16) + k * 0.05;
+      group.add(cap);
+      // Lower band of the crown.
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.01, bandH, 48, 1, true), sideMat);
+      band.position.y = bandH / 2;
+      cap.add(band);
+      // Domed six-panel crown.
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), sideMat);
+      dome.scale.y = crownH / R;
+      dome.position.y = bandH;
+      cap.add(dome);
+      // Panelled top, seen from above (slightly inset so it sits on the dome surface).
+      const top = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 48), topMat);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = bandH + crownH * 0.18;
+      cap.add(top);
+      // Short stiff peak at the front (+z, toward the shop).
+      const peak = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, 0.005, 32, 1, false, -Math.PI * 0.42, Math.PI * 0.84), peakMat);
+      peak.scale.z = 0.62;
+      peak.position.set(0, 0.004, R * 0.5);
+      cap.add(peak);
+      // Cloth-covered top button.
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 8), peakMat);
+      btn.position.y = bandH + crownH + 0.002;
+      cap.add(btn);
+    }
+    // Cream shelf card in front of the stack, tilted back, standing on the shelf.
+    const cardTex = track(placardTexture("1917 DICK, KERR LADIES WOOL CAP", "Black & White Panelled Wool"));
+    const cardW = 0.24;
+    const cardHh = 0.08;
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(cardW, cardHh), new THREE.MeshStandardMaterial({ map: cardTex, roughness: 0.85 }));
+    const tilt = 0.22;
+    card.rotation.x = -tilt;
+    const frontZ = 0.02 + SH_D - 0.012;
+    card.position.set(cx, shelfTopY + (cardHh / 2) * Math.cos(tilt) + 0.001, frontZ);
+    card.name = "dk-cap-shelf-card";
+    group.add(card);
+    itemHit(
+      "1917 Dick, Kerr Ladies Wool Cap",
+      "A neat stack of Dick, Kerr Ladies soft panelled wool caps from 1917, each made of six gores in alternating black and white with a cloth-covered top button and a short dark peak \u2014 the caps the Preston mill workers' team wore with their striped jerseys.",
+      cx - 0.17, cx + 0.17, shelfTopY - 0.01, shelfTopY + nCaps * step + 0.05, 0.02, 0.02 + SH_D + 0.16,
+    );
+  }
+
   // ===== Bay 3: goalkeeper gloves on walnut stands =====
   {
     const m = bayMid(2);
@@ -3186,8 +3205,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     wallBox(C.walnutDark, 1.66, 0.23, 0.02, 1.62, 2.62, 0.075);
     // Three realistic retro 90s long-sleeve keeper jerseys, each pinned inside a recessed walnut shadow box on archival linen.
     const kits: { kit: WallKit; label: string }[] = [
-      { kit: "nordby", label: "BENTE NORDBY  \u00b7  NORWAY 1995" },
-      { kit: "scurry", label: "BRIANA SCURRY  \u00b7  USA 1999" },
+      { kit: "nordby", label: "NORWAY 1995" },
+      { kit: "scurry", label: "USA 1999" },
       { kit: "dk", label: "DICK, KERR LADIES  \u00b7  1917" },
     ];
     kits.forEach((k, i) => {
@@ -3221,48 +3240,52 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     // Brass picture rail above the mounted jerseys.
     wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
-    // Women's World Cup mascot hard-enamel pin board below (replaces the old enamel pins).
-    // Wall-mounted walnut-framed board with deep burgundy velvet, on the slanted entrance-end wall.
-    const bu0 = 0.3;
-    const bu1 = 2.96;
-    const bTop = 1.5;
-    const bBot = 0.3;
+    // Women's World Cup mascot hard-enamel pin board below: nine collectible-size pins in one row,
+    // ordered left to right by tournament year as a visitor facing the board sees it.
+    // On this wall, increasing u runs toward the viewer's right (verified in-scene).
+    const bu0 = 0.62;
+    const bu1 = 2.62;
+    const bTop = 1.42;
+    const bBot = 0.87;
     const bMid = (bTop + bBot) / 2;
     wallBox(C.walnut, bu1 - bu0, bTop - bBot, 0.035, (bu0 + bu1) / 2, bMid, 0.086);
-    wallBox(0x5a1f2b, bu1 - bu0 - 0.08, bTop - bBot - 0.08, 0.04, (bu0 + bu1) / 2, bMid, 0.086);
+    wallBox(0x5a1f2b, bu1 - bu0 - 0.06, bTop - bBot - 0.06, 0.04, (bu0 + bu1) / 2, bMid, 0.086);
     // Brass title plate along the top rail of the board.
     const bh = track(textTexture(1024, 80, "#33231a", [{ text: "WOMEN'S WORLD CUP MASCOT PINS  \u00b7  1991 \u2013 2027", size: 48, color: "#ead3a0", spacing: 4 }], "#b8914a"));
-    wallBox(C.walnutDark, 1.5, 0.13, 0.02, (bu0 + bu1) / 2, bTop - 0.1, 0.1);
-    wallPanel(bh, 1.44, 0.112, (bu0 + bu1) / 2, bTop - 0.1, 0.1295);
-    const cardH = 0.455;
-    const cardW = cardH * (360 / 500);
-    const rows: { ids: MascotPin[]; y: number }[] = [
-      { ids: MASCOT_PINS.slice(0, 5), y: 1.085 },
-      { ids: MASCOT_PINS.slice(5), y: 0.585 },
-    ];
-    for (const row of rows) {
-      const n = row.ids.length;
-      const pitch = (bu1 - bu0 - 0.16) / 5;
-      row.ids.forEach((m, i) => {
-        const u = (bu0 + bu1) / 2 + (i - (n - 1) / 2) * pitch;
-        const tex = track(mascotCardTexture(m));
-        wallPanel(tex, cardW, cardH, u, row.y, 0.1295);
+    wallBox(C.walnutDark, 1.2, 0.1, 0.02, (bu0 + bu1) / 2, bTop - 0.075, 0.1);
+    wallPanel(bh, 1.16, 0.09, (bu0 + bu1) / 2, bTop - 0.075, 0.1295);
+    {
+      const pins = [...MASCOT_PINS].sort((p, q) => p.year - q.year);
+      const nP = pins.length;
+      const cardW = 0.078;
+      const cardH = cardW * (640 / 512);
+      const cardY = 1.06;
+      const pitch = (bu1 - bu0 - 0.12 - cardW) / (nP - 1);
+      pins.forEach((m, i) => {
+        // i = 0 (1991) at the smallest u = viewer's far left; last (2027) at the far right.
+        const u = bu0 + 0.06 + cardW / 2 + i * pitch;
+        wallPanel(track(mascotPinCardTexture(m)), cardW, cardH, u, cardY, 0.1295);
         // Individual click target for this pin's detail modal.
-        const c0 = at(u - pitch / 2 + 0.004, 0.02);
-        const c1 = at(u + pitch / 2 - 0.004, 0.2);
-        itemHit(m.name + " \u00b7 " + m.year, "Women's World Cup mascot pin", Math.min(c0.x, c1.x), Math.max(c0.x, c1.x), row.y - cardH / 2 - 0.01, row.y + cardH / 2 + 0.01, Math.min(c0.z, c1.z), Math.max(c0.z, c1.z));
+        const c0 = at(u - pitch / 2 + 0.002, 0.02);
+        const c1 = at(u + pitch / 2 - 0.002, 0.2);
+        itemHit(m.name + " \u00b7 " + m.year, "Women's World Cup mascot pin", Math.min(c0.x, c1.x), Math.max(c0.x, c1.x), cardY - cardH / 2 - 0.01, cardY + cardH / 2 + 0.01, Math.min(c0.z, c1.z), Math.max(c0.z, c1.z));
         const hit = itemHits[itemHits.length - 1];
         hit.userData.shopItem.action = "mascot";
         hit.userData.shopItem.mascot = m.id;
       });
     }
-    const e0 = at(0.3, 0);
-    const e1 = at(3.0, 0.2);
-    itemHit(
-      "Retro Keeper Jerseys",
-      "Three iconic historic women's goalkeeper jerseys pinned in walnut shadow boxes on linen: the Dick, Kerr Ladies heritage jersey (1917, black-and-white vertical stripes with a white lace-up collar) with its black-and-white panelled wool heritage cap pinned beside it, Briana Scurry's navy USA 1999 World Cup goalkeeper jersey with the No. 1, and Bente Nordby's black, maroon and gold Norway goalkeeper jersey (1995), above the Women's World Cup mascot enamel pin board.",
-      Math.min(e0.x, e1.x), Math.max(e0.x, e1.x), 1.52, 2.6, Math.min(e0.z, e1.z), Math.max(e0.z, e1.z),
-    );
+    // Each shadow box opens its own museum label.
+    const kitInfo: Record<WallKit, [string, string]> = {
+      nordby: ["Retro Norway 1995 Goalkeeper Jersey", "Black, maroon and gold retro Norway 1995 goalkeeper jersey, framed in a walnut shadow box on archival linen."],
+      scurry: ["1999 Retro USWNT Goalkeeper Jersey", "Navy retro USWNT 1999 goalkeeper jersey with the white No. 1 outlined in red, framed in a walnut shadow box on archival linen."],
+      dk: ["Dick, Kerr Ladies Heritage Jersey \u00b7 1917", "The Dick, Kerr Ladies heritage jersey (1917): black-and-white vertical stripes with a white lace-up collar, centred in a walnut shadow box on archival linen. The matching black-and-white panelled wool caps are stacked on the shelf."],
+    };
+    kits.forEach((k, i) => {
+      const u = 0.72 + i * 0.9;
+      const q0 = at(u - 0.44, 0.02);
+      const q1 = at(u + 0.44, 0.24);
+      itemHit(kitInfo[k.kit][0], kitInfo[k.kit][1], Math.min(q0.x, q1.x), Math.max(q0.x, q1.x), 1.48, 2.32, Math.min(q0.z, q1.z), Math.max(q0.z, q1.z));
+    });
   }
 
   // ===== Tee rack on the far side wall (clear of the open door leaf) =====
