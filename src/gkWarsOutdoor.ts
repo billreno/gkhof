@@ -89,10 +89,11 @@ function makeLintelTexture(): THREE.CanvasTexture {
   g.lineWidth = 4;
   g.strokeRect(6, 6, cv.width - 12, cv.height - 12);
   g.fillStyle = "#f4ecdc";
-  g.font = "600 38px Teko, Montserrat, sans-serif";
+  g.font = "600 54px Teko, Montserrat, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText("GOALKEEPER WARS  ·  OUTDOOR FIELD", cv.width / 2, cv.height / 2 + 2);
+  try { (g as any).letterSpacing = "3px"; } catch {}
+  g.fillText("DICICCO SPORTS COMPLEX", cv.width / 2, cv.height / 2 + 2);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
