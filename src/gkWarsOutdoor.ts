@@ -436,8 +436,9 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
  *     plus the "Goalkeeper Wars / ←" museum sign right beside the opening.
  *  2. Stone/gravel landscaped outdoor pathway exiting the doors, circling the fountain/pond,
  *     and looping completely around the main outdoor field on the right.
- *  3. A friendly 3D tournament organizer holding a clipboard standing between the main field
- *     and the Hall of Fame alongside the pathway.
+ *  3. A friendly 3D tournament organizer holding a clipboard standing on the grass apron
+ *     beside the main field's near (visitor-side) touchline, right where the straight
+ *     walkway from the Hall doors reaches the sideline.
  */
 export function buildGkWarsOutdoor(
   frameAt: FrameFn,
@@ -636,12 +637,24 @@ export function buildGkWarsOutdoor(
   // ---------------------------------------------------------------------------
   // 3. Tournament Organizer with a Clipboard (between main field & Hall of Fame)
   // ---------------------------------------------------------------------------
-  const orgWorld = outFrame.toWorld(ORG_LX + 1.35, ORG_LZ + 0.5);
+  // Stand on the grass apron just outside the visitor-side (near) touchline, immediately
+  // to the right of where the straight walkway from the doors meets the near sideline,
+  // so visitors walking straight out of the Hall see the organizer and can walk right up.
+  const ORG_STAND_LX = -22.8;
+  const ORG_STAND_LZ = 22.55;
+  const orgWorld = outFrame.toWorld(ORG_STAND_LX, ORG_STAND_LZ);
   const orgGroup = new THREE.Group();
   orgGroup.position.set(orgWorld.x, 0, orgWorld.z);
-  // Face toward visitors walking out from the doors
-  const doorWorldPt = doorMid;
-  const orgBaseYaw = Math.atan2(doorWorldPt.x - orgWorld.x, doorWorldPt.z - orgWorld.z);
+  // Face the spot where the approach walkway meets the near sideline (arriving visitors),
+  // turned slightly toward the field.
+  const arriveWorld = outFrame.toWorld(-26.47, 20.6);
+  const arriveYaw = Math.atan2(arriveWorld.x - orgWorld.x, arriveWorld.z - orgWorld.z);
+  const fieldPt = outFrame.toWorld(ORG_STAND_LX, ORG_STAND_LZ + 1);
+  const fieldYaw = Math.atan2(fieldPt.x - orgWorld.x, fieldPt.z - orgWorld.z);
+  let yawDelta = fieldYaw - arriveYaw;
+  while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+  while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+  const orgBaseYaw = arriveYaw + yawDelta * 0.25;
   orgGroup.rotation.y = orgBaseYaw;
   // Soft daylight so the organizer's lit medium-walnut wooden head and hands read warmly.
   // (Only Lambert materials respond; the outdoor MeshBasicMaterial scenery is unaffected.)
