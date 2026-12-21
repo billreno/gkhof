@@ -365,17 +365,6 @@ function addBooks(P: Parts, colors: number[], x: number, y: number, z: number, u
   }
 }
 
-function addTote(P: Parts, print: number, x: number, yTop: number, z: number): void {
-  const w = 0.3;
-  const h = 0.34;
-  P.add(new THREE.TorusGeometry(0.06, 0.006, 5, 12, Math.PI), C.canvas, x, yTop - 0.02, z + 0.02);
-  P.add(new THREE.BoxGeometry(w, h, 0.025), C.canvas, x, yTop - 0.02 - h / 2, z + 0.02);
-  // Simple printed glove + band.
-  P.add(new THREE.BoxGeometry(0.09, 0.11, 0.003), print, x, yTop - 0.02 - h * 0.48, z + 0.034);
-  P.add(new THREE.BoxGeometry(w * 0.8, 0.014, 0.003), print, x, yTop - 0.02 - h * 0.8, z + 0.034);
-  // Wooden peg.
-  P.add(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 8), C.oak, x, yTop + 0.04, z + 0.035, Math.PI / 2, 0, 0);
-}
 
 
 // ---------------------------------------------------------------------------
@@ -2118,77 +2107,114 @@ const FLAG_DRAW: Record<string, FlagDraw> = {
 
 const COUNTRY_PENNANTS = ["England", "Italy", "Germany", "Sweden", "Denmark", "Brazil", "USA", "France", "Norway", "Netherlands", "China", "Canada", "Ireland", "Nigeria", "New Zealand", "Russia"];
 
-/** Downward-pointing triangular pennant: cream header band with the country name, national flag below. */
+type PennantStyle = { bg: string; ink: string; spine: string; trim: string };
+const PENNANT_STYLE: Record<string, PennantStyle> = {
+  England: { bg: "#f1ebdd", ink: "#b3122a", spine: "#c8102e", trim: "#c8102e" },
+  Italy: { bg: "#1c4f9c", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#d9b36c" },
+  Germany: { bg: "#23201e", ink: "#f2c230", spine: "#c8102e", trim: "#f2c230" },
+  Sweden: { bg: "#0f5c94", ink: "#f6c945", spine: "#f6c945", trim: "#f6c945" },
+  Denmark: { bg: "#b3122a", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
+  Brazil: { bg: "#f2c81d", ink: "#155e34", spine: "#1f8a45", trim: "#1f5fa8" },
+  USA: { bg: "#1f2a52", ink: "#f6f1e4", spine: "#b22234", trim: "#f6f1e4" },
+  France: { bg: "#1d3f8f", ink: "#f6f1e4", spine: "#d23a3a", trim: "#f6f1e4" },
+  Norway: { bg: "#a3122c", ink: "#f6f1e4", spine: "#1d2f6b", trim: "#f6f1e4" },
+  Netherlands: { bg: "#e8722a", ink: "#1d1a18", spine: "#1d1a18", trim: "#f6f1e4" },
+  China: { bg: "#c8161d", ink: "#f6d33a", spine: "#f6d33a", trim: "#f6d33a" },
+  Canada: { bg: "#c8202f", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
+  Ireland: { bg: "#157a4c", ink: "#f6f1e4", spine: "#e8913a", trim: "#f6f1e4" },
+  Nigeria: { bg: "#0d7a4c", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
+  "New Zealand": { bg: "#1b1b1d", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#c9c9c9" },
+  Russia: { bg: "#b3202a", ink: "#f6f1e4", spine: "#1f3f9a", trim: "#f6f1e4" },
+};
+
+/** Classic sideways baseball/sports pennant: wide vertical hoist on the left tapering to a point on the right. */
 function countryPennantTexture(country: string): THREE.CanvasTexture {
-  const W = 360;
-  const H = 440;
+  const W = 768;
+  const H = 320;
+  const st = PENNANT_STYLE[country] ?? { bg: "#2f3e5c", ink: "#f3ead8", spine: "#c9a45a", trim: "#f3ead8" };
   return canvasTex(W, H, (g) => {
+    g.clearRect(0, 0, W, H);
     g.save();
     g.beginPath();
     g.moveTo(0, 0);
-    g.lineTo(W, 0);
-    g.lineTo(W / 2, H);
+    g.lineTo(W, H / 2);
+    g.lineTo(0, H);
     g.closePath();
     g.clip();
-    g.fillStyle = "#f3ead8";
+    g.fillStyle = st.bg;
     g.fillRect(0, 0, W, H);
-    const band = 92;
-    // Flag area (4:3-ish), filling the triangle below the band.
-    const fw = W;
-    const fh = fw * 0.75;
-    (FLAG_DRAW[country] ?? hstripes("#cccccc"))(g, 0, band, fw, fh);
-    // Felt / cloth weave.
+    // Felt weave.
     let seed = 17;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 5000; i++) {
-      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
       g.fillRect(rnd() * W, rnd() * H, 2, 2);
     }
-    // Soft edge shading.
-    const eg = g.createLinearGradient(0, 0, W, 0);
-    eg.addColorStop(0, "rgba(0,0,0,0.10)");
-    eg.addColorStop(0.12, "rgba(0,0,0,0)");
-    eg.addColorStop(0.88, "rgba(0,0,0,0)");
-    eg.addColorStop(1, "rgba(0,0,0,0.10)");
-    g.fillStyle = eg;
-    g.fillRect(0, 0, W, H);
-    // Header band with the country name.
+    // Contrasting felt spine strip along the hoist.
+    const spineW = 54;
+    g.fillStyle = st.spine;
+    g.fillRect(0, 0, spineW, H);
+    g.fillStyle = "rgba(0,0,0,0.18)";
+    g.fillRect(spineW, 0, 4, H);
+    // Stitched trim following the two slanted edges.
+    g.strokeStyle = st.trim;
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(spineW + 22, 22);
+    g.lineTo(W - 34, H / 2);
+    g.lineTo(spineW + 22, H - 22);
+    g.stroke();
+    // National flag badge near the wide left side, with a cream felt border.
+    const fw = 150;
+    const fh = 108;
+    const fx = spineW + 28;
+    const fy = (H - fh) / 2;
     g.fillStyle = "#f3ead8";
-    g.fillRect(0, 0, W, band);
-    g.fillStyle = "#b8914a";
-    g.fillRect(0, band - 5, W, 5);
-    g.fillStyle = "#3a2a1e";
-    g.fillRect(0, 0, W, 10);
+    g.fillRect(fx - 7, fy - 7, fw + 14, fh + 14);
+    g.save();
+    g.beginPath();
+    g.rect(fx, fy, fw, fh);
+    g.clip();
+    (FLAG_DRAW[country] ?? hstripes("#cccccc"))(g, fx, fy, fw, fh);
+    g.restore();
+    g.strokeStyle = "rgba(0,0,0,0.35)";
+    g.lineWidth = 2;
+    g.strokeRect(fx, fy, fw, fh);
+    // Country name running horizontally toward the point, as large as the taper allows.
+    const tx0 = fx + fw + 24;
+    g.fillStyle = st.ink;
     g.textAlign = "center";
     g.textBaseline = "middle";
     const ls = g as CanvasRenderingContext2D & { letterSpacing?: string };
-    ls.letterSpacing = "4px";
-    let size = 58;
-    g.font = "700 " + size + "px " + SIGN_FONT;
+    ls.letterSpacing = "3px";
     const label = country.toUpperCase();
-    while (g.measureText(label).width > W * 0.86 && size > 20) {
-      size -= 2;
+    let best = 30;
+    let bestEnd = W * 0.8;
+    for (let size = 170; size >= 30; size -= 2) {
       g.font = "700 " + size + "px " + SIGN_FONT;
+      const tw = g.measureText(label).width;
+      const end = tx0 + tw;
+      if (end > W * 0.93) continue;
+      // Half-height of the pennant at the text's right end, inside the stitched trim.
+      const half = (H / 2) * (1 - end / W) - 24;
+      if (size * 0.72 <= half * 2) {
+        best = size;
+        bestEnd = end;
+        break;
+      }
     }
-    g.fillText(label, W / 2, band / 2 + 4);
+    g.font = "700 " + best + "px " + SIGN_FONT;
+    g.fillText(label, (tx0 + bestEnd) / 2, H / 2 + best * 0.04);
     ls.letterSpacing = "0px";
-    // Thin stitched trim following the slanted edges.
-    g.strokeStyle = "rgba(243,234,216,0.9)";
-    g.lineWidth = 12;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(W / 2, H);
-    g.lineTo(W, 0);
-    g.stroke();
     g.restore();
   });
 }
 
-/** Geometry of a downward triangle pennant (width w, height h), top edge on y = 0, hanging down. */
-function downPennantGeometry(w: number, h: number): THREE.BufferGeometry {
+/** Sideways pennant geometry: hoist on the left (x = -w/2), point on the right (x = +w/2), centred on its middle. */
+function sidePennantGeometry(w: number, h: number): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array([-w / 2, 0, 0, w / 2, 0, 0, 0, -h, 0]);
-  const uv = new Float32Array([0, 1, 1, 1, 0.5, 0]);
+  const pos = new Float32Array([-w / 2, h / 2, 0, w / 2, 0, 0, -w / 2, -h / 2, 0]);
+  const uv = new Float32Array([0, 1, 1, 0.5, 0, 0]);
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   geo.computeVertexNormals();
@@ -3101,23 +3127,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
   }
 
-  // Hanging canvas totes on a peg rail above the bookcase.
-  {
-    const toteTex = track(
-      textTexture(300, 340, "#e2d4b8", [
-        { text: "EVERYBODY", size: 52, spacing: 3, gap: 2 },
-        { text: "SOCCER", size: 52, spacing: 3, gap: 14 },
-        { text: "GKHOF", size: 34, color: "#7a5a32", spacing: 8 },
-      ]),
-    );
-    P.box(C.walnut, bayEdges[0], 2.5, 0.01, bayEdges[4] - bayEdges[0], 0.05, 0.03);
-    const nT = 6;
-    for (let i = 0; i < nT; i++) {
-      const x = bayEdges[0] + 0.5 + (i * (bayEdges[4] - bayEdges[0] - 1.0)) / (nT - 1);
-      addTote(P, C.canvas, x, 2.48, 0.01);
-      panel(toteTex, 0.2, 0.226, x, 2.48 - 0.2, 0.01 + 0.02 + 0.0165);
-    }
-  }
 
   // ===== Entrance-end wall: retro 90s keeper jerseys + Women's World Cup mascot pin board =====
   {
@@ -3438,76 +3447,90 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
 
 
-  // ===== Country pennants: national-flag bunting wrapping around the shop interior =====
+  // ===== Country pennants: sideways felt baseball-style pennants along the upper interior walls =====
   {
-    const cordY = 2.87;
-    const pw = 0.3;
-    const ph = 0.35;
+    const pw = 0.62;
+    const ph = 0.25;
+    const cy = 2.75; // vertical centre of the pennant row
     const pennantMats = new Map<string, THREE.MeshBasicMaterial>();
     const matFor = (c: string) => {
       let m = pennantMats.get(c);
       if (!m) {
-        m = new THREE.MeshBasicMaterial({ map: track(countryPennantTexture(c)), side: THREE.DoubleSide });
+        m = new THREE.MeshBasicMaterial({ map: track(countryPennantTexture(c)), side: THREE.DoubleSide, transparent: true, alphaTest: 0.5 });
         pennantMats.set(c, m);
       }
       return m;
     };
-    const geo = downPennantGeometry(pw, ph);
-    // Wall runs, in visiting order around the room. Each: point at start, direction along wall, inward normal, length.
-    type Run = { sx: number; sz: number; dx: number; dz: number; nx: number; nz: number; len: number; skip?: [number, number][] };
+    const geo = sidePennantGeometry(pw, ph);
+    const tackMat = new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 });
+    // Wall runs. Each: point at start, unit direction along wall, inward normal, length.
+    type Run = { sx: number; sz: number; dx: number; dz: number; nx: number; nz: number; len: number; end?: boolean };
+    const ex0 = xEnd(0);
+    const ex1 = xEnd(IN_D);
+    const eLen = Math.hypot(ex1 - ex0, IN_D);
+    const eDx = (ex1 - ex0) / eLen;
+    const eDz = IN_D / eLen;
+    let eNx = eDz;
+    let eNz = -eDx;
+    if (eNx < 0) {
+      eNx = -eNx;
+      eNz = -eNz;
+    }
     const runs: Run[] = [
-      { sx: 0.0, sz: 0.0, dx: 0, dz: 1, nx: 1, nz: 0, len: IN_D }, // entrance-end wall
+      { sx: ex0, sz: 0.0, dx: eDx, dz: eDz, nx: eNx, nz: eNz, len: eLen, end: true }, // entrance-end wall (may be slanted)
       { sx: 0.0, sz: 0.0, dx: 1, dz: 0, nx: 0, nz: 1, len: L }, // back wall
       { sx: L, sz: 0.0, dx: 0, dz: 1, nx: -1, nz: 0, len: IN_D }, // far side wall
       { sx: 0.0, sz: IN_D, dx: 1, dz: 0, nx: 0, nz: -1, len: L }, // facade inner face
     ];
-    // Entrance-end wall: keep the "RETRO 90s KEEPER JERSEYS" header (top ~2.735) clear by hanging smaller pennants.
-    const cordOff = 0.055;
-    const cordMat = new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.8 });
+    const off = 0.012;
     let idx = 0;
-    const placed: string[] = [];
-    for (const r of runs) {
-      const isEnd = r === runs[0];
-      const margin = 0.22;
-      const usable = r.len - margin * 2;
-      const spacing = 0.5;
-      const n = Math.max(1, Math.floor(usable / spacing));
-      const step = usable / n;
-      // Cord along the wall.
-      {
-        const cx = r.sx + r.dx * (r.len / 2) + r.nx * cordOff;
-        const cz = r.sz + r.dz * (r.len / 2) + r.nz * cordOff;
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, r.len - 0.02, 6), cordMat);
-        c.position.set(cx, cordY, cz);
-        if (r.dx !== 0) c.rotation.z = Math.PI / 2;
-        else c.rotation.x = Math.PI / 2;
-        group.add(c);
+    const put = (r: Run, u: number, w: number, h: number, y: number) => {
+      const country = COUNTRY_PENNANTS[idx % COUNTRY_PENNANTS.length];
+      idx++;
+      const ry = Math.atan2(r.nx, r.nz);
+      const m = new THREE.Mesh(w === pw && h === ph ? geo : sidePennantGeometry(w, h), matFor(country));
+      m.position.set(r.sx + r.dx * u + r.nx * off, y, r.sz + r.dz * u + r.nz * off);
+      m.rotation.y = ry;
+      group.add(m);
+      // Tiny brass tacks pinning the hoist corners flat to the wall.
+      for (const sy of [-1, 1]) {
+        const t = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), tackMat);
+        // Hoist is on the mesh's local -x, which maps to world (-nz, nx) for rotation.y = atan2(nx, nz).
+        const hx = -r.nz; // local -x (toward the hoist)
+        const hz = r.nx;
+        const cxp = r.sx + r.dx * u + r.nx * (off + 0.004);
+        const czp = r.sz + r.dz * u + r.nz * (off + 0.004);
+        t.position.set(cxp + hx * (w / 2 - 0.022), y + sy * (h / 2 - 0.022), czp + hz * (w / 2 - 0.022));
+        group.add(t);
       }
+    };
+    for (const r of runs) {
+      if (r.end) {
+        // Entrance-end wall: the "RETRO 90s KEEPER JERSEYS" header (u 0.79..2.45, top ~2.735) stays clear;
+        // one pennant on the wall beside it on each side, level with the header.
+        const hdrL = 1.62 - 0.83;
+        const hdrR = 1.62 + 0.83;
+        const ew = 0.56;
+        const left = (0.1 + hdrL - 0.05) / 2;
+        const right = (hdrR + 0.05 + r.len - 0.1) / 2;
+        if (hdrL - 0.15 > ew) put(r, left, ew, ew / 2.4, 2.66);
+        if (r.len - hdrR - 0.15 > ew) put(r, right, ew, ew / 2.4, 2.66);
+        continue;
+      }
+      const margin = 0.24;
+      const usable = r.len - margin * 2;
+      const pitch = 0.8;
+      const n = Math.max(1, Math.floor((usable + (pitch - pw)) / pitch));
+      const step = n > 1 ? (usable - pw) / (n - 1) : 0;
       for (let i = 0; i < n; i++) {
-        const u = margin + step * (i + 0.5);
-        const country = COUNTRY_PENNANTS[idx % COUNTRY_PENNANTS.length];
-        idx++;
-        placed.push(country);
-        const off = cordOff + 0.004;
-        const px = r.sx + r.dx * u + r.nx * off;
-        const pz = r.sz + r.dz * u + r.nz * off;
-        const m = new THREE.Mesh(geo, matFor(country));
-        m.position.set(px, cordY - 0.006, pz);
-        m.rotation.y = Math.atan2(r.nx, r.nz);
-        // Header on the entrance-end wall reaches up to ~2.735: shorten pennants that overlap it.
-        if (isEnd && u > 1.62 - 0.83 - pw / 2 - 0.04 && u < 1.62 + 0.83 + pw / 2 + 0.04) continue;
-        group.add(m);
-        // Small brass ring where the pennant meets the cord.
-        const ring = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 }));
-        ring.position.set(r.sx + r.dx * u + r.nx * (cordOff + 0.002), cordY, r.sz + r.dz * u + r.nz * (cordOff + 0.002));
-        group.add(ring);
+        const u = n > 1 ? margin + pw / 2 + step * i : r.len / 2;
+        put(r, u, pw, ph, cy);
       }
     }
-    void placed;
     itemHit(
       "Country Pennants",
-      "A string of triangular pennants carrying the national flags of the countries represented in the Hall of Fame, running around the top of the Museum Shop walls.",
-      0, L, 2.5, 2.9, 0, 0.12,
+      "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in a row along the top of the Museum Shop walls.",
+      0, L, 2.55, 2.9, 0, 0.12,
     );
   }
 
