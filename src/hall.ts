@@ -59,10 +59,11 @@ const RADIUS = 0.32;
 const ENTRANCE_MARGIN = 0.5;
 const RING_STEP = 0.42;
 /** Main entrance glass doors set back 7 ring steps (~4.0 m / 13.1 ft) behind s = 0 to open up the intro foyer. */
-const ENTRANCE_RING_K = -7;
-const ENTRANCE_S = ENTRANCE_RING_K * RING_STEP; // -2.94
+/** Pushed back another ~10 ft (7 ring steps, 2.94 m) behind the previous foyer entrance. */
+const ENTRANCE_RING_K = -14;
+const ENTRANCE_S = ENTRANCE_RING_K * RING_STEP; // -5.88
 /** Visitor spawn inside the expanded foyer, with an uncrowded sightline toward the Shop, Goalkeeper Wars doors, Host desk, and Foundations wall. */
-const SPAWN_S = -1.65;
+const SPAWN_S = -1.65 - 7 * RING_STEP; // -4.59, same distance inside the pushed-back doors
 const WALK = 4.15;
 const TURN = 1.7;
 const CARD_H = 2.05;
@@ -978,7 +979,7 @@ async function boot(
       { label: "Take me to the Champions Wall", run: () => goToPath(32.3, "right", 1.3) },
     ],
     shop: [
-      { label: "Take me to the Shop", run: () => goToPath(2.7 + SHOP_SHIFT, "left") },
+      { label: "Take me to the Shop", run: () => goToPath((SHOP_S0 + SHOP_S1) / 2 + 0.6, "left") },
       { label: "Sign the Guest Book", run: () => openGuestBook({ onSigned: (name: string) => { host.thankYou?.(); showThanks(name); } }) },
     ],
   });
@@ -2037,8 +2038,8 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
 }
 
 /** Dick, Kerr oval detour: the main floor runner curves right between these s values. */
-const DK_DETOUR_S0 = 3.9;
-const DK_DETOUR_S1 = 9.7;
+const DK_DETOUR_S0 = 3.9 - 1.524;
+const DK_DETOUR_S1 = 9.7 - 1.524;
 const DK_DETOUR_SHIFT = -2.8;
 
 function placeFloorPath(
@@ -3961,8 +3962,9 @@ function buildList(list: HTMLElement, onPick: () => void): void {
  * animation (bob, breathing, wave when the visitor is near).
  */
 /** Reception host on the left flank of the foyer, just past the Museum Shop, leaving the centre sightline to the Dick, Kerr wall open. */
-const HOST_S = 4.55;
-const HOST_LAT = 3.35;
+const HOST_S = -0.42 + 2.5 * RING_STEP; // 0.63, centre of the recessed reception alcove beside the Museum Shop doorway
+/** Host stands inside the recessed alcove, behind the built-in counter. */
+const HOST_LAT = 6.12;
 
 type Host = { x: number; z: number; hit: THREE.Object3D; update: (t: number, near: boolean, dt: number) => void; thankYou?: () => void };
 
@@ -4624,23 +4626,25 @@ function buildToonHost(variant: number, body: THREE.Group, trackGeo: TrackGeo, t
  */
 type Desk = { papers: THREE.Group; page: THREE.Mesh };
 
+/** Distance from the host standing point forward to the built-in counter centre. */
+const HOST_COUNTER_BACK = 0.62;
+
+/**
+ * Recessed reception alcove built into the left foyer wall beside the Museum Shop doorway:
+ * sandstone side/back walls, a warm ceiling, and a built-in sandstone counter with a walnut top
+ * whose front edge sits just proud of the wall line. The host stands inside the recess.
+ */
 function placeDesk(
   scene: THREE.Scene,
   obstacles: Obstacle[],
   trackGeo: TrackGeo,
   trackMat: TrackMat,
 ): Desk {
-  const f = frameAt(HOST_S);
-  const hx = f.x + f.lx * HOST_LAT;
-  const hz = f.z + f.lz * HOST_LAT;
-  const sp = frameAt(SPAWN_S);
-  const yaw = Math.atan2(sp.x - hx, sp.z - hz);
+  const { hx, hz, yaw } = hostPlacement();
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
-  const cx = hx + fx * 0.78;
-  const cz = hz + fz * 0.78;
   const root = new THREE.Group();
-  root.position.set(cx, 0, cz);
+  root.position.set(hx, 0, hz);
   root.rotation.y = yaw;
   scene.add(root);
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number) => {
@@ -4651,38 +4655,78 @@ function placeDesk(
   };
   const stone = trackMat(new THREE.MeshBasicMaterial({ color: 0xefe7d8 }));
   const stoneShade = trackMat(new THREE.MeshBasicMaterial({ color: 0xdccfb9 }));
+  const plaster = trackMat(new THREE.MeshBasicMaterial({ color: 0xe6d8c2, side: THREE.DoubleSide }));
   const wood = trackMat(new THREE.MeshBasicMaterial({ color: 0xb98a55 }));
+  const walnut = trackMat(new THREE.MeshBasicMaterial({ color: 0x4a3222 }));
   const dark = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
-  const W = 1.95;
-  const D = 0.66;
+
+  // Alcove geometry in the desk-local frame: local +z faces the foyer, local -z goes into the wall.
+  const fH = frameAt(HOST_S);
+  const wallLat = fH.hL;
+  const frontZ = HOST_LAT - wallLat; // wall line in local z (positive: toward the foyer from the host)
+  const backZ = frontZ - HOST_ALC_DEPTH;
+  const a0 = frameAt(HOST_ALC_S0);
+  const a1 = frameAt(HOST_ALC_S1);
+  const width = Math.hypot(a1.left.x - a0.left.x, a1.left.z - a0.left.z);
+  const W2 = width / 2;
+  const recessH = CEILING;
+  const wallQuad = (pts: [number, number, number][], mat: THREE.Material) => {
+    const g = new THREE.BufferGeometry();
+    const v: number[] = [];
+    for (const q of pts) v.push(q[0], q[1], q[2]);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    root.add(new THREE.Mesh(trackGeo(g), mat));
+  };
+  const zA = backZ - 0.02;
+  const zB = frontZ + 0.01;
+  // Back wall of the recess.
+  add(new THREE.BoxGeometry(width + 0.12, recessH, 0.1), plaster, 0, recessH / 2, zA - 0.05);
+  // Side walls.
+  for (const sx of [-1, 1]) {
+    const x = sx * (W2 - 0.005);
+    add(new THREE.BoxGeometry(0.1, recessH, zB - zA + 0.1), plaster, sx * (W2 + 0.05), recessH / 2, (zA + zB) / 2);
+  }
+  // Recess ceiling and floor.
+  const ceilMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf3ead9, side: THREE.DoubleSide }));
+  wallQuad([[-W2, recessH - 0.004, zA], [W2, recessH - 0.004, zA], [W2, recessH - 0.004, zB], [-W2, recessH - 0.004, zA], [W2, recessH - 0.004, zB], [-W2, recessH - 0.004, zB]], ceilMat);
+  const flMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xdcc096, side: THREE.DoubleSide }));
+  wallQuad([[-W2, 0.004, zA], [W2, 0.004, zA], [W2, 0.004, zB], [-W2, 0.004, zA], [W2, 0.004, zB], [-W2, 0.004, zB]], flMat);
+  // Walnut baseboard along the recess back and sides.
+  add(new THREE.BoxGeometry(width, 0.16, 0.02), walnut, 0, 0.08, zA + 0.012);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.16, zB - zA), walnut, sx * (W2 - 0.012), 0.08, (zA + zB) / 2);
+  // Warm walnut panel behind the host on the recess back wall.
+  add(new THREE.BoxGeometry(width - 0.5, 1.25, 0.025), walnut, 0, 1.72, zA + 0.02);
+  add(new THREE.BoxGeometry(width - 0.42, 1.33, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, 1.72, zA + 0.012);
+
+  // Built-in counter across the alcove opening.
+  const CD = 0.66;
+  const counterFrontZ = frontZ + 0.2;
+  const counterBackZ = counterFrontZ - CD;
+  const cz0 = (counterFrontZ + counterBackZ) / 2;
+  const CW = width - 0.04;
   const H = 1.0;
-  // Recessed dark plinth.
-  add(new RoundedBoxGeometry(W - 0.16, 0.08, D - 0.14, 2, 0.01), dark, 0, 0.04, 0);
-  // Body.
-  add(new RoundedBoxGeometry(W, H - 0.12, D, 3, 0.025), stone, 0, 0.08 + (H - 0.12) / 2, 0);
-  // Front panel inset line, a subtle detail on the visitor side.
-  add(new THREE.BoxGeometry(W - 0.3, 0.012, 0.006), stoneShade, 0, 0.8, D / 2 + 0.002);
-  add(new THREE.BoxGeometry(W - 0.3, 0.012, 0.006), stoneShade, 0, 0.2, D / 2 + 0.002);
-  // Top: thin dark edge, warm wood surface.
-  add(new RoundedBoxGeometry(W + 0.1, 0.025, D + 0.1, 2, 0.008), dark, 0, H - 0.03, 0);
-  add(new RoundedBoxGeometry(W + 0.06, 0.035, D + 0.06, 2, 0.008), wood, 0, H - 0.005, 0);
+  add(new RoundedBoxGeometry(CW - 0.1, 0.08, CD - 0.1, 2, 0.01), dark, 0, 0.04, cz0 + 0.02);
+  add(new RoundedBoxGeometry(CW, H - 0.12, CD, 3, 0.02), stone, 0, 0.08 + (H - 0.12) / 2, cz0);
+  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, 0, 0.8, counterFrontZ + 0.002);
+  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, 0, 0.2, counterFrontZ + 0.002);
+  add(new RoundedBoxGeometry(CW + 0.08, 0.025, CD + 0.08, 2, 0.008), dark, 0, H - 0.03, cz0);
+  add(new RoundedBoxGeometry(CW + 0.04, 0.035, CD + 0.04, 2, 0.008), wood, 0, H - 0.005, cz0);
   const top = H + 0.013;
 
   // Papers: a small neat stack near the host side of the top, plus a loose page.
   const paperMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf7ee }));
   const paperEdge = trackMat(new THREE.MeshBasicMaterial({ color: 0xe3d9c6 }));
   const papers = new THREE.Group();
-  papers.position.set(-0.12, top, -0.1);
+  papers.position.set(-0.12, top, cz0 - 0.08);
   papers.rotation.y = 0.12;
   root.add(papers);
   add2(papers, trackGeo(new THREE.BoxGeometry(0.3, 0.022, 0.4)), paperEdge, 0, 0.011, 0);
   add2(papers, trackGeo(new THREE.BoxGeometry(0.292, 0.004, 0.392)), paperMat, 0.004, 0.024, 0);
-  // Lines of "text" on the top sheet.
   const ink = trackMat(new THREE.MeshBasicMaterial({ color: 0x9a8a76 }));
   for (let i = 0; i < 5; i++) add2(papers, trackGeo(new THREE.PlaneGeometry(0.2 - (i % 2) * 0.05, 0.006)), ink, -0.02, 0.0265, -0.12 + i * 0.055, true);
-  // Loose page that the host lifts now and then; pivots at its far edge.
   const pagePivot = new THREE.Group();
-  pagePivot.position.set(0.36, top + 0.002, -0.1);
+  pagePivot.position.set(0.3, top + 0.002, cz0 - 0.08);
   pagePivot.rotation.y = -0.2;
   root.add(pagePivot);
   const page = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.27, 0.003, 0.37)), paperMat);
@@ -4695,11 +4739,11 @@ function placeDesk(
     pagePivot.add(l);
   }
 
-  // Soft shadow.
-  const sh = add(new THREE.PlaneGeometry(W + 0.5, D + 0.5), trackMat(new THREE.MeshBasicMaterial({ color: 0x8f7240, transparent: true, opacity: 0.18 })), 0, 0.003, 0);
-  sh.rotation.x = -Math.PI / 2;
-
-  obstacles.push({ x: cx, z: cz, hx: W / 2 + 0.1, hz: D / 2 + 0.12, yaw });
+  // Collision: the counter, plus the recess is outside the hall walkable region anyway.
+  const ccx = hx + fx * cz0;
+  const ccz = hz + fz * cz0;
+  obstacles.push({ x: ccx, z: ccz, hx: CW / 2 + 0.05, hz: CD / 2 + 0.05, yaw });
+  root.updateMatrixWorld(true);
   return { papers, page: pagePivot as unknown as THREE.Mesh };
 }
 
@@ -6535,8 +6579,8 @@ function hostPlacement(): { hx: number; hz: number; yaw: number } {
   const f = frameAt(HOST_S);
   const hx = f.x + f.lx * HOST_LAT;
   const hz = f.z + f.lz * HOST_LAT;
-  const sp = frameAt(SPAWN_S);
-  return { hx, hz, yaw: Math.atan2(sp.x - hx, sp.z - hz) };
+  // Faces straight out of the built-in wall alcove into the foyer (toward -left).
+  return { hx, hz, yaw: Math.atan2(-f.lx, -f.lz) };
 }
 
 /** The 3D reception-desk host (./host3d), standing behind placeDesk's counter. */
@@ -6560,19 +6604,25 @@ function placeHost3D(scene: THREE.Scene, obstacles: Obstacle[], camera: THREE.Ca
  * so the hall wall opening (shopOpen) ends exactly where the storefront begins.
  */
 /** Museum Shop shifted 5 ring steps (~2.9 m) back toward the main entrance doors, leaving a short solid pier (s = ENTRANCE_S..SHOP_S0) at the left entrance corner. */
-const SHOP_SHIFT = -5 * RING_STEP; // -2.10
-const SHOP_S0 = 0 + SHOP_SHIFT; // -2.10
-const SHOP_S1 = 5.46 + SHOP_SHIFT; // 3.36
+/** Museum Shop moved down so its entrance-end ("back") wall, where the framed jerseys hang, lies on the front entrance-door wall plane (s = ENTRANCE_S). */
+const SHOP_SHIFT = ENTRANCE_S;
+const SHOP_S0 = ENTRANCE_S; // -5.88
+const SHOP_S1 = 5.46 + ENTRANCE_S; // -0.42
+/** Recessed reception alcove built into the left foyer wall right beside the Museum Shop doorway. */
+const HOST_ALC_S0 = SHOP_S1; // -0.42
+const HOST_ALC_S1 = SHOP_S1 + 5 * RING_STEP; // 1.68
+const HOST_ALC_DEPTH = 1.45;
 /** Left lobby wall segments removed for the Museum Shop doorway/storefront. */
 function shopOpen(side: 1 | -1, mid: number): boolean {
-  return side === 1 && mid > SHOP_S0 && mid < SHOP_S1;
+  return side === 1 && ((mid > SHOP_S0 && mid < SHOP_S1) || (mid > HOST_ALC_S0 && mid < HOST_ALC_S1));
 }
 /** Walkable floor inside the Museum Shop (set by placeGiftShop). */
 let shopWalkable: (x: number, z: number) => boolean = () => false;
 let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: number; y: number; z: number } } | null = null;
 
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
-const FOUNDATIONS_WALL_S = 6.8;
+/** Dick, Kerr Ladies oval moved 5 ft (~1.52 m) closer to the entrance doors for generous walk-around room. */
+const FOUNDATIONS_WALL_S = 6.8 - 1.524;
 // Shifted toward the left so the right-hand lane around the oval is wide enough for the curved floor lines.
 const FOUNDATIONS_WALL_LAT = 1.2;
 function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
@@ -6609,7 +6659,8 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   a = { x: a.x + nx * off, z: a.z + nz * off };
   b = { x: b.x + nx * off, z: b.z + nz * off };
   // With the entrance wall set back to ENTRANCE_S, the Museum Shop sits behind the solid left foyer wall (s = ENTRANCE_S..0) and uses its own square end walls.
-  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004 });
+  const f0 = frameAt(ENTRANCE_S);
+  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004, frontWall: { point: fa.left, normal: { x: f0.tx, z: f0.tz } } });
   scene.add(adopt(shop.group, garbage));
   obstacles.push(...shop.obstacles);
   shopWalkable = shop.walkable;
@@ -6620,7 +6671,7 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
 /** Guest book on the visitor's right-hand front corner of the reception desk. */
 function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage: Garbage): { x: number; z: number } {
   const { hx, hz, yaw } = hostPlacement();
-  const desk = new THREE.Vector3(hx + Math.sin(yaw) * 0.78, 0, hz + Math.cos(yaw) * 0.78);
+  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * 0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK - Math.sin(yaw) * 0.62);
   const gb = buildGuestBookProp(desk, yaw);
   scene.add(adopt(gb.group, garbage));
   pickables.push(gb.hitMesh);
