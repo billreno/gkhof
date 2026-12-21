@@ -56,6 +56,9 @@ function exhibitOpen(): boolean {
 }
 
 const EYE = 1.62;
+/** Hold Ctrl to crouch: eye height drops to CROUCH_EYE (0.60 m lower) and walk speed scales by CROUCH_SPEED. */
+const CROUCH_EYE = 1.02;
+const CROUCH_SPEED = 0.55;
 const RADIUS = 0.32;
 const ENTRANCE_MARGIN = 0.5;
 const RING_STEP = 0.42;
@@ -147,6 +150,9 @@ export function mountHall(root: HTMLElement): () => void {
       <div class="key"><kbd>A</kbd><span>Left</span></div>
       <div class="key"><kbd>S</kbd><span>Back</span></div>
       <div class="key"><kbd>D</kbd><span>Right</span></div>
+    </div>
+    <div class="key-row crouch">
+      <div class="key"><kbd>Ctrl</kbd><span>Crouch</span></div>
     </div>`;
   const pad = document.createElement("div");
   pad.className = "pad";
@@ -697,6 +703,60 @@ async function boot(
   );
   window.addEventListener("blur", releaseXZoom, opt);
   document.addEventListener("visibilitychange", () => { if (document.hidden) releaseXZoom(); }, opt);
+  // ---- Hold Ctrl to crouch (desktop) ----
+  // Holding Ctrl eases the eye height down to CROUCH_EYE and slows walking; releasing Ctrl, losing window focus,
+  // or opening any overlay/exhibit eases back up to standing height, so a visitor can never get stuck crouched.
+  const crouchCodes = new Set<string>();
+  let crouchSuppressed = false;
+  let eyeY = EYE;
+  const crouchBlocked = () => isOverlayOpen() || exhibitOpen() || !list.hidden;
+  const releaseCrouch = () => {
+    crouchCodes.clear();
+    crouchSuppressed = false;
+  };
+  const isCrouchKey = (event: KeyboardEvent) =>
+    event.code === "ControlLeft" || event.code === "ControlRight" || (!event.code && event.key === "Control");
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!isCrouchKey(event) || event.repeat) return;
+      if (event.metaKey || event.altKey) return;
+      if (crouchBlocked()) return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      crouchCodes.add(event.code || "Control");
+    },
+    opt,
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (!isCrouchKey(event)) return;
+      crouchCodes.delete(event.code || "Control");
+      // Some layouts report a generic code; if Ctrl is no longer down, clear everything.
+      if (!event.ctrlKey) crouchCodes.clear();
+      if (crouchCodes.size === 0) crouchSuppressed = false;
+    },
+    opt,
+  );
+  window.addEventListener("blur", releaseCrouch, opt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseCrouch(); }, opt);
+  document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) releaseCrouch(); }, opt);
+  const updateCrouch = (dt: number) => {
+    if (crouchCodes.size > 0 && crouchBlocked()) {
+      // An overlay opened mid-hold: stand up and stay up until Ctrl is released and pressed again.
+      crouchCodes.clear();
+      crouchSuppressed = true;
+    }
+    const crouched = crouchCodes.size > 0 && !crouchSuppressed;
+    const target = crouched ? CROUCH_EYE : EYE;
+    if (eyeY !== target) {
+      eyeY += (target - eyeY) * (1 - Math.exp(-dt * 9));
+      if (Math.abs(target - eyeY) < 0.002) eyeY = target;
+    }
+    if (camera.position.y !== eyeY) camera.position.y = eyeY;
+    return crouched || eyeY < EYE - 0.05 ? CROUCH_SPEED : 1;
+  };
+  let crouchSpeedScale = 1;
   const updateXZoom = (dt: number) => {
     if (xZoomHeld && (isOverlayOpen() || exhibitOpen() || !list.hidden)) xZoomHeld = false;
     if (xZoomHeld) {
@@ -1075,7 +1135,7 @@ async function boot(
     if (keys.has("d") || keys.has("arrowright") || held.r) ix += 1;
     const mag = Math.hypot(ix, iz);
     if (mag === 0) return;
-    const step = (WALK * dt * Math.min(1, mag)) / mag;
+    const step = (WALK * crouchSpeedScale * dt * Math.min(1, mag)) / mag;
     const ox = camera.position.x;
     const oz = camera.position.z;
     const attempt = (forward: boolean, strafe: boolean) => {
@@ -1145,7 +1205,9 @@ async function boot(
         bubble.style.top = `${((1 - bubblePos.y) / 2) * bh}px`;
       }
     } else bubble.hidden = true;
+    crouchSpeedScale = updateCrouch(dt);
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
+    if (camera.position.y !== eyeY) camera.position.y = eyeY;
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
     const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;
@@ -1232,6 +1294,7 @@ async function boot(
       fov: () => camera.fov,
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
+      crouch: () => ({ held: crouchCodes.size > 0, eyeY, standing: EYE, crouched: CROUCH_EYE }),
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot, gkOrganizer: gkOutdoor.organizerPos },
       gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable },
       click: () => openAt(0, 0),

@@ -417,6 +417,7 @@ select, .btn, .text-btn {
 
 .key-row { display: flex; gap: 6px; }
 .key-row.home { margin-left: 28px; }
+.key-row.crouch { justify-content: center; margin-top: 2px; }
 
 .key {
   width: 78px;
