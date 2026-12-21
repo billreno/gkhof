@@ -314,47 +314,12 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   curb.name = "outdoor-paver-curb";
   group.add(curb);
 
-  // ---- museum-park details along the outer edges ----
-  addParkDetails(group);
+  // The standalone park benches formerly placed along the outer edges (spine path at
+  // local (-9.2, 9.3), facing the Hall's glass windows, and the fountain loop at
+  // local (1.5, 22.0)) have both been removed.
   return group;
 }
 
-function addParkDetails(group: THREE.Group) {
-  const bronze = new THREE.MeshBasicMaterial({ color: 0xa8854a });
-  // benches: minimalist travertine legs + oak slats, just off the path
-  const stone = new THREE.MeshBasicMaterial({ color: 0xd9cdb6 });
-  const oak = new THREE.MeshBasicMaterial({ color: 0x9a7048 });
-  const bench = (x: number, z: number, yaw: number) => {
-    const g = new THREE.Group();
-    for (const sx of [-0.75, 0.75]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.5), stone);
-      leg.position.set(sx, 0.21, 0);
-      g.add(leg);
-    }
-    for (let k = 0; k < 3; k++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.045, 0.14), oak);
-      slat.position.set(0, 0.45, -0.17 + k * 0.17);
-      g.add(slat);
-    }
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.04), oak);
-    back.position.set(0, 0.78, -0.25);
-    back.rotation.x = -0.15;
-    for (const sx of [-0.75, 0.75]) {
-      const bp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), bronze);
-      bp.position.set(sx, 0.62, -0.24);
-      g.add(bp);
-    }
-    g.add(back);
-    g.position.set(x, 0, z);
-    g.rotation.y = yaw;
-    group.add(g);
-  };
-  // beside the spine path, facing the fountain plaza
-  bench(-9.2, 9.3, Math.PI);
-  // The standalone park bench formerly near the fountain loop at local (1.5, 22.0),
-  // which faced the fountain with its back to the main field, has been removed.
-
-  // The ornamental-grass cones and blob shrubs formerly scattered beside the
-  // fountain plaza are gone: the travertine courtyard around the fountain is left
-  // clean and open.
-}
+// The ornamental-grass cones and blob shrubs formerly scattered beside the
+// fountain plaza are gone: the travertine courtyard around the fountain is left
+// clean and open.
