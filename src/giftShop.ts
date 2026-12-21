@@ -770,7 +770,7 @@ export const HOF_TEES: Record<HofTeeId, { title: string; text: string; cloth: nu
   },
   goalframe: {
     title: "8' \u00d7 24' \u00b7 SINCE 1863. Tee",
-    text: "Washed forest-green cotton tee printed with an architectural blueprint of the regulation goal frame \u2014 8 ft tall by 24 ft wide \u2014 with dimension lines.",
+    text: "Washed forest-green cotton tee printed with an architectural blueprint of the regulation goal frame \u2014 8 ft tall by 24 ft wide \u2014 with dimension lines and a hint of netting.",
     cloth: 0x2f4a38,
     collar: 0x283f30,
   },
@@ -850,6 +850,7 @@ function hofArrow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
 /** The 8' x 24' goal-frame blueprint, drawn in vector strokes so every line stays crisp at any size. */
 function drawGoalFrameGraphic(g: CanvasRenderingContext2D, cx: number, top: number, w: number) {
   const ink = "#e9e2cf";
+  const faint = "rgba(233,226,207,0.42)";
   const u = w / 100; // design units
   const gw = 78 * u; // goal mouth width
   const gh = gw / 3; // 24 ft : 8 ft
@@ -859,6 +860,45 @@ function drawGoalFrameGraphic(g: CanvasRenderingContext2D, cx: number, top: numb
   const yBot = yTop + gh;
   g.save();
   g.lineCap = "butt";
+  // Rear net with a diamond mesh.
+  const inset = 4.5 * u;
+  const depth = 7 * u;
+  const bx0 = x0 + inset,
+    bx1 = x1 - inset,
+    by0 = yTop + depth * 0.55,
+    by1 = yBot - depth * 0.25;
+  g.strokeStyle = faint;
+  g.lineWidth = Math.max(1, 0.28 * u);
+  g.save();
+  g.beginPath();
+  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
+  g.clip();
+  const step = 3.2 * u;
+  for (let k = -40; k < 60; k++) {
+    g.beginPath();
+    g.moveTo(bx0 + k * step, by0);
+    g.lineTo(bx0 + k * step + (by1 - by0), by1);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(bx0 + k * step, by0);
+    g.lineTo(bx0 + k * step - (by1 - by0), by1);
+    g.stroke();
+  }
+  g.restore();
+  g.beginPath();
+  g.rect(bx0, by0, bx1 - bx0, by1 - by0);
+  g.stroke();
+  // Net stays from the frame corners back to the rear net.
+  g.beginPath();
+  g.moveTo(x0, yTop);
+  g.lineTo(bx0, by0);
+  g.moveTo(x1, yTop);
+  g.lineTo(bx1, by0);
+  g.moveTo(x0, yBot);
+  g.lineTo(bx0, by1);
+  g.moveTo(x1, yBot);
+  g.lineTo(bx1, by1);
+  g.stroke();
   // Ground line.
   g.strokeStyle = ink;
   g.lineWidth = Math.max(1.2, 0.45 * u);
