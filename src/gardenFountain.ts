@@ -12,11 +12,11 @@ import * as THREE from "three";
  * Architecture: stepped travertine plinth, bevelled sitting-edge coping with a
  * brushed-brass inlay ring, recessed deep-teal slate basin floor, fluted travertine
  * pedestal, two nested infinity-edge overflow bowls with brass rim lips, and a
- * patinated-bronze / brushed-brass sculpture of twin soaring arcs cradling a
- * faceted brass sphere.
+ * smooth honed travertine sphere hovering over the upper bowl, juggled by water
+ * jets (no metal sculpture on top).
  *
  * Water: layered animated pool surfaces, ten laminar jets arcing inward from brass
- * nozzles on the coping, a central crown plume, cascading spill sheets between the
+ * nozzles on the coping, juggling jets under the travertine sphere, cascading spill sheets between the
  * bowls, splash foam rings and droplet / mist particles (single Points system).
  * Warm amber underwater uplights are emissive (no extra dynamic lights).
  */
@@ -363,21 +363,6 @@ function curtain(rTop: number, yTop: number, rBot: number, yBot: number, belly: 
   return new THREE.LatheGeometry(profile, segments);
 }
 
-function taperTube(geo: THREE.BufferGeometry, curve: THREE.Curve<THREE.Vector3>, segs: number, radial: number, k0: number, k1: number) {
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const c = curve.getPointAt(t);
-    const k = k0 + (k1 - k0) * t * t;
-    for (let j = 0; j <= radial; j++) {
-      const id = i * (radial + 1) + j;
-      pos.setXYZ(id, c.x + (pos.getX(id) - c.x) * k, c.y + (pos.getY(id) - c.y) * k, c.z + (pos.getZ(id) - c.z) * k);
-    }
-  }
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
-}
-
 export function buildGardenFountain(
   parent: THREE.Object3D,
   trackGeo: Track<THREE.BufferGeometry>,
@@ -402,7 +387,6 @@ export function buildGardenFountain(
   const slate = M(new THREE.MeshStandardMaterial({ color: 0x143437, roughness: 0.35, metalness: 0.05 }));
   const brass = M(new THREE.MeshStandardMaterial({ color: 0xd2ab66, roughness: 0.3, metalness: 0.92, roughnessMap: brush, envMapIntensity: 1.25 }));
   const brassBright = M(new THREE.MeshStandardMaterial({ color: 0xe2bf7c, roughness: 0.22, metalness: 0.95, roughnessMap: brush, envMapIntensity: 1.4 }));
-  const bronze = M(new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.42, metalness: 0.8, envMapIntensity: 1.0 }));
   const lampGlow = M(new THREE.MeshStandardMaterial({ color: 0xffc98a, emissive: 0xffb15a, emissiveIntensity: 2.2, roughness: 0.4 }));
   const lampRing = M(new THREE.MeshStandardMaterial({ color: 0xb08a4e, emissive: 0xffa64d, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.8 }));
 
@@ -593,54 +577,24 @@ export function buildGardenFountain(
   );
   put(new THREE.TorusGeometry(UP_R - 0.003, 0.009, 8, 80).rotateX(Math.PI / 2), brassBright, UP_RIM_Y);
 
-  // Small bronze finial base for the sculpture.
-  put(
-    lathe(
-      [
-        [0.0, 1.905],
-        [0.13, 1.905],
-        [0.12, 2.0],
-        [0.08, 2.05],
-        [0.0, 2.05],
-      ],
-      32,
-    ),
-    bronze,
+  // Water-juggled travertine sphere: a smooth honed warm-travertine ball hovering
+  // just above the upper bowl, bobbled by the jets beneath it (no metal on top).
+  const BALL_R = 0.22;
+  const ballPivot = new THREE.Group();
+  ballPivot.name = "fountainJuggleBall";
+  group.add(ballPivot);
+  const wetTravertine = M(
+    new THREE.MeshPhysicalMaterial({
+      map: travTex,
+      color: 0xf4ecdc,
+      roughness: 0.38,
+      metalness: 0.0,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.18,
+    }),
   );
-
-  // Twin soaring arcs: patinated bronze, rising from the finial base, sweeping
-  // outward and curling up to cradle a faceted brass sphere.
-  const arcCurve = (side: number, twist: number) =>
-    new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.03, 2.03, 0),
-      new THREE.Vector3(side * 0.2, 2.2, twist * 0.05),
-      new THREE.Vector3(side * 0.4, 2.5, twist * 0.1),
-      new THREE.Vector3(side * 0.42, 2.82, twist * 0.08),
-      new THREE.Vector3(side * 0.27, 3.02, twist * 0.03),
-      new THREE.Vector3(side * 0.1, 3.06, 0),
-    ]);
-  for (const side of [1, -1]) {
-    const c = arcCurve(side, side);
-    const geo = G(new THREE.TubeGeometry(c, 64, 0.038, 10, false));
-    taperTube(geo, c, 64, 10, 1.15, 0.4);
-    group.add(new THREE.Mesh(geo, bronze));
-  }
-  const innerCurve = (side: number) =>
-    new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.02, 2.05, 0.02),
-      new THREE.Vector3(side * 0.12, 2.3, 0.06),
-      new THREE.Vector3(side * 0.24, 2.56, 0.07),
-      new THREE.Vector3(side * 0.22, 2.78, 0.04),
-      new THREE.Vector3(side * 0.1, 2.86, 0.0),
-    ]);
-  for (const side of [1, -1]) {
-    group.add(new THREE.Mesh(G(new THREE.TubeGeometry(innerCurve(side), 40, 0.016, 8, false)), brassBright));
-  }
-
-  const SPHERE_Y = 2.8;
-  const sphere = new THREE.Mesh(G(new THREE.IcosahedronGeometry(0.17, 1)), brassBright);
-  sphere.position.set(0, SPHERE_Y, 0);
-  group.add(sphere);
+  const sphere = new THREE.Mesh(G(new THREE.SphereGeometry(BALL_R, 48, 32)), wetTravertine);
+  ballPivot.add(sphere);
 
   // ================================================================ WATER
   const timeUniforms: { value: number }[] = [];
@@ -751,24 +705,33 @@ export function buildGardenFountain(
   nozzles.instanceMatrix.needsUpdate = true;
   group.add(nozzles);
 
-  // ---- Central crown plume rising above the sculpture and feathering at the top. ----
-  const PLUME_BASE = 2.99;
-  const PLUME_TOP = 3.64;
+  // ---- Juggling jets: one central vertical jet plus four angled balancing jets
+  // rising from inside the upper bowl onto the underside of the travertine sphere. ----
+  const JET_BASE_Y = UP_WATER_Y + 0.005;
+  const BALL_REST_Y = 2.36; // nominal sphere centre height
+  const BALL_MIN_Y = 2.31; // lowest centre: underside stays >= 6 cm above the upper-bowl water
+  const BALL_MAX_Y = 2.41; // highest centre
+  // upper bowl inner radius ~0.572; keep the sphere centre within 25% of it
+  const BALL_MAX_DRIFT = 0.25 * (UP_R - 0.028);
+  const jetTopY = BALL_REST_Y - BALL_R; // meets the underside at rest; slight overlap at the lowest dip is hidden inside the opaque sphere
+  const jugglingMat = streamMat(-1.5, 0.9, 2.2);
   {
-    const up = [new THREE.Vector3(0, PLUME_BASE, 0), new THREE.Vector3(0, (PLUME_BASE + PLUME_TOP) / 2, 0), new THREE.Vector3(0, PLUME_TOP, 0)];
-    addTube(up, 0.04, streamMat(-1.2, 0.95, 3.0), -0.4, 12);
-    const crownMat = streamMat(1.4, 0.75, 2.0);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + 0.2;
+    const up = [new THREE.Vector3(0, JET_BASE_Y, 0), new THREE.Vector3(0, (JET_BASE_Y + jetTopY) / 2, 0), new THREE.Vector3(0, jetTopY, 0)];
+    addTube(up, 0.03, jugglingMat, -0.25, 12);
+    const sideMat = streamMat(-1.35, 0.78, 1.8);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
       const pts: THREE.Vector3[] = [];
-      const spread = k % 2 ? 0.2 : 0.3;
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12;
-        const r = 0.02 + spread * t * t + 0.04 * t;
-        const y = PLUME_TOP - 0.02 + 0.05 * Math.sin(t * Math.PI) - 0.62 * t * t;
-        pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+      const r0 = 0.3;
+      const r1 = BALL_R * 0.62;
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const rr = r0 + (r1 - r0) * t;
+        const bow = Math.sin(t * Math.PI) * 0.025;
+        const y = JET_BASE_Y + (jetTopY - 0.03 - JET_BASE_Y) * t;
+        pts.push(new THREE.Vector3(Math.cos(a) * (rr + bow), y, Math.sin(a) * (rr + bow)));
       }
-      addTube(pts, 0.011, crownMat, 0.3, 14, 6);
+      addTube(pts, 0.014, sideMat, -0.2, 14, 6);
     }
   }
 
@@ -808,6 +771,12 @@ export function buildGardenFountain(
     const a = (i / 8) * Math.PI * 2;
     splash(Math.cos(a) * (UP_R + 0.05), MID_WATER_Y, Math.sin(a) * (UP_R + 0.05), 0.14, i / 8, 0.5);
   }
+  // foam where water cascading off the juggled sphere lands back in the upper bowl
+  splash(0, UP_WATER_Y, 0, 0.2, 0.15, 0.6);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    splash(Math.cos(a) * 0.3, UP_WATER_Y, Math.sin(a) * 0.3, 0.09, k / 4, 0.4);
+  }
 
   // ---- Droplets & mist (single Points system). ----
   type Drop = { ox: number; oy: number; oz: number; vx: number; vy: number; vz: number; life: number; phase: number; size: number; g: number; mist: number };
@@ -817,10 +786,17 @@ export function buildGardenFountain(
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  for (let i = 0; i < 30; i++) {
+  // spray where the juggling jets hit the sphere's underside, kicked outward and falling back into the upper bowl
+  for (let i = 0; i < 44; i++) {
     const a = rnd() * Math.PI * 2;
-    const sp = 0.1 + rnd() * 0.25;
-    drops.push({ ox: 0, oy: PLUME_TOP - 0.05, oz: 0, vx: Math.cos(a) * sp, vy: 0.25 + rnd() * 0.4, vz: Math.sin(a) * sp, life: 0.9 + rnd() * 0.4, phase: rnd(), size: 0.016 + rnd() * 0.016, g: 2.2, mist: 0 });
+    const sp = 0.18 + rnd() * 0.28;
+    const r = BALL_R * (0.55 + rnd() * 0.35);
+    drops.push({ ox: Math.cos(a) * r, oy: BALL_REST_Y - Math.sqrt(Math.max(0, BALL_R * BALL_R - r * r)) - 0.005, oz: Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.05 + rnd() * 0.25, vz: Math.sin(a) * sp, life: 0.5 + rnd() * 0.3, phase: rnd(), size: 0.012 + rnd() * 0.014, g: 3.0, mist: 0 });
+  }
+  // thin rivulets running off the lower sides of the sphere
+  for (let i = 0; i < 16; i++) {
+    const a = rnd() * Math.PI * 2;
+    drops.push({ ox: Math.cos(a) * BALL_R * 0.95, oy: BALL_REST_Y - BALL_R * 0.25, oz: Math.sin(a) * BALL_R * 0.95, vx: Math.cos(a) * 0.03, vy: -0.25 - rnd() * 0.2, vz: Math.sin(a) * 0.03, life: 0.45 + rnd() * 0.2, phase: rnd(), size: 0.012 + rnd() * 0.01, g: 2.4, mist: 0 });
   }
   for (const p of impacts) {
     for (let i = 0; i < 7; i++) {
@@ -834,12 +810,12 @@ export function buildGardenFountain(
     const r = MID_R + 0.05 + rnd() * 0.12;
     drops.push({ ox: Math.cos(a) * r, oy: POOL_Y + 0.02, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.04, vy: 0.12 + rnd() * 0.14, vz: Math.sin(a) * 0.04, life: 1.8 + rnd() * 1.0, phase: rnd(), size: 0.12 + rnd() * 0.12, g: -0.02, mist: 1 });
   }
-  for (let i = 0; i < 24; i++) {
+  // soft mist around the juggled sphere
+  for (let i = 0; i < 20; i++) {
     const a = rnd() * Math.PI * 2;
-    const r = 0.2 + rnd() * 0.25;
-    drops.push({ ox: Math.cos(a) * r, oy: PLUME_TOP - 0.5 + rnd() * 0.4, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.05, vy: 0.05 + rnd() * 0.08, vz: Math.sin(a) * 0.05, life: 2.0 + rnd() * 1.0, phase: rnd(), size: 0.14 + rnd() * 0.14, g: -0.01, mist: 1 });
+    const r = BALL_R * 0.8 + rnd() * 0.16;
+    drops.push({ ox: Math.cos(a) * r, oy: BALL_REST_Y - BALL_R - 0.02 + rnd() * 0.12, oz: Math.sin(a) * r, vx: Math.cos(a) * 0.04, vy: 0.04 + rnd() * 0.06, vz: Math.sin(a) * 0.04, life: 1.6 + rnd() * 0.8, phase: rnd(), size: 0.1 + rnd() * 0.1, g: -0.01, mist: 1 });
   }
-
   const n = drops.length;
   const dPos = new Float32Array(n * 3);
   const dSize = new Float32Array(n);
@@ -867,7 +843,20 @@ export function buildGardenFountain(
 
   const update = (t: number) => {
     for (const u of timeUniforms) u.value = t;
-    sphere.rotation.y = t * 0.25;
+    // Gentle water-juggling motion: multi-harmonic buoyant bob, small drift and lazy tumble.
+    const bob = 0.026 * Math.sin(t * 2.3) + 0.012 * Math.sin(t * 3.9 + 1.1) + 0.006 * Math.sin(t * 6.1 + 0.4);
+    let bx = 0.045 * Math.sin(t * 0.83 + 0.3) + 0.02 * Math.sin(t * 1.97 + 2.0);
+    let bz = 0.045 * Math.cos(t * 0.67 + 1.2) + 0.02 * Math.sin(t * 1.63 + 0.5);
+    const bh = Math.hypot(bx, bz);
+    if (bh > BALL_MAX_DRIFT) {
+      bx *= BALL_MAX_DRIFT / bh;
+      bz *= BALL_MAX_DRIFT / bh;
+    }
+    const by = Math.min(BALL_MAX_Y, Math.max(BALL_MIN_Y, BALL_REST_Y + bob));
+    ballPivot.position.set(bx, by, bz);
+    // lean slightly into the drift, lazy tumble about a slowly wandering axis
+    sphere.rotation.set(t * 0.31 + 0.12 * Math.sin(t * 0.9), t * 0.47, 0.18 * Math.sin(t * 0.53) - bx * 0.8);
+    sphere.rotation.x += bz * 0.8;
     for (let i = 0; i < n; i++) {
       const d = drops[i];
       const u = (t / d.life + d.phase) % 1;
