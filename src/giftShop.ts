@@ -3309,6 +3309,10 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       [0.001, 0], [0.056, 0], [0.06, 0.008], [0.061, 0.04], [0.062, 0.12], [0.063, 0.135], [0.056, 0.135], [0.055, 0.12], [0.053, 0.014], [0.001, 0.012],
     ].map(([r, y]) => new THREE.Vector2(r, y));
     const mugGeo = new THREE.LatheGeometry(mugProfile, 28);
+    // The lathe profile's lowest vertex is y = 0, so the mug base sits at the mesh's y.
+    // Lift every mug 2 mm above the shelf top so the base never z-fights or sinks into the board.
+    const mugShelfTopY = topY; // top shelf board: centre (topY - 0.013) + thickness 0.026 / 2
+    const mugLift = 0.002;
     const mug = (d: (typeof mugDefs)[number], z: number, y: number) => {
       const m = new THREE.Mesh(mugGeo, new THREE.MeshStandardMaterial({ color: d.body, roughness: 0.82 }));
       m.position.set(xm, y, z);
@@ -3328,13 +3332,13 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       group.add(h);
     };
     const mugZ = [sz0 + 0.22, sz0 + 0.5, sz0 + 0.8];
-    mug(mugDefs[0], mugZ[0], topY);
-    mug(mugDefs[1], mugZ[1], topY);
-    mug(mugDefs[0], mugZ[2], topY);
-    // Stack of two mugs behind? keep single row plus one inverted stack beside.
+    mug(mugDefs[0], mugZ[0], mugShelfTopY + mugLift);
+    mug(mugDefs[1], mugZ[1], mugShelfTopY + mugLift);
+    mug(mugDefs[0], mugZ[2], mugShelfTopY + mugLift);
+    // Stack of two mugs beside the row: the upper mug rests on the lower mug's rim.
     const stackZ = sz1 - 0.22;
-    mug(mugDefs[1], stackZ, topY);
-    mug(mugDefs[0], stackZ, topY + 0.136);
+    mug(mugDefs[1], stackZ, mugShelfTopY + mugLift);
+    mug(mugDefs[0], stackZ, mugShelfTopY + mugLift + 0.136);
     const mugLab = track(placardTexture("CLEAN SHEET MUGS", "Matte ceramic \u00b7 0 GA"));
     const ml = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.087), flat(mugLab));
     ml.rotation.y = -Math.PI / 2;
@@ -3347,54 +3351,49 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       xFront - 0.05, L, topY, topY + 0.25, sz0, sz1,
     );
 
-    // Lower shelf: mini replica match balls on carved walnut ring stands, plus folded knit scarves.
-    // Nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
+    // Lower shelf: nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
+    // The folded knit scarf stack that used to sit at the right end has been removed, so the balls
+    // spread evenly across the full shelf span between the two walnut end posts (0.03 m thick).
     const ballN = WWC_BALLS.length;
-    const ballZ0 = sz0 + 0.13;
-    const ballZ1 = sz1 - 0.46;
+    const ballShelfTopY = midY; // lower shelf board top surface
+    const ballZ0 = sz0 + 0.03 + 0.10; // clear of the left end post, room for the 0.15 m shelf card
+    const ballZ1 = sz1 - 0.03 - 0.10; // clear of the right end post
     const br = 0.068;
+    // Shelf card: 0.15 x 0.056 m, tilted back 0.32 rad about the shelf axis (z) so its face leans up
+    // toward the viewer. (rotation.x would spin it within its own plane and dip a corner into the board.)
+    const cardTilt = 0.32;
+    const cardHH = 0.028;
+    const cardBottomX = xFront + 0.016 + 0.005; // just behind the walnut card rail (rail ends at xFront + 0.016)
     WWC_BALLS.forEach((bd, i) => {
       const z = ballZ0 + ((ballZ1 - ballZ0) * i) / (ballN - 1);
       // Carved walnut ring stand: round foot and a cupped ring.
-      P.add(new THREE.CylinderGeometry(0.046, 0.052, 0.012, 20), C.walnut, xm, midY + 0.006, z);
+      P.add(new THREE.CylinderGeometry(0.046, 0.052, 0.012, 20), C.walnut, xm, ballShelfTopY + 0.006, z);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(xm, midY + 0.02, z);
+      ring.position.set(xm, ballShelfTopY + 0.02, z);
       group.add(ring);
       const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 64, 40), wwcBallMaterial(bd));
-      ball.position.set(xm, midY + 0.026 + br * 0.86, z);
+      ball.position.set(xm, ballShelfTopY + 0.026 + br * 0.86, z);
       // The texture's signature face (u = 0) lies on +z; turn it to face the shop (-x).
       ball.rotation.set(0.18, -Math.PI / 2 + bd.face + (i % 2 ? 0.12 : -0.08), 0);
       ball.name = "wwc-ball-" + bd.year;
       group.add(ball);
       // Small cream shelf card in front of each ball: year and ball name.
       const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.056), new THREE.MeshStandardMaterial({ map: track(wwcBallLabelTexture(bd)), roughness: 0.85 }));
-      card.rotation.y = -Math.PI / 2;
-      card.rotation.x = -0.32;
-      card.position.set(xFront + 0.012, midY + 0.024, z);
+      card.rotation.order = "ZYX";
+      card.rotation.set(0, -Math.PI / 2, -cardTilt);
+      card.position.set(
+        cardBottomX + cardHH * Math.sin(cardTilt),
+        ballShelfTopY + 0.0015 + cardHH * Math.cos(cardTilt),
+        z,
+      );
+      card.name = "wwc-ball-card-" + bd.year;
       group.add(card);
-      P.box(C.walnut, xFront + 0.004, midY, z - 0.07, 0.012, 0.012, 0.14);
+      P.box(C.walnut, xFront + 0.004, ballShelfTopY, z - 0.07, 0.012, 0.012, 0.14);
     });
-    const scarfStartZ = sz1 - 0.34;
-    // Folded knit scarves stacked at the right end: striped terracotta/navy/cream/brass.
-    const scarfZ = sz1 - 0.2;
-    const scarfCols = [0xb5694a, 0x2f3e5c, 0xefe4cf, 0xb8914a];
-    scarfCols.forEach((c, k) => {
-      const yy = midY + k * 0.024;
-      P.box(c, xm - 0.075, yy, scarfZ - 0.14, 0.16, 0.022, 0.28);
-      // Folded-over end band in a contrasting stripe.
-      P.box(scarfCols[(k + 2) % 4], xm - 0.077, yy, scarfZ + 0.08, 0.164, 0.0225, 0.05);
-      // Knit ribbing hinted by thin darker lines on the shop-facing edge.
-      P.box(new THREE.Color(c).multiplyScalar(0.8).getHex(), xm - 0.0765, yy + 0.009, scarfZ - 0.14, 0.002, 0.003, 0.22);
-    });
-    // Twisted fringe hanging over the front edge of the shelf from the bottom scarf.
-    for (let f = 0; f < 9; f++) {
-      const zz = scarfZ - 0.13 + f * 0.032;
-      P.box(f % 2 ? 0xefe4cf : 0xb8914a, xFront - 0.004, midY - 0.07, zz, 0.006, 0.075, 0.012);
-    }
     itemHit(
-      "Women's World Cup Match Balls & Knit Scarves",
-      "Desk-size replica official FIFA Women's World Cup match balls, one for each tournament from 1991 to 2023: Etrusco Unico, Questra, Icon, Fevernova, Teamgeist, Speedcell, Conext 15 Final Vancouver, Tricolore 19 and Final Oceaunz, each on a carved walnut ring stand with its own shelf card, beside neatly folded knit scarves.",
+      "Women's World Cup Match Balls",
+      "Desk-size replica official FIFA Women's World Cup match balls, one for each tournament from 1991 to 2023: Etrusco Unico, Questra, Icon, Fevernova, Teamgeist, Speedcell, Conext 15 Final Vancouver, Tricolore 19 and Final Oceaunz, each on a carved walnut ring stand with its own shelf card.",
       xFront - 0.05, L, midY, topY - 0.03, sz0, sz1,
     );
   }
