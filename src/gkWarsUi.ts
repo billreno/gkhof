@@ -1,6 +1,7 @@
 import {
   completeCurrentRound,
   createDraftRounds,
+  rerollDraftRound,
   createTournament,
   getUserMatchForRound,
   GK_POOL,
@@ -47,7 +48,7 @@ let lastSnap: MatchHudSnapshot | null = null;
 /** True while the bracket is shown on top of a live match that keeps playing. */
 let peekBracket = false;
 let liveMatchRunning = false;
-/** "New Batch of Goalkeepers (1 use)": one reroll of the seeded 16-team bracket per tournament. */
+/** "New Batch of Goalkeepers (1 use)": one reroll of the current draft round's options per draft. */
 let newBatchUsed = false;
 
 
@@ -245,7 +246,7 @@ function startNewDraft(): void {
   userPicks = [];
   tournament = null;
   lastSnap = null;
-  newBatchUsed = false; // a brand new tournament restores the 1 use
+  newBatchUsed = false; // a brand new draft restores the 1 use
   mode = "draft";
   render();
 }
@@ -262,18 +263,21 @@ function pickKeeper(player: GkPlayer): void {
   render();
 }
 
-/** True before the first match of the tournament has been played. */
-function tournamentNotStarted(): boolean {
-  return !!tournament && tournament.currentRound === 0 && !tournament.rounds[0].some((m) => m.completed);
-}
-
-/** Redraw the 15 opposing themed squads, keeping the user's drafted 5-GK squad. */
-function redrawBracketBatch(): void {
-  if (!tournament || newBatchUsed || !tournamentNotStarted()) return;
-  const previous = new Set(tournament.allTeams.filter((t) => !t.isUser).map((t) => t.id));
-  tournament = createTournament(tournament.userTeam.roster, Math.random, { avoidTeamIds: previous });
+/**
+ * Redraw the current draft round with a fresh batch of goalkeepers to pick from (once per draft).
+ * Excludes the user's picks and every keeper in any draft round, so nothing repeats across rounds.
+ */
+function rerollDraftBatch(): void {
+  if (mode !== "draft" || newBatchUsed) return;
+  const current = draftRounds[draftStep];
+  if (!current || !current.length) return;
+  const exclude = new Set<string>();
+  for (const p of userPicks) exclude.add(p.id);
+  for (const round of draftRounds) for (const g of round) exclude.add(g.id);
+  const fresh = rerollDraftRound(draftStep, exclude, current.length);
+  if (fresh.length < current.length) return;
+  draftRounds[draftStep] = fresh;
   newBatchUsed = true;
-  lastSnap = null;
   render();
 }
 
@@ -477,10 +481,14 @@ function renderDraft(): void {
       </div>
       <div class="gkw-slots">${slotsHtml}</div>
       <div class="gkw-pick-grid">${cardsHtml}</div>
+      <div class="gkw-actions gkw-draft-actions">
+        <button type="button" class="gkw-btn gkw-btn-ghost gkw-new-batch" data-new-batch ${newBatchUsed ? 'disabled aria-disabled="true"' : ""} title="${newBatchUsed ? "Already used for this draft" : "Deal a fresh set of 10 goalkeepers for this round (once per draft)"}">${newBatchUsed ? "New Batch Used" : "New Batch of Goalkeepers (1 use)"}</button>
+      </div>
     </div>
   `;
 
   overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
+  overlayEl.querySelector("[data-new-batch]")?.addEventListener("click", rerollDraftBatch);
   overlayEl.querySelectorAll<HTMLButtonElement>("[data-pick-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.pickIdx);
@@ -495,10 +503,6 @@ function renderBracket(): void {
   const userMatch = getUserMatchForRound(tournament);
   const roundName = ROUND_NAMES[tournament.currentRound];
   const opp = userMatch ? (userMatch.teamA?.isUser ? userMatch.teamB : userMatch.teamA) : null;
-  const showNewBatch = !(mode === "live" && peekBracket) && tournamentNotStarted();
-  const newBatchHtml = showNewBatch
-    ? `<button type="button" class="gkw-btn gkw-btn-ghost gkw-new-batch" data-new-batch ${newBatchUsed ? 'disabled aria-disabled="true"' : ""} title="${newBatchUsed ? "Already used for this tournament" : "Draw a fresh set of 16 bracket teams (once per tournament)"}">${newBatchUsed ? "New Batch Used (0 left)" : "New Batch of Goalkeepers (1 use)"}</button>`
-    : "";
 
   const colsHtml = tournament.rounds
     .map((matches, rIdx) => {
@@ -539,7 +543,6 @@ function renderBracket(): void {
           <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"} ${opp ? themeBadgeHtml(opp.theme) : ""}</h2>
         </div>
         <div class="gkw-actions">
-          ${newBatchHtml}
           <button type="button" class="gkw-btn gkw-btn-primary" data-watch-match>Watch ${roundName} Live (3v3)</button>
         </div>
       </div>
@@ -552,7 +555,6 @@ function renderBracket(): void {
   `;
 
   overlayEl.querySelector("[data-close]")?.addEventListener("click", closeGkWars);
-  overlayEl.querySelector("[data-new-batch]")?.addEventListener("click", redrawBracketBatch);
   if (!(mode === "live" && peekBracket)) overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
 }
 

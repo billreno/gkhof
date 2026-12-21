@@ -122,6 +122,28 @@ export function createDraftRounds(rng: () => number = Math.random): GkPlayer[][]
   return rounds;
 }
 
+export const DRAFT_ROUND_SIZE = 10;
+
+/**
+ * "New Batch of Goalkeepers (1 use)" on the draft screen: deal a fresh batch of goalkeeper
+ * options for the current draft round, using the same draw as createDraftRounds() (a uniform
+ * shuffle of the whole pool, 10 keepers per round). Every keeper in `excludeIds` is left out;
+ * the draft screen passes the user's picks plus every keeper scheduled in any draft round
+ * (the batch being replaced, earlier rounds, and upcoming rounds), so no keeper can ever
+ * appear twice across the draft. Returns fewer than `count` only if the pool runs dry.
+ */
+export function rerollDraftRound(
+  roundIndex: number,
+  excludeIds: Iterable<string>,
+  count: number = DRAFT_ROUND_SIZE,
+  rng: () => number = Math.random,
+): GkPlayer[] {
+  void roundIndex; // every round draws from the same uniform pool, so the index does not change the draw
+  const exclude = new Set(excludeIds);
+  const available = GK_POOL.filter((g) => !exclude.has(g.id));
+  return shuffleCopy(available, rng).slice(0, Math.max(0, count));
+}
+
 export function teamOverallRating(roster: readonly GkPlayer[]): number {
   if (!roster.length) return 0;
   return roster.reduce((s, g) => s + g.rating, 0) / roster.length;

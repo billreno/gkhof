@@ -1737,8 +1737,9 @@ html.is-fullscreen-game .keeper-list {
 .gkw-hud-status { align-self: center; max-width: min(640px, 80vw); margin-bottom: 6px; padding: 6px 16px; border-radius: 999px; background: rgba(24, 20, 16, 0.72); color: #f5eee0; font-size: 12px; text-align: center; pointer-events: none; }
 .gkw-hud-status span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* New Batch of Goalkeepers (1 use) on the pre-tournament bracket. */
+/* New Batch of Goalkeepers (1 use) on the draft screen. */
 .gkw-new-batch { white-space: nowrap; }
+.gkw-draft-actions { margin-top: 14px; justify-content: flex-end; }
 .gkw-new-batch:disabled { opacity: 0.55; cursor: default; pointer-events: none; }
 
 /* Keyboard focus ring + hint for WASD / arrow navigation in Goalkeeper Wars screens. */
