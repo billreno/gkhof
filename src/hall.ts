@@ -4963,177 +4963,106 @@ const HOST_COUNTER_BACK = 0.62;
  */
 const HOST_EXIT_W = 1.0;
 
-/** Directory board texture for the wall behind the reception host: "ASK THE HOST" header and the six exact host topic titles.
- * Warm museum-directory design: deep navy-slate matte backdrop, brass-gold double rule with corner diamonds,
- * ivory spaced-caps header over a terracotta rule, and six tall warm-cream plaque rows, each with a terracotta
- * numbered medallion and a large deep-ink condensed title. One shared title size, single line, never truncated. */
+/** Directory board texture for the wall behind the reception host: "Ask the Host" header and the six exact host topic titles.
+ * Heritage-green museum directory (chosen by Billy from four options, with the stepped arrow rule and the small
+ * eyebrow line removed): deep botanical green matte field with a fine inner brass hairline (the board's walnut/brass
+ * 3D frame surrounds it), a left-aligned warm-parchment Cormorant Garamond "Ask the Host" over one straight brass
+ * hairline rule, and the six titles in large warm-parchment serif with small brass Roman numerals I-VI at the right,
+ * separated by faint brass hairlines. No boxes, cards or numbered circles. One shared title size, single line, never truncated. */
 function paintHostDirectoryBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
-  const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-  const NAVY = "#1b2a3a";
-  const BRASS = "#d6ad60";
-  const BRASS_DEEP = "#c99c4e";
-  const IVORY = "#f7f1e3";
-  const CREAM = "#f7f1e3";
-  const TERRACOTTA = "#b95b38";
-  const INK = "#221a14";
+  const SERIF = '"Cormorant Garamond", "EB Garamond", Georgia, serif';
+  const ROMAN_F = '"Cinzel", "Cormorant Garamond", Georgia, serif';
+  const PARCH = "#f1e6cd";
+  const BRASS = "#c9a961";
+  const BRASS_L = "#d9bd7c";
+  const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
   const ls = (v: string) => {
     (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
   };
-  const rr = (x: number, y: number, ww: number, hh: number, r: number) => {
-    g.beginPath();
-    g.moveTo(x + r, y);
-    g.arcTo(x + ww, y, x + ww, y + hh, r);
-    g.arcTo(x + ww, y + hh, x, y + hh, r);
-    g.arcTo(x, y + hh, x, y, r);
-    g.arcTo(x, y, x + ww, y, r);
-    g.closePath();
+  let seed = 3;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
   };
 
-  // Backdrop: deep navy-slate with a soft centre lift and a fine woven matte grain.
-  const bg = g.createRadialGradient(w / 2, h * 0.42, h * 0.1, w / 2, h * 0.5, Math.hypot(w, h) * 0.62);
-  bg.addColorStop(0, "#23364a");
-  bg.addColorStop(1, "#172533");
-  g.fillStyle = NAVY;
+  // Deep green field with a soft centre lift.
+  const grd = g.createRadialGradient(w / 2, h * 0.4, h * 0.1, w / 2, h * 0.5, w * 0.62);
+  grd.addColorStop(0, "#294236");
+  grd.addColorStop(1, "#1d3027");
+  g.fillStyle = "#1f3329";
   g.fillRect(0, 0, w, h);
-  g.fillStyle = bg;
+  g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
-  g.save();
-  g.lineWidth = 1;
-  const step = Math.max(6, Math.round(h / 190));
-  g.strokeStyle = "rgba(255, 244, 222, 0.028)";
-  for (let x = -h; x < w; x += step) {
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x + h, h);
-    g.stroke();
+  // Fine matte felt grain.
+  const dots = Math.round((w * h) / 52);
+  for (let i = 0; i < dots; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    g.fillStyle = rnd() < 0.5 ? "rgba(255,240,210,0.025)" : "rgba(0,0,0,0.05)";
+    g.fillRect(x, y, 2, 2);
   }
-  g.strokeStyle = "rgba(0, 0, 0, 0.07)";
-  for (let x = 0; x < w + h; x += step) {
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x - h, h);
-    g.stroke();
-  }
-  g.restore();
 
-  // Brass-gold double rule with small corner diamonds.
-  const o1 = Math.round(h * 0.022);
-  const o2 = Math.round(h * 0.036);
+  // Fine inner brass hairline.
+  const inset = h * 0.047;
+  g.strokeStyle = "rgba(201,169,97,0.55)";
+  g.lineWidth = Math.max(1.5, h * 0.0011);
+  g.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+
+  const L = w * 0.0988;
+  const R = w - w * 0.0988;
+
+  // Header: clean left-aligned parchment "Ask the Host" (no eyebrow line above it).
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  g.fillStyle = PARCH;
+  g.font = "500 " + Math.round(h * 0.1016) + "px " + SERIF;
+  g.fillText("Ask the Host", L, h * 0.215);
+
+  // One clean, straight brass hairline rule under the header.
+  const ry = h * 0.262;
   g.strokeStyle = BRASS;
-  g.lineWidth = Math.max(3, h * 0.0045);
-  g.strokeRect(o1, o1, w - o1 * 2, h - o1 * 2);
-  g.strokeStyle = "rgba(214, 173, 96, 0.75)";
-  g.lineWidth = Math.max(1.5, h * 0.0018);
-  g.strokeRect(o2, o2, w - o2 * 2, h - o2 * 2);
-  const dia = h * 0.011;
-  for (const [cx, cy] of [[o1, o1], [w - o1, o1], [o1, h - o1], [w - o1, h - o1]] as const) {
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(Math.PI / 4);
-    g.fillStyle = NAVY;
-    g.fillRect(-dia * 1.35, -dia * 1.35, dia * 2.7, dia * 2.7);
-    g.fillStyle = BRASS;
-    g.fillRect(-dia, -dia, dia * 2, dia * 2);
-    g.fillStyle = NAVY;
-    g.fillRect(-dia * 0.42, -dia * 0.42, dia * 0.84, dia * 0.84);
-    g.restore();
-  }
+  g.lineWidth = Math.max(2, h * 0.0016);
+  g.beginPath();
+  g.moveTo(L, ry);
+  g.lineTo(R, ry);
+  g.stroke();
 
-  // Header.
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  ls(Math.round(h * 0.022) + "px");
-  g.fillStyle = IVORY;
-  g.font = "700 " + Math.round(h * 0.112) + "px " + F;
-  g.fillText("ASK THE HOST", w / 2 + h * 0.011, h * 0.108);
-  ls("0px");
-  // Terracotta rule flanked by thin brass lines and brass diamonds.
-  const ry = h * 0.178;
-  const ruleW = w * 0.11;
-  g.fillStyle = TERRACOTTA;
-  g.fillRect(w / 2 - ruleW / 2, ry - h * 0.0035, ruleW, h * 0.007);
-  g.fillStyle = BRASS_DEEP;
-  const flank = w * 0.075;
-  g.fillRect(w / 2 - ruleW / 2 - flank - h * 0.03, ry - h * 0.0012, flank, h * 0.0024);
-  g.fillRect(w / 2 + ruleW / 2 + h * 0.03, ry - h * 0.0012, flank, h * 0.0024);
-  for (const dx of [-ruleW / 2 - h * 0.016, ruleW / 2 + h * 0.016]) {
-    g.save();
-    g.translate(w / 2 + dx, ry);
-    g.rotate(Math.PI / 4);
-    g.fillStyle = BRASS;
-    g.fillRect(-h * 0.006, -h * 0.006, h * 0.012, h * 0.012);
-    g.restore();
-  }
-
-  // Six full-width plaque rows, in the host's suggested visiting order.
-  const topics = HOST_TOPICS.slice(0, 6);
-  const left = w * 0.058;
-  const right = w * 0.942;
-  const top = h * 0.212;
-  const bottom = h * 0.952;
-  const gap = h * 0.0135;
-  const rowH = (bottom - top - gap * (topics.length - 1)) / topics.length;
-  const rad = rowH * 0.16;
-  const medR = rowH * 0.37;
-  const medCX = left + rowH * 0.58;
-  const textX = medCX + medR + rowH * 0.36;
-  const textMax = right - rowH * 0.3 - textX;
-  let titleSize = Math.round(rowH * 0.74);
-  ls(Math.round(titleSize * 0.025) + "px");
+  // Six titles, large parchment serif, small brass Roman numerals at the right margin.
+  const titles = HOST_TOPIC_TITLES.slice(0, 6);
+  const top = h * 0.292;
+  const bot = h - h * 0.064;
+  const n = titles.length;
+  const rowH = (bot - top) / n;
+  const numW = h * 0.07;
+  const maxW = R - numW - L;
+  let size = Math.round(h * 0.0749);
   for (;;) {
-    g.font = "600 " + titleSize + "px " + F;
-    const widest = Math.max(...topics.map((t) => g.measureText(t.label.toUpperCase()).width));
-    if (widest <= textMax || titleSize <= 12) break;
-    titleSize -= 1;
+    g.font = "500 " + size + "px " + SERIF;
+    const widest = Math.max(...titles.map((t) => g.measureText(t).width));
+    if (widest <= maxW || size <= 12) break;
+    size -= 1;
   }
-  ls("0px");
-  topics.forEach((t, i) => {
-    const y0 = top + i * (rowH + gap);
-    const yc = y0 + rowH / 2;
-    // soft drop shadow, cream plaque, thin brass edge
-    g.fillStyle = "rgba(0, 0, 0, 0.28)";
-    rr(left, y0 + rowH * 0.035, right - left, rowH, rad);
-    g.fill();
-    const card = g.createLinearGradient(0, y0, 0, y0 + rowH);
-    card.addColorStop(0, "#fbf6ea");
-    card.addColorStop(1, CREAM === "#f7f1e3" ? "#f1e8d5" : CREAM);
-    g.fillStyle = card;
-    rr(left, y0, right - left, rowH, rad);
-    g.fill();
-    g.strokeStyle = "rgba(201, 156, 78, 0.85)";
-    g.lineWidth = Math.max(1.5, h * 0.0018);
-    rr(left, y0, right - left, rowH, rad);
-    g.stroke();
-    // terracotta accent tab at the left edge of the first ("Start here") plaque
-    if (i === 0) {
-      g.save();
-      rr(left, y0, right - left, rowH, rad);
-      g.clip();
-      g.fillStyle = TERRACOTTA;
-      g.fillRect(left, y0, rowH * 0.07, rowH);
-      g.restore();
-    }
-    // numbered medallion: terracotta disc with brass ring and ivory numeral
-    g.beginPath();
-    g.arc(medCX, yc, medR, 0, Math.PI * 2);
-    g.fillStyle = TERRACOTTA;
-    g.fill();
-    g.beginPath();
-    g.arc(medCX, yc, medR * 0.84, 0, Math.PI * 2);
-    g.strokeStyle = "rgba(247, 241, 227, 0.55)";
-    g.lineWidth = Math.max(1.5, h * 0.0016);
-    g.stroke();
-    g.fillStyle = IVORY;
-    g.font = "700 " + Math.round(medR * 1.25) + "px " + F;
-    g.textAlign = "center";
-    g.fillText(String(i + 1), medCX, yc + medR * 0.06);
-    // title
+  titles.forEach((t, i) => {
+    const cy = top + rowH * (i + 0.5);
     g.textAlign = "left";
-    g.fillStyle = INK;
-    ls(Math.round(titleSize * 0.025) + "px");
-    g.font = "600 " + titleSize + "px " + F;
-    g.fillText(t.label.toUpperCase(), textX, yc + titleSize * 0.05);
+    g.textBaseline = "middle";
+    g.fillStyle = PARCH;
+    g.font = "500 " + size + "px " + SERIF;
+    g.fillText(t, L, cy + size * 0.04);
+    g.textAlign = "right";
+    g.fillStyle = "rgba(217,189,124,0.95)";
+    g.font = "500 " + Math.round(h * 0.031) + "px " + ROMAN_F;
+    ls(Math.max(1, Math.round(h * 0.0011)) + "px");
+    g.fillText(ROMAN[i] ?? "", R - h * 0.005, cy + size * 0.04);
     ls("0px");
+    if (i < n - 1) {
+      g.strokeStyle = "rgba(201,169,97,0.32)";
+      g.lineWidth = Math.max(1.2, h * 0.0011);
+      g.beginPath();
+      g.moveTo(L, top + rowH * (i + 1));
+      g.lineTo(R, top + rowH * (i + 1));
+      g.stroke();
+    }
   });
 }
 
@@ -5146,11 +5075,19 @@ function drawHostDirectoryBoard(w: number, h: number): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  // Barlow Condensed arrives from Google Fonts after first paint; repaint once it is ready.
+  // Cormorant Garamond and Cinzel arrive from Google Fonts after first paint; repaint once they are ready.
   if (typeof document !== "undefined" && document.fonts) {
+    if (!document.querySelector("link[data-host-board-font]")) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset.hostBoardFont = "1";
+      link.href = "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Cinzel:wght@500&display=swap";
+      document.head.appendChild(link);
+    }
     Promise.all([
-      document.fonts.load('700 120px "Barlow Condensed"'),
-      document.fonts.load('600 120px "Barlow Condensed"'),
+      document.fonts.load('500 190px "Cormorant Garamond"'),
+      document.fonts.load('500 140px "Cormorant Garamond"'),
+      document.fonts.load('500 58px "Cinzel"'),
     ])
       .then(() => document.fonts.ready)
       .then(() => {
