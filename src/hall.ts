@@ -48,6 +48,7 @@ import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
+import { placeLobbyCeiling } from "./lobbyCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
 import { buildGardenFountain } from "./gardenFountain";
@@ -270,6 +271,7 @@ async function boot(
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
+  placeLobbyCeiling(scene, frameAt);
   placeDoors(scene, trackGeo, trackMat, garbage);
   {
     // Front-door parking lot and paved approach walkway outside the entrance glass doors.
