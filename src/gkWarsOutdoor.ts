@@ -431,22 +431,230 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   return { group, setState };
 }
 
-/** Black-and-white vertical stripes for the referee shirt (u wraps around the torso). */
-function makeRefereeStripeTexture(): THREE.CanvasTexture {
+/**
+ * Modern pro soccer referee jersey (GKH-192 redesign): bright referee yellow with a fine tonal
+ * texture, a black polo collar with a short placket, narrow black side panels, two subtle
+ * stitched chest pockets and a small referee crest on the left chest. Painted into one crisp
+ * 1024x1024 canvas that wraps the torso, so there is no extra stripe / pocket / collar geometry.
+ * u = 0.5 is the centre front (the torso mesh is turned so the cylinder's UV seam sits at the
+ * centre back); canvas y = 0 is the top (neck) edge of the shirt.
+ */
+function makeRefereeJerseyTexture(): THREE.CanvasTexture {
+  const S = 1024;
+  const cv = document.createElement("canvas");
+  cv.width = S;
+  cv.height = S;
+  const g = cv.getContext("2d")!;
+  const YELLOW = "#f5cf1c";
+  const YELLOW_DK = "#e2b90f";
+  const BLACK = "#171614";
+  const STITCH = "rgba(120, 92, 4, 0.55)";
+  // Body-space mapping: torso spans y 0.84..1.46 (0.62 m); around the body u runs over the
+  // perimeter. xFrontM converts a body-frame x (m) on the chest to canvas px.
+  const yPx = (y: number) => ((1.46 - y) / 0.62) * S;
+  const uOf = (x: number, y: number, back = false) => {
+    const t = Math.max(0, Math.min(1, (y - 0.84) / 0.62));
+    const r = 0.16 + 0.03 * t;
+    const rx = r * 1.05;
+    const rz = r * 0.72;
+    const q = Math.max(0, 1 - (x * x) / (rx * rx));
+    const z = (back ? -1 : 1) * rz * Math.sqrt(q);
+    // local cylinder angle before the mesh's PI turn: theta = atan2(xLocal, zLocal), local = -body
+    let th = Math.atan2(-x, -z);
+    if (th < 0) th += Math.PI * 2;
+    return th / (Math.PI * 2);
+  };
+  const xPx = (x: number, y: number, back = false) => uOf(x, y, back) * S;
+
+  // Base cloth + fine tonal vertical knit texture (subtle, tone-on-tone).
+  g.fillStyle = YELLOW;
+  g.fillRect(0, 0, S, S);
+  for (let x = 0; x < S; x += 4) {
+    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 236, 120, 0.16)" : "rgba(190, 150, 8, 0.07)";
+    g.fillRect(x, 0, 2, S);
+  }
+  // Soft shading toward the sides / under the arms for a little roundness.
+  for (const uc of [0.25, 0.75]) {
+    const grd = g.createLinearGradient((uc - 0.12) * S, 0, (uc + 0.12) * S, 0);
+    grd.addColorStop(0, "rgba(120, 90, 0, 0)");
+    grd.addColorStop(0.5, "rgba(120, 90, 0, 0.10)");
+    grd.addColorStop(1, "rgba(120, 90, 0, 0)");
+    g.fillStyle = grd;
+    g.fillRect((uc - 0.12) * S, 0, 0.24 * S, S);
+  }
+
+  // Black side panels (narrow, at the body's left/right sides u ~ 0.25 / 0.75) with thin yellow piping.
+  for (const uc of [0.25, 0.75]) {
+    const cx = uc * S;
+    g.fillStyle = BLACK;
+    g.fillRect(cx - 11, yPx(1.36), 22, S - yPx(1.36));
+    g.fillStyle = YELLOW_DK;
+    g.fillRect(cx - 15, yPx(1.36), 3, S - yPx(1.36));
+    g.fillRect(cx + 12, yPx(1.36), 3, S - yPx(1.36));
+  }
+
+  // Chest pockets (both breasts): subtle stitched patch with a flap, tone-on-tone.
+  const pocket = (cx: number) => {
+    const w = 0.066;
+    const top = 1.295;
+    const bot = 1.215;
+    const L = xPx(cx - w / 2, top);
+    const R = xPx(cx + w / 2, top);
+    const T = yPx(top);
+    const B = yPx(bot);
+    g.fillStyle = "rgba(214, 172, 10, 0.55)";
+    g.fillRect(L, T, R - L, B - T);
+    // pointed pocket bottom
+    g.beginPath();
+    g.moveTo(L, B - 1);
+    g.lineTo((L + R) / 2, B + (R - L) * 0.22);
+    g.lineTo(R, B - 1);
+    g.closePath();
+    g.fill();
+    // flap
+    g.fillStyle = "rgba(226, 185, 15, 0.95)";
+    g.beginPath();
+    g.moveTo(L - 2, T);
+    g.lineTo(R + 2, T);
+    g.lineTo(R + 2, T + 12);
+    g.lineTo((L + R) / 2, T + 24);
+    g.lineTo(L - 2, T + 12);
+    g.closePath();
+    g.fill();
+    // stitching
+    g.strokeStyle = STITCH;
+    g.lineWidth = 2;
+    g.setLineDash([5, 4]);
+    g.beginPath();
+    g.moveTo(L + 4, T + 26);
+    g.lineTo(L + 4, B - 2);
+    g.lineTo((L + R) / 2, B + (R - L) * 0.22 - 5);
+    g.lineTo(R - 4, B - 2);
+    g.lineTo(R - 4, T + 26);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(L, T + 12);
+    g.lineTo((L + R) / 2, T + 23);
+    g.lineTo(R, T + 12);
+    g.stroke();
+    g.setLineDash([]);
+    // flap button
+    g.fillStyle = BLACK;
+    g.beginPath();
+    g.arc((L + R) / 2, T + 15, 3, 0, Math.PI * 2);
+    g.fill();
+  };
+  pocket(-0.083);
+  pocket(0.083);
+
+  // Referee crest on the left chest (referee's left = body +x), sitting on the pocket flap.
+  {
+    const cx = xPx(0.083, 1.33);
+    const cy = yPx(1.333);
+    const w = 30;
+    const h = 38;
+    g.fillStyle = BLACK;
+    g.beginPath();
+    g.moveTo(cx - w / 2, cy - h / 2);
+    g.lineTo(cx + w / 2, cy - h / 2);
+    g.lineTo(cx + w / 2, cy + h * 0.1);
+    g.quadraticCurveTo(cx + w / 2, cy + h / 2, cx, cy + h / 2);
+    g.quadraticCurveTo(cx - w / 2, cy + h / 2, cx - w / 2, cy + h * 0.1);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "#f8e27a";
+    g.lineWidth = 2.5;
+    g.stroke();
+    g.fillStyle = "#f5cf1c";
+    g.font = "bold 15px Arial, Helvetica, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("REF", cx, cy - 3);
+    g.fillStyle = "#f8e27a";
+    g.fillRect(cx - 9, cy + 8, 18, 2);
+  }
+
+  // Black polo collar: a neat band around the neckline, two folded collar leaves whose tips
+  // point down-inward to a shallow V at the centre front, and a short placket with two buttons.
+  {
+    const cf = S / 2; // centre front
+    const bandBot = yPx(1.438);
+    g.fillStyle = BLACK;
+    g.fillRect(0, 0, S, bandBot);
+    // collar leaves (canvas px; ~1.2 px per mm across the chest)
+    const leaf = (sx: number) => {
+      const X = (dx: number) => cf + sx * dx;
+      g.beginPath();
+      g.moveTo(X(104), bandBot - 6);
+      g.lineTo(X(112), bandBot + 44);
+      g.lineTo(X(62), bandBot + 104); // collar tip
+      g.lineTo(X(15), bandBot + 58);
+      g.lineTo(X(34), bandBot - 6);
+      g.closePath();
+      g.fill();
+      // fine edge stitch just inside the leaf outline
+      g.strokeStyle = "rgba(120, 112, 96, 0.75)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(X(106), bandBot + 42);
+      g.lineTo(X(62), bandBot + 96);
+      g.lineTo(X(21), bandBot + 58);
+      g.stroke();
+    };
+    leaf(-1);
+    leaf(1);
+    // placket
+    g.fillStyle = BLACK;
+    g.fillRect(cf - 15, bandBot + 56, 30, 88);
+    g.fillStyle = "#d8d4ca";
+    for (const dy of [80, 122]) {
+      g.beginPath();
+      g.arc(cf, bandBot + dy, 3.4, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  // Hem: thin darker band with a stitch line at the bottom edge.
+  g.fillStyle = "rgba(190, 150, 8, 0.35)";
+  g.fillRect(0, S - 16, S, 16);
+  g.strokeStyle = STITCH;
+  g.lineWidth = 2;
+  g.setLineDash([6, 4]);
+  g.beginPath();
+  g.moveTo(0, S - 20);
+  g.lineTo(S, S - 20);
+  g.stroke();
+  g.setLineDash([]);
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Referee short sleeves: referee yellow knit with a clean black cuff band at the hem. */
+function makeRefereeSleeveTexture(): THREE.CanvasTexture {
   const W = 512;
-  const H = 64;
+  const H = 512;
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
   const g = cv.getContext("2d")!;
-  const stripes = 16; // 8 black + 8 white around the body
-  for (let i = 0; i < stripes; i++) {
-    g.fillStyle = i % 2 === 0 ? "#141312" : "#f3f1ec";
-    g.fillRect((i * W) / stripes, 0, W / stripes + 0.5, H);
+  g.fillStyle = "#f5cf1c";
+  g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 4) {
+    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 236, 120, 0.16)" : "rgba(190, 150, 8, 0.07)";
+    g.fillRect(x, 0, 2, H);
   }
+  // black cuff: canvas bottom = sleeve hem (uv v = 0)
+  g.fillStyle = "#171614";
+  g.fillRect(0, H - 70, W, 70);
+  g.fillStyle = "#e2b90f";
+  g.fillRect(0, H - 78, W, 6);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.wrapS = THREE.RepeatWrapping;
   return tex;
 }
@@ -688,12 +896,11 @@ export function buildGkWarsOutdoor(
 
   const skinMat = walnutMaterial(); // hairless medium-walnut turned wood
   
-  // Classic soccer referee kit: black-and-white vertical stripes, black collar, shorts and socks.
-  const stripeTex = makeRefereeStripeTexture();
-  const shirtMat = new THREE.MeshBasicMaterial({ map: stripeTex });
-  const sleeveMat = new THREE.MeshBasicMaterial({ map: stripeTex });
+  // Modern soccer referee kit: referee-yellow jersey with black polo collar, black trim and cuffs,
+  // black shorts and black socks with white turnover bands.
+  const shirtMat = new THREE.MeshBasicMaterial({ map: makeRefereeJerseyTexture() });
+  const sleeveMat = new THREE.MeshBasicMaterial({ map: makeRefereeSleeveTexture() });
   const refBlackMat = new THREE.MeshBasicMaterial({ color: 0x171614 });
-  const pocketMat = new THREE.MeshBasicMaterial({ color: 0x1d1c1a });
   const sockBandMat = new THREE.MeshBasicMaterial({ color: 0xf1efe9 });
   const lanyardMat = new THREE.MeshBasicMaterial({ color: 0x1a1917 });
   const whistleMat = new THREE.MeshBasicMaterial({ color: 0xc9ced3 }); // brushed silver pea whistle
@@ -725,35 +932,19 @@ export function buildGkWarsOutdoor(
     body.add(shortLeg, sock, band, shoe);
   }
 
-  // Torso: striped referee shirt
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 32), shirtMat);
+  // Torso: referee jersey. Turned half a turn so the cylinder's UV seam (u = 0/1) sits at the
+  // centre back and the printed collar / pockets / crest (centred on u = 0.5) face the front.
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 48), shirtMat);
   torso.name = "referee-shirt";
   torso.position.y = 1.15;
+  torso.rotation.y = Math.PI;
   torso.scale.set(1.05, 1, 0.72);
-  // Black collar band + two small collar points at the open neck
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.084, 0.045, 16), refBlackMat);
+  // Smooth black collar band around the base of the neck (the polo collar itself is printed).
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.084, 0.045, 32), refBlackMat);
   collar.name = "referee-collar";
   collar.position.y = 1.465;
   collar.scale.set(1.05, 1, 0.85);
   body.add(torso, collar);
-  for (const cx of [-0.082, 0.082]) {
-    const point = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.045), refBlackMat);
-    point.name = "referee-collar-point";
-    point.position.set(cx, 1.428, 0.14);
-    point.rotation.z = cx < 0 ? -0.35 : 0.35;
-    point.rotation.x = 0.35;
-    body.add(point);
-  }
-  // Chest pocket on the referee's left breast with a small dark badge patch
-  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.078, 0.012), pocketMat);
-  pocket.name = "referee-pocket";
-  pocket.position.set(0.085, 1.27, 0.124);
-  pocket.rotation.y = 0.3;
-  const patch = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.03, 0.004), sockBandMat);
-  patch.name = "referee-badge-patch";
-  patch.position.set(0, 0.012, 0.0075);
-  pocket.add(patch);
-  body.add(pocket);
 
   // Whistle on a thin dark lanyard around the neck, hanging over the upper chest
   const lanyard = new THREE.Group();
@@ -814,7 +1005,7 @@ export function buildGkWarsOutdoor(
   // Left arm holding the clipboard in front
   const armL = new THREE.Group();
   armL.position.set(-0.22, 1.38, 0.02);
-  const upperL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12), sleeveMat);
+  const upperL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 20), sleeveMat);
   upperL.name = "referee-sleeve";
   upperL.position.set(0, -0.14, 0.05);
   upperL.rotation.x = -0.4;
@@ -830,7 +1021,7 @@ export function buildGkWarsOutdoor(
   // Right arm holding a pen poised over the clipboard
   const armR = new THREE.Group();
   armR.position.set(0.22, 1.38, 0.02);
-  const upperR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12), sleeveMat);
+  const upperR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 20), sleeveMat);
   upperR.name = "referee-sleeve";
   upperR.position.set(0, -0.14, 0.04);
   upperR.rotation.x = -0.35;
