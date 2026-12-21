@@ -492,7 +492,7 @@ function ovalPoint(theta: number, k: number): { x: number; z: number; nx: number
 }
 
 /** Radius of the semi-cylindrical Dick, Kerr Ladies rotund protrusion from the left foyer wall. */
-export const DRUM_R = 1.75;
+export const DRUM_R = 2.05;
 /** How far the drum axis sits inside the wall plane, so the drum meets the wall cleanly (slightly over a half-drum). */
 export const DRUM_INSET = 0.05;
 
@@ -635,19 +635,18 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   const tA = -tEdge - 0.02;
   const tB = tEdge + 0.02;
 
-  // ---- 1. Drum body up to the ceiling, with walnut plinth and crown continuing the wall trim ----
+  // ---- 1. Drum body up to the ceiling, with the same footer as the adjoining foyer / Pioneers wall ----
+  // The hall walls have no header/cornice: plain lobby plaster (0xe3d5be) runs up to the ceiling.
+  // Their footer is a flush base band 0.16 m high in 0xc4965a. The drum and its cove returns carry
+  // exactly that: plaster to the top, and a flush 0.16 m base band in 0xc4965a (no walnut crown,
+  // no brass reveal).
   const DRUM_TOP = 3.665;
-  const BASE_TOP = 0.17;
-  const CROWN_H = 0.12;
-  const body = drumSolid(R, tA, tB, 0, DRUM_TOP - CROWN_H, plasterMat);
+  const BASE_TOP = 0.16;
+  const baseMat = new THREE.MeshBasicMaterial({ color: 0xc4965a });
+  const body = drumSolid(R, tA, tB, BASE_TOP, DRUM_TOP, plasterMat);
   body.name = "FoundationsDrumBody";
   wallGroup.add(body);
-  // Plinth: dark walnut foot + slim brass reveal
-  wallGroup.add(drumSolid(R + 0.045, tA, tB, 0, BASE_TOP, walnutMat));
-  wallGroup.add(drumSolid(R + 0.05, tA, tB, BASE_TOP, BASE_TOP + 0.014, brassSubtleMat));
-  // Crown: dark walnut band at the top with a brass hairline just below
-  wallGroup.add(drumSolid(R + 0.05, tA, tB, DRUM_TOP - CROWN_H, DRUM_TOP, walnutMat));
-  wallGroup.add(drumSolid(R + 0.012, tA, tB, DRUM_TOP - CROWN_H - 0.03, DRUM_TOP - CROWN_H - 0.016, brassMat));
+  wallGroup.add(drumSolid(R, tA, tB, 0, BASE_TOP, baseMat));
 
   // ---- 1b. Fillet return walls: vertical strip along each cove arc, with matching plinth, brass reveal and crown ----
   type LP = { x: number; z: number };
@@ -716,11 +715,8 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   const coveE = outlineL.slice(0, 29);
   const coveP = outlineL.slice(outlineL.length - 29);
   for (const [cove, tag] of [[coveE, "Entrance"], [coveP, "Pioneers"]] as const) {
-    strip(cove as LP[], 0, BASE_TOP, DRUM_TOP - CROWN_H, dbl(0xe3d5be), "FoundationsReturn" + tag);
-    strip(cove as LP[], 0.045, 0, BASE_TOP, dbl(0x33231a), "FoundationsReturnPlinth" + tag);
-    strip(cove as LP[], 0.05, BASE_TOP, BASE_TOP + 0.014, dbl(0xb58f4b), "FoundationsReturnReveal" + tag);
-    strip(cove as LP[], 0.05, DRUM_TOP - CROWN_H, DRUM_TOP, dbl(0x33231a), "FoundationsReturnCrown" + tag);
-    strip(cove as LP[], 0.012, DRUM_TOP - CROWN_H - 0.03, DRUM_TOP - CROWN_H - 0.016, dbl(0xc89f56), "FoundationsReturnBrass" + tag);
+    strip(cove as LP[], 0, BASE_TOP, DRUM_TOP, dbl(0xe3d5be), "FoundationsReturn" + tag);
+    strip(cove as LP[], 0, 0, BASE_TOP, dbl(0xc4965a), "FoundationsReturnBase" + tag);
   }
 
   const pickables: THREE.Mesh[] = [];

@@ -2293,9 +2293,9 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
 const DK_LEFT_S0 = -4.6; // runner starts easing toward the left just inside the entrance
 const DK_LEFT_S1 = 0.6;
 const DK_LEFT_SHIFT = 2.0; // left offset (positive lat) held along the host desk
-const DK_BOW_S0 = 1.5; // shifted back with the drum (was 0.6 / 6.6 at drum s = 3.55)
-const DK_BOW_S1 = 7.5;
-const DK_BOW_SHIFT = -0.6; // bow toward the centre to clear the drum and its cove returns (was -0.3)
+const DK_BOW_S0 = 1.6; // shifted back with the drum (was 0.6 / 6.6 at drum s = 3.55)
+const DK_BOW_S1 = 8.4; // extended with the widened drum (Pioneers-side return now meets the wall near s = 7.6)
+const DK_BOW_SHIFT = -1.0; // bow toward the centre to clear the widened drum and its cove returns (was -0.6)
 
 function placeFloorPath(
   scene: THREE.Scene,
@@ -4952,29 +4952,40 @@ function drawHostDirectoryBoard(w: number, h: number): THREE.CanvasTexture {
   g.fillRect(w / 2 - w * 0.07, h * 0.215, w * 0.14, 4);
 
   // Two columns of three, in the host's suggested visiting order (top-to-bottom, left column first).
-  const cols = 2;
+  // Every item uses one shared title size (the largest size at which the longest title fits its
+  // column), one weight, single-line titles, aligned number columns and uniform row spacing.
   const rows = 3;
+  const topics = HOST_TOPICS.slice(0, 6);
   const marginX = w * 0.07;
-  const colW = (w - marginX * 2) / cols;
-  const top = h * 0.29;
-  const rowH = (h * 0.95 - top) / rows;
-  g.textAlign = "left";
-  HOST_TOPICS.slice(0, 6).forEach((t, i) => {
+  const colGap = w * 0.04;
+  const colW = (w - marginX * 2 - colGap) / 2;
+  const numW = w * 0.05; // aligned number column
+  const numGap = w * 0.018;
+  const titleMax = colW - numW - numGap;
+  const top = h * 0.27;
+  const bottom = h * 0.95;
+  const rowH = (bottom - top) / rows;
+  let titleSize = Math.round(h * 0.1);
+  for (;;) {
+    g.font = "600 " + titleSize + "px " + SER;
+    const widest = Math.max(...topics.map((t) => g.measureText(t.label).width));
+    if (widest <= titleMax || titleSize <= 12) break;
+    titleSize -= 1;
+  }
+  g.textBaseline = "middle";
+  topics.forEach((t, i) => {
     const col = Math.floor(i / rows);
     const row = i % rows;
-    const x = marginX + col * colW;
+    const x = marginX + col * (colW + colGap);
     const y = top + rowH * (row + 0.5);
+    g.textAlign = "right";
     g.fillStyle = "#9c4b1e";
-    g.font = "700 " + Math.round(h * 0.085) + "px " + F;
-    g.fillText(t.num, x, y);
-    const tx = x + w * 0.055;
-    let size = Math.round(h * 0.1);
+    g.font = "700 " + Math.round(titleSize * 0.82) + "px " + F;
+    g.fillText(t.num, x + numW, y + titleSize * 0.04);
+    g.textAlign = "left";
     g.fillStyle = "#2b2018";
-    do {
-      g.font = "600 " + size + "px " + SER;
-      size -= 2;
-    } while (g.measureText(t.label).width > colW - w * 0.075 && size > 12);
-    g.fillText(t.label, tx, y);
+    g.font = "600 " + titleSize + "px " + SER;
+    g.fillText(t.label, x + numW + numGap, y);
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -5094,7 +5105,7 @@ function placeDesk(
   const paperMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf7ee }));
   const paperEdge = trackMat(new THREE.MeshBasicMaterial({ color: 0xe3d9c6 }));
   const papers = new THREE.Group();
-  papers.position.set(-0.12, top, cz0 - 0.08);
+  papers.position.set(-0.34, top, cz0);
   papers.rotation.y = 0.12;
   root.add(papers);
   add2(papers, trackGeo(new THREE.BoxGeometry(0.3, 0.022, 0.4)), paperEdge, 0, 0.011, 0);
@@ -5102,7 +5113,7 @@ function placeDesk(
   const ink = trackMat(new THREE.MeshBasicMaterial({ color: 0x9a8a76 }));
   for (let i = 0; i < 5; i++) add2(papers, trackGeo(new THREE.PlaneGeometry(0.2 - (i % 2) * 0.05, 0.006)), ink, -0.02, 0.0265, -0.12 + i * 0.055, true);
   const pagePivot = new THREE.Group();
-  pagePivot.position.set(0.3, top + 0.002, cz0 - 0.08);
+  pagePivot.position.set(-0.02, top + 0.002, cz0 - 0.03);
   pagePivot.rotation.y = -0.2;
   root.add(pagePivot);
   const page = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.27, 0.003, 0.37)), paperMat);
@@ -6933,7 +6944,7 @@ let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: n
 /** Dick, Kerr Ladies oval moved 5 ft (~1.52 m) closer to the entrance doors for generous walk-around room. */
 /** Drum centre on the blank left foyer wall stretch between the host alcove end (s = 1.68) and where the wall widens (s = 5.46). */
 /** Moved back 0.90 m toward Annie Hastie / the Pioneers wall (was 3.55). */
-const FOUNDATIONS_WALL_S = 4.45;
+const FOUNDATIONS_WALL_S = 4.7;
 function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
   const f = frameAt(FOUNDATIONS_WALL_S);
   const wall = buildFoundationsFeatureWall({
@@ -6981,7 +6992,7 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
 /** Guest book on the visitor's left-hand front corner of the reception desk (moved from the right corner, which now opens into the staff exit gap). */
 function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage: Garbage): { x: number; z: number } {
   const { hx, hz, yaw } = hostPlacement();
-  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * -0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK - Math.sin(yaw) * -0.62);
+  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * -0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK);
   const gb = buildGuestBookProp(desk, yaw);
   scene.add(adopt(gb.group, garbage));
   pickables.push(gb.hitMesh);

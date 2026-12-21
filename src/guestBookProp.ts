@@ -158,8 +158,9 @@ export function buildGuestBookProp(
 
   // ---- Book: placed on the visitor's right front corner, turned slightly toward them.
   const book = new THREE.Group();
-  // Moved to the visitor's left end of the counter, clear of the staff exit gap at the right end.
-  book.position.set(-0.67, deskTopY, 0.16);
+  // Visitor's left end of the counter, clear of the staff exit gap at the right end, and set in from
+  // the shop-side cheek wall and the counter's back edge (>= 0.12 m from every counter edge).
+  book.position.set(-0.30, deskTopY, 0.10);
   book.rotation.y = -0.1;
   group.add(book);
 
@@ -197,13 +198,13 @@ export function buildGuestBookProp(
   penParts.push(cyl(0.0065, 0.001, 0.024, 0, 0, 0.077, "z", 10)); // tip
   penParts.push(cyl(0.007, 0.007, 0.009, 0, 0, -0.067, "z", 10)); // end cap band
   const pen = new THREE.Mesh(mergeGeometries(penParts, false)!, matte(BRASS));
-  pen.position.set(0.66, deskTopY + 0.0068, 0.346);
+  pen.position.set(0.74, deskTopY + 0.0068, 0.89);
   pen.rotation.y = Math.PI / 2 - 0.1;
   group.add(pen);
 
   // ---- Brass tabletop sign, left of the book on the visitor edge, facing the visitor.
   const sign = new THREE.Group();
-  sign.position.set(0.29, deskTopY, 0.28);
+  sign.position.set(-0.30, deskTopY, -0.17);
   sign.rotation.y = 0.1;
   group.add(sign);
   brass.push(box(0.19, 0.008, 0.05, 0, 0.004, 0)); // base
@@ -226,7 +227,7 @@ export function buildGuestBookProp(
     new THREE.BoxGeometry(0.76, 0.16, 0.34),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  hitMesh.position.set(-0.73, deskTopY + 0.07, 0.2);
+  hitMesh.position.set(-0.24, deskTopY + 0.07, 0.12);
   hitMesh.userData.guestBook = true;
   hitMesh.name = "guestBookHit";
   group.add(hitMesh);
