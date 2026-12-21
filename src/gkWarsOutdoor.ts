@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildOutdoorPaving, inDoorWalkway } from "./outdoorPaving";
+import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { walnutMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
@@ -924,7 +925,8 @@ export function buildGkWarsOutdoor(
     // 6. Fountain/pond circular plaza & ring (stay outside stone basin r = 2.85)
     const dPond = Math.hypot(x - 1.5, z - 12.5);
     if (dPond >= 2.85 && dPond <= 8.7) {
-      return true;
+      // Curved travertine bench-planters on the fountain plaza: solid to walkers.
+      return !inCourtyardBenchPlanter(x, z);
     }
 
     // 7. Connector from fountain loop to main field near-left corner

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { pavingContains, doorFrameUV, DOOR_OUT_DIR, DOOR_WALL_DIR, type PavingSpec } from "./outdoorPaving";
 import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, type P2 } from "./outdoorUnion";
+import { buildCourtyardBenchPlanters } from "./courtyardBenchPlanters";
 
 /**
  * Exterior grounds planting for the Hall of Fame: living Mediterranean museum
@@ -1038,6 +1039,8 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   }
 
   batch.build(root, "exterior-landscaping");
+  // Fountain courtyard: four curved travertine bench-planters (Option 1).
+  root.add(buildCourtyardBenchPlanters().group);
   root.userData.audit = audit;
   return { group: root, audit };
 }
