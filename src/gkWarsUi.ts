@@ -193,15 +193,14 @@ export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks)
   parent.append(hudEl);
 
   window.addEventListener("keydown", (e) => {
+    // Live match: no keyboard shortcut opens the bracket (Q turns the visitor's head; the bracket
+    // is reached by clicking the clipboard organizer or the HUD's Open Bracket button).
+    // Escape only closes the bracket overlay when it is already open over the live match.
     if (e.key === "Escape" && mode === "live") {
-      e.preventDefault();
-      if (peekBracket) closeGkWars();
-      else standUpFromMatch();
-      return;
-    }
-    if ((e.key === "b" || e.key === "B") && mode === "live" && !peekBracket) {
-      e.preventDefault();
-      standUpFromMatch();
+      if (peekBracket) {
+        e.preventDefault();
+        closeGkWars();
+      }
       return;
     }
     if (e.key === "Escape" && mode !== "closed" && mode !== "live") {

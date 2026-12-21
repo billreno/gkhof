@@ -108,13 +108,13 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".rotunda-modal")) add(el, () => clickIn(el, ".rotunda-modal-close"));
   for (const el of visibleAll(".gkw-overlay")) add(el, () => clickIn(el, "[data-close]"));
 
-  // Goalkeeper Wars live match (HUD only): Escape stands up to the bracket, never quits.
+  // Goalkeeper Wars live match (HUD only): no key opens the bracket (Q keeps turning the
+  // visitor's head, like the host speech bubble); the bracket is opened by clicking the
+  // clipboard organizer or the HUD's Open Bracket button. Escape is left alone.
   const gkwOverlay = document.querySelector<HTMLElement>(".gkw-overlay");
   for (const hud of visibleAll(".gkw-hud")) {
     if (gkwOverlay && shown(gkwOverlay)) continue;
-    add(hud, () => {
-      clickIn(hud, "[data-stand-up]");
-    }, 0, { escapeHandledBySelf: true });
+    add(hud, () => {}, 0, { escapeHandledBySelf: true, noBackKey: true });
   }
 
   // Research Library bookcase browser.
