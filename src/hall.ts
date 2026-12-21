@@ -2704,6 +2704,32 @@ function placeRotunda(
   addMesh(scene, wall, wallIdx, WALL_TONES.rotunda, trackGeo, trackMat, []);
   addMesh(scene, base, baseIdx, 0xc4965a, trackGeo, trackMat);
 
+  // Back exterior of the Rotunda: the curved rotunda wall is double-sided, so its
+  // outside face showed the interior terracotta tone. Clad the outer face with the
+  // warm travertine/limestone sandstone used on the other exterior walls, from the
+  // ground up to the roof soffit line (the drum cap covers everything above).
+  {
+    const ext: number[] = [];
+    const extIdx: number[] = [];
+    const R = ROT_R + 0.035;
+    const yTop = CEILING + 0.72;
+    for (let i = 0; i < N; i++) {
+      const t0 = door + ((Math.PI * 2 - 2 * door) * i) / N;
+      const t1 = door + ((Math.PI * 2 - 2 * door) * (i + 1)) / N;
+      const a = at(t0, R, 0);
+      const b = at(t1, R, 0);
+      pushQuad(ext, extIdx, a, b, { ...b, y: yTop }, { ...a, y: yTop });
+    }
+    const g = trackGeo(new THREE.BufferGeometry());
+    g.setAttribute("position", new THREE.Float32BufferAttribute(ext, 3));
+    g.setIndex(extIdx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ color: 0xdccfb8, side: THREE.DoubleSide })));
+    m.name = "rotunda-exterior-cladding";
+    m.raycast = () => {};
+    scene.add(m);
+  }
+
   // Floor: inlaid radial museum medallion (one textured disc, no stacked coplanar layers).
   const floorTex = rotundaFloorTexture(ROT_R + 0.05);
   floorTex.anisotropy = 8;

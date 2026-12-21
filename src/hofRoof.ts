@@ -21,7 +21,12 @@ type Pt = P2;
 export type RoofRing = { s: number; left: Pt; right: Pt };
 
 const CEILING = 3.68;
-const ENTRANCE_S = -2.94;
+// Front entrance-door wall plane. The foyer (and the Museum Shop's entrance-end wall)
+// was pushed back to s = -5.88; the roof footprint must start on that same plane so the
+// wavy roof covers the whole building, including the extended entrance foyer.
+const ENTRANCE_S = -5.88;
+/** Museum Shop runs from the entrance-wall plane to s = -0.42 (SHOP_S1 in hall.ts). */
+const SHOP_S1 = -0.42;
 const ROT_S = 57.6;
 const ROT_R = 8.4;
 
@@ -119,13 +124,13 @@ function footprintPolys(cove: RoofRing[]): { main: Pt[]; extras: Pt[][]; rotC: P
   const main = [...left, ...right.reverse()];
 
   const extras: Pt[][] = [];
-  // Museum Gift Shop: recessed DEPTH 3.4 behind the left foyer wall, s = 0 .. 5.46,
-  // with its own end walls; extend back to the entrance wall plane.
+  // Museum Gift Shop: recessed DEPTH 3.4 behind the left foyer wall, from the
+  // entrance-wall plane (s = ENTRANCE_S) to the shop's far end wall (s = SHOP_S1).
   {
     const shop: Pt[] = [];
     const back: Pt[] = [];
-    for (let s = ENTRANCE_S; s <= 5.46 + 1e-6; s += 0.21) {
-      const f = frameAt(Math.min(s, 5.46));
+    for (let s = ENTRANCE_S; s <= SHOP_S1 + 1e-6; s += 0.21) {
+      const f = frameAt(Math.min(s, SHOP_S1));
       shop.push(f.left);
       back.push({ x: f.left.x + f.lx * 3.6, z: f.left.z + f.lz * 3.6 });
     }

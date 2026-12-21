@@ -2810,6 +2810,21 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     side.rotation.y = Math.PI / 2;
     shell.add(side);
   }
+  // Exterior faces of the shop's back wall and outer side wall: the interior plaster
+  // planes are double-sided, so from outside the shop wing read as pale interior plaster.
+  // Clad them with the warm travertine/limestone sandstone used on the other exterior walls.
+  {
+    const extStone = new THREE.MeshBasicMaterial({ color: 0xdccfb8, side: THREE.DoubleSide });
+    const backExt = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.12, H), extStone);
+    backExt.position.set(L / 2, H / 2, -0.03);
+    backExt.name = "gift-shop-exterior-back";
+    shell.add(backExt);
+    const sideExt = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH + 0.06, H), extStone);
+    sideExt.position.set(L + 0.09, H / 2, DEPTH / 2);
+    sideExt.rotation.y = Math.PI / 2;
+    sideExt.name = "gift-shop-exterior-side";
+    shell.add(sideExt);
+  }
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_D), new THREE.MeshBasicMaterial({ color: 0xfbf4e6, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(L / 2, IN_H, IN_D / 2);
