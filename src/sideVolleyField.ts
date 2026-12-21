@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { buildKeeperMesh } from "./gkWarsMatch3d";
 import { createSoccerBall } from "./soccerBall";
-import { lawnMaterial, lawnWorldUVs } from "./lawnTexture";
+import { lawnWorldUVs, pitchMaterial } from "./lawnTexture";
 
 /**
  * Second outdoor training field, to the LEFT of the existing training pitch as
@@ -59,8 +59,6 @@ const FZ1 = 24.0;
 const FCX = (FX0 + FX1) / 2;
 const FCZ = (FZ0 + FZ1) / 2;
 
-const TURF = 0x86b36e;
-const STRIPE = 0x97bf80;
 const LINE = 0xf4f1e6;
 
 type Keeper = {
@@ -119,16 +117,12 @@ export function buildSideVolleyField(): THREE.Group {
     return mesh;
   };
 
-  // ---- Field surface: slightly wider mown surround, then the pitch. ----
-  const surround = ground(lawnWorldUVs(new THREE.PlaneGeometry(FX1 - FX0 + 4, FZ1 - FZ0 + 4), FCX, FCZ), lawnMaterial(), FCX, -0.014, FCZ);
-  void surround;
-  ground(new THREE.PlaneGeometry(FX1 - FX0, FZ1 - FZ0), flat(TURF), FCX, -0.01, FCZ);
-  const stripeM = flat(STRIPE);
-  const nStripes = 8;
-  const sw = (FX1 - FX0 - 2) / nStripes;
-  for (let i = 0; i < nStripes; i += 2) {
-    ground(new THREE.PlaneGeometry(sw, FZ1 - FZ0 - 1), stripeM, FX0 + 1 + (i + 0.5) * sw, -0.008, FCZ);
-  }
+  // ---- Field surface. The grass around the pitch is the main exterior lawn
+  // itself (no separate surround patch, so no rectangular seam); the pitch is the
+  // same washed lawn grain in world-metre UVs (this root shares the outdoor
+  // frame) with freshly cut 4.8 m stadium mowing bands along its length. ----
+  const turf = ground(lawnWorldUVs(new THREE.PlaneGeometry(FX1 - FX0, FZ1 - FZ0), FCX, FCZ), pitchMaterial(), FCX, -0.01, FCZ);
+  turf.name = "side-volley-pitch-turf";
   const lineM = flat(LINE);
   const LW = 0.14;
   const rect = (x0: number, x1: number, z0: number, z1: number) => {

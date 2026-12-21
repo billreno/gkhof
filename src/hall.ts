@@ -24,7 +24,7 @@ import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
-import { lawnMaterial, lawnWorldUVs } from "./lawnTexture";
+import { lawnMaterial, lawnWorldUVs, lawnWorldUVsScaled, pitchMaterial } from "./lawnTexture";
 import { gkWarsWoodMaterial, walnutMaterial } from "./woodFigure";
 import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
@@ -5712,13 +5712,18 @@ function placeGlassWall(
   let fieldX = 0;
   let fieldZ = 0;
   // Grass runs past both goal lines so the full-depth regulation goals stand on turf.
-  const field = add(new THREE.PlaneGeometry(35, 17), flat(0x86b36e), fieldX, -0.01, fieldZ, pitch);
+  // Washed lawn grain (world-metre UVs in the outdoor frame, continuous with the
+  // surrounding lawn) plus freshly cut 4.8 m stadium mowing bands along the length.
+  const field = add(
+    lawnWorldUVsScaled(new THREE.PlaneGeometry(35, 17), pitch.scale.x, pitchX + fieldX * pitch.scale.x, pitchZ + fieldZ * pitch.scale.x),
+    trackMat(pitchMaterial()),
+    fieldX,
+    -0.01,
+    fieldZ,
+    pitch,
+  );
   field.rotation.x = -Math.PI / 2;
-  const stripe = flat(0x97bf80);
-  for (let i = 0; i < 6; i += 2) {
-    const st = add(new THREE.PlaneGeometry(26 / 6, 16), stripe, fieldX - 13 + (i + 0.5) * (26 / 6), -0.008, fieldZ, pitch);
-    st.rotation.x = -Math.PI / 2;
-  }
+  field.name = "gk-wars-pitch-turf";
   // Clean, proportional pitch markings. All lines share one thickness and sit on
   // clearly separated heights (grass -0.01, stripes -0.008, lines -0.004) so nothing
   // z-fights. The goals are regulation size (7.32 m x 2.44 m) and stand centred

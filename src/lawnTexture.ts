@@ -67,10 +67,32 @@ function lattice(px: number, py: number, rand: () => number) {
 }
 
 let cachedPixels: Uint8ClampedArray | null = null;
+let cachedPitchPixels: Uint8ClampedArray | null = null;
 
 /** Generates the tile pixels (RGBA, SIZE x SIZE). Exported for audits. */
 export function lawnPixels(size = SIZE): Uint8ClampedArray {
-  if (cachedPixels && size === SIZE) return cachedPixels;
+  return lawnPixelsMode(size, false);
+}
+
+/**
+ * Playing-surface variant of the same lawn: identical organic washed grain,
+ * meadow patches and blade strokes, but with the lawn's soft 2.4 m passes
+ * replaced by clearly readable, freshly cut stadium mowing bands (two 4.8 m
+ * bands per 9.6 m tile, running along the tile's v axis, i.e. across the
+ * field width, alternating along the field length). The bands are a gentle
+ * light/dark cut-direction shift of the same green, with a slight warm/cool
+ * hue lean, and the turf is nudged a touch fresher so the pitch reads as a
+ * maintained playing surface while staying in the lawn's colour family.
+ */
+export function pitchPixels(size = SIZE): Uint8ClampedArray {
+  return lawnPixelsMode(size, true);
+}
+
+export const PITCH_BAND_M = LAWN_TILE_M / 2; // 4.8 m stadium mowing bands
+
+function lawnPixelsMode(size: number, pitchMode: boolean): Uint8ClampedArray {
+  if (!pitchMode && cachedPixels && size === SIZE) return cachedPixels;
+  if (pitchMode && cachedPitchPixels && size === SIZE) return cachedPitchPixels;
   const rand = mulberry32(0x6a55);
   const n1 = lattice(3, 3, rand);
   const n2 = lattice(7, 5, rand);
@@ -87,13 +109,22 @@ export function lawnPixels(size = SIZE): Uint8ClampedArray {
       const patch = (n1(u, v) - 0.5) * 1.2 + (n2(u, v) - 0.5) * 0.7 + (n3(u, v) - 0.5) * 0.35;
       // soft mowing bands along u (alternating mower passes), edges feathered
       const b = u * bands;
-      const mow = Math.tanh(Math.sin(b * Math.PI * 2) * 2.2) * 0.5 * (0.8 + 0.4 * n4(u, v));
+      const mow = pitchMode
+        ? Math.tanh(Math.sin(u * Math.PI * 2) * 7.0) * 0.5 * (0.9 + 0.2 * n4(u, v)) // 2 bands / tile, crisp-ish edges
+        : Math.tanh(Math.sin(b * Math.PI * 2) * 2.2) * 0.5 * (0.8 + 0.4 * n4(u, v));
       // fine grain
       const g = (grain(u, v) - 0.5) * 0.5;
-      const t = patch * 0.55 + mow * 0.22 + g * 0.25;
+      const t = pitchMode ? patch * 0.42 + mow * 0.27 + g * 0.25 : patch * 0.55 + mow * 0.22 + g * 0.25;
       const i = (y * size + x) * 4;
       for (let k = 0; k < 3; k++) {
         out[i + k] = t >= 0 ? BASE[k] + (SUN[k] - BASE[k]) * Math.min(1, t) : BASE[k] + (DEEP[k] - BASE[k]) * Math.min(1, -t);
+      }
+      if (pitchMode) {
+        // freshly cut, slightly fresher turf; alternate bands lean faintly warm / cool
+        const band = Math.floor(u * 2) % 2 === 0 ? 1 : -1;
+        out[i] = out[i] * 1.03 + band * mow * 3.0;
+        out[i + 1] = out[i + 1] * 1.045 + 2;
+        out[i + 2] = out[i + 2] * 1.0 - band * mow * 3.0;
       }
       out[i + 3] = 255;
     }
@@ -110,7 +141,7 @@ export function lawnPixels(size = SIZE): Uint8ClampedArray {
   for (let n = 0; n < blades; n++) {
     const x0 = rand() * size;
     const y0 = rand() * size;
-    const band = Math.floor((x0 / size) * bands);
+    const band = Math.floor((x0 / size) * (pitchMode ? 2 : bands));
     // blades lean with the mowing direction of their band (alternating passes)
     const dir = (band % 2 === 0 ? 1 : -1) * 0.38 + (rand() - 0.5) * 0.5;
     const len = 3 + rand() * 5;
@@ -134,11 +165,15 @@ export function lawnPixels(size = SIZE): Uint8ClampedArray {
       }
     }
   }
-  if (size === SIZE) cachedPixels = out;
+  if (size === SIZE) {
+    if (pitchMode) cachedPitchPixels = out;
+    else cachedPixels = out;
+  }
   return out;
 }
 
 let cachedTex: THREE.CanvasTexture | null = null;
+let cachedPitchTex: THREE.CanvasTexture | null = null;
 
 /** Shared lawn texture in world-metre UVs (repeat = 1 / LAWN_TILE_M). */
 export function lawnTexture(): THREE.CanvasTexture {
@@ -175,6 +210,53 @@ export function lawnWorldUVs(geo: THREE.BufferGeometry, offX = 0, offZ = 0): THR
     // ground planes are rotated -PI/2 about X: local (x, y) -> (x, -z)
     uv[i * 2] = pos.getX(i) + offX;
     uv[i * 2 + 1] = -(pos.getY(i)) + offZ;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+function makeTexture(pixels: Uint8ClampedArray): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = SIZE;
+  cv.height = SIZE;
+  const ctx = cv.getContext("2d")!;
+  const img = ctx.createImageData(SIZE, SIZE);
+  img.data.set(pixels);
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1 / LAWN_TILE_M, 1 / LAWN_TILE_M);
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+/** Shared pitch-turf texture (washed lawn grain + stadium mowing bands), world-metre UVs. */
+export function pitchTexture(): THREE.CanvasTexture {
+  if (!cachedPitchTex) cachedPitchTex = makeTexture(pitchPixels());
+  return cachedPitchTex;
+}
+
+/** Unlit pitch-turf material (same shading model as the lawn). */
+export function pitchMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ map: pitchTexture() });
+}
+
+/**
+ * Like lawnWorldUVs, but for a ground plane whose ancestor chain scales it
+ * (e.g. the GK Wars pitch group, scaled 1.15). `scale` converts geometry
+ * units to outdoor-local metres and (offX, offZ) is the plane origin in the
+ * outdoor local frame, so the grain continues straight out of the lawn.
+ */
+export function lawnWorldUVsScaled(geo: THREE.BufferGeometry, scale: number, offX = 0, offZ = 0): THREE.BufferGeometry {
+  const pos = geo.getAttribute("position");
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = pos.getX(i) * scale + offX;
+    uv[i * 2 + 1] = -pos.getY(i) * scale + offZ;
   }
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return geo;
