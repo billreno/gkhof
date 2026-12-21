@@ -826,6 +826,43 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       shelfGroup.add(edge);
     };
 
+    function freeSegments(x0: number, x1: number, k: number): [number, number][] {
+      const DIV_CLEAR = 0.014; // half divider thickness (incl. brass edge) + gap
+      const POST_CLEAR = POST_T / 2 + 0.006;
+      const END_CLEAR = 0.012;
+      let a = k === 0 ? x0 + END_CLEAR : x0 + DIV_CLEAR;
+      const b = k === 3 ? x1 - END_CLEAR : x1 - DIV_CLEAR;
+      const segs: [number, number][] = [];
+      for (const px of casePostXs) {
+        if (px + POST_CLEAR <= a || px - POST_CLEAR >= b) continue;
+        if (px - POST_CLEAR > a) segs.push([a, px - POST_CLEAR]);
+        a = Math.max(a, px + POST_CLEAR);
+      }
+      if (b > a) segs.push([a, b]);
+      return segs;
+    }
+
+    // Equal-width topic sections: the bookcase interior (between the inner faces of the two outer posts)
+    // is split into four identical quarter bays, one per topic, left to right:
+    // International | College Seasons & Awards | Conferences | School Yearbooks.
+    const POST_T = 0.055;
+    const innerL = -totalW / 2 + POST_T / 2;
+    const innerR = totalW / 2 - POST_T / 2;
+    const quarterW = (innerR - innerL) / 4;
+    const quarterEdge = (k: number) => innerL + k * quarterW;
+    const quarterCentre = (k: number) => innerL + (k + 0.5) * quarterW;
+    // Internal full-height case posts (centres) that stand inside the quarter bays.
+    const casePostXs = Array.from({ length: bays - 1 }, (_, i) => -totalW / 2 + (i + 1) * bayW);
+    // The open-yearbook showcase (a College Yearbook) moves from the centre bay, which now straddles the
+    // College/Conferences divider at the interior midpoint, into the College Seasons & Awards quarter.
+    const nicheX = (() => {
+      const k = 1;
+      const segs = freeSegments(quarterEdge(k), quarterEdge(k + 1), k);
+      segs.sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+      return (segs[0][0] + segs[0][1]) / 2;
+    })();
+    const NICHE_HALF = 0.4; // open book + cradle half-width plus breathing room, kept clear of books on its shelf
+
     // First pass: generate book slot geometry across all 29 bay-shelves (leaving center niche bay=2, row=2 for open showcase)
     type RawSlot = {
       bay: number;
@@ -850,19 +887,19 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (b === centerBay && si === 2) {
           // Center showcase niche: angled walnut book cradle + open hardcover College Yearbook!
           const cradle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.04, 0.34)), walnutDarkMat);
-          cradle.position.set((bx0 + bx1) / 2, sy + 0.08, 0.02);
+          cradle.position.set(nicheX, sy + 0.08, 0.02);
           cradle.rotation.x = 0.28;
           shelfGroup.add(cradle);
 
           for (const side of [-1, 1]) {
             const pg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.026, 0.3)), pageMat);
-            pg.position.set((bx0 + bx1) / 2 + side * 0.125, sy + 0.115, 0.025);
+            pg.position.set(nicheX + side * 0.125, sy + 0.115, 0.025);
             pg.rotation.x = 0.28;
             pg.rotation.z = -side * 0.06;
             shelfGroup.add(pg);
           }
           const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.018, 0.008, 0.32)), bookMats[0]);
-          rib.position.set((bx0 + bx1) / 2, sy + 0.128, 0.04);
+          rib.position.set(nicheX, sy + 0.128, 0.04);
           rib.rotation.x = 0.28;
           shelfGroup.add(rib);
           continue;
@@ -915,28 +952,82 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const slotTopic = new Map<RawSlot, number>();
     orderedSlots.forEach((s, i) => slotTopic.set(s, topicOf(catalog[i])));
 
-    // Walnut + satin-brass dividers between topic sections on every shelf, plus bookends at row ends
+    // Re-lay every shelf so each topic's volumes sit inside its own equal-width quarter bay.
+    // International (dense) packs tightly; sparser sections spread their books evenly across the
+    // free stretches of their bay (around the full-height case posts) so each quarter reads as filled.
     {
-      const byRowBay = new Map<string, RawSlot[]>();
-      for (const s of rawSlots) {
-        const k = `${s.bay}:${s.row}`;
-        if (!byRowBay.has(k)) byRowBay.set(k, []);
-        byRowBay.get(k)!.push(s);
-      }
-      for (const arr of byRowBay.values()) {
-        arr.sort((a, b) => a.x - b.x);
-        const shelfTop = arr[0].y - arr[0].bh / 2;
-        const h = 0.27;
-        addShelfDivider(arr[0].x - arr[0].bw / 2 - 0.011, shelfTop, h);
-        for (let i = 1; i < arr.length; i++) {
-          if (slotTopic.get(arr[i]) !== slotTopic.get(arr[i - 1])) {
-            const left = arr[i - 1].x + arr[i - 1].bw / 2;
-            const right = arr[i].x - arr[i].bw / 2;
-            addShelfDivider((left + right) / 2, shelfTop, h);
+      const bySlotIndex = new Map<RawSlot, number>();
+      orderedSlots.forEach((sl, i) => bySlotIndex.set(sl, i));
+      for (let si = 0; si < shelfYs.length; si++) {
+        for (let k = 0; k < 4; k++) {
+          const books = rawSlots
+            .filter((sl) => sl.row === si && slotTopic.get(sl) === k)
+            .sort((p, q) => (bySlotIndex.get(p)! - bySlotIndex.get(q)!) || p.x - q.x);
+          if (!books.length) continue;
+          let segs = freeSegments(quarterEdge(k), quarterEdge(k + 1), k);
+          if (k === 1 && si === 2) {
+            // Keep the open showcase clear on its shelf.
+            const cut: [number, number][] = [];
+            for (const [a, b] of segs) {
+              if (nicheX + NICHE_HALF <= a || nicheX - NICHE_HALF >= b) { cut.push([a, b]); continue; }
+              if (nicheX - NICHE_HALF > a) cut.push([a, nicheX - NICHE_HALF]);
+              if (nicheX + NICHE_HALF < b) cut.push([nicheX + NICHE_HALF, b]);
+            }
+            segs = cut;
           }
+          const lens = segs.map(([a, b]) => b - a);
+          const totalLen = lens.reduce((t, v) => t + v, 0);
+          const n = books.length;
+          // Share books between the free stretches in proportion to their lengths.
+          const counts = lens.map((l) => Math.floor((n * l) / totalLen));
+          let rem = n - counts.reduce((t, v) => t + v, 0);
+          const frac = lens.map((l, i) => ({ i, f: (n * l) / totalLen - counts[i] })).sort((p, q) => q.f - p.f);
+          for (let j = 0; rem > 0; j = (j + 1) % frac.length, rem--) counts[frac[j].i]++;
+          // Width scale if a stretch would be over-full at natural thickness.
+          let scale = 1;
+          let bi = 0;
+          segs.forEach(([a, b], si2) => {
+            const m = counts[si2];
+            const sum = books.slice(bi, bi + m).reduce((t, bk) => t + bk.bw, 0);
+            if (m > 0 && sum + 0.002 * (m + 1) > b - a) scale = Math.min(scale, ((b - a) - 0.002 * (m + 1)) / sum);
+            bi += m;
+          });
+          bi = 0;
+          segs.forEach(([a, b], si2) => {
+            const m = counts[si2];
+            const group = books.slice(bi, bi + m);
+            bi += m;
+            if (!m) return;
+            const widths = group.map((bk) => bk.bw * scale);
+            const sum = widths.reduce((t, v) => t + v, 0);
+            const gap = Math.max(0.002, (b - a - sum) / (m + 1));
+            const used = sum + gap * (m + 1);
+            let cursor = a + Math.max(0, (b - a - used) / 2) + gap;
+            group.forEach((bk, j) => {
+              bk.bw = widths[j];
+              bk.x = cursor + bk.bw / 2;
+              cursor += bk.bw + gap;
+              bk.bay = Math.min(bays - 1, Math.max(0, Math.floor((bk.x + totalW / 2) / bayW)));
+            });
+          });
         }
-        const last = arr[arr.length - 1];
-        addShelfDivider(last.x + last.bw / 2 + 0.011, shelfTop, h);
+      }
+    }
+
+    // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
+    // plus bookends at both ends of every shelf row.
+    {
+      for (let si = 0; si < shelfYs.length; si++) {
+        const shelfTop = shelfYs[si] + 0.016;
+        const h = 0.27;
+        const rowSlots = rawSlots.filter((sl) => sl.row === si).sort((a, b) => a.x - b.x);
+        if (rowSlots.length) {
+          const first = rowSlots[0];
+          const last = rowSlots[rowSlots.length - 1];
+          addShelfDivider(Math.min(first.x - first.bw / 2 - 0.011, innerL + 0.012), shelfTop, h);
+          addShelfDivider(Math.max(last.x + last.bw / 2 + 0.011, innerR - 0.012), shelfTop, h);
+        }
+        for (let k = 1; k < 4; k++) addShelfDivider(quarterEdge(k), shelfTop, h);
       }
     }
 
@@ -1128,25 +1219,15 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         return tex;
       };
 
-      type Run = { topic: number; x0: number; x1: number };
+      // One uniform-width plate per quarter bay on every shelf, centred on that bay.
+      const plateW = Math.min(quarterW - 0.12, 0.92);
       for (let si = 0; si < shelfYs.length; si++) {
-        const rowSlots = bookSlots.filter((b) => b.row === si).sort((a, b) => a.localX - b.localX);
-        const runs: Run[] = [];
-        for (const b of rowSlots) {
-          const t = topicOf(b.volume);
-          const last = runs[runs.length - 1];
-          if (last && last.topic === t) last.x1 = b.localX + b.width / 2;
-          else runs.push({ topic: t, x0: b.localX - b.width / 2, x1: b.localX + b.width / 2 });
-        }
         // Bottom shelf: keep the plate on the visible board face above the projecting plinth; other shelves:
         // plate centred on the board edge, slightly taller than the 3.2 cm board, projecting forward of the books.
         const plateH = si === 0 ? 0.03 : 0.05;
         const plateY = shelfYs[si];
-        for (const run of runs) {
-          const span = run.x1 - run.x0;
-          const plateW = Math.min(span - 0.03, 0.92);
-          if (plateW < 0.12) continue;
-          const cx = (run.x0 + run.x1) / 2;
+        for (let k = 0; k < 4; k++) {
+          const cx = quarterCentre(k);
           const back = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(plateW + 0.012, si === 0 ? plateH + 0.004 : plateH + 0.012, 0.008)),
             brassMat,
@@ -1155,7 +1236,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           shelfGroup.add(back);
           const face = new THREE.Mesh(
             trackGeo(new THREE.PlaneGeometry(plateW, plateH)),
-            trackMat(new THREE.MeshBasicMaterial({ map: makeShelfLabelTexture(topicTitle[run.topic], plateW / plateH) })),
+            trackMat(new THREE.MeshBasicMaterial({ map: makeShelfLabelTexture(topicTitle[k], plateW / plateH) })),
           );
           face.position.set(cx, plateY, boardFrontZ + 0.0085);
           shelfGroup.add(face);
@@ -1189,6 +1270,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     // Hanging cursive search sign under the shelf directly above the open showcase yearbook (centre niche)
     {
       const sign = buildLibrarySearchSign({ shelfYs, shelfThickness: 0.032, brassMat, walnutMat, trackGeo, trackMat, garbage });
+      sign.group.position.x = nicheX; // stays directly above the open showcase yearbook
       shelfGroup.add(sign.group);
       shelfGroup.updateMatrixWorld(true);
       pickables.push(sign.hit);
