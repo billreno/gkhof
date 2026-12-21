@@ -25,6 +25,29 @@ const FZ_MIN = 20.6;
 const FZ_MAX = 45.8;
 const PW = 2.8;
 
+/**
+ * The Hall's glass wall at the Goalkeeper Wars doors is NOT aligned with the outdoor
+ * local axes: the doorway chord runs ~26.4 deg off local +x. The doorway's own frame,
+ * measured from the doorway chord midpoint (doorLoc):
+ *   u = along the wall (increasing s), v = straight out of the doors.
+ */
+export const DOOR_WALL_DIR: P2 = { x: 0.8956151749276188, z: 0.4448296959954122 };
+export const DOOR_OUT_DIR: P2 = { x: -0.4459324230540772, z: 0.8950666310778869 };
+/** Straight walkway from the doors to the field's near-side perimeter walkway. */
+export const DOOR_PATH_HALF_W = 1.7; // 3.4 m wide, centred on the 3.31 m doorway
+export const DOOR_PATH_V0 = -0.3; // tucked just under the threshold sill
+export const DOOR_PATH_V1 = 26.4; // overlaps the near-side perimeter walkway (centreline at v ~ 24.84)
+
+export function doorFrameUV(doorLoc: P2, x: number, z: number): P2 {
+  const dx = x - doorLoc.x;
+  const dz = z - doorLoc.z;
+  return { x: dx * DOOR_WALL_DIR.x + dz * DOOR_WALL_DIR.z, z: dx * DOOR_OUT_DIR.x + dz * DOOR_OUT_DIR.z };
+}
+export function inDoorWalkway(doorLoc: P2, x: number, z: number, halfW = DOOR_PATH_HALF_W, v0 = DOOR_PATH_V0, v1 = DOOR_PATH_V1): boolean {
+  const q = doorFrameUV(doorLoc, x, z);
+  return Math.abs(q.x) <= halfW && q.z >= v0 && q.z <= v1;
+}
+
 function inOrientedRect(x: number, z: number, cx: number, cz: number, w: number, d: number, rotY: number) {
   // three.js rotation.z on a plane rotated -90deg about x == rotation about Y by rotY? match addPathRect
   const dx = x - cx;
@@ -44,8 +67,9 @@ function inSeg(x: number, z: number, x0: number, z0: number, x1: number, z1: num
 }
 
 export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
-  if (inOrientedRect(x, z, doorLoc.x + 0.4, doorLoc.z + 1.4, 4.4, 4.6, 0)) return true;
-  if (inSeg(x, z, doorLoc.x + 0.4, doorLoc.z + 2.2, -14.2, 20.8, 3.0)) return true;
+  // Straight stone walkway leaving the doors dead-centre and square to the doorway,
+  // running out to the field's near-side perimeter walkway.
+  if (inDoorWalkway(doorLoc, x, z)) return true;
   if (Math.hypot(x - ORG_LX, z - ORG_LZ) <= 2.6) return true;
   if (inSeg(x, z, -13.4, 13.5, -4.4, 12.5, 2.8)) return true;
   const dp = Math.hypot(x - 1.5, z - 12.5);
@@ -272,6 +296,10 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
       const b = loop[k];
       const ai = { x: a.x - nrm[i].x * 0.02, z: a.z - nrm[i].z * 0.02 };
       const bi = { x: b.x - nrm[k].x * 0.02, z: b.z - nrm[k].z * 0.02 };
+      // No curb where the walkway runs into the doorway: its inner end lies just inside
+      // the glass line, and a curb there would lay a stone lip across the threshold.
+      const mu = doorFrameUV(doorLoc, (a.x + b.x) / 2, (a.z + b.z) / 2);
+      if (mu.z < 0.12 && Math.abs(mu.x) < DOOR_PATH_HALF_W + 0.4) continue;
       const ao = { x: a.x + nrm[i].x * cw, z: a.z + nrm[i].z * cw };
       const bo = { x: b.x + nrm[k].x * cw, z: b.z + nrm[k].z * cw };
       pushQuad([ai.x, ch, ai.z], [bi.x, ch, bi.z], [bo.x, ch, bo.z], [ao.x, ch, ao.z], top);

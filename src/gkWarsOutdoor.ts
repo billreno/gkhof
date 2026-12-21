@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildOutdoorPaving } from "./outdoorPaving";
+import { buildOutdoorPaving, inDoorWalkway } from "./outdoorPaving";
 import { walnutMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
@@ -598,13 +598,9 @@ export function buildGkWarsOutdoor(
     // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgWorld.x, wz - orgWorld.z) < 0.58) return false;
 
-    // 2. Door terrace rectangle
-    if (x >= doorLoc.x - 2.2 && x <= doorLoc.x + 2.8 && z >= doorLoc.z - 0.8 && z <= doorLoc.z + 4.2) {
-      return true;
-    }
-
-    // 3. Main spine from doors past organizer to near field path
-    if (distToSeg(x, z, doorLoc.x + 0.4, doorLoc.z + 2.2, -14.2, 20.8) <= 2.1) {
+    // 2 + 3. Straight walkway from the doors to the field's near-side perimeter walkway,
+    // centred on the doorway and square to it (matches the paved strip, 3.4 m wide).
+    if (inDoorWalkway(doorLoc, x, z, 1.9, -0.8, 26.6)) {
       return true;
     }
 
