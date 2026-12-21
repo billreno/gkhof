@@ -324,85 +324,115 @@ function addGloveOnStand(P: Parts, color: number, cuff: number, x: number, y: nu
 }
 
 /**
- * Understated repeating pizza-slice print for the backhand of the bottom-shelf "Late-Night Match Gloves":
- * warm ivory ground, small refined slices (golden crust, muted tomato, mozzarella, tiny basil leaves) on a
- * staggered half-drop grid. Museum-shop tasteful rather than loud clipart.
+ * Bold pizza-slice print for the backhand of the bottom-shelf "Late-Night Match Gloves": one big, crisp pizza
+ * slice (golden-brown crust, red sauce rim, melted cheese, bright pepperoni rounds, green basil) on a warm
+ * tomato-red ground, mapped once across the whole back of each glove so it reads as a pizza glove immediately.
  */
 function pizzaGloveTexture(): THREE.CanvasTexture {
-  const W = 256;
-  const t = canvasTex(W, W, (g) => {
-    g.fillStyle = "#efe3cc";
-    g.fillRect(0, 0, W, W);
-    // Faint woven-fabric flecks.
-    g.fillStyle = "rgba(150,120,80,0.06)";
-    for (let y = 0; y < W; y += 4) g.fillRect(0, y, W, 1);
-    const slice = (cx: number, cy: number, rot: number, sc: number) => {
-      g.save();
-      g.translate(cx, cy);
-      g.rotate(rot);
-      g.scale(sc, sc);
-      const L = 30; // tip-to-crust length
-      const hw = 13.5; // half-width at crust
-      // Cheese body.
+  const W = 512;
+  const H = 640;
+  return canvasTex(W, H, (g) => {
+    // Clean, warm off-white backhand so the pizza colours stand out sharply.
+    g.fillStyle = "#f6efe0";
+    g.fillRect(0, 0, W, H);
+    // A few faint sauce dots as a light accent, kept well clear of the slice.
+    g.fillStyle = "rgba(190,48,34,0.16)";
+    for (const [dx, dy, dr] of [[36, 60, 9], [470, 120, 7], [30, 420, 8], [484, 470, 9], [60, 600, 7], [450, 610, 8]] as [number, number, number][]) {
+      g.beginPath(); g.arc(dx, dy, dr, 0, Math.PI * 2); g.fill();
+    }
+
+    // One big pizza slice, point down, filling the glove from fingers to cuff.
+    const cx = W / 2;
+    const top = 34;          // crust centre line
+    const tipY = 604;        // slice tip
+    const half = 222;        // half width at the crust
+    const crustDrop = 70;    // how far the crust arc bows
+    const slice = (inset: number, topInset: number) => {
+      const hh = half - inset;
+      const t = top + topInset;
       g.beginPath();
-      g.moveTo(0, L * 0.62);
-      g.lineTo(-hw, -L * 0.3);
-      g.quadraticCurveTo(0, -L * 0.42, hw, -L * 0.3);
+      g.moveTo(cx, tipY - inset * 1.25);
+      g.lineTo(cx - hh, t + crustDrop * 0.55);
+      g.quadraticCurveTo(cx, t - crustDrop * 0.9, cx + hh, t + crustDrop * 0.55);
       g.closePath();
-      g.fillStyle = "#ecd49a";
-      g.fill();
-      // Tomato sauce peeking at the edges.
-      g.strokeStyle = "#b5563c";
-      g.lineWidth = 1.6;
-      g.stroke();
-      // Crust arc.
-      g.beginPath();
-      g.moveTo(-hw - 1.5, -L * 0.3);
-      g.quadraticCurveTo(0, -L * 0.5, hw + 1.5, -L * 0.3);
-      g.lineWidth = 6.5;
-      g.lineCap = "round";
-      g.strokeStyle = "#c8954f";
-      g.stroke();
-      // Muted pepperoni rounds.
-      g.fillStyle = "#b5563c";
-      for (const [mx, my, r] of [[-3.2, -1, 3.1], [3.6, -8, 2.9], [0.2, 8, 2.7]] as [number, number, number][]) {
-        g.beginPath();
-        g.ellipse(mx, my, r, r * 0.8, 0.4, 0, Math.PI * 2);
-        g.fill();
-      }
-      // Tiny basil leaves.
-      g.fillStyle = "#6f7f52";
-      for (const [bx, by, br] of [[3.2, 1.5, -0.6], [-3.6, -10, 0.7]] as [number, number, number][]) {
-        g.save();
-        g.translate(bx, by);
-        g.rotate(br);
-        g.beginPath();
-        g.ellipse(0, 0, 2.6, 1.3, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
-      g.restore();
     };
-    const step = 64;
-    const rots = [0.35, -2.6, 2.4, -0.5];
-    let k = 0;
-    for (let row = -1; row <= 4; row++) {
-      for (let col = -1; col <= 4; col++) {
-        const cx = col * step + (row % 2 ? step / 2 : 0) + 8;
-        const cy = row * step + 10;
-        slice(cx, cy, rots[k % 4] + ((row + col) % 3) * 0.25, 0.92);
-        k++;
-      }
+    // Dark outline.
+    slice(0, 0);
+    g.lineJoin = "round";
+    g.lineWidth = 16;
+    g.strokeStyle = "#4a1c0a";
+    g.stroke();
+    // Sauce base, then cheese.
+    slice(0, 0);
+    g.fillStyle = "#d23a24";
+    g.fill();
+    slice(26, 8);
+    g.fillStyle = "#f7c948";
+    g.fill();
+    // Melted cheese shading and a couple of cheese drips toward the tip.
+    g.save();
+    slice(26, 8);
+    g.clip();
+    g.fillStyle = "rgba(232,160,40,0.38)";
+    g.beginPath(); g.ellipse(cx - 60, 300, 70, 34, 0.4, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx + 70, 250, 60, 30, -0.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx + 10, 440, 40, 60, 0.1, 0, Math.PI * 2); g.fill();
+    g.restore();
+
+    // Golden-brown crust: thick band along the top arc, with a lighter baked highlight.
+    const crust = (lw: number, col: string, dy: number) => {
+      g.beginPath();
+      g.moveTo(cx - half - 4, top + crustDrop * 0.55 + dy);
+      g.quadraticCurveTo(cx, top - crustDrop * 0.95 + dy, cx + half + 4, top + crustDrop * 0.55 + dy);
+      g.lineWidth = lw;
+      g.lineCap = "round";
+      g.strokeStyle = col;
+      g.stroke();
+    };
+    crust(96, "#4a1c0a", 0);
+    crust(80, "#c8792b", 0);
+    crust(34, "#e9ad5c", -12);
+    // Toasted spots on the crust.
+    g.fillStyle = "rgba(120,62,20,0.55)";
+    for (const [tx, ty] of [[cx - 150, top + 34], [cx - 60, top + 4], [cx + 40, top + 2], [cx + 140, top + 30]] as [number, number][]) {
+      g.beginPath(); g.ellipse(tx, ty, 16, 9, 0, 0, Math.PI * 2); g.fill();
+    }
+
+    // Big pepperoni rounds with dark rims and a lighter centre.
+    const pep = (px: number, py: number, r: number) => {
+      g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2);
+      g.fillStyle = "#c4231b"; g.fill();
+      g.lineWidth = 7; g.strokeStyle = "#6b0f0a"; g.stroke();
+      g.beginPath(); g.arc(px - r * 0.25, py - r * 0.25, r * 0.38, 0, Math.PI * 2);
+      g.fillStyle = "rgba(232,92,70,0.75)"; g.fill();
+    };
+    pep(cx - 92, 232, 44);
+    pep(cx + 96, 226, 44);
+    pep(cx + 4, 350, 42);
+    pep(cx - 52, 452, 34);
+    pep(cx + 14, 540, 24);
+
+    // Basil leaves.
+    g.fillStyle = "#2c8a34";
+    g.strokeStyle = "#175a1d";
+    g.lineWidth = 4;
+    for (const [bx, by, br, s] of [[cx + 8, 196, 0.2, 1.1], [cx - 100, 350, -0.7, 1], [cx + 104, 340, 0.7, 1], [cx + 60, 470, 0.4, 0.9], [cx - 8, 420, 1.3, 0.8]] as [number, number, number, number][]) {
+      g.save(); g.translate(bx, by); g.rotate(br); g.scale(s, s);
+      g.beginPath(); g.ellipse(0, 0, 30, 14, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
     }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
 }
 
 /**
  * Bottom-shelf keeper glove, displayed BACKHAND toward the shop (+z) so the printed backhand shows;
  * the clean latex palm faces the back of the shelf. Same silhouette as addGlove. Origin at cuff bottom centre.
  */
+/** Backhand bounds used to map the pizza slice across cuff, hand, fingers and thumb. */
+const PIZZA_GW = 0.125;
+const PIZZA_GBOT = 0.0;
+const PIZZA_GH = 0.152;
+
 function addPizzaGlove(
   group: THREE.Group,
   tex: THREE.Texture,
@@ -411,10 +441,10 @@ function addPizzaGlove(
   z: number,
   ry: number,
 ): void {
-  const body = new THREE.MeshStandardMaterial({ color: 0xefe3cc, roughness: 0.88 });
+  const body = new THREE.MeshStandardMaterial({ color: 0xf6efe0, roughness: 0.88 });
   const palm = new THREE.MeshStandardMaterial({ color: 0xe9e1d0, roughness: 0.8 });
   const strap = new THREE.MeshStandardMaterial({ color: C.espresso, roughness: 0.85 });
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe6d6b8, roughness: 0.88 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf6efe0, roughness: 0.88 });
   const rot = (px: number, pz: number) => ({ x: x + px * Math.cos(ry) + pz * Math.sin(ry), z: z - px * Math.sin(ry) + pz * Math.cos(ry) });
   const part = (geo: THREE.BufferGeometry, mat: THREE.Material, px: number, py: number, pz: number, rz = 0) => {
     const m = new THREE.Mesh(geo, mat);
@@ -427,12 +457,13 @@ function addPizzaGlove(
   };
   /** Printed backhand panel on the local -z face, facing the shop after the half turn. */
   const print = (w: number, h: number, px: number, py: number, backZ: number, uOff = 0, vOff = 0) => {
+    // One pizza slice stretched across the whole glove backhand (u/v relative to the glove bounds).
     const map = tex.clone();
     map.needsUpdate = true;
-    // Keep slice size consistent in metres across panels (~0.075 m per texture tile).
-    map.repeat.set(w / 0.075, h / 0.075);
-    map.offset.set(uOff, vOff);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.86 }));
+    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    map.repeat.set(w / PIZZA_GW, h / PIZZA_GH);
+    map.offset.set((px + PIZZA_GW / 2 - w / 2) / PIZZA_GW, (py - PIZZA_GBOT - h / 2) / PIZZA_GH);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
     const q = rot(px, backZ);
     m.position.set(q.x, y + py, q.z);
     m.rotation.set(0, ry + Math.PI, 0);
@@ -458,9 +489,10 @@ function addPizzaGlove(
   {
     const map = tex.clone();
     map.needsUpdate = true;
-    map.repeat.set(0.012 / 0.075, 0.034 / 0.075);
-    map.offset.set(0.7, 0.9);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.034), new THREE.MeshStandardMaterial({ map, roughness: 0.86 }));
+    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    map.repeat.set(0.012 / PIZZA_GW, 0.034 / PIZZA_GH);
+    map.offset.set((0.046 + PIZZA_GW / 2 - 0.006) / PIZZA_GW, (0.075 - PIZZA_GBOT - 0.017) / PIZZA_GH);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.034), new THREE.MeshBasicMaterial({ map }));
     const q = rot(0.046, 0.004 - 0.011 - 0.0006);
     m.position.set(q.x, y + 0.075, q.z);
     m.rotation.set(0, ry + Math.PI, trz);
@@ -2294,7 +2326,7 @@ function drawScurryKit(g: CanvasRenderingContext2D) {
   g.restore();
 }
 
-/** Bente Nordby's Norway goalkeeper jersey, Oslo 1995 (adidas): black body with padded quilted maroon blocks, golden-yellow sleeves with a black jagged pattern and black elbow pads, black crew collar with white adidas wordmark, NFF crest on the wearer's right chest and a round Norway-flag badge on the left. */
+/** Bente Nordby's Norway goalkeeper jersey, Oslo 1995: black body with padded quilted maroon blocks, golden-yellow sleeves with a black jagged pattern and black elbow pads, plain black crew collar, NFF crest on the wearer's right chest and a round Norway-flag badge on the left. */
 function drawNordbyKit(g: CanvasRenderingContext2D) {
   const W = 1536, H = 1248;
   const o = retroOutline();
@@ -2379,7 +2411,7 @@ function drawNordbyKit(g: CanvasRenderingContext2D) {
   historicKitFinish(g, o);
   g.restore();
 
-  // Black crew collar with the white adidas wordmark across the front.
+  // Plain black crew collar.
   g.save(); g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 12; g.shadowOffsetY = 6;
   g.fillStyle = "#121114"; g.beginPath();
   g.moveTo(600, 176); g.quadraticCurveTo(690, 176, 768, 262); g.quadraticCurveTo(846, 176, 936, 176);
@@ -2390,16 +2422,7 @@ function drawNordbyKit(g: CanvasRenderingContext2D) {
   g.restore();
   g.fillStyle = "#121114"; g.beginPath();
   g.moveTo(656, 190); g.quadraticCurveTo(768, 262, 880, 190); g.quadraticCurveTo(768, 240, 656, 190); g.closePath(); g.fill();
-  g.save();
-  g.fillStyle = "#f2f0ea"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = "italic 700 54px Arial, Helvetica, sans-serif";
-  g.fillText("adidas", 768, 300);
-  // Three-stripe mark above the wordmark.
-  for (let i = 0; i < 3; i++) {
-    const x = 742 + i * 18;
-    g.beginPath(); g.moveTo(x, 268); g.lineTo(x + 10, 268); g.lineTo(x + 18, 246 - i * 7); g.lineTo(x + 8, 246 - i * 7); g.closePath(); g.fill();
-  }
-  g.restore();
+  // (No maker wordmark or stripes on the collar: plain black crew collar.)
 
   // NFF crest on the wearer's right chest (viewer's left): small shield with red, blue and gold.
   g.save(); g.translate(606, 612);
@@ -2433,102 +2456,101 @@ function drawNordbyKit(g: CanvasRenderingContext2D) {
 }
 
 
-/** Mary Earps' England goalkeeper jersey, FIFA Women's World Cup 2023 (Nike): bright volt/lime green body with a fine tonal
- *  line texture, dark slate geometric shoulder and sleeve panels, dark V-neck collar with a volt inner trim, Nike swoosh on the
- *  wearer's right chest, England Three Lions crest on the left chest and the No. 1 at centre. */
+/** Mary Earps' England goalkeeper jersey, FIFA Women's World Cup 2023: the green Nike home goalkeeper kit she wore in the
+ *  final (BBC: "Mary Earps wore a green kit in the Women's World Cup Final"). Emerald-green body and sleeves covered in an
+ *  all-over tonal pattern of darker and lighter green angular Art Deco facets, plain emerald crew-neck collar, England Three
+ *  Lions crest (white shield, blue lions) on the wearer's left chest, and a small No. 1 low on the front. No maker logo. */
 function drawEarpsKit(g: CanvasRenderingContext2D) {
   const W = 1536, H = 1248;
   const o = retroOutline();
-  const VOLT = "#b8e12a";
-  const VOLT_DK = "#a6d422";
-  const SLATE = "#2b3140";
-  const SLATE_LT = "#3a4254";
+  const GREEN = "#1f9a4c";
+  const GREEN_DK = "#137a39";
+  const GREEN_DKR = "#0f6630";
+  const GREEN_LT = "#34b25f";
+  const GREEN_LTR = "#46c06d";
   g.save(); g.shadowColor = "rgba(20,12,6,0.55)"; g.shadowBlur = 34; g.shadowOffsetX = 14; g.shadowOffsetY = 22;
-  g.fillStyle = VOLT; g.fill(o); g.restore();
+  g.fillStyle = GREEN; g.fill(o); g.restore();
   g.save(); g.clip(o);
-  g.fillStyle = VOLT; g.fillRect(0, 0, W, H);
-  // Fine tonal texture of the knit body: faint vertical volt lines and a subtle lighter sheen.
-  for (let x = 0; x < W; x += 10) { g.fillStyle = "rgba(90,120,10,0.07)"; g.fillRect(x, 0, 3, H); }
-  const bodySheen = g.createLinearGradient(440, 0, 1100, 0);
-  bodySheen.addColorStop(0, "rgba(255,255,255,0)"); bodySheen.addColorStop(0.5, "rgba(255,255,255,0.10)"); bodySheen.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = bodySheen; g.fillRect(440, 300, 660, 830);
+  g.fillStyle = GREEN; g.fillRect(0, 0, W, H);
 
-  // Dark slate shoulder and sleeve panels with an angular geometric texture.
-  const sleevePanel = () => {
+  // All-over tonal Art Deco facet pattern: diagonal bands of angular shards in darker and lighter greens.
+  const shard = (pts: number[][], col: string) => {
+    g.fillStyle = col;
     g.beginPath();
-    g.moveTo(150, 0); g.lineTo(640, 0); g.lineTo(560, 250); g.lineTo(470, 330);
-    g.lineTo(462, 1000); g.lineTo(150, 1000); g.closePath();
+    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    g.closePath();
+    g.fill();
   };
-  for (const mirror of [false, true]) {
-    g.save();
-    if (mirror) { g.translate(W, 0); g.scale(-1, 1); }
-    g.fillStyle = SLATE; sleevePanel(); g.fill();
-    g.save(); sleevePanel(); g.clip();
-    const facet = (pts: number[][], col: string) => { g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); };
-    facet([[150, 180], [420, 120], [520, 300], [330, 380], [150, 330]], SLATE_LT);
-    facet([[150, 420], [330, 470], [300, 640], [150, 610]], "#242a37");
-    facet([[330, 520], [470, 470], [462, 700], [320, 720]], SLATE_LT);
-    facet([[150, 700], [300, 740], [280, 900], [150, 880]], SLATE_LT);
-    facet([[320, 800], [462, 770], [462, 930], [310, 950]], "#242a37");
-    facet([[420, 0], [640, 0], [560, 200], [470, 150]], "#242a37");
-    // Thin volt accent lines tracing the geometry.
-    g.strokeStyle = "rgba(184,225,42,0.55)"; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(150, 400); g.lineTo(340, 450); g.lineTo(470, 400); g.stroke();
-    g.beginPath(); g.moveTo(150, 690); g.lineTo(310, 730); g.lineTo(462, 690); g.stroke();
-    g.restore();
-    // Dark cuff band with a fine volt edge.
-    g.fillStyle = "#222836"; g.fillRect(150, 930, 330, 70);
-    g.fillStyle = VOLT_DK; g.fillRect(150, 926, 330, 6);
-    g.restore();
+  let seed = 2023;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const tones = [GREEN_DK, GREEN_LT, GREEN_DKR, GREEN, GREEN_LTR, GREEN_DK, GREEN_LT];
+  // Diagonal bands running down-right, each split into irregular quadrilateral shards.
+  const bandW = 118;
+  let t = 0;
+  for (let b = -12; b < 26; b++) {
+    const x0 = b * bandW;
+    for (let y = -200; y < H + 200; y += 150 + rnd() * 90) {
+      const hgt = 150 + rnd() * 80;
+      const slope = 0.62; // diagonal drift per unit y
+      const xa = x0 + y * slope;
+      const xb = xa + bandW;
+      const ya2 = y + hgt;
+      const xa2 = x0 + ya2 * slope;
+      const xb2 = xa2 + bandW;
+      const k = 0.35 + rnd() * 0.3;
+      const xm1 = xa + (xb - xa) * k;
+      const xm2 = xa2 + (xb2 - xa2) * (1 - k);
+      shard([[xa, y], [xm1, y - 30 + rnd() * 60], [xm2, ya2], [xa2, ya2]], tones[t % tones.length]);
+      shard([[xm1, y - 30 + rnd() * 60], [xb, y], [xb2, ya2], [xm2, ya2]], tones[(t + 3) % tones.length]);
+      t++;
+    }
   }
+  // Soft top light so the pattern reads as fabric.
+  const sheen = g.createLinearGradient(0, 180, 0, 1120);
+  sheen.addColorStop(0, "rgba(255,255,255,0.08)"); sheen.addColorStop(0.5, "rgba(255,255,255,0)"); sheen.addColorStop(1, "rgba(0,0,0,0.10)");
+  g.fillStyle = sheen; g.fillRect(0, 0, W, H);
 
   historicSeams(g);
   historicKitFinish(g, o);
   g.restore();
 
-  // Collar: dark slate V-neck with a volt inner trim.
+  // Plain emerald crew-neck collar with a slightly darker inner neck.
   g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 12; g.shadowOffsetY = 6;
-  g.fillStyle = SLATE; g.beginPath();
-  g.moveTo(636, 166); g.quadraticCurveTo(700, 176, 768, 268); g.quadraticCurveTo(836, 176, 900, 166);
-  g.lineTo(916, 208); g.quadraticCurveTo(840, 224, 768, 336); g.quadraticCurveTo(696, 224, 620, 208); g.closePath(); g.fill();
+  g.fillStyle = "#188a42"; g.beginPath();
+  g.moveTo(640, 170); g.quadraticCurveTo(768, 292, 896, 170);
+  g.lineTo(916, 204); g.quadraticCurveTo(768, 352, 620, 204); g.closePath(); g.fill();
   g.restore();
-  g.strokeStyle = VOLT_DK; g.lineWidth = 6; g.beginPath();
-  g.moveTo(628, 200); g.quadraticCurveTo(700, 216, 768, 322); g.quadraticCurveTo(836, 216, 908, 200); g.stroke();
-  // Inner back-neck.
-  g.fillStyle = "#1b2029"; g.beginPath();
+  g.strokeStyle = "rgba(10,70,32,0.55)"; g.lineWidth = 4; g.beginPath();
+  g.moveTo(622, 206); g.quadraticCurveTo(768, 350, 914, 206); g.stroke();
+  g.fillStyle = "#0d5a2a"; g.beginPath();
   g.moveTo(656, 190); g.quadraticCurveTo(768, 262, 880, 190); g.quadraticCurveTo(768, 236, 656, 190); g.closePath(); g.fill();
 
-  // Nike swoosh on the wearer's right chest (viewer's left).
-  g.save(); g.translate(600, 372); g.scale(1.25, 1.25);
-  g.fillStyle = SLATE; g.beginPath();
-  g.moveTo(-58, 4); g.bezierCurveTo(-30, 22, 0, 20, 62, -30); g.bezierCurveTo(18, 2, -10, 8, -34, -2); g.bezierCurveTo(-44, -6, -52, -4, -58, 4);
-  g.closePath(); g.fill(); g.restore();
-
-  // England Three Lions crest on the wearer's left chest (viewer's right): navy shield, three gold lions.
+  // England Three Lions crest on the wearer's left chest (viewer's right): white shield, thin red edge, blue lions.
   g.save(); g.translate(936, 392);
   const shield = () => { g.beginPath(); g.moveTo(-50, -58); g.lineTo(50, -58); g.lineTo(50, 10); g.quadraticCurveTo(48, 48, 0, 70); g.quadraticCurveTo(-48, 48, -50, 10); g.closePath(); };
   g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 6; g.shadowOffsetY = 3;
-  shield(); g.fillStyle = "#1b2a5e"; g.fill(); g.shadowColor = "transparent";
-  g.strokeStyle = "#f1eee6"; g.lineWidth = 4; shield(); g.stroke();
+  shield(); g.fillStyle = "#f4f1ea"; g.fill(); g.shadowColor = "transparent";
+  g.strokeStyle = "#b8202e"; g.lineWidth = 4; shield(); g.stroke();
+  g.save(); shield(); g.clip();
+  g.strokeStyle = "#1d3f8f"; g.lineWidth = 2; g.beginPath(); g.moveTo(-44, -52); g.lineTo(44, -52); g.lineTo(44, 9); g.quadraticCurveTo(42, 43, 0, 63); g.quadraticCurveTo(-42, 43, -44, 9); g.closePath(); g.stroke();
+  g.restore();
   const lion = (cx: number, cy: number, sc: number) => {
     g.save(); g.translate(cx, cy); g.scale(sc, sc);
-    g.fillStyle = "#e8c34a";
-    // Simplified passant-guardant lion: body, head, legs and raised tail.
+    g.fillStyle = "#1d3f8f";
     g.beginPath(); g.ellipse(0, 0, 26, 10, 0, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.arc(24, -8, 9, 0, Math.PI * 2); g.fill();
     g.fillRect(-20, 6, 6, 14); g.fillRect(-6, 6, 6, 14); g.fillRect(6, 6, 6, 14); g.fillRect(17, 6, 6, 14);
-    g.strokeStyle = "#e8c34a"; g.lineWidth = 4; g.beginPath(); g.moveTo(-24, -4); g.quadraticCurveTo(-36, -14, -30, -26); g.stroke();
+    g.strokeStyle = "#1d3f8f"; g.lineWidth = 4; g.beginPath(); g.moveTo(-24, -4); g.quadraticCurveTo(-36, -14, -30, -26); g.stroke();
     g.restore();
   };
   lion(-16, -34, 0.62); lion(18, -34, 0.62); lion(0, 6, 0.62);
   g.restore();
 
-  // No. 1 at centre: dark slate.
+  // Small No. 1 low on the front, in deep green.
   g.save();
-  g.font = "700 250px " + SIGN_FONT;
+  g.font = "700 120px " + SIGN_FONT;
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.shadowColor = "rgba(255,255,255,0.25)"; g.shadowBlur = 4; g.shadowOffsetY = 2;
-  g.fillStyle = SLATE; g.fillText("1", 768, 640);
+  g.fillStyle = "rgba(12,80,36,0.85)"; g.fillText("1", 768, 960);
   g.restore();
 }
 
@@ -2958,7 +2980,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const shelfY = [0.5, 0.98, 1.46];
 
   // Back-wall bookcase bays separated by walnut uprights.
-  const bayEdges = [0.2, 1.78, 3.36, 4.94, L - 0.2];
+  // Four strictly equal-width bays between the end uprights.
+  const bayStep = (L - 0.4) / 4;
+  const bayEdges = [0, 1, 2, 3, 4].map((i) => 0.2 + i * bayStep);
   const bayMid = (i: number) => (bayEdges[i] + bayEdges[i + 1]) / 2;
   P.box(C.walnut, bayEdges[0], 0, 0.02, bayEdges[4] - bayEdges[0], 0.12, SH_D + 0.02); // plinth
   for (const y of shelfY) P.box(C.oakLight, bayEdges[0], y - 0.028, 0.02, bayEdges[4] - bayEdges[0], 0.028, SH_D);
@@ -3120,11 +3144,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     peakMat.side = THREE.DoubleSide;
     const nCaps = 3;
     const step = 0.084; // stacked with a slight overlap so each cap's crown, cuff and peak stay visible
+    // Four neat stacks of three caps, evenly spaced across the bay.
+    const nStacks = 4;
+    const stackPitch = 0.37;
+    for (let sIdx = 0; sIdx < nStacks; sIdx++) {
+    const sx = cx + (sIdx - (nStacks - 1) / 2) * stackPitch;
     for (let k = 0; k < nCaps; k++) {
       const cap = new THREE.Group();
-      cap.name = "dk-wool-cap-" + k;
-      cap.position.set(cx, shelfTopY + 0.0005 + k * step, cz - k * 0.010);
-      cap.rotation.y = (k - 1) * 0.16;
+      cap.name = "dk-wool-cap-" + sIdx + "-" + k;
+      cap.position.set(sx, shelfTopY + 0.0005 + k * step, cz - 0.035 - k * 0.010);
+      cap.rotation.y = (k - 1) * 0.16 + (sIdx - 1.5) * 0.08;
       group.add(cap);
       const crown = new THREE.Mesh(crownGeo, sideMat);
       crown.name = "dk-wool-cap-crown";
@@ -3138,7 +3167,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       btn.name = "dk-wool-cap-button";
       cap.add(btn);
     }
-    // Cream shelf card in front of the stack, tilted back, standing on the shelf.
+    }
+    // Cream shelf card in front of the stacks, centred, tilted back, standing on the shelf.
     const cardTex = track(placardTexture("1917 DICK, KERR LADIES WOOL CAP", "Black & White Panelled Wool"));
     const cardW = 0.24;
     const cardHh = 0.08;
@@ -3146,13 +3176,14 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const tilt = 0.22;
     card.rotation.x = -tilt;
     const frontZ = 0.02 + SH_D - 0.012;
-    card.position.set(cx + 0.27, shelfTopY + (cardHh / 2) * Math.cos(tilt) + 0.001, frontZ);
+    card.position.set(cx, shelfTopY + (cardHh / 2) * Math.cos(tilt) + 0.001, frontZ);
+    card.scale.set(0.8, 0.8, 1);
     card.name = "dk-cap-shelf-card";
     group.add(card);
     itemHit(
       "1917 Dick, Kerr Ladies Wool Cap",
-      "A neat stack of Dick, Kerr Ladies soft panelled wool caps from 1917, each made of six gores in alternating black and white with a folded cuff, a cloth-covered top button and a short dark peak \u2014 the caps the Preston mill workers' team wore with their striped jerseys.",
-      cx - 0.18, cx + 0.18, shelfTopY - 0.01, shelfTopY + (nCaps - 1) * step + 0.13, 0.02, 0.02 + SH_D + 0.16,
+      "Four neat stacks of Dick, Kerr Ladies soft panelled wool caps from 1917, each made of six gores in alternating black and white with a folded cuff, a cloth-covered top button and a short dark peak \u2014 the caps the Preston mill workers' team wore with their striped jerseys.",
+      cx - 1.5 * stackPitch - 0.17, cx + 1.5 * stackPitch + 0.17, shelfTopY - 0.01, shelfTopY + (nCaps - 1) * step + 0.13, 0.02, 0.02 + SH_D + 0.16,
     );
   }
 
@@ -3205,7 +3236,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const titleTex = track(textTexture(640, 120, "#33231a", [{ text: "World Cup Pins", size: 84, color: "#ead3a0", spacing: 3 }], "#b8914a"));
     const plateW = 0.32;
     const plateH = 0.06;
-    const plateY = PH - rail - 0.012 - plateH / 2;
+    // Dropped 24 mm below the top rail so 'World Cup Pins' has clear breathing room above it inside the frame.
+    const plateY = PH - rail - 0.036 - plateH / 2;
     addBox(wood(C.walnutDark), plateW + 0.016, plateH + 0.012, 0.004, 0, plateY, 0.006);
     const title = new THREE.Mesh(new THREE.PlaneGeometry(plateW, plateH), flat(titleTex));
     title.position.set(0, plateY, 0.0085);
@@ -3377,7 +3409,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       { kit: "nordby", label: "NORWAY 1995" },
       { kit: "scurry", label: "USA 1999" },
       { kit: "dk", label: "DICK, KERR LADIES" },
-      { kit: "earps", label: "MARY EARPS  \u00b7  ENGLAND 2023" },
+      { kit: "earps", label: "ENGLAND 2023" },
     ];
     const J_UC = 1.62; // grid centred across the wall
     const J_FW = 1.06;
@@ -3414,7 +3446,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       wallPanel(cap, 0.7, 0.064, u, yc - J_PLQ_DY, 0.098);
     });
     // Brass picture rail above the mounted jerseys, just above the larger top row.
-    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.47, 0.1);
+    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
 
     // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
     //  as a tilted easel tray on the top shelf of the T-shirts bay — see below.)
@@ -3425,7 +3457,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       dk: ["Dick, Kerr Ladies Heritage Jersey \u00b7 1917", "The Dick, Kerr Ladies heritage jersey (1917): black-and-white vertical stripes with a white lace-up collar, centred in a walnut shadow box on archival linen. The matching black-and-white panelled wool caps are stacked on the shelf."],
       earps: [
         "Mary Earps \u00b7 England 2023 Goalkeeper Jersey",
-        "Mary Earps' bright volt-green England Nike goalkeeper jersey from the 2023 FIFA Women's World Cup, where she won the Golden Glove. When replica versions of the shirt were not initially sold, fans' disappointment sparked a worldwide campaign and demand for women's goalkeeper shirts, framed in a walnut shadow box on archival linen.",
+        "Mary Earps' green England goalkeeper jersey from the 2023 FIFA Women's World Cup (the kit she wore in the final), where she won the Golden Glove. When replica versions of the shirt were not initially sold, fans' disappointment sparked a worldwide campaign and demand for women's goalkeeper shirts, framed in a walnut shadow box on archival linen.",
       ],
     };
     // One click target per shadow box, covering the box and its plaque.
@@ -3571,10 +3603,15 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       band.position.set(xm, y + 0.07, z);
       group.add(band);
       // Handle on the right side.
-      const h = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0085, 8, 18, Math.PI * 1.15), new THREE.MeshStandardMaterial({ color: d.body, roughness: 0.82 }));
-      h.position.set(xm, y + 0.07, z + 0.062);
-      h.rotation.y = Math.PI / 2;
-      h.rotation.x = -Math.PI * 0.08;
+      // Complete C-loop handle: a 250-degree arc in the vertical plane through the mug axis, symmetric top/bottom.
+      // Torus arc starts at angle 0 (+x); spin it about its own normal (z) so the arc is centred on +x, then turn
+      // that plane into the y-z plane. The arc centre sits just inside the mug wall so both ends embed in the wall.
+      const hArc = Math.PI * 1.39;
+      const h = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0085, 10, 28, hArc), new THREE.MeshStandardMaterial({ color: d.body, roughness: 0.82 }));
+      h.rotation.order = "YZX";
+      h.rotation.z = -hArc / 2;
+      h.rotation.y = -Math.PI / 2;
+      h.position.set(xm, y + 0.068, z + 0.052);
       group.add(h);
     };
     // Clean Sheet mugs all stand directly on the shelf (none stacked). The unframed empty 1970 gloves
@@ -3647,54 +3684,60 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       );
     }
 
-    // Lower shelf: nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
-    // The folded knit scarf stack that used to sit at the right end has been removed, so the balls
-    // spread evenly across the full shelf span between the two walnut end posts (0.03 m thick).
+    // Nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
+    // Split across the unit's two lower shelves: five (1991-2011) on the middle shelf and four (2015-2023) on the bottom
+    // shelf (plinth top, y = 0.10), all a bit larger (~1.25x) so they fill the shelves.
     const ballN = WWC_BALLS.length;
-    const ballShelfTopY = midY; // lower shelf board top surface
-    const ballZ0 = sz0 + 0.03 + 0.10; // clear of the left end post, room for the 0.15 m shelf card
-    const ballZ1 = sz1 - 0.03 - 0.10; // clear of the right end post
-    const br = 0.068;
-    // Shelf card: 0.15 x 0.056 m, tilted back 0.32 rad about the shelf axis (z) so its face leans up
-    // toward the viewer. (rotation.x would spin it within its own plane and dip a corner into the board.)
+    const BS = 1.25; // ball / stand / card scale
+    const br = 0.068 * BS;
     const cardTilt = 0.32;
-    const cardHH = 0.028;
+    const cardHH = 0.028 * 1.15;
+    const cardW = 0.15 * 1.15;
     const cardBottomX = xFront + 0.016 + 0.005; // just behind the walnut card rail (rail ends at xFront + 0.016)
-    WWC_BALLS.forEach((bd, i) => {
-      const z = ballZ0 + ((ballZ1 - ballZ0) * i) / (ballN - 1);
-      // Carved walnut ring stand: round foot and a cupped ring.
-      P.add(new THREE.CylinderGeometry(0.046, 0.052, 0.012, 20), C.walnut, xm, ballShelfTopY + 0.006, z);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(xm, ballShelfTopY + 0.02, z);
-      group.add(ring);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 64, 40), wwcBallMaterial(bd));
-      ball.position.set(xm, ballShelfTopY + 0.026 + br * 0.86, z);
-      // The texture's signature face (u = 0) lies on +z; turn it to face the shop (-x).
-      ball.rotation.set(0.18, -Math.PI / 2 + bd.face + (i % 2 ? 0.12 : -0.08), 0);
-      ball.name = "wwc-ball-" + bd.year;
-      group.add(ball);
-      // Small cream shelf card in front of each ball: year and ball name.
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.056), new THREE.MeshStandardMaterial({ map: track(wwcBallLabelTexture(bd)), roughness: 0.85 }));
-      card.rotation.order = "ZYX";
-      card.rotation.set(0, -Math.PI / 2, -cardTilt);
-      card.position.set(
-        cardBottomX + cardHH * Math.sin(cardTilt),
-        ballShelfTopY + 0.0015 + cardHH * Math.cos(cardTilt),
-        z,
-      );
-      card.name = "wwc-ball-card-" + bd.year;
-      group.add(card);
-      P.box(C.walnut, xFront + 0.004, ballShelfTopY, z - 0.07, 0.012, 0.012, 0.14);
-    });
+    const ballRows: { shelfTop: number; idx: number[] }[] = [
+      { shelfTop: midY, idx: [0, 1, 2, 3, 4] },
+      { shelfTop: 0.1, idx: [5, 6, 7, 8] },
+    ];
+    const ballZ0 = sz0 + 0.03 + 0.12;
+    const ballZ1 = sz1 - 0.03 - 0.12;
+    for (const row of ballRows) {
+      const n = row.idx.length;
+      // Centre each row's balls evenly; rows with fewer balls use the same pitch as the five-ball row, centred.
+      const pitch = (ballZ1 - ballZ0) / 4;
+      const zStart = (ballZ0 + ballZ1) / 2 - (pitch * (n - 1)) / 2;
+      row.idx.forEach((bi, i) => {
+        const bd = WWC_BALLS[bi];
+        const z = zStart + pitch * i;
+        const sy = row.shelfTop;
+        // Carved walnut ring stand: round foot and a cupped ring.
+        P.add(new THREE.CylinderGeometry(0.046 * BS, 0.052 * BS, 0.012 * BS, 20), C.walnut, xm, sy + 0.006 * BS, z);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032 * BS, 0.008 * BS, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(xm, sy + 0.02 * BS, z);
+        group.add(ring);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 64, 40), wwcBallMaterial(bd));
+        ball.position.set(xm, sy + 0.026 * BS + br * 0.86, z);
+        // The texture's signature face (u = 0) lies on +z; turn it to face the shop (-x).
+        ball.rotation.set(0.18, -Math.PI / 2 + bd.face + (bi % 2 ? 0.12 : -0.08), 0);
+        ball.name = "wwc-ball-" + bd.year;
+        group.add(ball);
+        // Cream shelf card in front of each ball: year and ball name.
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(cardW, cardHH * 2), new THREE.MeshStandardMaterial({ map: track(wwcBallLabelTexture(bd)), roughness: 0.85 }));
+        card.rotation.order = "ZYX";
+        card.rotation.set(0, -Math.PI / 2, -cardTilt);
+        card.position.set(cardBottomX + cardHH * Math.sin(cardTilt), sy + 0.0015 + cardHH * Math.cos(cardTilt), z);
+        card.name = "wwc-ball-card-" + bd.year;
+        group.add(card);
+        P.box(C.walnut, xFront + 0.004, sy, z - (cardW / 2 + 0.005), 0.012, 0.012, cardW + 0.01);
+      });
+    }
+    void ballN;
     itemHit(
       "Women's World Cup Match Balls",
-      "Desk-size replica official FIFA Women's World Cup match balls, one for each tournament from 1991 to 2023: Etrusco Unico, Questra, Icon, Fevernova, Teamgeist, Speedcell, Conext 15 Final Vancouver, Tricolore 19 and Final Oceaunz, each on a carved walnut ring stand with its own shelf card.",
-      xFront - 0.05, L, midY, topY - 0.03, sz0, sz1,
+      "Desk-size replica official FIFA Women's World Cup match balls, one for each tournament from 1991 to 2023: Etrusco Unico, Questra, Icon, Fevernova, Teamgeist, Speedcell, Conext 15 Final Vancouver, Tricolore 19 and Final Oceaunz, each on a carved walnut ring stand with its own shelf card, arranged across the two lower shelves.",
+      xFront - 0.05, L, 0.1, topY - 0.03, sz0, sz1,
     );
   }
-
-
 
   // ===== Country pennants: sideways felt baseball-style pennants along the upper interior walls =====
   {
@@ -3762,40 +3805,34 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       const step = n > 1 ? (usable - w) / (n - 1) : 0;
       return Array.from({ length: n }, (_, i) => (n > 1 ? margin + w / 2 + step * i : len / 2));
     };
+    // Every pennant in the shop uses the size of the back-wall (above the bookcase / keeper gloves) pennants: 1.7x.
+    const UW = pw * 1.7;
+    const UH = ph * 1.7;
+    // Back-wall zig-zag moved 25 mm up the wall (high tops 2.895 m, 25 mm under the 2.92 m ceiling).
+    const PENNANT_UP = 0.025;
+    const yHigh = 2.6575 + PENNANT_UP;
+    const yLow = 2.2225 + PENNANT_UP;
+    // Single-row walls line up with the back wall's high row, but never rise into the 2.86 m facade crown strip.
+    const yRow = Math.min(yHigh, 2.845 - UH / 2);
     for (const r of runs) {
       if (r.end) {
-        // Entrance-end wall: the "RETRO KEEPER JERSEYS" header (u 0.79..2.45, top ~2.735) stays clear;
-        // one slightly larger pennant on the wall beside it on each side, level with the header.
-        const hdrL = 1.62 - 0.83;
-        const hdrR = 1.62 + 0.83;
-        const ew = 0.62;
-        const left = (0.1 + hdrL - 0.05) / 2;
-        const right = (hdrR + 0.05 + r.len - 0.1) / 2;
-        if (hdrL - 0.15 > ew) put(r, left, ew, ew / 2.4, 2.66);
-        if (r.len - hdrR - 0.15 > ew) put(r, right, ew, ew / 2.4, 2.66);
+        // Entrance-end wall above the retro jersey frames (header removed): two pennants spread across the wall.
+        for (const u of spread(r.len, 2, UW, 0.3)) put(r, u, UW, UH, yHigh);
         continue;
       }
       if (r.back) {
         // Back wall above the bookcase (cornice top 1.95 m, ceiling 2.92 m): 11 pennants at 1.7x in an
         // up/down zig-zag, alternating high and low so each low pennant sits under the gap between two high ones.
-        const bw = pw * 1.7;
-        const bh = ph * 1.7;
-        const yHigh = 2.6575;
-        const yLow = 2.2225;
-        spread(r.len, 11, bw, 0.22).forEach((u, i) => put(r, u, bw, bh, i % 2 === 0 ? yHigh : yLow));
+        spread(r.len, 11, UW, 0.22).forEach((u, i) => put(r, u, UW, UH, i % 2 === 0 ? yHigh : yLow));
         continue;
       }
       if (r.nz === -1) {
-        // Facade inner face: one row of larger pennants in the band above the window/door heads (2.34 m).
-        const fw = pw * 1.45;
-        const fh = ph * 1.45;
-        for (const u of spread(r.len, 6, fw, 0.26)) put(r, u, fw, fh, 2.655);
+        // Facade inner face: one row above the window/door heads (2.34 m), just under the crown strip.
+        for (const u of spread(r.len, 5, UW, 0.26)) put(r, u, UW, UH, yRow);
         continue;
       }
-      // Far side wall above the tee rail: one row of larger pennants.
-      const sw = pw * 1.35;
-      const sh = ph * 1.35;
-      for (const u of spread(r.len, 3, sw, 0.2)) put(r, u, sw, sh, 2.71);
+      // Far side wall above the tee rail: one row.
+      for (const u of spread(r.len, 2, UW, 0.3)) put(r, u, UW, UH, yHigh);
     }
     itemHit(
       "Country Pennants",
