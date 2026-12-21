@@ -1374,6 +1374,240 @@ function placardTexture(title: string, sub: string): THREE.CanvasTexture {
   );
 }
 
+
+// ---- Dick, Kerr Ladies heritage jersey & cap (Museum Shop display) ----
+/** Vintage long-sleeve lace-up football jersey outline in metres: hem at y = 0, centred on x. */
+const DK_JERSEY_PTS: [number, number][] = [
+  [-0.2, 0.0], [-0.205, 0.25], [-0.2, 0.45],
+  [-0.318, 0.405], [-0.352, 0.452], [-0.356, 0.505], [-0.33, 0.548],
+  [-0.2, 0.625], [-0.075, 0.662],
+  [-0.056, 0.656], [-0.04, 0.622], [0, 0.608], [0.04, 0.622], [0.056, 0.656],
+  [0.075, 0.662], [0.2, 0.625],
+  [0.33, 0.548], [0.356, 0.505], [0.352, 0.452], [0.318, 0.405],
+  [0.2, 0.45], [0.205, 0.25], [0.2, 0.0],
+  [0.1, -0.008], [-0.1, -0.008],
+];
+const DK_X0 = -0.36;
+const DK_W = 0.72;
+const DK_Y0 = -0.012;
+const DK_H = 0.69;
+
+function dkJerseyShape(): THREE.Shape {
+  const pts = DK_JERSEY_PTS;
+  const n = pts.length;
+  const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const sh = new THREE.Shape();
+  const m0 = mid(pts[n - 1], pts[0]);
+  sh.moveTo(m0[0], m0[1]);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const m = mid(p, pts[(i + 1) % n]);
+    sh.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+  }
+  sh.closePath();
+  return sh;
+}
+
+function dkJerseyShapeGeometry(): THREE.ShapeGeometry {
+  const geo = new THREE.ShapeGeometry(dkJerseyShape(), 14);
+  const pos = geo.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) - DK_X0) / DK_W;
+    uv[i * 2 + 1] = (pos.getY(i) - DK_Y0) / DK_H;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** Front of the Dick, Kerr Ladies heritage jersey: heavy cotton with black-and-white vertical stripes, white lace-up collar. */
+function dkJerseyTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = Math.round((W * DK_H) / DK_W);
+  const px = (x: number) => ((x - DK_X0) / DK_W) * W;
+  const py = (y: number) => H - ((y - DK_Y0) / DK_H) * H;
+  return canvasTex(W, H, (g) => {
+    const BLACK = "#232120";
+    const WHITE = "#ece6d8"; // warm, slightly aged cotton white
+    g.fillStyle = WHITE;
+    g.fillRect(0, 0, W, H);
+    // Vertical stripes: broad black and white bands, symmetric about the centre.
+    const stripes = 11;
+    const bodyHalf = 0.215;
+    const sw = (bodyHalf * 2) / stripes;
+    for (let i = 0; i < stripes; i++) {
+      if (i % 2 === 0) continue;
+      g.fillStyle = BLACK;
+      g.fillRect(px(-bodyHalf + i * sw), 0, (sw / DK_W) * W + 1, H);
+    }
+    // Sleeve stripes continue the vertical rhythm.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const x0 = s < 0 ? -0.36 + k * 0.038 : 0.215 + k * 0.038;
+        if (k % 2 === (s < 0 ? 0 : 1)) {
+          g.fillStyle = BLACK;
+          g.fillRect(px(x0), 0, (0.038 / DK_W) * W + 1, H);
+        }
+      }
+      // Shoulder seam hint.
+      g.strokeStyle = "rgba(0,0,0,0.22)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(px(s * 0.205), py(0.64));
+      g.lineTo(px(s * 0.15), py(0.47));
+      g.stroke();
+    }
+    // Knitted weave.
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26000; i++) {
+      const l = rnd() < 0.5;
+      g.fillStyle = l ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)";
+      g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+    // Soft vertical drape folds.
+    const fold = (x: number, w: number, a: number) => {
+      const lg = g.createLinearGradient(px(x - w), 0, px(x + w), 0);
+      lg.addColorStop(0, "rgba(0,0,0,0)");
+      lg.addColorStop(0.45, "rgba(0,0,0," + a + ")");
+      lg.addColorStop(0.55, "rgba(255,255,255," + a * 0.6 + ")");
+      lg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = lg;
+      g.fillRect(px(x - w), py(0.6), px(x + w) - px(x - w), py(-0.01) - py(0.6));
+    };
+    fold(-0.12, 0.03, 0.13);
+    fold(0.02, 0.025, 0.1);
+    fold(0.13, 0.03, 0.12);
+    // Hem and cuff bands (ribbed, dark).
+    const rib = (x0: number, x1: number, y0: number, y1: number) => {
+      g.fillStyle = "#2b2927";
+      g.fillRect(px(x0), py(y1), px(x1) - px(x0), py(y0) - py(y1));
+      for (let x = px(x0); x < px(x1); x += 6) {
+        g.fillStyle = "rgba(255,255,255,0.10)";
+        g.fillRect(x, py(y1), 2, py(y0) - py(y1));
+      }
+      g.fillStyle = "rgba(0,0,0,0.25)";
+      g.fillRect(px(x0), py(y1), px(x1) - px(x0), 3);
+    };
+    rib(-0.22, 0.22, -0.02, 0.035);
+    rib(-0.36, -0.325, 0.45, 0.585);
+    rib(0.325, 0.36, 0.45, 0.585);
+    // Edge shading for rounded volume.
+    const es = g.createLinearGradient(0, py(0.67), 0, py(-0.01));
+    es.addColorStop(0, "rgba(255,255,255,0.08)");
+    es.addColorStop(0.5, "rgba(255,255,255,0)");
+    es.addColorStop(1, "rgba(0,0,0,0.14)");
+    g.fillStyle = es;
+    g.fillRect(0, 0, W, H);
+
+    // White lace-up collar: a pointed fold-down collar with a laced placket.
+    const collar = (k: number) => {
+      g.beginPath();
+      g.moveTo(px(-0.062 * k), py(0.672));
+      g.quadraticCurveTo(px(-0.1 * k), py(0.665), px(-0.112 * k), py(0.62));
+      g.lineTo(px(-0.05 * k), py(0.575));
+      g.lineTo(px(0), py(0.6));
+      g.lineTo(px(0.05 * k), py(0.575));
+      g.lineTo(px(0.112 * k), py(0.62));
+      g.quadraticCurveTo(px(0.1 * k), py(0.665), px(0.062 * k), py(0.672));
+      g.closePath();
+    };
+    g.save();
+    g.shadowColor = "rgba(0,0,0,0.35)";
+    g.shadowBlur = 8;
+    g.shadowOffsetY = 4;
+    g.fillStyle = "#f3eee2";
+    collar(1);
+    g.fill();
+    g.restore();
+    g.strokeStyle = "rgba(90,75,55,0.35)";
+    g.lineWidth = 2;
+    collar(1);
+    g.stroke();
+    // Neck opening.
+    g.fillStyle = "#1b1917";
+    g.beginPath();
+    g.moveTo(px(-0.052), py(0.668));
+    g.quadraticCurveTo(px(0), py(0.62), px(0.052), py(0.668));
+    g.quadraticCurveTo(px(0), py(0.65), px(-0.052), py(0.668));
+    g.fill();
+    // Laced placket.
+    g.fillStyle = "#f3eee2";
+    g.beginPath();
+    g.roundRect(px(-0.022), py(0.6), px(0.022) - px(-0.022), py(0.47) - py(0.6), 6);
+    g.fill();
+    g.strokeStyle = "rgba(90,75,55,0.35)";
+    g.stroke();
+    g.strokeStyle = "#3a322a";
+    g.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const ya = 0.585 - i * 0.03;
+      const yb = ya - 0.02;
+      g.beginPath();
+      g.moveTo(px(-0.014), py(ya));
+      g.lineTo(px(0.014), py(yb));
+      g.stroke();
+      g.beginPath();
+      g.moveTo(px(0.014), py(ya));
+      g.lineTo(px(-0.014), py(yb));
+      g.stroke();
+      g.fillStyle = "#3a322a";
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.arc(px(s * 0.014), py(ya), 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  });
+}
+
+/** Top of the Dick, Kerr Ladies cap: six wool panels in alternating black and white, seen from above. */
+function dkCapTopTexture(): THREE.CanvasTexture {
+  return canvasTex(512, 512, (g) => {
+    const cx = 256;
+    const cy = 256;
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i * Math.PI) / 3 - Math.PI / 2;
+      const a1 = a0 + Math.PI / 3;
+      g.fillStyle = i % 2 ? "#e8e2d4" : "#232120";
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.arc(cx, cy, 260, a0, a1);
+      g.closePath();
+      g.fill();
+      // Panel seam.
+      g.strokeStyle = "rgba(120,100,70,0.45)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a0) * 260, cy + Math.sin(a0) * 260);
+      g.stroke();
+    }
+    // Soft shading: lit from the upper left.
+    const sh = g.createRadialGradient(cx - 70, cy - 80, 20, cx, cy, 260);
+    sh.addColorStop(0, "rgba(255,250,235,0.16)");
+    sh.addColorStop(0.6, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.28)");
+    g.fillStyle = sh;
+    g.fillRect(0, 0, 512, 512);
+    // Wool tweed flecks.
+    let seed = 5;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.10)";
+      g.fillRect(rnd() * 512, rnd() * 512, 2, 2);
+    }
+    // Cloth-covered top button.
+    g.fillStyle = "#2b2927";
+    g.beginPath();
+    g.arc(cx, cy, 16, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(200,180,140,0.5)";
+    g.lineWidth = 2;
+    g.stroke();
+  });
+}
+
 export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const group = new THREE.Group();
   group.name = "entranceGiftShop";
@@ -2357,6 +2591,133 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       "Mini Match Balls & Knit Scarves",
       "Desk-size replica match balls with classic panel patterns on carved walnut ring stands, beside neatly folded knit scarves in terracotta, navy, cream and brass.",
       xFront - 0.05, L, midY, topY - 0.03, sz0, sz1,
+    );
+  }
+
+
+  // ===== Dick, Kerr Ladies heritage jersey & cap: freestanding walnut display by the entrance =====
+  {
+    const dx = 5.02;
+    const dz = 2.42;
+    const pedTop = 0.86;
+    const pedW = 0.98;
+    const pedD = 0.46;
+    // Walnut pedestal with a plinth and a moulded top.
+    P.box(C.walnutDark, dx - pedW / 2 - 0.03, 0, dz - pedD / 2 - 0.03, pedW + 0.06, 0.07, pedD + 0.06);
+    P.box(C.walnut, dx - pedW / 2, 0.07, dz - pedD / 2, pedW, pedTop - 0.1, pedD);
+    P.box(C.walnutDark, dx - pedW / 2 - 0.025, pedTop - 0.03, dz - pedD / 2 - 0.025, pedW + 0.05, 0.03, pedD + 0.05);
+    // Archival linen top.
+    P.box(0xd9ccb0, dx - pedW / 2 + 0.01, pedTop, dz - pedD / 2 + 0.01, pedW - 0.02, 0.006, pedD - 0.02);
+    const top = pedTop + 0.006;
+    // Brass title plate on the pedestal front (+z, toward the entrance).
+    const plate = track(textTexture(768, 150, "#33231a", [
+      { text: "DICK, KERR LADIES", size: 70, color: "#ead3a0", spacing: 5, gap: 6 },
+      { text: "Heritage Jersey & Cap  \u00b7  Preston, 1917", size: 36, color: "#d9c79f", font: SERIF },
+    ], "#b8914a"));
+    P.box(C.brass, dx - 0.36, 0.56, dz + pedD / 2, 0.72, 0.16, 0.012);
+    panel(plate, 0.7, 0.137, dx, 0.64, dz + pedD / 2 + 0.013);
+
+    // Two walnut uprights at the back of the pedestal carrying a brass rail; the jersey hangs face-out.
+    const railY = 1.9;
+    const backZ = dz - pedD / 2 + 0.06;
+    for (const s of [-1, 1]) {
+      P.box(C.walnut, dx + s * 0.44 - 0.016, top, backZ - 0.018, 0.032, railY - top + 0.02, 0.032);
+    }
+    P.add(new THREE.CylinderGeometry(0.01, 0.01, 0.92, 12), C.brass, dx, railY, backZ, 0, 0, Math.PI / 2);
+    // Small walnut finials.
+    for (const s of [-1, 1]) P.add(new THREE.SphereGeometry(0.02, 12, 8), C.walnut, dx + s * 0.462, railY, backZ);
+
+    const jx = dx - 0.17;
+    const S = 0.86;
+    const hemY = 0.99;
+    const jz = backZ + 0.035;
+    const body = new THREE.ExtrudeGeometry(dkJerseyShape(), { depth: 0.014, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 14 });
+    const bm = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: 0xe4ddcd, roughness: 0.94 }));
+    bm.scale.set(S, S, 1);
+    bm.position.set(jx, hemY, jz - 0.017);
+    group.add(bm);
+    const front = new THREE.Mesh(dkJerseyShapeGeometry(), new THREE.MeshBasicMaterial({ map: track(dkJerseyTexture()), side: THREE.DoubleSide }));
+    front.scale.set(S, S, 1);
+    front.position.set(jx, hemY, jz + 0.0005 + 0.003);
+    group.add(front);
+    // Back of the jersey carries the same stripes, so it reads from inside the shop too.
+    const back = new THREE.Mesh(dkJerseyShapeGeometry(), new THREE.MeshBasicMaterial({ map: front.material.map, side: THREE.DoubleSide }));
+    back.scale.set(S, S, 1);
+    back.rotation.y = Math.PI;
+    back.position.set(jx, hemY, jz - 0.017 - 0.0035);
+    group.add(back);
+    // Wooden hanger and brass hook.
+    const hy = hemY + 0.672 * S;
+    const wood = new THREE.MeshStandardMaterial({ color: 0xa8743f, roughness: 0.6 });
+    const armPts = [
+      new THREE.Vector3(jx - 0.15, hy - 0.026, backZ),
+      new THREE.Vector3(jx - 0.075, hy + 0.03, backZ),
+      new THREE.Vector3(jx, hy + 0.07, backZ),
+      new THREE.Vector3(jx + 0.075, hy + 0.03, backZ),
+      new THREE.Vector3(jx + 0.15, hy - 0.026, backZ),
+    ];
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(armPts), 24, 0.007, 6, false), wood));
+    P.add(new THREE.CylinderGeometry(0.005, 0.005, 0.30, 8), 0xa8743f, jx, hy - 0.026, backZ, 0, 0, Math.PI / 2);
+    const hookPts = [
+      new THREE.Vector3(jx, hy + 0.07, backZ),
+      new THREE.Vector3(jx, railY - 0.012, backZ),
+      new THREE.Vector3(jx + 0.004, railY + 0.02, backZ - 0.004),
+      new THREE.Vector3(jx, railY + 0.024, backZ - 0.02),
+      new THREE.Vector3(jx - 0.004, railY - 0.002, backZ - 0.02),
+    ];
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hookPts), 24, 0.0035, 6, false), new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 })));
+
+    // Heritage cap on a turned walnut stand at the right of the pedestal top: a 1920s soft
+    // panelled wool cap (six alternating black and white panels) with a short dark peak.
+    const cxp = dx + 0.28;
+    const czp = dz + 0.0;
+    P.add(new THREE.CylinderGeometry(0.07, 0.08, 0.012, 24), C.walnutDark, cxp, top + 0.006, czp);
+    P.add(new THREE.CylinderGeometry(0.012, 0.017, 0.07, 16), C.walnut, cxp, top + 0.012 + 0.035, czp);
+    const crownY = top + 0.082;
+    const panelSide = new THREE.MeshStandardMaterial({ color: 0x262422, roughness: 0.95 });
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.1, 0.05, 40, 1, true), new THREE.MeshStandardMaterial({ color: 0x262422, roughness: 0.95, side: THREE.DoubleSide }));
+    lower.scale.set(1.02, 1, 0.98);
+    lower.position.set(cxp, crownY + 0.025, czp);
+    group.add(lower);
+    void panelSide;
+    const crown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.118, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: track(dkCapTopTexture()), roughness: 0.95 }),
+    );
+    crown.scale.set(1.0, 0.42, 0.96);
+    crown.position.set(cxp, crownY + 0.05, czp);
+    group.add(crown);
+    // Short stiffened peak at the front (+z), slightly drooped.
+    const peakShape = new THREE.Shape();
+    peakShape.absellipse(0, 0, 0.098, 0.062, 0, Math.PI * 2, false, 0);
+    const peak = new THREE.Mesh(new THREE.ExtrudeGeometry(peakShape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 24 }), new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 0.55 }));
+    peak.rotation.x = -Math.PI / 2 + 0.22;
+    peak.position.set(cxp, crownY + 0.004, czp + 0.088);
+    group.add(peak);
+
+    // Brass-edged placards on the pedestal top, in front of each piece.
+    const jLab = track(placardTexture("HERITAGE JERSEY", "Black & white stripes"));
+    const jl = panel(jLab, 0.3, 0.1, jx, top + 0.045, dz + pedD / 2 - 0.07);
+    jl.rotation.x = -0.3;
+    const cLab = track(placardTexture("HERITAGE CAP", "Panelled wool"));
+    const cl = panel(cLab, 0.26, 0.087, cxp, top + 0.04, dz + pedD / 2 - 0.07);
+    cl.rotation.x = -0.3;
+
+    obstaclesLocal.push([dx - pedW / 2 - 0.04, dx + pedW / 2 + 0.04, dz - pedD / 2 - 0.04, dz + pedD / 2 + 0.04]);
+    itemHit(
+      "Dick, Kerr Ladies Heritage Jersey",
+      "A tribute to Dick, Kerr Ladies F.C., founded in 1917 by women munitions workers in Preston: a heavy cotton long-sleeve jersey in the club's famous black-and-white vertical stripes, with a white lace-up collar.",
+      jx - 0.37, jx + 0.37, 0.9, 2.05, backZ - 0.05, jz + 0.06,
+    );
+    itemHit(
+      "Dick, Kerr Ladies Heritage Cap",
+      "A panelled wool heritage cap in alternating black and white, echoing the Dick, Kerr Ladies stripes, shown on a turned walnut stand beside the heritage jersey.",
+      cxp - 0.14, cxp + 0.14, top, crownY + 0.08, czp - 0.13, dz + pedD / 2,
+    );
+    itemHit(
+      "Dick, Kerr Ladies \u00b7 Heritage Collection",
+      "The Dick, Kerr Ladies heritage jersey and cap, honouring the Preston pioneers founded in 1917 whose packed grounds helped make women's football a national phenomenon.",
+      dx - pedW / 2 - 0.03, dx + pedW / 2 + 0.03, 0, 0.9, dz - pedD / 2, dz + pedD / 2 + 0.03,
     );
   }
 
