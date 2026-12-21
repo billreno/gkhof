@@ -2740,6 +2740,14 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   fb(DOOR0, DOOR1, DOOR_TOP, FASCIA_Y0);
   fb(0, L, FASCIA_Y0, FASCIA_Y1, C.walnutDark);
   fb(0, L, FASCIA_Y1, H - 0.005);
+  // Inside face of the storefront: the exterior walnut fascia band (2.60-3.02) reads from inside as a
+  // chunky brown bar across the top of the facade wall, overlapping the country pennants. Cover it on the
+  // interior with a thin plaster liner (proud of the fascia, behind the pennants 12 mm off the wall) and
+  // leave only a slim walnut crown strip tucked against the interior ceiling. Exterior fascia unchanged.
+  const CROWN_H = 0.06;
+  const crownY0 = IN_H - CROWN_H;
+  P.box(C.plaster, 0, FASCIA_Y0 - 0.002, fz - 0.004, L, crownY0 + 0.002 - (FASCIA_Y0 - 0.002), 0.006);
+  P.box(C.walnutDark, 0, crownY0, fz - 0.014, L, IN_H + 0.003 - crownY0, 0.016);
   // Side returns back to the hall wall, full height.
   for (const sx of meetsFront ? [L] : [-0.06, L]) P.box(C.plaster, sx, 0, 0, 0.06, H - 0.005, DEPTH - T);
   if (meetsFront) {
