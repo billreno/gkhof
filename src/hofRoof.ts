@@ -348,23 +348,12 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   };
   // Horizontal strip between two closed offset loops. The loops are traced
   // independently and generally have different vertex counts / start points /
-  // winding, so stitch them by normalised arc length instead of by index.
-  const ring = (A0: Pt[], B0: Pt[], y: number, hex: number, shade = 1) => {
-    if (A0.length < 3 || B0.length < 3) return;
-    const cum = (L: Pt[]) => {
-      const c = [0];
-      for (let i = 0; i < L.length; i++) {
-        const a = L[i];
-        const bq = L[(i + 1) % L.length];
-        c.push(c[i] + Math.hypot(bq.x - a.x, bq.z - a.z));
-      }
-      const t = c[L.length] || 1;
-      return c.map((v) => v / t);
-    };
-    const A = A0;
+  // winding, so align B to A (winding + start) and resample B at A's normalised
+  // arc-length positions, then join them one-to-one like the original quads.
+  const ring = (A: Pt[], B0: Pt[], y: number, hex: number, shade = 1) => {
+    if (A.length < 3 || B0.length < 3) return;
     let B = B0;
     if (Math.sign(signedArea(A)) !== Math.sign(signedArea(B))) B = B.slice().reverse();
-    // rotate B so it starts at the vertex nearest A's start
     let best = 0;
     let bd = Infinity;
     B.forEach((p, i) => {
@@ -375,22 +364,40 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
       }
     });
     B = B.slice(best).concat(B.slice(0, best));
+    const cum = (L: Pt[]) => {
+      const c = [0];
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i];
+        const bq = L[(i + 1) % L.length];
+        c.push(c[i] + Math.hypot(bq.x - a.x, bq.z - a.z));
+      }
+      return c;
+    };
     const ca = cum(A);
     const cb = cum(B);
-    const nA = A.length;
-    const nB = B.length;
-    let i = 0;
-    let j = 0;
-    const eps = 1e-9;
-    while (i < nA || j < nB) {
-      const advA = i < nA && (j >= nB || ca[i + 1] <= cb[j + 1] + eps);
-      if (advA) {
-        b.tri(P3(A[i % nA], y), P3(A[(i + 1) % nA], y), P3(B[j % nB], y), hex, shade);
-        i++;
-      } else {
-        b.tri(P3(A[i % nA], y), P3(B[(j + 1) % nB], y), P3(B[j % nB], y), hex, shade);
-        j++;
+    const totalA = ca[A.length] || 1;
+    const totalB = cb[B.length] || 1;
+    const at = (t: number): Pt => {
+      // t in [0,1) along B
+      const target = t * totalB;
+      let lo = 0;
+      let hi = B.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cb[mid + 1] < target) lo = mid + 1;
+        else hi = mid;
       }
+      const k = Math.min(lo, B.length - 1);
+      const seg = cb[k + 1] - cb[k] || 1;
+      const u = Math.max(0, Math.min(1, (target - cb[k]) / seg));
+      const a = B[k];
+      const bq = B[(k + 1) % B.length];
+      return { x: a.x + (bq.x - a.x) * u, z: a.z + (bq.z - a.z) * u };
+    };
+    const BR = A.map((_, i) => at(ca[i] / totalA));
+    for (let i = 0; i < A.length; i++) {
+      const k = (i + 1) % A.length;
+      b.quad(P3(A[i], y), P3(A[k], y), P3(BR[k], y), P3(BR[i], y), hex, shade);
     }
   };
 
