@@ -430,6 +430,26 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   return { group, setState };
 }
 
+/** Black-and-white vertical stripes for the referee shirt (u wraps around the torso). */
+function makeRefereeStripeTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 64;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d")!;
+  const stripes = 16; // 8 black + 8 white around the body
+  for (let i = 0; i < stripes; i++) {
+    g.fillStyle = i % 2 === 0 ? "#141312" : "#f3f1ec";
+    g.fillRect((i * W) / stripes, 0, W / stripes + 0.5, H);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
 /**
  * Builds:
  *  1. Permanently open double glass doors on the right glass wall (s = DOOR_S0..DOOR_S1)
@@ -646,7 +666,8 @@ export function buildGkWarsOutdoor(
   const orgGroup = new THREE.Group();
   orgGroup.position.set(orgWorld.x, 0, orgWorld.z);
   // Face the spot where the approach walkway meets the near sideline (arriving visitors),
-  // turned slightly toward the field.
+  // turned slightly toward the field... then turned 90 degrees so the referee faces the
+  // visitors walking up the straight approach walkway from the Hall doors (Billy, t650u).
   const arriveWorld = outFrame.toWorld(-26.47, 20.6);
   const arriveYaw = Math.atan2(arriveWorld.x - orgWorld.x, arriveWorld.z - orgWorld.z);
   const fieldPt = outFrame.toWorld(ORG_STAND_LX, ORG_STAND_LZ + 1);
@@ -654,7 +675,7 @@ export function buildGkWarsOutdoor(
   let yawDelta = fieldYaw - arriveYaw;
   while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
   while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
-  const orgBaseYaw = arriveYaw + yawDelta * 0.25;
+  const orgBaseYaw = arriveYaw + yawDelta * 0.25 - Math.PI / 2;
   orgGroup.rotation.y = orgBaseYaw;
   // Soft daylight so the organizer's lit medium-walnut wooden head and hands read warmly.
   // (Only Lambert materials respond; the outdoor MeshBasicMaterial scenery is unaffected.)
@@ -666,8 +687,15 @@ export function buildGkWarsOutdoor(
 
   const skinMat = walnutMaterial(); // hairless medium-walnut turned wood
   
-  const jacketMat = new THREE.MeshBasicMaterial({ color: 0x213b54 }); // tailored museum navy jacket
-  const pantsMat = new THREE.MeshBasicMaterial({ color: 0x3b3833 });
+  // Classic soccer referee kit: black-and-white vertical stripes, black collar, shorts and socks.
+  const stripeTex = makeRefereeStripeTexture();
+  const shirtMat = new THREE.MeshBasicMaterial({ map: stripeTex });
+  const sleeveMat = new THREE.MeshBasicMaterial({ map: stripeTex });
+  const refBlackMat = new THREE.MeshBasicMaterial({ color: 0x171614 });
+  const pocketMat = new THREE.MeshBasicMaterial({ color: 0x1d1c1a });
+  const sockBandMat = new THREE.MeshBasicMaterial({ color: 0xf1efe9 });
+  const lanyardMat = new THREE.MeshBasicMaterial({ color: 0x1a1917 });
+  const whistleMat = new THREE.MeshBasicMaterial({ color: 0xc9ced3 }); // brushed silver pea whistle
   const shoeMat = new THREE.MeshBasicMaterial({ color: 0x211d1a });
   const woodMat = new THREE.MeshBasicMaterial({ color: 0x8d5e35 });
   const clipMetal = new THREE.MeshBasicMaterial({ color: 0xc9a35a });
@@ -675,22 +703,100 @@ export function buildGkWarsOutdoor(
   const body = new THREE.Group();
   orgGroup.add(body);
 
-  // Legs + shoes
+  // Legs: black referee shorts, black knee-high socks with a white turnover band, black boots
+  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.19, 0.16, 20), refBlackMat);
+  shorts.name = "referee-shorts-waist";
+  shorts.position.y = 0.8;
+  shorts.scale.set(1.05, 1, 0.8);
+  body.add(shorts);
   for (const sx of [-0.1, 0.1]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.052, 0.84, 10), pantsMat);
-    leg.position.set(sx, 0.44, 0);
+    const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.08, 0.32, 12), refBlackMat);
+    shortLeg.name = "referee-shorts";
+    shortLeg.position.set(sx, 0.7, 0);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.052, 0.47, 12), refBlackMat);
+    sock.name = "referee-sock";
+    sock.position.set(sx, 0.305, 0);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.067, 0.035, 12), sockBandMat);
+    band.name = "referee-sock-band";
+    band.position.set(sx, 0.522, 0);
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoeMat);
     shoe.position.set(sx, 0.035, 0.045);
-    body.add(leg, shoe);
+    body.add(shortLeg, sock, band, shoe);
   }
 
-  // Torso (jacket + lanyard badge)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 12), jacketMat);
+  // Torso: striped referee shirt
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 32), shirtMat);
+  torso.name = "referee-shirt";
   torso.position.y = 1.15;
   torso.scale.set(1.05, 1, 0.72);
-  const lanyard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.015), clipMetal);
-  lanyard.position.set(0.02, 1.12, 0.15);
-  body.add(torso, lanyard);
+  // Black collar band + two small collar points at the open neck
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.084, 0.045, 16), refBlackMat);
+  collar.name = "referee-collar";
+  collar.position.y = 1.465;
+  collar.scale.set(1.05, 1, 0.85);
+  body.add(torso, collar);
+  for (const cx of [-0.082, 0.082]) {
+    const point = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.045), refBlackMat);
+    point.name = "referee-collar-point";
+    point.position.set(cx, 1.428, 0.14);
+    point.rotation.z = cx < 0 ? -0.35 : 0.35;
+    point.rotation.x = 0.35;
+    body.add(point);
+  }
+  // Chest pocket on the referee's left breast with a small dark badge patch
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.078, 0.012), pocketMat);
+  pocket.name = "referee-pocket";
+  pocket.position.set(0.085, 1.27, 0.124);
+  pocket.rotation.y = 0.3;
+  const patch = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.03, 0.004), sockBandMat);
+  patch.name = "referee-badge-patch";
+  patch.position.set(0, 0.012, 0.0075);
+  pocket.add(patch);
+  body.add(pocket);
+
+  // Whistle on a thin dark lanyard around the neck, hanging over the upper chest
+  const lanyard = new THREE.Group();
+  lanyard.name = "referee-lanyard";
+  const neckLoop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.0055, 6, 24), lanyardMat);
+  neckLoop.rotation.x = Math.PI / 2;
+  neckLoop.position.set(0, 1.475, 0);
+  neckLoop.scale.set(1, 1.0, 1);
+  lanyard.add(neckLoop);
+  // Cords leave the neck loop at the sides of the collar, come forward over the collar's
+  // front edge, then run down the striped chest (just proud of the shirt) to the whistle.
+  const cordPts = (sx: number) => [
+    new THREE.Vector3(sx * 0.058, 1.474, 0.036),
+    new THREE.Vector3(sx * 0.05, 1.466, 0.078),
+    new THREE.Vector3(sx * 0.038, 1.43, 0.143),
+    new THREE.Vector3(sx * 0.02, 1.395, 0.143),
+    new THREE.Vector3(sx * 0.006, 1.366, 0.149),
+  ];
+  for (const sxx of [-1, 1]) {
+    const pts = cordPts(sxx);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dir = b.clone().sub(a);
+      const len = dir.length();
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, len + 0.004, 6), lanyardMat);
+      cord.name = "referee-lanyard-cord";
+      cord.position.copy(a).add(b).multiplyScalar(0.5);
+      cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      lanyard.add(cord);
+    }
+  }
+  const whistle = new THREE.Group();
+  whistle.name = "referee-whistle";
+  whistle.position.set(0, 1.338, 0.149);
+  const wBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0155, 0.04, 14), whistleMat);
+  wBarrel.rotation.z = Math.PI / 2; // barrel across the chest
+  const wMouth = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.009, 0.024), whistleMat);
+  wMouth.position.set(0.0, 0.017, -0.002);
+  const wRing = new THREE.Mesh(new THREE.TorusGeometry(0.006, 0.002, 6, 12), whistleMat);
+  wRing.position.set(0, 0.021, 0);
+  whistle.add(wBarrel, wMouth, wRing);
+  lanyard.add(whistle);
+  body.add(lanyard);
 
   // Head pivot (tracks visitor smoothly)
   const headPivot = new THREE.Group();
@@ -707,10 +813,11 @@ export function buildGkWarsOutdoor(
   // Left arm holding the clipboard in front
   const armL = new THREE.Group();
   armL.position.set(-0.22, 1.38, 0.02);
-  const upperL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 8), jacketMat);
+  const upperL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12), sleeveMat);
+  upperL.name = "referee-sleeve";
   upperL.position.set(0, -0.14, 0.05);
   upperL.rotation.x = -0.4;
-  const foreL = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.28, 8), jacketMat);
+  const foreL = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.28, 8), skinMat);
   foreL.position.set(0.08, -0.27, 0.22);
   foreL.rotation.x = -1.25;
   foreL.rotation.z = 0.42;
@@ -722,10 +829,11 @@ export function buildGkWarsOutdoor(
   // Right arm holding a pen poised over the clipboard
   const armR = new THREE.Group();
   armR.position.set(0.22, 1.38, 0.02);
-  const upperR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 8), jacketMat);
+  const upperR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12), sleeveMat);
+  upperR.name = "referee-sleeve";
   upperR.position.set(0, -0.14, 0.04);
   upperR.rotation.x = -0.35;
-  const foreR = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.27, 8), jacketMat);
+  const foreR = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.27, 8), skinMat);
   foreR.position.set(-0.06, -0.25, 0.2);
   foreR.rotation.x = -1.15;
   foreR.rotation.z = -0.35;
