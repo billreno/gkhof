@@ -361,7 +361,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
       <span class="bk-key-nav"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Navigate Shelves</span>
       <button type="button" class="bk-key-btn" data-bk-open><kbd>ENTER</kbd> Open Book</button>
       <button type="button" class="bk-key-btn" data-bk-search><kbd>TAB</kbd> Search Bar</button>
-      <button type="button" class="bk-key-btn" data-bk-exit><kbd>ESC</kbd> Exit</button>
+      <button type="button" class="bk-key-btn" data-bk-exit><kbd>ESC</kbd> / <kbd>Q</kbd> Exit</button>
     </div>
   `;
   container.appendChild(hud);

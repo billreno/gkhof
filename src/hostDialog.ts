@@ -138,7 +138,7 @@ function ensureRoot(): HTMLElement {
   el.setAttribute("aria-labelledby", "hd-title");
   el.innerHTML =
     '<div class="hd-card">' +
-    '<button type="button" class="hd-close" data-hd-close aria-label="Close the host\'s welcome" title="Close (Esc)">&times;</button>' +
+    '<button type="button" class="hd-close" data-hd-close aria-label="Close the host\'s welcome" title="Close (Esc / Q)">&times;</button>' +
     '<p class="hd-eyebrow">Reception &middot; Your museum host</p>' +
     '<h2 class="hd-title" id="hd-title">Welcome to the Women\'s Goalkeeper Hall of Fame!</h2>' +
     '<div class="hd-rule"></div>' +
@@ -156,7 +156,7 @@ function ensureRoot(): HTMLElement {
     ).join("") +
     "</div>" +
     '<div class="hd-answer" hidden aria-live="polite"><div class="hd-actions"></div></div>' +
-    '<div class="hd-foot"><span>Press <kbd>Esc</kbd> to close</span><button type="button" class="hd-bye" data-hd-close>Thanks, I\'ll explore!</button></div>' +
+    '<div class="hd-foot"><span>Press <kbd>Esc</kbd> or <kbd>Q</kbd> to close</span><button type="button" class="hd-bye" data-hd-close>Thanks, I\'ll explore!</button></div>' +
     "</div>";
   document.body.append(el);
 

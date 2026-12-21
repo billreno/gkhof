@@ -180,6 +180,10 @@ export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks)
   overlayEl.setAttribute("role", "dialog");
   overlayEl.setAttribute("aria-modal", "true");
   overlayEl.setAttribute("aria-label", "Goalkeeper Wars Tournament");
+  // Clicking the darkened backdrop around the clipboard backs out (never touches full screen).
+  overlayEl.addEventListener("click", (e) => {
+    if (e.target === overlayEl) closeGkWars();
+  });
   parent.append(overlayEl);
 
   hudEl = document.createElement("div");

@@ -222,6 +222,8 @@ function ensureRoot(): void {
   root.addEventListener("click", (event) => {
     const t = event.target as HTMLElement;
     if (t.closest("[data-close]")) return closeCollegeBook();
+    // Clicking the area around the book backs out (never touches full screen).
+    if (open && (t === root || t.matches("[data-stage]"))) return closeCollegeBook();
     if (t.closest("[data-lightbox-close]") || t.matches("[data-lightbox-back]")) return closePhotoLightbox();
     if (t.closest("[data-lightbox-prev]")) return stepPhotoLightbox(-1);
     if (t.closest("[data-lightbox-next]")) return stepPhotoLightbox(1);

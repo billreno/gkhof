@@ -384,13 +384,13 @@ function ensureRoot(): void {
   root.innerHTML =
     '<div class="gkb-shell">' +
     '<div class="gkb-top"><span class="gkb-brand">The GKHOF Book</span><nav class="gkb-chapters" aria-label="Chapters"></nav>' +
-    '<button type="button" class="gkb-close" data-close aria-label="Close the book (Esc)">Close ✕</button></div>' +
+    '<button type="button" class="gkb-close" data-close aria-label="Close the book (Esc / Q)">Close ✕</button></div>' +
     '<div class="gkb-stage">' +
     '<button type="button" class="gkb-turn" data-prev aria-label="Previous page">‹</button>' +
     '<div class="gkb-cover" data-cover></div>' +
     '<button type="button" class="gkb-turn" data-next aria-label="Next page">›</button>' +
     "</div>" +
-    '<div class="gkb-bottom"><span class="gkb-counter" data-counter></span><span class="gkb-hint"><kbd>←</kbd> <kbd>→</kbd> flip pages · <kbd>Esc</kbd> close</span></div>' +
+    '<div class="gkb-bottom"><span class="gkb-counter" data-counter></span><span class="gkb-hint"><kbd>←</kbd> <kbd>→</kbd> flip pages · <kbd>Esc</kbd> / <kbd>Q</kbd> close</span></div>' +
     "</div>";
   document.body.append(root);
 

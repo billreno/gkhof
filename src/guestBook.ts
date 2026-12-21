@@ -305,6 +305,8 @@ function ensureRoot(): void {
   root.addEventListener("click", (event) => {
     const t = event.target as HTMLElement;
     if (t.closest("[data-gb-close]")) closeGuestBook();
+    // Clicking the darkened area around the book backs out (never touches full screen).
+    else if (open && (t === root || t.classList.contains("gb-stage"))) closeGuestBook();
     else if (t.closest("[data-gb-again]")) showForm();
   });
   root.addEventListener("input", (event) => {
