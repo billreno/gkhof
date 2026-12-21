@@ -559,14 +559,6 @@ function plant(batch: Batch, kind: PlantKind, rnd: () => number, x: number, y: n
 }
 
 // ---------------------------------------------------------------- furniture
-function bollard(batch: Batch, x: number, y: number, z: number) {
-  batch.add("brass", GEO.cylLow, BRASS_DARK, trs(x, y + 0.025, z, 0, 0, 0, 0.1, 0.05, 0.1));
-  batch.add("brass", GEO.cylLow, BRASS, trs(x, y + 0.36, z, 0, 0, 0, 0.055, 0.64, 0.055));
-  batch.add("brass", GEO.cylLow, BRASS_DARK, trs(x, y + 0.6, z, 0, 0, 0, 0.066, 0.025, 0.066));
-  batch.add("lens", GEO.cylLow, LENS, trs(x, y + 0.72, z, 0, 0, 0, 0.05, 0.2, 0.05));
-  batch.add("brass", GEO.cylLow, BRASS, trs(x, y + 0.835, z, 0, 0, 0, 0.072, 0.03, 0.072));
-  batch.add("brass", GEO.tuft, BRASS, trs(x, y + 0.86, z, 0, 0, 0, 0.05, 0.03, 0.05));
-}
 
 /** Travertine-and-walnut museum bench; local +z is the seat's front. */
 function bench(batch: Batch, x: number, y: number, z: number, yaw: number) {
@@ -910,6 +902,89 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     }
   }
   flushBed();
+
+
+  // ---------------- front entrance: approach walkway and parking lot edges ----------------
+  // The front-door parking lot (src/frontParking.ts) is laid out in the entrance frame
+  // (u along the entrance wall, v straight out of the doors). Everything here stays on the
+  // lawn outside its curbs: approach walkway |u| <= 2.28, apron |u| <= 5.18,
+  // lot |u| <= 14.48, v <= 26.78.
+  {
+    const fr = o.frameAt(-5.88);
+    const U = { x: fr.lx, z: fr.lz };
+    const O = { x: -fr.tx, z: -fr.tz };
+    const F = (u: number, v: number): P2 => o.toLocal(fr.x + U.x * u + O.x * v, fr.z + U.z * u + O.z * v);
+    const frontKinds: PlantKind[] = ["lavender", "grass", "boxwood", "rosemary", "grass", "bloom", "lavender", "agave"];
+    let fi = 0;
+    const frontPlant = (u: number, v: number, kind?: PlantKind, sc = 1) => {
+      const p = F(u, v);
+      if (site.buildingDist(p.x, p.z) < 1.0) return;
+      const k = kind ?? frontKinds[fi++ % frontKinds.length];
+      plant(batch, k, rnd, p.x, LAWN_Y, p.z, (0.85 + rnd() * 0.3) * sc);
+      audit.plants.push({ x: p.x, z: p.z, kind: k, r: 0.4 });
+    };
+    const bedStrip = (u0: number, v0: number, u1: number, v1: number) => {
+      const a = F(u0, v0);
+      const b = F(u1, v1);
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      batch.add("stone", GEO.box, SANDSTONE, trs((a.x + b.x) / 2, LAWN_Y + 0.035, (a.z + b.z) / 2, 0, yaw, 0, 0.12, 0.08, len));
+      audit.beds.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw, len });
+    };
+    for (const sd of [-1, 1]) {
+      // layered border along the approach walkway, outside its curb and bollards
+      for (let v = 4.0; v <= 7.3; v += 1.1) frontPlant(sd * 3.3, v);
+      for (let v = 4.5; v <= 7.0; v += 1.25) frontPlant(sd * 4.0, v, fi % 2 ? "rosemary" : "boxwood", 0.85);
+      bedStrip(sd * 4.5, 3.65, sd * 4.5, 8.2);
+      // apron flanks beside the forecourt
+      for (let v = 0.9; v <= 2.4; v += 0.95) frontPlant(sd * 6.35, v);
+      bedStrip(sd * 7.1, 0.4, sd * 7.1, 3.1);
+      // lot side edges, outside the side curbs
+      for (let v = 9.6; v <= 25.8; v += 1.35) frontPlant(sd * 15.55, v);
+      bedStrip(sd * 16.35, 8.6, sd * 16.35, 26.9);
+      // terracotta planters flanking the walkway-to-lot transition
+      const pp = F(sd * 6.3, 4.0);
+      planter(batch, pp.x, LAWN_Y, pp.z, 0.42, rnd);
+      audit.planters.push({ ...pp, r: 0.42 });
+    }
+    // beyond the far lot curb
+    for (let u = -13.5; u <= 13.5; u += 1.5) frontPlant(u, 27.9);
+    bedStrip(-14.6, 28.7, 14.6, 28.7);
+
+    // trees: cypress sentinels beside the forecourt, olives and oaks around the lot
+    const frontTrees: [number, number, TreeKind, number][] = [
+      [-8.3, 1.7, "cypress", 1.0],
+      [8.3, 1.7, "cypress", 1.05],
+      [-18.4, 12.0, "olive", 1.05],
+      [18.4, 17.5, "oak", 1.1],
+      [-18.8, 23.0, "cypress", 1.1],
+      [18.6, 7.0, "cypress", 1.05],
+      [-9.0, 31.2, "olive", 1.15],
+      [6.5, 31.6, "oak", 1.15],
+      [-17.5, 30.5, "cypress", 1.15],
+      [16.5, 30.8, "cypress", 1.1],
+    ];
+    for (const [u, v, kind, sc] of frontTrees) {
+      const p = F(u, v);
+      const curb = kind === "cypress" ? 0.62 : 0.95;
+      if (site.buildingDist(p.x, p.z) < curb + 1.2) continue;
+      const local = new Batch();
+      const tr = mulberry32(Math.floor((u * 91.3 + v * 37.7 + 5000) * 100));
+      if (kind === "cypress") cypressTree(local, tr, sc);
+      else canopyTree(local, kind, tr, sc);
+      treeCurb(local, curb, false);
+      const yaw = tr() * 6.28;
+      const m = M4().makeTranslation(p.x, LAWN_Y, p.z).multiply(M4().makeRotationY(yaw));
+      const mCurb = M4().makeTranslation(p.x, 0, p.z);
+      for (const [bucket, list] of local.buckets) {
+        for (const g of list) g.applyMatrix4(bucket === "stone" || bucket === "soil" ? mCurb : m);
+        if (!batch.buckets.has(bucket)) batch.buckets.set(bucket, []);
+        batch.buckets.get(bucket)!.push(...list);
+      }
+      audit.trees.push({ x: p.x, z: p.z, kind, s: sc, curb, y: LAWN_Y, canopyR: kind === "cypress" ? 0.75 * sc : 2.5 * sc });
+      site.occupied.push({ x: p.x, z: p.z, r: curb + 0.5 });
+    }
+  }
 
   batch.build(root, "exterior-landscaping");
   root.userData.audit = audit;
