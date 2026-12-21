@@ -40,6 +40,32 @@ export interface MatchHudSnapshot {
   deficitPlayerName: string | null;
   finished: boolean;
   winner: GkTeam | null;
+  /** Per-keeper match stats from the match actually played (reset at every startMatch). */
+  stats: MatchStatsSnapshot;
+}
+
+/** One keeper's tally for the current match. */
+export interface KeeperMatchStats {
+  id: string;
+  name: string;
+  saves: number;
+  goalsScored: number;
+  shotsChased: number;
+}
+
+export interface TeamMatchStats {
+  team: GkTeam;
+  score: number;
+  /** Every keeper on the team's 5-player roster, in roster order. */
+  keepers: KeeperMatchStats[];
+  totals: { saves: number; goalsScored: number; shotsChased: number };
+}
+
+export interface MatchStatsSnapshot {
+  teamA: TeamMatchStats;
+  teamB: TeamMatchStats;
+  /** True if "Skip to Final Score" resolved part of the match without playing it out. */
+  skippedRemainder: boolean;
 }
 
 type Side = "A" | "B";
@@ -679,6 +705,9 @@ export class GkWarsMatch3D {
   private winner: GkTeam | null = null;
   private playByPlay = "Teams taking the pitch in 1-1-1 formation...";
   private onHudUpdate: ((snap: MatchHudSnapshot) => void) | null = null;
+  private statsA = new Map<string, KeeperMatchStats>();
+  private statsB = new Map<string, KeeperMatchStats>();
+  private skippedRemainder = false;
 
   private rallyQueue: RallyAction[] = [];
   private currentAction: RallyAction | null = null;
@@ -917,6 +946,7 @@ export class GkWarsMatch3D {
     this.stateB = createTeamMatchState(teamB);
     this.onHudUpdate = onHudUpdate;
     this.active = true;
+    this.resetMatchStats(teamA, teamB);
     this.finished = false;
     this.winner = null;
     this.deficitSide = null;
@@ -987,6 +1017,49 @@ export class GkWarsMatch3D {
     this.emitHud();
   }
 
+  // ---------------------------------------------------------------- post-match stats
+  private resetMatchStats(teamA: GkTeam, teamB: GkTeam): void {
+    const fresh = (team: GkTeam) => {
+      const m = new Map<string, KeeperMatchStats>();
+      for (const p of team.roster) m.set(p.id, { id: p.id, name: p.name, saves: 0, goalsScored: 0, shotsChased: 0 });
+      return m;
+    };
+    this.statsA = fresh(teamA);
+    this.statsB = fresh(teamB);
+    this.skippedRemainder = false;
+  }
+
+  private statFor(side: Side, idx: number): KeeperMatchStats | null {
+    const st = side === "A" ? this.stateA : this.stateB;
+    const slot = st?.onField[idx];
+    if (!slot) return null;
+    const map = side === "A" ? this.statsA : this.statsB;
+    let row = map.get(slot.player.id);
+    if (!row) {
+      row = { id: slot.player.id, name: slot.player.name, saves: 0, goalsScored: 0, shotsChased: 0 };
+      map.set(slot.player.id, row);
+    }
+    return row;
+  }
+
+  private teamStats(side: Side): TeamMatchStats {
+    const st = side === "A" ? this.stateA : this.stateB;
+    const map = side === "A" ? this.statsA : this.statsB;
+    const keepers = st.team.roster.map((p) => ({ ...(map.get(p.id) ?? { id: p.id, name: p.name, saves: 0, goalsScored: 0, shotsChased: 0 }) }));
+    for (const row of map.values()) if (!keepers.some((k) => k.id === row.id)) keepers.push({ ...row });
+    const totals = { saves: 0, goalsScored: 0, shotsChased: 0 };
+    for (const k of keepers) {
+      totals.saves += k.saves;
+      totals.goalsScored += k.goalsScored;
+      totals.shotsChased += k.shotsChased;
+    }
+    return { team: st.team, score: st.score, keepers, totals };
+  }
+
+  getMatchStats(): MatchStatsSnapshot {
+    return { teamA: this.teamStats("A"), teamB: this.teamStats("B"), skippedRemainder: this.skippedRemainder };
+  }
+
   /**
    * "Skip to Final Score": resolve the rest of the match instantly from the current
    * score and rotation state with the same calibrated per-point probability and the
@@ -1049,10 +1122,22 @@ export class GkWarsMatch3D {
     this.deficitSide = null;
     this.deficitPlayerName = null;
 
+    // Attribute each skipped point to a random on-field keeper of the side that won it so the
+    // per-keeper Goals Scored still add up to the final score.
+    this.skippedRemainder = true;
+    const creditSkippedGoal = (side: Side) => {
+      const row = this.statFor(side, Math.floor(Math.random() * 3));
+      if (row) row.goalsScored += 1;
+    };
     const pA = pointWinProbabilityForRatings(this.stateA.team.overallRating, this.stateB.team.overallRating);
     while (this.stateA.score < 5 && this.stateB.score < 5) {
-      if (Math.random() < pA) this.stateA.score += 1;
-      else this.stateB.score += 1;
+      if (Math.random() < pA) {
+        this.stateA.score += 1;
+        creditSkippedGoal("A");
+      } else {
+        this.stateB.score += 1;
+        creditSkippedGoal("B");
+      }
       if (this.stateA.score < 5 && this.stateB.score < 5) {
         applyPostPointSubstitution(this.stateA);
         applyPostPointSubstitution(this.stateB);
@@ -1426,6 +1511,7 @@ export class GkWarsMatch3D {
       deficitPlayerName: this.deficitPlayerName,
       finished: this.finished,
       winner: this.winner,
+      stats: this.getMatchStats(),
     });
   }
 
@@ -1955,6 +2041,9 @@ export class GkWarsMatch3D {
     this.shotPlan = null;
 
     if (act.outcome === "SAVE") {
+      // Clean catch or parry / deflection: a save for the keeper who made it.
+      const saveRow = this.statFor(defSide, act.saverIdx);
+      if (saveRow) saveRow.saves += 1;
       const saveKind: DiveKind = this.currentSaveKind ?? "STRETCH_DIVE";
       this.debug.saveKinds[saveKind]++;
       for (const k of this.list(defSide)) if (!k.outOfPlay) k.anim.react = null;
@@ -1976,6 +2065,8 @@ export class GkWarsMatch3D {
     } else if (act.outcome === "MISS_CHASE") {
       const sev = act.missSeverity ?? 2;
       this.startChase(act.side, act.actorIdx, this.ball.position.clone(), sev, actorName);
+      const chaseRow = this.statFor(act.side, act.actorIdx);
+      if (chaseRow) chaseRow.shotsChased += 1;
       const how = act.missKind === "OVER" ? "sails over the crossbar" : "flies wide of the post";
       this.playByPlay =
         (sev === 3 ? "WAY OFF! " : "WIDE! ") + actorName + "'s shot " + how +
@@ -1986,6 +2077,8 @@ export class GkWarsMatch3D {
       this.startFetch(defSide);
     } else {
       atkState.score += 1;
+      const goalRow = this.statFor(act.side, act.actorIdx);
+      if (goalRow) goalRow.goalsScored += 1;
       // Celebration: the scoring team pumps fists / raises arms.
       for (const k of this.list(act.side)) if (!k.outOfPlay) k.anim.react = { kind: "CELEBRATE", t: 0, dur: 1.6 };
       this.startGoalDrop(dir);
@@ -2193,6 +2286,8 @@ export class GkWarsMatch3D {
     const overDist = Math.max(Math.abs(restPos.x) - GOAL_LINE, Math.abs(restPos.z) - TOUCH_Z);
     const sev: 1 | 2 | 3 = overDist > M(2.9) ? 3 : overDist > M(1.8) ? 2 : 1;
     this.startChase(defSide, saverIdx, restPos.clone(), sev, saverName);
+    const oobRow = this.statFor(defSide, saverIdx);
+    if (oobRow) oobRow.shotsChased += 1;
 
     // Prepend an immediate attacking action for the team that forced the OOB rebound!
     const atkSide = act.side;

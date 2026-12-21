@@ -1749,3 +1749,44 @@ html.is-fullscreen-game .keeper-list {
 /* Quit button on the live Goalkeeper Wars HUD. */
 .gkw-quit-btn { background: rgba(140, 42, 34, 0.92) !important; color: #fbeee6 !important; border: 1px solid rgba(226, 150, 130, 0.7) !important; }
 .gkw-quit-btn:hover { background: rgba(168, 52, 42, 0.96) !important; }
+
+/* Goalkeeper Wars post-match stats card (shown at full time). */
+.gkw-stats-layer {
+  position: fixed; inset: 0; z-index: 58; display: flex; align-items: center; justify-content: center;
+  padding: 84px 16px 24px; background: rgba(20, 17, 13, 0.46); pointer-events: auto; overflow-y: auto;
+  font-family: "Montserrat", sans-serif;
+}
+.gkw-stats-layer[hidden] { display: none; }
+.gkw-stats-card {
+  width: min(880px, 100%); max-height: calc(100vh - 110px); overflow-y: auto; margin: auto;
+  background: #f6f0e4; color: #211c17; border: 2px solid #b58d46; border-radius: 14px;
+  padding: 22px 26px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); text-align: center;
+}
+.gkw-stats-scoreline { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 4px 0 2px; }
+.gkw-stats-side { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #5a4e40; flex: 1 1 0; }
+.gkw-stats-side:first-child { justify-content: flex-end; }
+.gkw-stats-side:last-child { justify-content: flex-start; }
+.gkw-stats-side.is-winner { color: #1d1813; }
+.gkw-stats-final { font-family: "Teko", sans-serif; font-size: 58px; line-height: 0.9; color: #1d1813; letter-spacing: 0.02em; white-space: nowrap; }
+.gkw-stats-final em { font-style: normal; color: #b58d46; padding: 0 8px; }
+.gkw-stats-winner { margin: 2px 0 14px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8c6a2b; }
+.gkw-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
+.gkw-stats-team { background: #fbf8f1; border: 1px solid rgba(181, 141, 70, 0.35); border-radius: 10px; overflow: hidden; }
+.gkw-stats-team.is-winner { border-color: #b58d46; box-shadow: inset 0 3px 0 #b58d46; }
+.gkw-stats-team-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.gkw-stats-team-name { font-family: "Teko", sans-serif; font-size: 24px; line-height: 1; color: #221c16; }
+.gkw-stats-winner-pill { margin-left: auto; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; background: #b58d46; color: #fffaf0; border-radius: 999px; padding: 2px 8px; }
+.gkw-stats-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.gkw-stats-table th, .gkw-stats-table td { padding: 6px 10px; border-top: 1px solid rgba(33, 28, 23, 0.08); }
+.gkw-stats-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #544635; background: #ede4d2; text-align: center; }
+.gkw-stats-table th:first-child { text-align: left; }
+.gkw-stats-table td.gkw-stats-num { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.gkw-stats-table tfoot td { font-weight: 800; background: #f1e8d6; border-top: 1.5px solid rgba(181, 141, 70, 0.5); }
+.gkw-stats-note { margin: 12px 0 0; font-size: 11.5px; color: #6a5c4a; font-style: italic; }
+.gkw-stats-actions { justify-content: center; margin-top: 16px; }
+@media (max-width: 720px) {
+  .gkw-stats-grid { grid-template-columns: 1fr; }
+  .gkw-stats-scoreline { gap: 10px; }
+  .gkw-stats-side { font-size: 13px; }
+  .gkw-stats-final { font-size: 44px; }
+}

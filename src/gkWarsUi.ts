@@ -11,7 +11,7 @@ import {
   type GkTeamTheme,
   type TournamentState,
 } from "./gkWarsEngine";
-import type { MatchHudSnapshot } from "./gkWarsMatch3d";
+import type { MatchHudSnapshot, TeamMatchStats } from "./gkWarsMatch3d";
 
 const ratingPill = (r: number) =>
   SHOW_GK_RATINGS_PREVIEW ? '<span class="gkw-rating-pill" title="Rating">' + r + '</span>' : "";
@@ -50,6 +50,11 @@ let peekBracket = false;
 let liveMatchRunning = false;
 /** "New Batch of Goalkeepers (1 use)": one reroll of the current draft round's options per draft. */
 let newBatchUsed = false;
+/** Post-match stats card shown over the pitch as soon as a live match finishes. */
+let statsEl: HTMLDivElement | null = null;
+/** Set once the visitor dismisses the post-match stats for the current finished match. */
+let statsDismissed = false;
+let statsShownForFinish = false;
 
 
 // ── Keyboard navigation (WASD / arrows move a focus ring, Enter / Space select) ──
@@ -192,6 +197,13 @@ export function mountGkWarsUi(parent: HTMLElement, hooks: GkWarsControllerHooks)
   hudEl.hidden = true;
   parent.append(hudEl);
 
+  statsEl = document.createElement("div");
+  statsEl.className = "gkw-stats-layer";
+  statsEl.hidden = true;
+  statsEl.setAttribute("role", "dialog");
+  statsEl.setAttribute("aria-label", "Goalkeeper Wars post-match stats");
+  parent.append(statsEl);
+
   window.addEventListener("keydown", (e) => {
     // Live match: no keyboard shortcut opens the bracket (Q turns the visitor's head; the bracket
     // is reached by clicking the clipboard organizer or the HUD's Open Bracket button).
@@ -229,11 +241,13 @@ export function closeGkWars(): void {
     peekBracket = false;
     if (overlayEl) overlayEl.hidden = true;
     if (hudEl) hudEl.hidden = false;
+    if (lastSnap) renderLiveHud(lastSnap); // brings the post-match stats back if the match ended meanwhile
     return;
   }
   if (mode === "live") {
     hooksRef?.onStopLiveMatch();
   }
+  hidePostMatchStats();
   mode = "closed";
   if (overlayEl) overlayEl.hidden = true;
   if (hudEl) hudEl.hidden = true;
@@ -311,8 +325,18 @@ function standUpFromMatch(): void {
 }
 
 /** Quit the live match and the tournament entirely, returning to free walking in the museum. */
+function hidePostMatchStats(): void {
+  if (statsEl) {
+    statsEl.hidden = true;
+    statsEl.innerHTML = "";
+  }
+}
+
 function quitLiveMatch(): void {
   if (mode !== "live") return;
+  hidePostMatchStats();
+  statsDismissed = false;
+  statsShownForFinish = false;
   liveMatchRunning = false;
   peekBracket = false;
   hooksRef?.onStopLiveMatch();
@@ -331,6 +355,9 @@ function quitLiveMatch(): void {
 
 function finishLiveMatch(): void {
   if (!tournament || !lastSnap || !lastSnap.finished) return;
+  hidePostMatchStats();
+  statsDismissed = false;
+  statsShownForFinish = false;
   liveMatchRunning = false;
   peekBracket = false;
   hooksRef?.onStopLiveMatch();
@@ -557,8 +584,92 @@ function renderBracket(): void {
   if (!(mode === "live" && peekBracket)) overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
 }
 
+function postMatchTeamTable(ts: TeamMatchStats, won: boolean): string {
+  const rows = ts.keepers
+    .map(
+      (k) => `<tr>
+          <td class="gkw-stats-name">${esc(k.name)}</td>
+          <td class="gkw-stats-num">${k.saves}</td>
+          <td class="gkw-stats-num">${k.goalsScored}</td>
+          <td class="gkw-stats-num">${k.shotsChased}</td>
+        </tr>`,
+    )
+    .join("");
+  return `
+    <section class="gkw-stats-team${won ? " is-winner" : ""}">
+      <header class="gkw-stats-team-head">
+        <i class="gkw-dot" style="background:${ts.team.cssColor}"></i>
+        <span class="gkw-stats-team-name">${esc(ts.team.name)}</span>
+        ${won ? '<span class="gkw-stats-winner-pill">Winner</span>' : ""}
+      </header>
+      <table class="gkw-stats-table">
+        <thead><tr><th>Keeper</th><th>Saves</th><th>Goals Scored</th><th>Shots Chased</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr>
+          <td>Team total</td>
+          <td class="gkw-stats-num">${ts.totals.saves}</td>
+          <td class="gkw-stats-num">${ts.totals.goalsScored}</td>
+          <td class="gkw-stats-num">${ts.totals.shotsChased}</td>
+        </tr></tfoot>
+      </table>
+    </section>`;
+}
+
+function renderPostMatchStats(snap: MatchHudSnapshot): void {
+  if (!statsEl || !tournament) return;
+  if (!snap.finished || !snap.stats) {
+    hidePostMatchStats();
+    statsShownForFinish = false;
+    statsDismissed = false;
+    return;
+  }
+  if (!statsShownForFinish) {
+    statsShownForFinish = true;
+    statsDismissed = false;
+  }
+  if (statsDismissed || (mode === "live" && peekBracket)) {
+    statsEl.hidden = true;
+    return;
+  }
+  const st = snap.stats;
+  const roundName = ROUND_NAMES[tournament.currentRound];
+  const aWon = st.teamA.score > st.teamB.score;
+  const winner = snap.winner ?? (aWon ? st.teamA.team : st.teamB.team);
+  statsEl.innerHTML = `
+    <div class="gkw-stats-card">
+      <p class="gkw-eyebrow">${esc(roundName)} · Full Time · Post-Match Stats</p>
+      <div class="gkw-stats-scoreline">
+        <span class="gkw-stats-side${aWon ? " is-winner" : ""}"><i class="gkw-dot" style="background:${st.teamA.team.cssColor}"></i>${esc(st.teamA.team.name)}</span>
+        <span class="gkw-stats-final">${st.teamA.score}<em>–</em>${st.teamB.score}</span>
+        <span class="gkw-stats-side${!aWon ? " is-winner" : ""}">${esc(st.teamB.team.name)}<i class="gkw-dot" style="background:${st.teamB.team.cssColor}"></i></span>
+      </div>
+      <p class="gkw-stats-winner">${esc(winner.name)} wins${winner.isUser ? " — your team advances!" : ""}</p>
+      <div class="gkw-stats-grid">
+        ${postMatchTeamTable(st.teamA, aWon)}
+        ${postMatchTeamTable(st.teamB, !aWon)}
+      </div>
+      ${
+        st.skippedRemainder
+          ? '<p class="gkw-stats-note">Part of this match was skipped to the final score, so the saves and chases above cover only the play you watched.</p>'
+          : ""
+      }
+      <div class="gkw-actions gkw-stats-actions">
+        <button type="button" class="gkw-btn gkw-btn-primary" data-stats-continue>Continue to Bracket</button>
+        <button type="button" class="gkw-btn gkw-btn-ghost" data-stats-dismiss>Dismiss</button>
+      </div>
+    </div>`;
+  statsEl.hidden = false;
+  statsEl.querySelector("[data-stats-continue]")?.addEventListener("click", finishLiveMatch);
+  statsEl.querySelector("[data-stats-dismiss]")?.addEventListener("click", () => {
+    statsDismissed = true;
+    hidePostMatchStats();
+    if (lastSnap) renderLiveHud(lastSnap);
+  });
+}
+
 function renderLiveHud(snap: MatchHudSnapshot): void {
   if (!hudEl || !tournament) return;
+  renderPostMatchStats(snap);
   const roundName = ROUND_NAMES[tournament.currentRound];
 
   hudEl.innerHTML = `
@@ -580,6 +691,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
             ? '<button type="button" class="gkw-btn gkw-btn-primary gkw-btn-sm" data-finish-match>Continue to Bracket</button>'
             : ""
         }
+        ${snap.finished && statsDismissed ? '<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-show-stats>Match Stats</button>' : ""}
         <button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-stand-up>Open Bracket</button>
         <button type="button" class="gkw-btn gkw-btn-sm gkw-quit-btn" data-quit-match title="Quit Goalkeeper Wars and return to walking the museum">Quit</button>
       </div>
@@ -595,6 +707,10 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
     });
   });
   hudEl.querySelector("[data-finish-match]")?.addEventListener("click", finishLiveMatch);
+  hudEl.querySelector("[data-show-stats]")?.addEventListener("click", () => {
+    statsDismissed = false;
+    if (lastSnap) renderLiveHud(lastSnap);
+  });
   hudEl.querySelector("[data-stand-up]")?.addEventListener("click", standUpFromMatch);
   hudEl.querySelector("[data-quit-match]")?.addEventListener("click", quitLiveMatch);
   hudEl.querySelector("[data-skip-final]")?.addEventListener("click", () => hooksRef?.onSkipToFinal?.());
