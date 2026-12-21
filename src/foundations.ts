@@ -11,7 +11,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </div>
 
     <section class="foundations-section">
-      <h3>The Crowds They Feared (1917&ndash;1920)</h3>
+      <h3>I. The Crowds They Feared (1917&ndash;1920)</h3>
       <p>
         Before any modern league, broadcast contract, or World Cup existed, women&rsquo;s football had already proved it could fill the largest stadiums in the world. Founded in 1917 by women munitions workers at the Dick, Kerr &amp; Co. factory in Preston, Lancashire, Dick, Kerr Ladies FC began by playing wartime charity matches for wounded soldiers and working-class relief funds. On Christmas Day 1917, they beat Arundel Coulthard Factory 4&ndash;0 in front of 10,000 spectators at Deepdale.
       </p>
@@ -21,7 +21,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </section>
 
     <section class="foundations-section">
-      <h3>December 5, 1921: An Unfair Ban</h3>
+      <h3>II. December 5, 1921: An Unfair Ban</h3>
       <p>
         That popularity did not earn women&rsquo;s football institutional support. It provoked an ambush. On December 5, 1921, the English Football Association&rsquo;s Consultative Committee issued a sweeping resolution barring women&rsquo;s matches from every ground affiliated with the FA and forbidding FA-registered referees from officiating them.
       </p>
@@ -38,7 +38,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </section>
 
     <section class="foundations-section">
-      <h3>A Worldwide Setback</h3>
+      <h3>III. A Worldwide Setback</h3>
       <p>
         The damage did not stop at the English Channel. Because England was football&rsquo;s institutional gatekeeper, the FA&rsquo;s 1921 resolution handed conservative federations around the world both a blueprint and a seal of approval for locking women out of the game.
       </p>
@@ -51,7 +51,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </section>
 
     <section class="foundations-section">
-      <h3>Defiance: The Club That Refused to Fold (1922&ndash;1965)</h3>
+      <h3>IV. Defiance: The Club That Refused to Fold (1922&ndash;1965)</h3>
       <p>
         What makes Dick, Kerr Ladies the true foundation of this Hall of Fame is that they refused to obey. Manager Alfred &ldquo;Pop&rdquo; Frankland vowed immediately after the ban that the team would keep playing &ldquo;even if we have to play on ploughed fields.&rdquo; Locked out of FA stadiums, they took their matches to rugby grounds, unaffiliated pitches, and public parks across Britain and continental Europe.
       </p>
@@ -95,7 +95,7 @@ export function mountFoundationsOverlay(parent: HTMLElement): void {
   head.innerHTML =
     '<div>' +
       '<p class="foundations-kicker">01 &middot; Start Here &middot; Foundations of the Game</p>' +
-      '<h2 id="foundations-title">&ldquo;Unsuitable for Females&rdquo; &middot; The 1921 FA Ban</h2>' +
+      '<h2 id="foundations-title">Dick, Kerr Ladies &amp; the 1921 FA Ban</h2>' +
       '<p class="foundations-sub">Preston, England &middot; 1917&ndash;1965 &middot; The team that packed stadiums, the ban that tried to erase the women&rsquo;s game worldwide, and the club that refused to fold.</p>' +
     '</div>';
 
