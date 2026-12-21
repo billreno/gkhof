@@ -275,8 +275,17 @@ function drawDallasStingPosterTexture(garbage: { maps: Set<THREE.Texture> }): TH
   g.font = "700 128px " + SER;
   g.fillText("Dallas Sting", L, 260);
   g.fillStyle = "#d9e1eb";
-  g.font = "600 48px " + F;
-  g.fillText("WOMEN’S YOUTH TEAMS  ·  1973–1984", L, 344);
+  // Fit the subtitle inside the header with a right margin matching the left margin (L),
+  // whatever font actually renders (Barlow Condensed may not be loaded yet).
+  const subText = "WOMEN’S YOUTH TEAMS  ·  1973–1984";
+  const subMaxW = W - 2 * L;
+  let subSize = 48;
+  g.font = "600 " + subSize + "px " + F;
+  while (subSize > 20 && g.measureText(subText).width > subMaxW) {
+    subSize -= 0.5;
+    g.font = "600 " + subSize + "px " + F;
+  }
+  g.fillText(subText, L, 344);
   g.fillStyle = "#f0c27b";
   g.font = "500 36px " + F;
   g.fillText("AMERICA’S FIRST ALL-GIRLS SOCCER CLUB", L, 404);
