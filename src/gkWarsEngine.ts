@@ -377,7 +377,7 @@ export function createTournament(
 
   const userTeam: GkTeam = {
     id: "user",
-    name: "Your GK Squad",
+    name: "Clean Sheet FC",
     isUser: true,
     roster: userRoster.slice(),
     overallRating: teamOverallRating(userRoster),

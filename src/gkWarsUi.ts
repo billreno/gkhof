@@ -539,7 +539,7 @@ function renderBracket(): void {
       <div class="gkw-bracket-head">
         <div>
           <p class="gkw-eyebrow">16-TEAM SEEDED BRACKET · ${roundName.toUpperCase()}</p>
-          <h2 class="gkw-title">Next Up: Your GK Squad vs ${opp ? esc(opp.name) : "TBD"} ${opp ? themeBadgeHtml(opp.theme) : ""}</h2>
+          <h2 class="gkw-title">Next Up: Clean Sheet FC vs ${opp ? esc(opp.name) : "TBD"} ${opp ? themeBadgeHtml(opp.theme) : ""}</h2>
         </div>
         <div class="gkw-actions">
           <button type="button" class="gkw-btn gkw-btn-primary" data-watch-match>Watch ${roundName} Live (3v3)</button>
@@ -547,7 +547,7 @@ function renderBracket(): void {
       </div>
       <div class="gkw-bracket-grid">${colsHtml}</div>
       <div class="gkw-roster-strip">
-        <strong>Your 5-GK Squad:</strong>
+        <strong>Clean Sheet FC:</strong>
         ${tournament.userTeam.roster.map((g) => `<span>${esc(g.name)}${SHOW_GK_RATINGS_PREVIEW ? ` <b>(${g.rating})</b>` : ""}</span>`).join("")}
       </div>
     </div>
