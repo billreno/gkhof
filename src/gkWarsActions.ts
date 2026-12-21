@@ -8,8 +8,17 @@ import * as THREE from "three";
 // negative rotation.x swings a hanging limb forward).
 // ---------------------------------------------------------------------------
 
-export type ReleaseStyle = "DROP_KICK" | "SIDE_VOLLEY" | "LOW_VOLLEY" | "OVERHEAD_THROW" | "SIDEARM_THROW";
-export type DiveKind = "LOW" | "MID" | "HIGH";
+export type ReleaseStyle =
+  | "DROP_KICK"
+  | "SIDE_VOLLEY"
+  | "LOW_VOLLEY"
+  | "OVERHEAD_THROW"
+  | "SIDEARM_THROW"
+  // Ground-only teammate passes / shots off a teammate pass (ball stays on the turf):
+  | "GROUND_ROLL" // bowled roll-out along the turf from the hands to a teammate's feet
+  | "GROUND_PASS" // foot pass along the turf from a ball already at the feet
+  | "GROUND_KICK"; // driven shot off the turf by a keeper who received a teammate pass
+export type DiveKind = "LOW" | "MID" | "HIGH" | "COLLAPSE";
 
 export type Dive = {
   kind: DiveKind;
@@ -104,13 +113,19 @@ export function newAnim(): KeeperAnim {
 
 export const RELEASE_TIMING: Record<ReleaseStyle, { contact: number; dur: number; dropAt: number }> = {
   DROP_KICK: { contact: 0.78, dur: 1.18, dropAt: 0.46 },
-  SIDE_VOLLEY: { contact: 0.66, dur: 1.04, dropAt: 0.38 },
+  SIDE_VOLLEY: { contact: 0.72, dur: 1.2, dropAt: 0.4 },
   LOW_VOLLEY: { contact: 0.6, dur: 0.98, dropAt: 0.32 },
   OVERHEAD_THROW: { contact: 0.7, dur: 1.08, dropAt: 0 },
   SIDEARM_THROW: { contact: 0.64, dur: 1.0, dropAt: 0 },
+  GROUND_ROLL: { contact: 0.66, dur: 1.02, dropAt: 0 },
+  GROUND_PASS: { contact: 0.5, dur: 0.86, dropAt: 0 },
+  GROUND_KICK: { contact: 0.56, dur: 0.94, dropAt: 0 },
 };
 
-export const isThrowStyle = (s: ReleaseStyle): boolean => s === "OVERHEAD_THROW" || s === "SIDEARM_THROW";
+export const isThrowStyle = (s: ReleaseStyle): boolean =>
+  s === "OVERHEAD_THROW" || s === "SIDEARM_THROW" || s === "GROUND_ROLL";
+/** Releases where the ball never leaves the turf (teammate passes and shots off a teammate pass). */
+export const isGroundStyle = (s: ReleaseStyle): boolean => s === "GROUND_ROLL" || s === "GROUND_PASS" || s === "GROUND_KICK";
 
 const lerp = THREE.MathUtils.lerp;
 export const smooth = (u: number): number => {
@@ -207,23 +222,34 @@ export function applyRelease(k: PoseTarget, r: Release): void {
     const swingBack = smooth((t - (c - 0.32)) / 0.17);
     const strike = smooth((t - (c - 0.2)) / 0.34);
     if (r.style === "SIDE_VOLLEY") {
-      // Lean sideways, kicking leg sweeps across the body, contact at the foot.
-      const act = Math.max(swingBack, strike) * (1 - post * 0.85);
-      k.body.rotation.z = -0.45 * act;
-      k.body.rotation.x = -0.1 * swingBack * (1 - strike) + 0.12 * strike * (1 - post);
-      k.legR.rotation.z = -0.25 * swingBack * (1 - strike * 0.5);
-      k.legR.rotation.x = 0.7 * swingBack * (1 - strike) - 1.4 * strike + 0.7 * post;
-      k.legR.rotation.y = -0.55 * strike * (1 - post * 0.6);
-      k.kneeR.rotation.x = 0.95 * swingBack * (1 - strike) + 0.08 * strike + 0.3 * post;
-      k.legL.rotation.x = -0.1;
-      k.kneeL.rotation.x = 0.25 + 0.25 * strike;
-      k.armL.rotation.z = -0.08 - 1.3 * act;
-      k.armR.rotation.z = 0.08 + 0.95 * drop * (1 - post * 0.6);
-      k.armR.rotation.x = -1.0 * (1 - drop) - 0.2 * drop;
-      k.armL.rotation.x = -1.0 * (1 - drop) - 0.3 * drop;
-      k.elbowL.rotation.x = -1.1 * (1 - drop);
-      k.elbowR.rotation.x = -1.1 * (1 - drop);
-      k.body.position.y = 0.05 * strike * (1 - post);
+      // Authentic side volley: hips open, torso leans ~40 deg away from the kicking (right) leg,
+      // the opposite (left) hand drops the ball out to the kicking side, the right leg sweeps
+      // horizontally across with the instep, then a full athletic follow-through and recovery.
+      // Positive body.rotation.z tips the head toward local -X (away from the right leg).
+      const wind = smooth((t - (c - 0.36)) / 0.18);
+      // the sweep arrives at full extension (foot up at knee/hip height, out to the side) on the contact frame
+      const sw = t < c ? smooth((t - (c - 0.2)) / 0.2) : 1;
+      const tilt = smooth((t - (c - 0.42)) / 0.3) * (1 - smooth((t - c - 0.22) / 0.26));
+      const hop = Math.sin(Math.PI * Math.max(0, Math.min(1, (t - (c - 0.16)) / 0.5)));
+      const carry = 1 - drop;
+      k.body.rotation.z = 0.7 * tilt; // ~40 deg lateral tilt away from the kicking leg
+      k.body.rotation.y = 0.42 * tilt; // hips open toward the kicking side
+      k.body.rotation.x = -0.14 * tilt;
+      k.legR.rotation.x = 0.22 * wind * (1 - sw) - 0.42 * sw + 0.12 * post;
+      k.legR.rotation.z = -0.62 * wind * (1 - sw) + 1.22 * sw - 0.35 * post; // back and out, then sweep across
+      k.legR.rotation.y = -0.3 * sw * (1 - post * 0.5);
+      k.kneeR.rotation.x = 0.6 * wind * (1 - sw) + 0.06 * sw + 0.25 * post;
+      k.legL.rotation.x = -0.06;
+      k.kneeL.rotation.x = 0.16 + 0.14 * tilt;
+      // kicking-side arm out for balance; opposite (left) hand carries, then extends out to the side to drop
+      k.armR.rotation.z = 0.08 + 1.15 * tilt;
+      k.armR.rotation.x = -0.35 * tilt;
+      k.armL.rotation.x = -1.0 * carry - 0.55 * drop * (1 - post * 0.5);
+      // positive rotation.z swings the left arm across the body toward the kicking (right) side
+      k.armL.rotation.z = -0.08 + 0.95 * Math.max(drop, tilt) * (1 - post * 0.5);
+      k.elbowL.rotation.x = -1.15 * carry - 0.2 * drop;
+      k.elbowR.rotation.x = -0.3 * tilt;
+      k.body.position.y = 0.07 * hop * (1 - post * 0.5);
     } else if (r.style === "LOW_VOLLEY") {
       // Sharp plant-and-drive off a bounce.
       k.body.rotation.x = 0.1 + 0.3 * strike * (1 - post * 0.6);
@@ -254,39 +280,90 @@ export function applyRelease(k: PoseTarget, r: Release): void {
       k.armR.rotation.z = 0.08 + 0.85 * spread;
       k.body.position.y = 0.07 * strike * (1 - post);
     }
+  } else if (r.style === "GROUND_ROLL" || r.style === "GROUND_PASS" || r.style === "GROUND_KICK") {
+    if (r.style === "GROUND_ROLL") {
+      // Low bowling / roll-out throw: athletic crouch with the hips dropped and knees bent (shins
+      // stay above the turf), torso folded forward, ball carried down low, throwing arm swung
+      // back beside the hip, then swept forward low with the hand finishing just above the grass
+      // so the ball rolls out along the turf.
+      const load = smooth(t / Math.max(0.05, c - 0.24));
+      const whip = smooth((t - (c - 0.24)) / 0.24);
+      const stay = 1 - post * 0.85;
+      k.body.position.y = -0.1 * load * stay;
+      k.body.rotation.x = 0.9 * load * (1 - post * 0.6);
+      k.body.rotation.y = 0.42 * load * (1 - whip) - 0.28 * whip * (1 - post * 0.5);
+      k.legL.rotation.x = -0.2 * load * stay;
+      k.kneeL.rotation.x = 1.2 * load * stay;
+      k.legR.rotation.x = 0.1 * load * stay;
+      k.kneeR.rotation.x = 1.4 * load * stay;
+      // back-swing beside the hip, then forward and down; near straight arm at release
+      k.armR.rotation.x = 0.85 * load * (1 - whip) - 0.5 * whip * (1 - post * 0.55);
+      k.armR.rotation.z = 0.08 + 0.14 * load * (1 - post * 0.5);
+      k.elbowR.rotation.x = -0.35 * load * (1 - whip) - 0.05 * whip;
+      k.armL.rotation.x = -0.85 * load * (1 - whip * 0.5) * (1 - post * 0.5);
+      k.armL.rotation.z = -0.08 - 0.6 * load * (1 - post * 0.5);
+      k.elbowL.rotation.x = -0.35 * load;
+    } else {
+      // Ball already on the turf at the feet: short backswing, driven strike along the grass.
+      const isShot = r.style === "GROUND_KICK";
+      const swingBack = smooth((t - (c - 0.3)) / 0.16);
+      const strike = smooth((t - (c - 0.18)) / 0.3);
+      const power = isShot ? 1 : 0.7;
+      k.body.rotation.x = 0.14 + 0.22 * strike * (1 - post * 0.6);
+      k.legR.rotation.x = 0.6 * swingBack * (1 - strike) - 1.05 * power * strike + 0.45 * post;
+      k.kneeR.rotation.x = 0.85 * swingBack * (1 - strike) + 0.06 * strike + 0.2 * post;
+      k.legL.rotation.x = -0.1;
+      k.kneeL.rotation.x = 0.3;
+      k.armL.rotation.x = -0.45 - 0.35 * strike;
+      k.armR.rotation.x = -0.2 + 0.6 * strike * (1 - post * 0.5);
+      k.armL.rotation.z = -0.08 - 0.6 * Math.max(swingBack, strike) * (1 - post * 0.6);
+      k.armR.rotation.z = 0.08 + 0.5 * Math.max(swingBack, strike) * (1 - post * 0.6);
+      k.elbowL.rotation.x = -0.3;
+      k.elbowR.rotation.x = -0.3;
+    }
   } else if (r.style === "OVERHEAD_THROW") {
-    // Overhead baseball / javelin sling.
-    const load = smooth(t / Math.max(0.05, c - 0.22));
-    const whip = smooth((t - (c - 0.22)) / 0.3);
-    k.armR.rotation.x = -2.6 * load * (1 - whip) - 2.85 * whip * (1 - post) - 0.8 * post;
-    k.elbowR.rotation.x = -1.55 * load * (1 - whip) - 0.1 * whip;
-    k.armR.rotation.z = 0.08 + 0.2 * load * (1 - whip);
-    k.armL.rotation.x = -1.5 * load * (1 - post * 0.7);
-    k.elbowL.rotation.x = -0.15;
-    k.armL.rotation.z = -0.08 - 0.2 * load;
-    k.body.rotation.x = -0.3 * load * (1 - whip) + 0.45 * whip * (1 - post * 0.5);
-    k.body.rotation.y = 0.45 * load * (1 - whip) - 0.3 * whip * (1 - post * 0.5);
-    k.legR.rotation.x = 0.35 * load * (1 - whip) - 0.2 * whip;
-    k.kneeR.rotation.x = 0.45 * load * (1 - whip) + 0.1;
-    k.legL.rotation.x = -0.6 * whip * (1 - post * 0.5);
-    k.kneeL.rotation.x = 0.3 * whip + 0.1;
+    // Overarm javelin / sling throw: torso coils and the shoulder rotates back with the ball
+    // taken high behind the head, the non-throwing arm points forward as a counterbalance,
+    // then a high over-the-top whip with the throwing arm extending fully; release at peak
+    // forward extension, followed by a forward-leaning follow-through.
+    const load = smooth(t / Math.max(0.05, c - 0.26));
+    const whip = smooth((t - (c - 0.26)) / 0.26);
+    const ft = 1 - post * 0.55;
+    k.armR.rotation.x = -2.35 * load * (1 - whip) - 2.95 * whip * ft - 0.9 * post;
+    k.elbowR.rotation.x = -1.75 * load * (1 - whip) - 0.05 * whip;
+    k.armR.rotation.z = 0.08 + 0.32 * load * (1 - whip) + 0.05 * whip;
+    // non-throwing arm: forward, slightly up, pointing at the target
+    k.armL.rotation.x = -1.62 * load * (1 - post * 0.6) + 0.5 * whip * ft;
+    k.elbowL.rotation.x = -0.12 - 0.25 * whip * ft;
+    k.armL.rotation.z = -0.08 - 0.28 * load;
+    // coil back (lean back, shoulders turned), then uncoil forward over the front leg
+    k.body.rotation.x = -0.36 * load * (1 - whip) + 0.52 * whip * (1 - post * 0.5);
+    k.body.rotation.y = 0.62 * load * (1 - whip) - 0.38 * whip * (1 - post * 0.5);
+    k.body.rotation.z = -0.1 * load * (1 - whip) + 0.12 * whip * ft;
+    // back (throwing-side) leg loaded, front leg strides and braces
+    k.legR.rotation.x = 0.38 * load * (1 - whip) - 0.25 * whip * ft;
+    k.kneeR.rotation.x = 0.5 * load * (1 - whip) + 0.1;
+    k.legL.rotation.x = -0.25 * load * (1 - whip) - 0.62 * whip * (1 - post * 0.5);
+    k.kneeL.rotation.x = 0.2 * load + 0.32 * whip * ft;
+    k.body.position.y = -0.04 * load * (1 - whip) - 0.05 * whip * ft;
   } else {
-    // Sidearm sling / bowling-roll throw: crouched wind-up, sweeping forward release.
-    const load = smooth(t / Math.max(0.05, c - 0.2));
-    const whip = smooth((t - (c - 0.2)) / 0.28);
+    // Sidearm sling throw (shots): crouched coil, arm sweeps round from beside the hip.
+    const load = smooth(t / Math.max(0.05, c - 0.22));
+    const whip = smooth((t - (c - 0.22)) / 0.26);
     const stay = 1 - post * 0.8;
-    k.body.position.y = -0.13 * load * stay;
-    k.body.rotation.x = 0.4 * load * (1 - post * 0.6);
-    k.body.rotation.y = 0.5 * load * (1 - whip) - 0.35 * whip * (1 - post * 0.5);
-    k.kneeL.rotation.x = 0.85 * load * stay;
-    k.kneeR.rotation.x = 1.0 * load * stay;
+    k.body.position.y = -0.12 * load * stay;
+    k.body.rotation.x = 0.32 * load * (1 - post * 0.6) + 0.12 * whip * (1 - post);
+    k.body.rotation.y = 0.55 * load * (1 - whip) - 0.35 * whip * (1 - post * 0.5);
+    k.kneeL.rotation.x = 0.8 * load * stay;
+    k.kneeR.rotation.x = 0.95 * load * stay;
     k.legL.rotation.x = -0.35 * load - 0.3 * whip * (1 - post);
     k.legR.rotation.x = 0.25 * load * (1 - whip);
-    k.armR.rotation.x = 1.3 * load * (1 - whip) - 2.25 * whip * (1 - post * 0.6);
-    k.armR.rotation.z = 0.08 + 0.6 * load * (1 - whip * 0.5) * (1 - post * 0.5);
-    k.elbowR.rotation.x = -0.2;
-    k.armL.rotation.x = -1.25 * load * (1 - whip * 0.6) * (1 - post * 0.5);
-    k.armL.rotation.z = -0.08 - 0.5 * load * (1 - post * 0.5);
+    k.armR.rotation.x = 0.95 * load * (1 - whip) - 2.35 * whip * (1 - post * 0.6);
+    k.armR.rotation.z = 0.08 + 0.75 * load * (1 - whip * 0.6) * (1 - post * 0.5);
+    k.elbowR.rotation.x = -0.25 * (1 - whip);
+    k.armL.rotation.x = -1.35 * load * (1 - whip * 0.6) * (1 - post * 0.5);
+    k.armL.rotation.z = -0.08 - 0.45 * load * (1 - post * 0.5);
+    k.elbowL.rotation.x = -0.1;
   }
 }
 
@@ -335,7 +412,73 @@ export function applyReact(k: PoseTarget, r: React): void {
 }
 
 /** Dive: load -> full extension (low sprawl / mid-air / high fingertip) -> land -> scramble up. */
+/**
+ * Forward collapse / low-ball smother: step forward into the shot line, drop the knees and
+ * shins forward-and-under, fold the torso forward over the ball, scoop and cushion it against
+ * the chest / stomach on the turf, then rise smoothly back to standing with the ball secured.
+ * Figure faces local +Z (toward the shooter); positive rotation.x tips the body forward.
+ */
+export function applyCollapse(k: PoseTarget, d: Dive): void {
+  if (d.t < 0) return;
+  const ext = d.flight;
+  let down = 0; // 0 standing .. 1 fully collapsed over the ball
+  let step = 0;
+  let scoop = 0;
+  let rise = -1;
+  if (d.t < 0.08) {
+    step = d.t / 0.08;
+  } else if (d.t < ext) {
+    const u = (d.t - 0.08) / (ext - 0.08);
+    step = 1;
+    down = smooth(u);
+    scoop = smooth(u * 1.2);
+  } else if (d.t < ext + d.hold) {
+    step = 1;
+    down = 1;
+    scoop = 1;
+  } else {
+    const u = Math.min(1, (d.t - ext - d.hold) / d.getup);
+    rise = u;
+    down = 1 - smooth(u);
+    scoop = 1;
+    step = 1 - smooth(u);
+  }
+  // Knees drop forward-and-under: thighs swing forward, shins fold back under the body.
+  k.legL.rotation.x = -0.35 * step * (1 - down) - 1.22 * down;
+  k.legR.rotation.x = -0.35 * step * (1 - down) - 1.12 * down;
+  k.kneeL.rotation.x = 0.7 * step * (1 - down) + 2.25 * down;
+  k.kneeR.rotation.x = 0.7 * step * (1 - down) + 2.25 * down;
+  k.legL.rotation.z = 0.1 * down;
+  k.legR.rotation.z = -0.1 * down;
+  // Torso folds forward over the ball.
+  k.body.rotation.x = 0.22 * step * (1 - down) + 1.02 * down;
+  k.body.position.y = -0.05 * step * (1 - down) - 0.2 * down;
+  k.root.position.y = 0;
+  // Arms reach forward / down to scoop the ball.
+  k.armL.rotation.x = -0.9 * step * (1 - scoop) - 1.3 * scoop;
+  k.armR.rotation.x = k.armL.rotation.x;
+  k.elbowL.rotation.x = -0.2 * scoop - 0.75 * down;
+  k.elbowR.rotation.x = k.elbowL.rotation.x;
+  k.armL.rotation.z = -0.08 + 0.02 * down;
+  k.armR.rotation.z = 0.08 - 0.02 * down;
+  if (rise >= 0) {
+    // rising: the ball stays hugged to the chest / stomach while the knees drive up
+    const g = Math.sin(rise * Math.PI);
+    const sr = smooth(rise);
+    k.armL.rotation.x = lerp(-1.3, -1.05, sr);
+    k.armR.rotation.x = k.armL.rotation.x;
+    k.elbowL.rotation.x = lerp(-0.95, -1.25, sr);
+    k.elbowR.rotation.x = k.elbowL.rotation.x;
+    k.kneeL.rotation.x += 0.35 * g;
+    k.kneeR.rotation.x += 0.35 * g;
+  }
+}
+
 export function applyDive(k: PoseTarget, d: Dive): void {
+  if (d.kind === "COLLAPSE") {
+    applyCollapse(k, d);
+    return;
+  }
   const s = d.side;
   const ext = d.flight;
   let rollAmt = 0;

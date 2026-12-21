@@ -19,6 +19,7 @@ import {
   applyRelease,
   applySetPosition,
   applyShuffle,
+  isGroundStyle,
   isThrowStyle,
   neutralPose,
   newAnim,
@@ -233,6 +234,8 @@ type Flight = {
   dur: number;
   t: number;
   roll?: { dir: THREE.Vector3; dist: number; bounce: number };
+  driven?: boolean;
+  fresh?: boolean;
   onDone: () => void;
 };
 
@@ -600,6 +603,8 @@ export class GkWarsMatch3D {
     goals: [] as GoalLog[],
     carries: { drops: 0, dribbles: 0, pickupsAfterDribble: 0, stationaryHandShots: 0, stationaryHandPasses: 0, fetchDribbles: 0, retrieveDribbles: 0, chaseDribbles: 0 },
     handTravel: { maxEpisodeM: 0, totalM: 0, episodes: 0, violations: 0 },
+    passes: [] as { t: number; fromSide: Side; fromIdx: number; toSide: Side; toIdx: number; style: ReleaseStyle | "ROLL"; teammate: boolean; receiverMode: "HANDS" | "FEET"; startY: number; maxY: number; endY: number }[],
+    collapses: [] as { t: number; outcome: string; targetY: number; lateral: number; saver: boolean }[],
     frames: 0,
     nan: 0,
     minRootY: Infinity,
@@ -1036,6 +1041,8 @@ export class GkWarsMatch3D {
       if (Math.random() < 0.7) this.lanes[sd] = Math.random() < 0.5 ? [l[1], l[2], l[0]] : [l[2], l[0], l[1]];
     }
     next.style = this.pickStyle(next.kind);
+    if (next.style === "SIDE_VOLLEY" && next.outcome === "MISS_CHASE" && next.missKind === "OVER") next.style = "DROP_KICK";
+    if (next.style === "SIDE_VOLLEY" && next.outcome !== "MISS_CHASE") next.targetY = Math.min(next.targetY, M(1.55));
     next.kind = isThrowStyle(next.style) ? "HOLD_THROW" : "DRIBBLE_KICK";
     next.channel = [-3.6, 0, 3.6][Math.floor(Math.random() * 3)];
     this.shotReleased = false;
@@ -1085,13 +1092,20 @@ export class GkWarsMatch3D {
       const teamSide = h.side;
       this.ballHolder = null;
       if (this.list(teamSide)[repIdx].outOfPlay) {
-        // nobody on the pitch: roll it to the next actor directly
-        const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
-        this.startFlight(from, to, M(0.6), 0.9, undefined, startPrep);
+        // nobody on the pitch: roll it to the next actor's feet directly (never into the hands)
+        const to = this.holdPoint(next.side, next.actorIdx, "FEET");
+        const pass = this.beginPassLog(h.side, h.idx, next.side, next.actorIdx, "ROLL", from.y);
+        this.startFlight(from, to, 0, 0.9, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
+          this.endPassLog(pass, "FEET");
+          startPrep(next.side === teamSide);
+        }, true);
       } else {
-        const to = this.heldPoint(teamSide, repIdx);
+        // rolled along the turf to the replacement teammate's feet
+        const to = this.holdPoint(teamSide, repIdx, "FEET");
+        const pass = this.beginPassLog(h.side, h.idx, teamSide, repIdx, "ROLL", from.y);
         this.startFlight(from, to, 0, 0.7, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
-          this.ballHolder = { side: teamSide, idx: repIdx, mode: "HANDS" };
+          this.endPassLog(pass, "FEET");
+          this.ballHolder = { side: teamSide, idx: repIdx, mode: "FEET", viaPass: true };
           // continue delivering the SAME action (do not consume the next one)
           if (this.currentAction) this.rallyQueue.unshift(this.currentAction);
           this.beginNextAction();
@@ -1102,12 +1116,10 @@ export class GkWarsMatch3D {
       // a clearly animated kick or throw, released exactly at the contact frame.
       this.phase = "PASS";
       const passer = this.list(h.side)[h.idx];
-      const style: ReleaseStyle =
-        h.side === next.side
-          ? this.pickStyle(Math.random() < 0.5 ? "HOLD_THROW" : "DRIBBLE_KICK")
-          : Math.random() < 0.6
-            ? this.pickStyle("HOLD_THROW")
-            : "LOW_VOLLEY";
+      // No hand-to-hand passes: a keeper with the ball in her hands bowls a low roll-out along
+      // the turf to the receiver's feet; a keeper with the ball at her feet passes along the turf.
+      const passerAtFeet = h.mode === "FEET";
+      const style: ReleaseStyle = passerAtFeet ? "GROUND_PASS" : "GROUND_ROLL";
       const side = h.side;
       const idx = h.idx;
       if (h.mode !== "FEET") this.debug.carries.stationaryHandPasses++;
@@ -1118,10 +1130,16 @@ export class GkWarsMatch3D {
         this.startRelease(passer, style, () => {
           this.logRelease(passer, style, false);
           const from = this.ball.position.clone();
+          from.y = BALL_R;
+          this.ball.position.y = BALL_R;
           this.dist = null;
-          const thrown = isThrowStyle(style);
-          const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
-          this.startFlight(from, to, thrown ? M(1.0) : M(1.6), thrown ? 0.85 : 0.95, undefined, startPrep);
+          const to = this.holdPoint(next.side, next.actorIdx, "FEET");
+          const teammate = next.side === side;
+          const pass = this.beginPassLog(side, idx, next.side, next.actorIdx, style, from.y);
+          this.startFlight(from, to, 0, 0.95, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
+            this.endPassLog(pass, "FEET");
+            startPrep(teammate);
+          }, true);
         });
       };
       const begin = () => {
@@ -1147,8 +1165,21 @@ export class GkWarsMatch3D {
       else begin();
       void actor;
     } else {
-      startPrep();
+      startPrep(false);
     }
+  }
+
+  private activePass: { entry: GkWarsMatch3D["debug"]["passes"][number] } | null = null;
+  private beginPassLog(fromSide: Side, fromIdx: number, toSide: Side, toIdx: number, style: ReleaseStyle | "ROLL", startY: number) {
+    const entry = { t: this.simT, fromSide, fromIdx, toSide, toIdx, style, teammate: fromSide === toSide, receiverMode: "FEET" as "HANDS" | "FEET", startY, maxY: startY, endY: startY };
+    this.debug.passes.push(entry);
+    this.activePass = { entry };
+    return entry;
+  }
+  private endPassLog(entry: GkWarsMatch3D["debug"]["passes"][number], mode: "HANDS" | "FEET"): void {
+    entry.endY = this.ball.position.y;
+    entry.receiverMode = mode;
+    if (this.activePass?.entry === entry) this.activePass = null;
   }
 
   private phase: "IDLE" | "PREP" | "FLIGHT" | "POST" | "PASS" = "IDLE";
@@ -1171,7 +1202,7 @@ export class GkWarsMatch3D {
     onDone: () => void,
     groundRoll = false,
   ): void {
-    this.flight = { from: from.clone(), to: to.clone(), apex, dur, t: 0, roll, onDone };
+    this.flight = { from: from.clone(), to: to.clone(), apex, dur, t: 0, roll, onDone, fresh: true };
     if (groundRoll && !roll) this.flight.roll = { dir: new THREE.Vector3(), dist: 0, bounce: 0 };
     this.ballHolder = null;
   }
@@ -1221,12 +1252,20 @@ export class GkWarsMatch3D {
     // Ball flight
     if (this.flight) {
       const f = this.flight;
-      f.t += dt;
+      // the release frame shows the ball exactly at the boot / glove; flight advances from the next frame
+      if (f.fresh) f.fresh = false;
+      else f.t += dt;
       const u = Math.min(1, f.t / f.dur);
       this.ball.position.lerpVectors(f.from, f.to, u);
       if (f.apex > 0) this.ball.position.y += Math.sin(u * Math.PI) * f.apex;
       if (f.roll && f.roll.bounce > 0) this.ball.position.y = BALL_R + Math.abs(Math.sin(u * Math.PI * 3)) * f.roll.bounce * (1 - u);
-      this.ball.rotation.x += dt * 9;
+      if (f.driven) {
+        // side volley: crisp, nearly flat driven flight that rises only slightly
+        this.ball.position.y = THREE.MathUtils.lerp(f.from.y, f.to.y, u) + Math.sin(u * Math.PI) * f.apex;
+      }
+      if (this.activePass) this.activePass.entry.maxY = Math.max(this.activePass.entry.maxY, this.ball.position.y);
+      this.ball.rotation.x += dt * (f.driven ? 16 : 9);
+      if (f.driven) this.ball.rotation.z += dt * 3;
       if (this.shotPlan && !this.shotPlan.resolved) this.shotPlan.clock += dt;
       if (u >= 1) {
         this.flight = null;
@@ -1245,7 +1284,9 @@ export class GkWarsMatch3D {
       else if (this.prepCarry && this.prepCarry.stage === "drop" && h.mode === "HANDS") hp = this.dropPoint(h.side, h.idx, this.prepCarry.t / this.prepCarry.dur);
       else if (this.retrieve && this.retrieve.stage === "drop" && h.side === this.retrieve.side && h.idx === this.retrieve.idx)
         hp = this.dropPoint(h.side, h.idx, this.retrieve.dropT / 0.45);
-      else hp = h.mode === "FEET" ? this.feetPoint(h.side, h.idx, true) : this.heldPoint(h.side, h.idx);
+      else if (h.mode === "FEET") hp = this.feetPoint(h.side, h.idx, true);
+      else if (k.anim.dive && k.anim.dive.kind === "COLLAPSE") hp = this.collapseBallPoint(k);
+      else hp = this.heldPoint(h.side, h.idx);
       if (rel && !rel.released) this.ball.position.copy(hp);
       else this.ball.position.lerp(hp, Math.min(1, dt * 22));
     }
@@ -1396,6 +1437,32 @@ export class GkWarsMatch3D {
     return new THREE.Vector3(THREE.MathUtils.lerp(a.x, b.x, e), THREE.MathUtils.lerp(a.y, b.y, e), THREE.MathUtils.lerp(a.z, b.z, e));
   }
 
+  /** Ball smothered against the chest / stomach during a forward collapse (and hugged while rising). */
+  private collapseBallPoint(k: KeeperMesh): THREE.Vector3 {
+    const d = k.anim.dive;
+    const f = this.fwd(k);
+    let down = 0;
+    if (d) {
+      if (d.t < 0.08) down = 0;
+      else if (d.t < d.flight) down = (d.t - 0.08) / (d.flight - 0.08);
+      else if (d.t < d.flight + d.hold) down = 1;
+      else down = 1 - Math.min(1, (d.t - d.flight - d.hold) / d.getup);
+      down = down * down * (3 - 2 * down);
+    }
+    const fwd = THREE.MathUtils.lerp(M(0.34), M(0.5), down);
+    const y = THREE.MathUtils.lerp(M(1.08), BALL_R + M(0.04), down);
+    return new THREE.Vector3(k.curX + f.fx * fwd, y, k.curZ + f.fz * fwd);
+  }
+
+  /** Throwing glove centre in pitch-local coordinates. */
+  private glovePoint(k: KeeperMesh): THREE.Vector3 {
+    k.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3(0, -0.27, 0.02);
+    k.elbowR.localToWorld(v);
+    this.pitchGroup.worldToLocal(v);
+    return v;
+  }
+
   private heldPoint(side: Side, idx: number): THREE.Vector3 {
     const k = this.list(side)[idx];
     const f = this.fwd(k);
@@ -1486,7 +1553,8 @@ export class GkWarsMatch3D {
     this.looseBall = null;
     const style = act.style ?? "DROP_KICK";
     const thr = isThrowStyle(style);
-    const apexScale = style === "OVERHEAD_THROW" ? 1.0 : style === "SIDEARM_THROW" ? 0.7 : style === "LOW_VOLLEY" ? 0.45 : 0.8;
+    const apexScale = style === "OVERHEAD_THROW" ? 1.0 : style === "SIDEARM_THROW" ? 0.7 : style === "LOW_VOLLEY" ? 0.45 : style === "GROUND_KICK" ? 0.18 : 0.8;
+    const sv = style === "SIDE_VOLLEY";
     void thr;
 
     if (act.outcome === "SAVE" || act.outcome === "GOAL") {
@@ -1499,8 +1567,17 @@ export class GkWarsMatch3D {
         // Through the goal mouth into the back net.
         to = new THREE.Vector3(dir * (GOAL_LINE + M(1.75)), Math.min(act.targetY, CROSSBAR - M(0.25)), act.targetZ);
       }
-      this.planDives(act, to, arrive);
-      this.startFlight(from, to, M(1.1) * apexScale, arrive, undefined, () => this.resolveShot(act));
+      this.planDives(act, to, sv ? 0.8 : arrive);
+      if (sv) {
+        // crisp, low-to-mid driven side volley: nearly flat, slight rise, fast
+        this.startFlight(from, to, M(0.22), 0.8, undefined, () => this.resolveShot(act));
+        this.flight!.driven = true;
+      } else if (style === "GROUND_KICK") {
+        this.startFlight(from, to, M(1.1) * apexScale, arrive, undefined, () => this.resolveShot(act));
+        this.flight!.driven = true;
+      } else {
+        this.startFlight(from, to, M(1.1) * apexScale, arrive, undefined, () => this.resolveShot(act));
+      }
     } else if (act.missKind === "OVER") {
       const cross = new THREE.Vector3(goalX, act.targetY, act.targetZ);
       this.startFlight(from, cross, M(0.3), 0.7, undefined, () => {
@@ -1509,7 +1586,7 @@ export class GkWarsMatch3D {
       });
     } else {
       const beside = new THREE.Vector3(goalX, Math.max(BALL_R, act.targetY), act.targetZ);
-      this.startFlight(from, beside, M(0.5) * apexScale, 0.72, undefined, () => {
+      this.startFlight(from, beside, sv ? M(0.18) : M(0.5) * apexScale, sv ? 0.62 : 0.72, undefined, () => {
         const land = new THREE.Vector3(act.landX!, BALL_R, act.landZ!);
         this.startFlight(beside, land, 0, 0.6, { dir: new THREE.Vector3(), dist: 0, bounce: M(0.25) }, () => this.resolveShot(act));
       });
@@ -1917,6 +1994,8 @@ export class GkWarsMatch3D {
         if (k === this.handsHolderNow()) continue; // no-carry rule: planted while holding the ball
         const d = this.duties.get(k);
         if (!d) continue;
+        const bh = this.ballHolder;
+        if (bh && bh.mode === "HANDS" && this.list(bh.side)[bh.idx] === k) continue; // no moving with the ball in hand
         const dx = d.tx - k.curX;
         const dz = d.tz - k.curZ;
         const dist = Math.hypot(dx, dz);
@@ -2087,6 +2166,10 @@ export class GkWarsMatch3D {
         applyGait(k, 0, 0.8);
       }
       if (!r.released && r.t >= r.contact) {
+        // settle the figure on the turf first so the release point matches the final boot / glove position
+        k.root.position.x = k.curX;
+        k.root.position.z = k.curZ;
+        this.clampToGround(k);
         r.released = true;
         const launch = r.launch;
         r.launch = null;
@@ -2122,7 +2205,7 @@ export class GkWarsMatch3D {
   private pickStyle(kind: "HOLD_THROW" | "DRIBBLE_KICK"): ReleaseStyle {
     if (kind === "HOLD_THROW") return Math.random() < 0.55 ? "OVERHEAD_THROW" : "SIDEARM_THROW";
     const r = Math.random();
-    return r < 0.4 ? "DROP_KICK" : r < 0.72 ? "SIDE_VOLLEY" : "LOW_VOLLEY";
+    return r < 0.3 ? "DROP_KICK" : r < 0.74 ? "SIDE_VOLLEY" : "LOW_VOLLEY";
   }
 
   private startRelease(k: KeeperMesh, style: ReleaseStyle, launch: () => void): void {
@@ -2163,8 +2246,33 @@ export class GkWarsMatch3D {
       const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(M(0.95), M(0.55), load), M(0.8), whip);
       return P(M(fwd), y, M(THREE.MathUtils.lerp(0.22, 0.34, load) * (1 - whip * 0.6)));
     }
-    // Kicks: carried in both hands, dropped / tossed, then met by the foot.
-    if (t < r.dropAt) return P(M(0.34), M(1.05), 0);
+    if (isGroundStyle(r.style) && r.style !== "GROUND_ROLL") {
+      return P(M(0.45), BALL_R, 0);
+    }
+    if (isThrowStyle(r.style)) {
+      // Throws: the ball is locked to the throwing glove for the whole wind-up and whip,
+      // blended in from the two-hand carry over the first moments so there is no jump.
+      const g = this.glovePoint(k);
+      const blend = THREE.MathUtils.clamp(t / 0.14, 0, 1);
+      const bs = blend * blend * (3 - 2 * blend);
+      if (r.style === "GROUND_ROLL") {
+        // carried in both hands at the chest, lowered with the bowling hand toward the turf
+        const start = P(M(0.34), M(1.08), 0);
+        const low = smooth(t / Math.max(0.05, c * 0.6));
+        const carry = start.lerp(P(M(0.3), THREE.MathUtils.lerp(M(1.08), M(0.45), low), M(0.16)), low);
+        const out = carry.lerp(g, bs);
+        out.y = Math.max(BALL_R, out.y);
+        return out;
+      }
+      const start = P(M(0.34), M(1.08), 0);
+      return start.lerp(g, bs);
+    }
+    // Kicks: ball at the feet (dribbled in), picked up / lifted into the hands, dropped / tossed,
+    // then met by the foot.
+    if (t < r.dropAt) {
+      const lift = smooth(t / Math.max(0.05, r.dropAt * 0.7));
+      return P(M(THREE.MathUtils.lerp(0.45, 0.34, lift)), THREE.MathUtils.lerp(BALL_R, M(1.05), lift), 0);
+    }
     const u = THREE.MathUtils.clamp((t - r.dropAt) / (c - r.dropAt), 0, 1);
     if (r.style === "DROP_KICK") {
       // dropped from the hands, falls to just above the foot at contact
@@ -2172,9 +2280,11 @@ export class GkWarsMatch3D {
       return P(M(THREE.MathUtils.lerp(0.34, 0.5, u)), y, M(0.08));
     }
     if (r.style === "SIDE_VOLLEY") {
-      // tossed out to the side, struck at hip/knee height on the swing across
-      const y = M(1.05) - M(0.45) * u + M(0.12) * Math.sin(u * Math.PI);
-      return P(M(THREE.MathUtils.lerp(0.34, 0.42, u)), y, M(THREE.MathUtils.lerp(0, 0.42, u)));
+      // dropped cleanly out to the kicking side by the opposite hand, falling to knee/hip
+      // height where the instep sweeps horizontally through it
+      const y = THREE.MathUtils.lerp(M(1.05), M(0.98), u * u * (3 - 2 * u) * 0.6 + u * 0.4);
+      const out = THREE.MathUtils.lerp(-0.12, 0.5, u * u * (3 - 2 * u));
+      return P(M(THREE.MathUtils.lerp(0.34, 0.3, u)), y, M(out));
     }
     // low volley: dropped, bounces once, struck low off the bounce
     const y = BALL_R + M(0.95) * Math.abs(Math.cos(u * Math.PI * 1.0)) * (1 - u) + M(0.08) * u;
@@ -2205,6 +2315,12 @@ export class GkWarsMatch3D {
     if (shot && this.shotFromFeet) {
       const f = this.fwd(k);
       cp.set(k.curX + f.fx * M(0.5), BALL_R, k.curZ + f.fz * M(0.5));
+    if (isGroundStyle(style)) {
+      // ground pass / roll-out / ground shot: leaves at turf height
+      const f = this.fwd(k);
+      if (style === "GROUND_ROLL") cp.y = Math.max(BALL_R, Math.min(cp.y, BALL_R + M(0.04)));
+      else cp.set(k.curX + f.fx * M(0.5), BALL_R, k.curZ + f.fz * M(0.5));
+    }
     }
     this.ball.position.copy(cp);
     this.debug.releases.push({ t: this.simT, style, shot, gap: cp.distanceTo(this.ball.position), ballY: this.ball.position.y });
@@ -2241,6 +2357,7 @@ export class GkWarsMatch3D {
       LOW: { peak: M(0.42), ground: M(0.3), roll: 1.5 },
       MID: { peak: M(1.0), ground: M(0.34), roll: 1.52 },
       HIGH: { peak: M(1.5), ground: M(0.36), roll: 1.22 },
+      COLLAPSE: { peak: 0, ground: 0, roll: 0 },
     }[kind];
     const flight = 0.36;
     k.anim.dive = {
@@ -2257,8 +2374,8 @@ export class GkWarsMatch3D {
       ground: spec.ground,
       roll: spec.roll,
       flight,
-      hold: 0.24,
-      getup: 0.5,
+      hold: kind === "COLLAPSE" ? 0.42 : 0.24,
+      getup: kind === "COLLAPSE" ? 0.7 : 0.5,
       launched: false,
       landed: false,
     };
@@ -2288,6 +2405,13 @@ export class GkWarsMatch3D {
     if (avail.length >= 3) count = Math.random() < 0.6 ? 3 : 2;
     const others = avail.filter((i) => i !== saver).sort((a, b) => Math.abs(list[a].curZ - target.z) - Math.abs(list[b].curZ - target.z));
     const divers = [saver, ...others].slice(0, Math.max(1, Math.min(count, avail.length)));
+    // Forward collapse: a low, central ball (or a low ball arriving straight at the saver) is
+    // smothered by collapsing forward onto it rather than diving sideways.
+    const sv0 = list[saver];
+    const saverLat = Math.abs(target.z - sv0.curZ);
+    const lowBall = target.y < M(0.95);
+    const central = saverLat < 1.0 || (Math.abs(target.z) < GOAL_HALF_W * 0.5 && saverLat < 1.6);
+    const collapse = act.outcome === "SAVE" && lowBall && central && Math.random() < 0.88;
     const launchBase = Math.max(0.05, arrive - 0.36);
     const kinds: string[] = [];
     divers.forEach((idx, order) => {
@@ -2318,6 +2442,17 @@ export class GkWarsMatch3D {
       const delay = Math.max(0, launchBase + stagger - (isSaver ? 0 : 0));
       // vary heights a little between teammates
       if (!isSaver && kind === "MID" && Math.random() < 0.4) kind = target.y > M(1.2) ? "HIGH" : "LOW";
+      if (isSaver && collapse) {
+        // step forward into the shot line and collapse forward over the low ball
+        kind = "COLLAPSE";
+        endX = k.curX + dir * 0.55;
+        endZ = THREE.MathUtils.lerp(k.curZ, target.z, 0.85);
+        this.startDive(k, kind, Math.max(0, arrive - 0.46), endX, endZ, true);
+        k.anim.dive!.flight = 0.44;
+        this.debug.collapses.push({ t: this.simT, outcome: act.outcome, targetY: target.y, lateral: saverLat, saver: true });
+        kinds.push(kind);
+        return;
+      }
       this.startDive(k, kind, delay, endX, endZ, isSaver);
       // small variation of extension timing
       k.anim.dive!.flight = 0.34 + Math.random() * 0.05;
@@ -2543,6 +2678,7 @@ export class GkWarsMatch3D {
           onGrab: () => {
             this.goalDrop = null;
             this.retrieveStarted = false;
+            // picked up, then put down at her feet: she dribbles it out of the goal (no carrying in hand)
             this.ballHolder = { side: r.side, idx: r.idx, mode: "HANDS" };
             r.log.pickedUp = true;
           },
@@ -2566,6 +2702,7 @@ export class GkWarsMatch3D {
         this.debug.carries.drops++;
       }
     } else if (r.stage === "out") {
+      if (this.ballHolder && this.ballHolder.side === r.side && this.ballHolder.idx === r.idx) this.ballHolder.mode = "FEET";
       const dir = this.dirOf(r.side);
       const d = this.stepToward(k, -dir * 9.2, k.curZ * 0.5, 3.6, dt);
       if (d < 0.12) {
