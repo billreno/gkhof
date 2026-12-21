@@ -23,6 +23,7 @@ export interface GkWarsControllerHooks {
     teamA: GkTeam,
     teamB: GkTeam,
     onHudUpdate: (snap: MatchHudSnapshot) => void,
+    round: 0 | 1 | 2 | 3,
   ) => void;
   onStopLiveMatch: () => void;
   onSetSpeed: (mult: 1 | 2) => void;
@@ -310,7 +311,7 @@ function launchNextUserMatch(): void {
   hooksRef?.onStartLiveMatch(m.teamA, m.teamB, (snap) => {
     lastSnap = snap;
     renderLiveHud(snap);
-  });
+  }, m.round);
 }
 
 /** Open the bracket over the live match (the match keeps playing). Records the result if finished. */

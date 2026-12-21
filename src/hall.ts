@@ -54,6 +54,7 @@ import { placePortraitThread } from "./portraitThread";
 import { buildGardenFountain } from "./gardenFountain";
 import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
 import { GkWarsMatch3D } from "./gkWarsMatch3d";
+import { GkWarsCrowd } from "./gkWarsCrowd";
 import { createSoccerBall } from "./soccerBall";
 import { isGkWarsBracketPeek, isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
 import { HOST_TOPIC_TITLES, HOST_TOPICS, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
@@ -331,11 +332,22 @@ async function boot(
   pickables.push(gkOutdoor.organizerHit);
   const gkMatch = new GkWarsMatch3D(outside.outFrame);
   scene.add(gkMatch.group);
+  const crowdShadowTex = contactShadowTexture();
+  garbage.maps.add(crowdShadowTex);
+  const gkCrowd = new GkWarsCrowd({
+    outFrame: outside.outFrame,
+    trackGeo,
+    trackMat,
+    shadowMat: trackMat(new THREE.MeshBasicMaterial({ map: crowdShadowTex, transparent: true, depthWrite: false })),
+  });
+  scene.add(gkCrowd.group);
+  gkMatch.setCrowdEventListener((ev) => gkCrowd.triggerCheer(ev.kind, ev.pos));
   let savedCamBeforeMatch: { x: number; y: number; z: number; yaw: number } | null = null;
   mountGkWarsUi(hall, {
-    onStartLiveMatch: (teamA, teamB, onHudUpdate) => {
+    onStartLiveMatch: (teamA, teamB, onHudUpdate, round) => {
       savedCamBeforeMatch = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: mobileYaw };
       outside.setTrainingVisible(false);
+      gkCrowd.setRound(round);
       gkMatch.startMatch(teamA, teamB, (snap) => {
         onHudUpdate(snap);
         // Live midfield scoreboard on the far sideline. Viewed from the near
@@ -366,6 +378,7 @@ async function boot(
     },
     onStopLiveMatch: () => {
       gkMatch.stopMatch();
+      gkCrowd.setRound(null);
       gkOutdoor.setScoreboard(null); // back to 0 - 0 between matches
       outside.setTrainingVisible(true);
       savedCamBeforeMatch = null;
@@ -1439,6 +1452,9 @@ async function boot(
     if (liveMatch) {
       gkMatch.update(dt, now / 1000);
     }
+    if (gkCrowd.isActive()) {
+      gkCrowd.update(dt, now / 1000, gkMatch.getCrowdFieldState(dt));
+    }
     visitors.update(now / 1000, dt);
     extraVisitors.update(now / 1000, dt);
     library.update(now / 1000, camera.position.x, camera.position.z);
@@ -1463,7 +1479,7 @@ async function boot(
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
       crouch: () => ({ held: crouchCodes.size > 0, eyeY, standing: EYE, crouched: CROUCH_EYE }),
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot, gkOrganizer: gkOutdoor.organizerPos },
-      gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable },
+      gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable, crowd: gkCrowd },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,

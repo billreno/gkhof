@@ -8,6 +8,7 @@ import {
   type TeamMatchState,
 } from "./gkWarsEngine";
 import type { OutdoorFrame } from "./gkWarsOutdoor";
+import type { CrowdEvent, CrowdFieldState, CrowdThreat } from "./gkWarsCrowd";
 import { gkWarsWoodMaterial } from "./woodFigure";
 import { createSoccerBall } from "./soccerBall";
 import {
@@ -708,6 +709,8 @@ export class GkWarsMatch3D {
   private winner: GkTeam | null = null;
   private playByPlay = "Teams taking the pitch in 1-1-1 formation...";
   private onHudUpdate: ((snap: MatchHudSnapshot) => void) | null = null;
+  private onCrowdEvent: ((ev: CrowdEvent) => void) | null = null;
+  private prevCrowdPos = new Map<string, { x: number; z: number }>();
   private statsA = new Map<string, KeeperMatchStats>();
   private statsB = new Map<string, KeeperMatchStats>();
   private skippedRemainder = false;
@@ -929,6 +932,61 @@ export class GkWarsMatch3D {
     return { x: -15 + b.position.x * PS, z: 33 + b.position.z * PS };
   }
 
+  setCrowdEventListener(cb: ((ev: CrowdEvent) => void) | null): void {
+    this.onCrowdEvent = cb;
+  }
+
+  private emitCrowdEvent(kind: CrowdEvent["kind"], pitchX: number, pitchZ: number): void {
+    if (!this.onCrowdEvent) return;
+    this.onCrowdEvent({ kind, pos: { x: -15 + pitchX * PS, z: 33 + pitchZ * PS } });
+  }
+
+  /**
+   * Live outdoor-local positions & velocities of all active balls and on-field/chasing keepers
+   * so tournament spectators can track play and hop/slide cleanly out of the way.
+   */
+  getCrowdFieldState(dt: number): CrowdFieldState {
+    const invDt = dt > 1e-4 ? 1 / Math.min(0.1, dt) : 0;
+    const toThreat = (key: string, px: number, pz: number): CrowdThreat => {
+      const x = -15 + px * PS;
+      const z = 33 + pz * PS;
+      const prev = this.prevCrowdPos.get(key);
+      let vx = 0;
+      let vz = 0;
+      if (prev && invDt > 0) {
+        vx = Math.max(-24, Math.min(24, (x - prev.x) * invDt));
+        vz = Math.max(-24, Math.min(24, (z - prev.z) * invDt));
+      }
+      this.prevCrowdPos.set(key, { x, z });
+      return { x, z, vx, vz };
+    };
+
+    const balls: CrowdThreat[] = [];
+    if (this.active) {
+      if (this.ball.visible) balls.push(toThreat("ball", this.ball.position.x, this.ball.position.z));
+      if (this.chaseBall.visible) balls.push(toThreat("chaseBall", this.chaseBall.position.x, this.chaseBall.position.z));
+      if (this.spareBall.visible) balls.push(toThreat("spareBall", this.spareBall.position.x, this.spareBall.position.z));
+    }
+
+    const keepers: CrowdThreat[] = [];
+    if (this.active) {
+      for (let i = 0; i < this.keepersA.length; i++) {
+        const k = this.keepersA[i];
+        keepers.push(toThreat("A" + i, k.root.position.x, k.root.position.z));
+      }
+      for (let i = 0; i < this.keepersB.length; i++) {
+        const k = this.keepersB[i];
+        keepers.push(toThreat("B" + i, k.root.position.x, k.root.position.z));
+      }
+    }
+
+    return {
+      balls,
+      keepers,
+      focus: this.active ? this.ballOutdoorLocal() : null,
+    };
+  }
+
   setSpeed(mult: 1 | 2): void {
     this.speed = mult;
   }
@@ -945,6 +1003,7 @@ export class GkWarsMatch3D {
 
   startMatch(teamA: GkTeam, teamB: GkTeam, onHudUpdate: (snap: MatchHudSnapshot) => void): void {
     this.clearKeepers();
+    this.prevCrowdPos.clear();
     this.stateA = createTeamMatchState(teamA);
     this.stateB = createTeamMatchState(teamB);
     this.onHudUpdate = onHudUpdate;
@@ -1150,6 +1209,7 @@ export class GkWarsMatch3D {
     this.finished = true;
     this.winner = this.stateA.score >= 5 ? this.stateA.team : this.stateB.team;
     this.playByPlay = "Final score (skipped ahead): " + this.stateA.team.name + " " + this.stateA.score + "\u2013" + this.stateB.score + " " + this.stateB.team.name + ". " + this.winner.name + " wins!";
+    this.emitCrowdEvent("win", 0, 0);
     this.emitHud();
   }
 
@@ -2047,6 +2107,7 @@ export class GkWarsMatch3D {
       // Clean catch or parry / deflection: a save for the keeper who made it.
       const saveRow = this.statFor(defSide, act.saverIdx);
       if (saveRow) saveRow.saves += 1;
+      this.emitCrowdEvent("save", this.ball.position.x, this.ball.position.z);
       const saveKind: DiveKind = this.currentSaveKind ?? "STRETCH_DIVE";
       this.debug.saveKinds[saveKind]++;
       for (const k of this.list(defSide)) if (!k.outOfPlay) k.anim.react = null;
@@ -2086,6 +2147,7 @@ export class GkWarsMatch3D {
       for (const k of this.list(act.side)) if (!k.outOfPlay) k.anim.react = { kind: "CELEBRATE", t: 0, dur: 1.6 };
       this.startGoalDrop(dir);
       const isMatchOver = atkState.score >= 5;
+      this.emitCrowdEvent(isMatchOver ? "win" : "goal", this.ball.position.x, this.ball.position.z);
       if (isMatchOver) {
         this.finished = true;
         this.winner = atkState.team;
