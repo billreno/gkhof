@@ -351,8 +351,8 @@ function addParkDetails(group: THREE.Group) {
   };
   // beside the spine path, facing the fountain plaza
   bench(-9.2, 9.3, Math.PI);
-  // near the fountain loop, facing the fountain
-  bench(1.5, 22.0, Math.PI);
+  // The standalone park bench formerly near the fountain loop at local (1.5, 22.0),
+  // which faced the fountain with its back to the main field, has been removed.
 
   // The ornamental-grass cones and blob shrubs formerly scattered beside the
   // fountain plaza are gone: the travertine courtyard around the fountain is left
