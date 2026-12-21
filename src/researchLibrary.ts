@@ -1246,18 +1246,16 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     //    horizontal stack when only a slim gap is left), so every shelf reads evenly full with no big
     //    empty gaps on the right.
     {
-      const fullReal = buildBookcaseCatalog(100000).filter((v) => !v.id.startsWith("ref:"));
-      const present = new Set(catalog.map((v) => v.id));
-      for (const v of fullReal) {
-        if (present.has(v.id)) continue;
-        // Only the missing College Seasons & Awards volumes are restored; the International quarter keeps
-        // exactly the collection it shows today (its later league/cup series would not fit at readable thickness).
-        if (topicOf(v) !== 1) continue;
-        const proto = rawSlots[rawSlots.length - 1];
-        const s: RawSlot = { ...proto };
-        rawSlots.push(s);
-        orderedSlots.push(s);
-        catalog.push(v);
+      // Billy: the College Seasons & Awards quarter keeps only the Awards and NCAA D-I season volumes;
+      // the NCAA D-II, NCAA D-III, NAIA and U SPORTS books are removed from the shelves entirely.
+      const DROP_COLLEGE = new Set(["ncaa-d2", "ncaa-d3", "naia", "usports"]);
+      for (let i = orderedSlots.length - 1; i >= 0; i--) {
+        if (!DROP_COLLEGE.has(catalog[i].id.split(":")[0])) continue;
+        const s = orderedSlots[i];
+        orderedSlots.splice(i, 1);
+        catalog.splice(i, 1);
+        const ri = rawSlots.indexOf(s);
+        if (ri >= 0) rawSlots.splice(ri, 1);
       }
 
       const idxByTopic: number[][] = [[], [], [], []];
@@ -1270,7 +1268,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (v.id.startsWith("usports:")) return "usports";
         return v.id.split(":")[0];
       };
-      const COLLEGE_ORDER = ["awards", "ncaa-d1", "ncaa-d2", "ncaa-d3", "naia", "usports"];
+      const COLLEGE_ORDER = ["awards", "ncaa-d1"];
       const COLLEGE_STYLE: Record<string, { pal: number; h: number; d: number }> = {
         awards: { pal: 0, h: 0.3, d: 0.268 }, // oxblood leather
         "ncaa-d1": { pal: 2, h: 0.295, d: 0.265 }, // archival navy
@@ -1445,7 +1443,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
       // College Seasons & Awards: series bindings + uniform series thickness.
       {
-        const CBW = 0.0215; // mesh width
+        const CBW = 0.042; // mesh width (natural college-volume thickness; unlabeled archival volumes fill the right ends)
         const books = collegeIdx.map(({ i, v }) => mk(i, CBW, collegeKeyOf(v)));
         // Assign sorted volumes to the college slots in slot order so catalog[i] follows the slot.
         const slotsInOrder = idxByTopic[1].slice();
