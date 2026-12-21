@@ -277,12 +277,14 @@ function makeClipboardSheetTexture(): THREE.CanvasTexture {
 export const GK_WARS_SCOREBOARD = {
   lx: -15,
   lz: 48.75,
-  cabinetW: 2.7,
-  cabinetH: 1.5,
-  cabinetD: 0.22,
-  bottom: 1.9, // cabinet bottom edge above ground
-  postX: 1.0, // post centres +/- from board centre
-  postSize: 0.14,
+  // GKH-199: scoreboard enlarged 50% (cabinet, frame, trim, cap and posts all 1.5x).
+  scale: 1.5,
+  cabinetW: 2.7 * 1.5, // 4.05 m
+  cabinetH: 1.5 * 1.5, // 2.25 m
+  cabinetD: 0.22 * 1.5, // 0.33 m
+  bottom: 1.9, // cabinet bottom edge above ground (unchanged: well above eye level)
+  postX: 1.0 * 1.5, // post centres +/- from board centre (1.5 m)
+  postSize: 0.14 * 1.5, // 0.21 m sturdy posts
   groundY: 0,
 };
 
@@ -294,6 +296,10 @@ export type GkWarsScoreboardState = {
 } | null;
 
 function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: GkWarsScoreboardState): void {
+  // Canvas is 1536x810 (1.5x); lay out in the original 1024x540 design space.
+  g.setTransform(W / 1024, 0, 0, H / 540, 0, 0);
+  W = 1024;
+  H = 540;
   // Matte slate face with a thin brass inner rule.
   g.fillStyle = "#1d2228";
   g.fillRect(0, 0, W, H);
@@ -359,6 +365,7 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   setState: (st: GkWarsScoreboardState) => void;
 } {
   const S = GK_WARS_SCOREBOARD;
+  const k = S.scale;
   const group = new THREE.Group();
   group.name = "gk-wars-scoreboard";
   const w = outFrame.toWorld(S.lx, S.lz);
@@ -374,16 +381,16 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   const top = S.bottom + S.cabinetH;
   // Posts + foot plates, anchored into the ground.
   for (const sx of [-1, 1]) {
-    const postH = top - 0.12;
+    const postH = top - 0.12 * k;
     const post = new THREE.Mesh(new THREE.BoxGeometry(S.postSize, postH, S.postSize), steel);
     post.position.set(sx * S.postX, postH / 2, 0);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.34), steelDark);
-    foot.position.set(sx * S.postX, 0.03, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34 * k, 0.06 * k, 0.34 * k), steelDark);
+    foot.position.set(sx * S.postX, 0.03 * k, 0);
     group.add(post, foot);
   }
   // Cross brace between the posts just under the cabinet.
-  const brace = new THREE.Mesh(new THREE.BoxGeometry(S.postX * 2, 0.07, 0.07), steel);
-  brace.position.set(0, S.bottom - 0.1, 0);
+  const brace = new THREE.Mesh(new THREE.BoxGeometry(S.postX * 2, 0.07 * k, 0.07 * k), steel);
+  brace.position.set(0, S.bottom - 0.1 * k, 0);
   group.add(brace);
 
   const cy = S.bottom + S.cabinetH / 2;
@@ -391,24 +398,24 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   cabinet.position.set(0, cy, 0);
   group.add(cabinet);
   // Raised bronze trim frame around the front face (+z of this group faces the pitch).
-  const trimT = 0.07;
-  const fz = S.cabinetD / 2 + 0.012;
-  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.04, trimT, 0.03), frameMat);
-  trimTop.position.set(0, top - trimT / 2 + 0.02, fz);
+  const trimT = 0.07 * k;
+  const fz = S.cabinetD / 2 + 0.012 * k;
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.04 * k, trimT, 0.03 * k), frameMat);
+  trimTop.position.set(0, top - trimT / 2 + 0.02 * k, fz);
   const trimBot = trimTop.clone();
-  trimBot.position.y = S.bottom + trimT / 2 - 0.02;
-  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, S.cabinetH + 0.04, 0.03), frameMat);
-  trimL.position.set(-S.cabinetW / 2 + trimT / 2 - 0.02, cy, fz);
+  trimBot.position.y = S.bottom + trimT / 2 - 0.02 * k;
+  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, S.cabinetH + 0.04 * k, 0.03 * k), frameMat);
+  trimL.position.set(-S.cabinetW / 2 + trimT / 2 - 0.02 * k, cy, fz);
   const trimR = trimL.clone();
-  trimR.position.x = S.cabinetW / 2 - trimT / 2 + 0.02;
+  trimR.position.x = S.cabinetW / 2 - trimT / 2 + 0.02 * k;
   group.add(trimTop, trimBot, trimL, trimR);
   // Small pitched cap.
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.16, 0.06, S.cabinetD + 0.14), steelDark);
-  cap.position.set(0, top + 0.05, 0);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW + 0.16 * k, 0.06 * k, S.cabinetD + 0.14 * k), steelDark);
+  cap.position.set(0, top + 0.05 * k, 0);
   group.add(cap);
 
-  const W = 1024;
-  const H = 540; // matches the 2.54 x 1.34 m face aspect
+  const W = 1536; // 1.5x texture so the 1.5x face stays as sharp as before
+  const H = 810; // matches the 2.54 x 1.34 m face aspect
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
@@ -416,10 +423,10 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const faceW = S.cabinetW - 0.16;
-  const faceH = S.cabinetH - 0.16;
+  const faceW = S.cabinetW - 0.16 * k;
+  const faceH = S.cabinetH - 0.16 * k;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(faceW, faceH), new THREE.MeshBasicMaterial({ map: tex }));
-  face.position.set(0, cy, S.cabinetD / 2 + 0.004);
+  face.position.set(0, cy, S.cabinetD / 2 + 0.004 * k);
   group.add(face);
 
   let lastKey = "";
