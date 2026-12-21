@@ -176,7 +176,7 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     g.moveTo(-230, 120);
     g.lineTo(230, 120);
     g.stroke();
-    const cue = "CLICK TO EXPLORE";
+    const cue = "CLICK HERE FOR INT'L MATCHES";
     g.font = '600 48px Montserrat, sans-serif';
     const cueW = [...cue].reduce((acc, ch) => acc + g.measureText(ch).width, 0) + 13 * (cue.length - 1);
     const pw = cueW + 140;
@@ -858,16 +858,22 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   const shelfV0 = 0.24; // clean clearance behind the open right sliding glass door leaf & rail
   const shelfV1 = depth - 0.16; // clean architectural corner clearance before the back glass curtain wall post
   // Wall layout along v (v grows toward the back wall; facing the shelves from inside the room, the viewer's
-  // LEFT is -v, the entrance side). [corner margin][wall screen][gap][three bookcase units][back margin].
+  // LEFT is -v, the entrance side).
+  // [margin][wall screen][gap][two bookcase units][gap][Pathway to '91 poster][margin].
+  // Billy: condense the shelves into just two vertical units, and put the Pathway to '91 on the right side of
+  // the bookshelf. The wall-mounted Int'l Matches screen (left), the two-unit bookcase (centre) and the
+  // Pathway to '91 poster (right) form one centred, symmetric composition with matching gaps and margins.
   const SCREEN_W = 1.8; // outer walnut frame width along the wall
-  const caseOuterW = totalWForLayout() + 0.1; // crown is the widest case piece
+  const POSTER_OUTER_W = 2.42 + 0.055 * 2; // Pathway to '91 poster including its walnut frame
+  const CASE_W = 4.22; // two vertical units (2 x 2.11 m), wide enough for all 723 volumes at natural thickness
+  const caseOuterW = CASE_W + 0.1; // crown is the widest case piece
   const wallSpan = shelfV1 - shelfV0;
-  const wallGap = Math.max(0.3, (wallSpan - SCREEN_W - caseOuterW) / 3);
-  const SCREEN_V = shelfV0 + wallGap + SCREEN_W / 2;
-  const SHELVES_V = shelfV1 - wallGap - caseOuterW / 2;
-  function totalWForLayout(): number {
-    return (Math.max(5.4, shelfV1 - shelfV0) * 3) / 5;
-  }
+  const SIDE_GAP = 0.3; // clear wall between each wall display and the bookcase crown
+  const groupW = SCREEN_W + SIDE_GAP + caseOuterW + SIDE_GAP + POSTER_OUTER_W;
+  const groupV0 = shelfV0 + Math.max(0.15, (wallSpan - groupW) / 2);
+  const SCREEN_V = groupV0 + SCREEN_W / 2;
+  const SHELVES_V = groupV0 + SCREEN_W + SIDE_GAP + caseOuterW / 2;
+  const POSTER_V_SHELF_WALL = groupV0 + SCREEN_W + SIDE_GAP + caseOuterW + SIDE_GAP + POSTER_OUTER_W / 2;
   let bookcaseInfo!: BookcaseInfo;
   {
     const shelfGroup = new THREE.Group();
@@ -875,11 +881,11 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     // Billy (later): drop one shelf as well -> three vertical units, same unit width. The freed wall on the
     // entrance side (viewer's left when facing the shelves) carries the wall-mounted Int'l Matches screen, so the
     // three units are set toward the back wall with balanced margins (see layout below).
-    const fullSpanW = Math.max(5.4, shelfV1 - shelfV0);
-    const totalW = (fullSpanW * 3) / 5;
+    // Billy (later): condense the shelves into just two vertical units (three full-height posts), same unit width.
+    const totalW = CASE_W;
     const totalH = 2.66;
     const shelfD = 0.44;
-    const bays = 3;
+    const bays = 2;
     const centerBay = Math.floor(bays / 2);
     const bayW = totalW / bays;
 
@@ -997,6 +1003,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       bd: number;
       colorIdx: number;
       hasBand: boolean;
+      natBw?: number; // natural slot width before any intermediate fit-scaling (GKH-191)
     };
     const rawSlots: RawSlot[] = [];
 
@@ -1046,6 +1053,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             bd,
             colorIdx,
             hasBand,
+            natBw: bw,
           });
           lastRight = cursor + bw;
           cursor += bw + 0.002;
@@ -1074,6 +1082,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       .map((e) => e.v);
     const slotTopic = new Map<RawSlot, number>();
     orderedSlots.forEach((s, i) => slotTopic.set(s, topicOf(catalog[i])));
+    // GKH-191: natural thickness per volume id (slots and volumes are re-paired by later passes).
+    const natBwById = new Map<string, number>();
+    orderedSlots.forEach((s, i) => natBwById.set(catalog[i].id, s.bw));
 
     // Re-lay every shelf so each topic's volumes sit inside its own equal-width quarter bay.
     // International (dense) packs tightly; sparser sections spread their books evenly across the
@@ -1239,6 +1250,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             const v = leftVols[j];
             const st = SERIES_STYLE[seriesKeyOf(v)] ?? { pal: 6, h: 0.29, d: 0.262 };
             s.bw = BW;
+            natBwById.set(v.id, BW);
             s.bh = st.h;
             s.bd = st.d;
             s.x = p.left + BW / 2;
@@ -1323,6 +1335,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           if (present.has(id)) continue;
           const s: RawSlot = { ...rawSlots[rawSlots.length - 1] };
           s.bw = NATION_BW;
+          natBwById.set(id, NATION_BW);
           s.bh = 0.285;
           s.bd = 0.258;
           s.colorIdx = 8; // slate teal binding, distinct from the tournament series
@@ -1474,6 +1487,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       const totalW0 = totalW;
 
       const mk = (i: number, w: number, series: string | null): QBook => ({ slot: orderedSlots[i], w, series });
+      // GKH-191: remember each slot's natural thickness (after series/college bindings are assigned, before the
+      // intermediate quarter layouts may shrink it) so the final flow can restore legible spines.
 
       // International: keep its uniform thin series binding; spread across all six shelves.
       {
@@ -1495,6 +1510,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           s.bd = st.d;
           s.colorIdx = st.pal;
           s.hasBand = true;
+          natBwById.set(e.v.id, CBW + 0.004);
         });
         layoutQuarter(1, books);
       }
@@ -1717,6 +1733,17 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       // of the bay; the open space to their right is dressed with gap fillers, every one a unique design.
       type CellPlan = { k: number; ci: number; row: number; items: FlowItem[]; topic: number };
       const plans: CellPlan[] = [];
+      // GKH-191: the intermediate passes above shrink volumes when their (now narrower) quarter stretches
+      // overflow; the final continuous flow re-places every volume, so restore each book's natural thickness
+      // first and keep spines legible.
+      orderedSlots.forEach((sl, i) => {
+        const v = catalog[i];
+        let nb = natBwById.get(v.id);
+        // Volumes restored after the series regrouping (later tournament / league series) never received the
+        // uniform series binding thickness; give them the same 0.0195 slot width as their series.
+        if (nb === undefined || (topicOf(v) === 0 && v.kind !== "nation")) nb = topicOf(v) === 0 && v.kind !== "nation" ? 0.0195 : nb;
+        if (nb !== undefined) sl.bw = nb;
+      });
       const meshWOf = meshW;
       const BOOK_GAP = 0.0012;
       const EDGE_PAD = 0.003;
@@ -2077,45 +2104,148 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       let accentCount = 0;
       const accentKinds: string[] = [];
       const bayGaps: Record<string, number> = {};
-      const FILL_GAP = 0.018;
+      const FILL_GAP = 0.014;
+      // GKH-191: Billy - "i don't want the gaps in the individuals levels to be the exact same from level to
+      // level". Every bay used to be packed from the left, so the leftover space sat on the right of every bay
+      // on every level and lined up into vertical columns of empty shelf. Now each bay's leftover space is placed
+      // deliberately: flush (spread evenly between the books), left of the books, centred between two clusters,
+      // or right of the books. The style cycles down each column, offset per column, so no two vertically
+      // adjacent bays share a gap position. Gap fillers (each design used once) dress the gaps.
+      type GapStyle = "R" | "L" | "C" | "F";
+      const STYLE_CYCLE: GapStyle[] = ["R", "L", "C", "F"];
+      const styleOf = (ci: number, row: number): GapStyle => STYLE_CYCLE[(5 - row + ci) % 4];
+      const fillerOrder = FILLER_SPOTS.map((f) => f.kind);
+      const slotIndex = new Map<RawSlot, number>();
+      orderedSlots.forEach((sl, i) => slotIndex.set(sl, i));
+      const topicOfSlot = (sl: RawSlot) => topicOf(catalog[slotIndex.get(sl)!]);
+      let fillerCursor = 0;
+      const usedFillers = new Set<string>();
+      const bayStyles: Record<string, string> = {};
+      const bayGapIntervals: Record<string, [number, number][]> = {};
+      const bayFill: Record<string, number> = {};
+      const round3 = (v: number) => Math.round(v * 1000) / 1000;
+      const placeFiller = (kind: string, x: number, row: number) => {
+        const filler = fillers[kind];
+        const g = new THREE.Group();
+        g.name = "library-gapfill-" + filler.kind;
+        g.userData.gapFillKind = filler.kind;
+        g.position.x = x;
+        filler.build(g, shelfTopOf(row));
+        accentRoot.add(g);
+        accentKinds.push(filler.kind);
+        usedFillers.add(kind);
+        accentCount++;
+      };
+      const nextFiller = (avail: number): string | null => {
+        for (let k = 0; k < fillerOrder.length; k++) {
+          const kind = fillerOrder[(fillerCursor + k) % fillerOrder.length];
+          if (usedFillers.has(kind)) continue;
+          if (fillers[kind].width + 2 * FILL_GAP <= avail) {
+            fillerCursor = (fillerCursor + k + 1) % fillerOrder.length;
+            return kind;
+          }
+        }
+        return null;
+      };
       for (const p of plans) {
         const c = cols[p.ci];
         const row = p.row;
         const list = p.items;
-        let cur = c.a + EDGE_PAD;
-        for (const it of list) {
+        const m = list.length;
+        const widths = list.map((it) => meshWOf(it.slot));
+        const sumW = widths.reduce((t, w) => t + w, 0);
+        const a0 = c.a + EDGE_PAD;
+        const b0 = c.b - EDGE_PAD;
+        const span = b0 - a0;
+        const baseGaps = BOOK_GAP * Math.max(0, m - 1);
+        const leftover = Math.max(0, span - sumW - baseGaps);
+        let style = styleOf(p.ci, row);
+        if (leftover < 0.05 || m < 2) style = "F";
+        const key = p.ci + ":" + row;
+        bayStyles[key] = style;
+        bayFill[key] = Math.round(((sumW + baseGaps) / span) * 1000) / 1000;
+        const gapsOut: [number, number][] = [];
+        const put = (it: FlowItem, left: number) => {
           const sl = it.slot;
           const w = meshWOf(sl);
           sl.bw = w + 0.004;
-          sl.x = cur + w / 2;
+          sl.x = left + w / 2;
           sl.row = row;
           sl.y = shelfTopOf(row) + sl.bh / 2;
           sl.bay = Math.min(bays - 1, Math.max(0, Math.floor((sl.x + totalW / 2) / bayW)));
-          cur += w + BOOK_GAP;
+        };
+        let accentGap: [number, number] | null = null;
+        if (style === "F") {
+          const g = m > 1 ? BOOK_GAP + leftover / (m + 1) : 0;
+          let cur = m > 1 ? a0 + g : a0 + leftover / 2;
+          for (const it of list) {
+            put(it, cur);
+            cur += meshWOf(it.slot) + g;
+          }
+        } else if (style === "L") {
+          let cur = a0 + leftover;
+          for (const it of list) {
+            put(it, cur);
+            cur += meshWOf(it.slot) + BOOK_GAP;
+          }
+          gapsOut.push([a0, a0 + leftover]);
+          accentGap = [a0, a0 + leftover];
+        } else if (style === "R") {
+          let cur = a0;
+          for (const it of list) {
+            put(it, cur);
+            cur += meshWOf(it.slot) + BOOK_GAP;
+          }
+          const runRight = a0 + sumW + baseGaps;
+          gapsOut.push([runRight, b0]);
+          accentGap = [runRight, b0];
+        } else {
+          let best = 1;
+          let bestScore = Infinity;
+          let acc = 0;
+          const idxOf = (it: FlowItem) => slotIndex.get(it.slot)!;
+          for (let j = 1; j < m; j++) {
+            acc += widths[j - 1];
+            const balance = Math.abs(acc - sumW / 2) / Math.max(1e-6, sumW);
+            const boundary =
+              topicOfSlot(list[j].slot) !== topicOfSlot(list[j - 1].slot) ||
+              catalog[idxOf(list[j])].id.split(":")[0] !== catalog[idxOf(list[j - 1])].id.split(":")[0];
+            const score = balance - (boundary ? 0.08 : 0);
+            if (score < bestScore) {
+              bestScore = score;
+              best = j;
+            }
+          }
+          let cur = a0;
+          for (let j = 0; j < best; j++) {
+            put(list[j], cur);
+            cur += widths[j] + BOOK_GAP;
+          }
+          const leftEnd = cur - BOOK_GAP;
+          const midGap = leftover + BOOK_GAP;
+          gapsOut.push([leftEnd, leftEnd + midGap]);
+          accentGap = [leftEnd, leftEnd + midGap];
+          cur = leftEnd + midGap;
+          for (let j = best; j < m; j++) {
+            put(list[j], cur);
+            cur += widths[j] + BOOK_GAP;
+          }
         }
-        const runRight = list.length ? cur - BOOK_GAP : c.a;
-        const gap = c.b - EDGE_PAD - runRight;
-        bayGaps[`${p.ci}:${row}`] = gap;
-        const spot = FILLER_SPOTS.find((f) => f.ci === p.ci && f.row === row);
-        if (!spot) continue;
-        const filler = fillers[spot.kind];
-        if (!filler || gap < filler.width + FILL_GAP + 0.008) continue;
-        const g = new THREE.Group();
-        g.name = `library-gapfill-${filler.kind}`;
-        g.userData.gapFillKind = filler.kind;
-        // Centre the piece in the open gap, keeping clear of the books and the right-hand separator.
-        const gx0 = runRight + FILL_GAP;
-        const gx1 = c.b - EDGE_PAD - 0.006;
-        g.position.x = (gx0 + gx1) / 2;
-        filler.build(g, shelfTopOf(row));
-        accentRoot.add(g);
-        accentKinds.push(filler.kind);
-        accentCount++;
+        bayGaps[key] = round3(leftover);
+        if (accentGap) {
+          const avail = accentGap[1] - accentGap[0];
+          const kind = nextFiller(avail);
+          if (kind) placeFiller(kind, (accentGap[0] + accentGap[1]) / 2, row);
+        }
+        bayGapIntervals[key] = gapsOut.map(([g0, g1]) => [round3(g0), round3(g1)] as [number, number]);
       }
       accentRoot.userData.accentCount = accentCount;
       accentRoot.userData.accentKinds = accentKinds;
       accentRoot.userData.bayGaps = bayGaps;
-      accentRoot.userData.bayBookCounts = Object.fromEntries(plans.map((p) => [`${p.ci}:${p.row}`, p.items.length]));
+      accentRoot.userData.bayStyles = bayStyles;
+      accentRoot.userData.bayGapIntervals = bayGapIntervals;
+      accentRoot.userData.bayFill = bayFill;
+      accentRoot.userData.bayBookCounts = Object.fromEntries(plans.map((p) => [p.ci + ":" + p.row, p.items.length]));
     }
 
     }
@@ -2685,6 +2815,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     roomYaw,
     leftWallU,
     depth,
+    // Billy: put the Pathway to '91 on the right side of the bookshelf (shelves wall, back-wall side),
+    // mirroring the wall-mounted Int'l Matches screen on the left at the same eye-level centre height.
+    shelvesWall: { u: SCREEN_WALL_U + 0.004, v: POSTER_V_SHELF_WALL, y: SCREEN_CY },
   });
 
   // ---- 7b-iv. Standalone Title IX (1972) & Dallas Sting posters on the open right-wall plaster bay ----

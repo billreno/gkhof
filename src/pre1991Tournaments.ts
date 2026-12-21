@@ -1237,6 +1237,8 @@ export interface Pre1991Poster3DDeps {
   roomYaw: number;
   leftWallU: (v: number) => number;
   depth: number;
+  /** GKH-191: mount on the shelves wall (interior face u, centre v, centre height y), facing into the room. */
+  shelvesWall?: { u: number; v: number; y: number };
 }
 
 export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
@@ -1263,6 +1265,7 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   const tex = createPosterCanvasTexture(garbage);
 
   const frameGroup = new THREE.Group();
+  frameGroup.name = "pre1991-tournaments-frame";
   const walnutMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x4c301c }));
   const walnutDarkMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x331f12 }));
   const brassMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb89254 }));
@@ -1313,10 +1316,32 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   frameGroup.add(posterMesh);
   pickables.push(posterMesh);
 
+  if (deps.shelvesWall) {
+    // GKH-191: Billy - put the Pathway to '91 on the right side of the bookshelf. Hung on the shelves wall to
+    // the right (back-wall side) of the two-unit bookcase, at the same eye-level centre as the wall-mounted
+    // Int'l Matches screen on the left, with a matching slim brass picture light above the frame.
+    const sw = deps.shelvesWall;
+    const brassLightMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb89254 }));
+    const frameTop = POSTER_H / 2 + frameT;
+    const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 0.018, 0.018)), brassLightMat);
+    bar.position.set(0, frameTop + 0.11, 0.05);
+    bar.name = "pre1991-poster-light";
+    frameGroup.add(bar);
+    for (const sx of [-0.24, 0.24]) {
+      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.012, 0.012, 0.05)), brassLightMat);
+      arm.position.set(sx, frameTop + 0.11, 0.025);
+      frameGroup.add(arm);
+    }
+    const wPos = toWorld(sw.u, sw.v);
+    frameGroup.position.set(wPos.x, sw.y, wPos.z);
+    frameGroup.rotation.y = roomYaw - Math.PI / 2; // local +Z (poster front) faces -u, into the room
+    group.add(frameGroup);
+    return { spot: toWorld(sw.u - 0.07, sw.v) };
+  }
+
   const wPos = toWorld(mountU, POSTER_V);
   frameGroup.position.set(wPos.x, POSTER_Y, wPos.z);
   frameGroup.rotation.y = roomYaw + posterYaw;
-  frameGroup.name = "pre1991-tournaments-frame";
   group.add(frameGroup);
 
   const spot = toWorld(mountU + 0.05, POSTER_V);
