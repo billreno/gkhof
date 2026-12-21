@@ -25,8 +25,15 @@ type PathPt = { p: Pt; n: Pt; u: number; base: number; s: number; ease: number }
 
 const RING_STEP = 0.42;
 const ROT_S = 57.6;
-/** Last shell ring of the corridor's left wall before the rotunda (rings every 0.42 m; 57.96). */
-const WALL_END_S = Math.floor((ROT_S + 0.6) / RING_STEP + 1e-6) * RING_STEP;
+/**
+ * True end of the corridor's left wall: the final shell ring at endS = ROT_S + 0.6 = 58.2.
+ * (This used to be the last regular 0.42 m ring, 57.96, but the wall carries on past that ring to
+ * 58.2, a stub that reaches ~0.28 m into the rotunda. Stopping the band at 57.96 left that stub
+ * bare, which read as a gap in the band between the 2000s and the 2010s at the corner.)
+ */
+const WALL_END_S = ROT_S + 0.6;
+/** How far (m) the band is carried past the corridor-wall stub's free end before wrapping around it. */
+const END_WRAP = 0.03;
 const ROT_R = 8.4;
 const CARD_Y_HALL = 1.7;
 const CARD_Y_ROTUNDA = 1.8;
@@ -218,7 +225,7 @@ function buildPath(): PathPt[][] {
     }
     if (rings[k + 1] > WALL_END_S) break;
   }
-  // exact end at the corridor left wall's last ring (where it meets the rotunda)
+  // exact end at the corridor left wall's true end (ring s = 58.2)
   pushAt(WALL_END_S);
   cornerIdx = out.length - 1;
 
@@ -245,7 +252,7 @@ function buildPath(): PathPt[][] {
   const plaqueW = CARD_W * (598 / 700) * (1120 / 960);
   const endTh = emptyTh - (plaqueW / 2 - END_TUCK) / ROT_R;
 
-  // --- Return between the corridor's left wall end (ring s = 57.96) and the rotunda's left doorway edge,
+  // --- Return between the corridor's left wall end (ring s = 58.2) and the rotunda's left doorway edge,
   // so the band stays on the corridor wall right up to the corner and carries on into the 2010s. ---
   const jambA = leftWall(WALL_END_S);
   const jambB = at(-door, ROT_R);
@@ -253,6 +260,19 @@ function buildPath(): PathPt[][] {
     const dir = norm({ x: jambB.x - jambA.x, z: jambB.z - jambA.z });
     let n = { x: -dir.z, z: dir.x };
     if ((C.x - jambA.x) * n.x + (C.z - jambA.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+    // Wrap the band around the free end edge of the corridor-wall stub. Going straight from the
+    // stub end (band on the corridor side) to the return (band on the stub's other side) cut the
+    // corner ~1.5 cm short of the end, leaving the wall's end edge showing as a hairline seam.
+    // Carry the band ~3 cm past the end on the corridor side, cross over beyond the edge, then
+    // come back onto the return, so the band fully caps the end and the corner reads continuous.
+    {
+      const endN = out[cornerIdx].n;
+      const prevW = leftWall(WALL_END_S - RING_STEP);
+      const wdir = norm({ x: jambA.x - prevW.x, z: jambA.z - prevW.z });
+      const tip = { x: jambA.x + wdir.x * END_WRAP, z: jambA.z + wdir.z * END_WRAP };
+      out.push({ p: { ...tip }, n: { ...endN }, base: CARD_Y_HALL, s: WALL_END_S });
+      out.push({ p: { ...tip }, n: { ...n }, base: CARD_Y_HALL, s: ROT_S + 1 });
+    }
     const L = Math.hypot(jambB.x - jambA.x, jambB.z - jambA.z);
     const m = Math.max(2, Math.ceil(L / 0.08));
     for (let j = 1; j <= m; j++) {
