@@ -311,7 +311,7 @@ async function boot(
   const outsideUpdate = outside.update;
   const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame);
   {
-    // Living exterior trees, walkway border plantings, brass bollard lights, bench pockets and planters.
+    // Living exterior trees, walkway border plantings, bench pockets and planters.
     const of = outside.outFrame;
     const dm = frameAt((DOOR_S0 + DOOR_S1) / 2).right;
     const landscaping = buildExteriorLandscaping({ doorLoc: of.toLocal(dm.x, dm.z), toLocal: of.toLocal, toWorld: of.toWorld, frameAt });

@@ -11,8 +11,7 @@ import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, type P2 } f
  * to architectural moments (front-entrance forecourt / approach, courtyard-door
  * approach, and the bench pockets), travertine-and-walnut bench pockets and a
  * few terracotta planters. The long walkway stretches and the field loop are
- * left as clean open lawn meeting the paving with a crisp edge; the warm-brass
- * bollard lights along the walkways are refinished in outdoorPaving.ts.
+ * left as clean open lawn meeting the paving with a crisp edge.
  *
  * Built in the outdoor local frame (the same frame as the garden, fountain,
  * walkways and Goalkeeper Wars field in hall.ts / gkWarsOutdoor.ts), so the
@@ -684,7 +683,6 @@ type TreeSpot = { x: number; z: number; kind: TreeKind; s: number; curb: number 
 export type LandscapingAudit = {
   trees: (TreeSpot & { y: number; canopyR: number })[];
   plants: { x: number; z: number; kind: PlantKind; r: number }[];
-  bollards: P2[];
   benches: (P2 & { yaw: number })[];
   planters: (P2 & { r: number })[];
   beds: BedAudit[];
@@ -712,7 +710,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   const root = new THREE.Group();
   root.name = "exterior-landscaping";
   const batch = new Batch();
-  const audit: LandscapingAudit = { trees: [], plants: [], bollards: [], benches: [], planters: [], beds: [] };
+  const audit: LandscapingAudit = { trees: [], plants: [], benches: [], planters: [], beds: [] };
 
   const clearOfOccupied = (x: number, z: number, r: number) => !site.occupied.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r);
 
@@ -931,10 +929,6 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     audit.planters.push({ ...p, r: 0.42 });
   }
 
-  // Warm-brass bollard lights: the 49 existing park bollards already stand rhythmically
-  // (~5 m apart) along the walkway edges; they are refinished in warm brass with warm
-  // lenses in outdoorPaving.ts rather than doubled up with a second row here.
-
   // ---------------- curated framed planting beds ----------------
   // Restraint over scatter: the long walkway stretches and the field loop stay
   // clean open lawn. Structured beds sit only at three architectural anchors:
@@ -944,7 +938,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   // The fountain courtyard centre stays clear for the courtyard planter review.
 
   // 1. Front entrance: one framed bed each side of the approach walkway, between the
-  //    forecourt apron and the parking lot (outside the walkway curb and bollards,
+  //    forecourt apron and the parking lot (outside the walkway curb,
   //    inside the terracotta planters at |u| 6.3).
   {
     const fr = o.frameAt(-5.88);

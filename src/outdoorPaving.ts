@@ -315,63 +315,12 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   group.add(curb);
 
   // ---- museum-park details along the outer edges ----
-  addParkDetails(group, loops, doorLoc);
+  addParkDetails(group);
   return group;
 }
 
-function addParkDetails(group: THREE.Group, loops: P2[][], doorLoc: P2) {
-  // Warm-brass architectural bollard lights with soft warm emissive-toned lenses.
+function addParkDetails(group: THREE.Group) {
   const bronze = new THREE.MeshBasicMaterial({ color: 0xa8854a });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffe2a6 });
-  const bollard = (x: number, z: number) => {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.05, 12), bronze);
-    base.position.y = 0.025;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.78, 12), bronze);
-    post.position.y = 0.42;
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.12, 12), glow);
-    lens.position.y = 0.74;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.062, 0.035, 12), bronze);
-    cap.position.y = 0.82;
-    g.add(base, post, lens, cap);
-    g.position.set(x, 0, z);
-    group.add(g);
-  };
-
-  // place bollards at intervals along outline, offset outward, skipping near the doors / building side
-  const spots: P2[] = [];
-  for (const loop of loops) {
-    const n = loop.length;
-    let acc = 0;
-    for (let i = 0; i < n; i++) {
-      const a = loop[i];
-      const b = loop[(i + 1) % n];
-      acc += Math.hypot(b.x - a.x, b.z - a.z);
-      if (acc < 5.2) continue;
-      acc = 0;
-      // outward direction
-      let nx = b.z - a.z;
-      let nz = -(b.x - a.x);
-      const l = Math.hypot(nx, nz) || 1;
-      nx /= l;
-      nz /= l;
-      if (pointInLoops(a.x + nx * 0.3, a.z + nz * 0.3, loops)) {
-        nx = -nx;
-        nz = -nz;
-      }
-      const px = a.x + nx * 0.42;
-      const pz = a.z + nz * 0.42;
-      // keep away from the glass wall side of the door terrace (local z small)
-      if (pz < doorLoc.z + 2.6 && Math.abs(px - doorLoc.x) < 5) continue;
-      if (pointInLoops(px, pz, loops)) continue;
-      if (spots.some((s) => Math.hypot(s.x - px, s.z - pz) < 3.6)) continue;
-      // never plant a bollard inside the courtyard fountain basin (centre 1.5, 12.5; basin r 2.6)
-      if (Math.hypot(px - 1.5, pz - 12.5) < 2.75) continue;
-      spots.push({ x: px, z: pz });
-    }
-  }
-  spots.forEach((s) => bollard(s.x, s.z));
-
   // benches: minimalist travertine legs + oak slats, just off the path
   const stone = new THREE.MeshBasicMaterial({ color: 0xd9cdb6 });
   const oak = new THREE.MeshBasicMaterial({ color: 0x9a7048 });

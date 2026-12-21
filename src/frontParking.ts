@@ -164,8 +164,6 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   const line = new THREE.MeshBasicMaterial({ color: 0xe9e4d6 });
   const adaBlue = new THREE.MeshBasicMaterial({ color: 0x3b5f8a });
   const adaWhite = new THREE.MeshBasicMaterial({ color: 0xf1eee4 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xb5924f, roughness: 0.38, metalness: 0.85 });
-  const brassDark = new THREE.MeshStandardMaterial({ color: 0x6e5830, roughness: 0.5, metalness: 0.7 });
   const concrete = new THREE.MeshBasicMaterial({ color: 0xc8c0b0 });
 
   const box = (
@@ -221,28 +219,6 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   curb(-P.LOT_HALF_U - cw, -P.LOT_HALF_U, P.LOT_V0 + cw, P.LOT_V1);
   curb(P.LOT_HALF_U, P.LOT_HALF_U + cw, P.LOT_V0 + cw, P.LOT_V1);
   curb(-P.LOT_HALF_U - cw, P.LOT_HALF_U + cw, P.LOT_V1, P.LOT_V1 + cw);
-
-  // ---- warm-brass path bollards ----
-  const bollard = (u: number, v: number) => {
-    const g = new THREE.Group();
-    g.name = "front-parking-bollard";
-    g.position.set(u, -0.015, v);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.04, 14), brassDark);
-    base.position.y = 0.02;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.8, 14), brass);
-    post.position.y = 0.44;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.03, 14), brassDark);
-    collar.position.y = 0.72;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass);
-    cap.position.y = 0.84;
-    g.add(base, post, collar, cap);
-    root.add(g);
-  };
-  for (const s of [-1, 1]) {
-    bollard(s * (P.APRON_HALF_U + cw + 0.3), 2.6);
-    bollard(s * (P.WALK_HALF_U + cw + 0.28), 4.6);
-    bollard(s * (P.WALK_HALF_U + cw + 0.28), 7.2);
-  }
 
   // ---- stall lines, wheel stops, ADA markings ----
   const LW = 0.1;
