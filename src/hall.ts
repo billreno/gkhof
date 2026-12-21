@@ -1313,16 +1313,38 @@ function baseHalf(s: number): number {
   return 5.35 + (2.38 - 5.35) * smoothstep((s - 4.5) / (9.2 - 4.5));
 }
 
+/**
+ * Left lobby wall widening past the Museum Shop. The original cosine bump ran s 5.46..9.50 and
+ * curved back into the corridor right behind Annie Hastie's plaque (1990, s = 9.6), so the
+ * plaque's back sat up to ~0.32 m off the wall on its Golden Gloves side and the wall cut into
+ * the plaque on the other. From s = 8.6 the bump now eases (over 0.3 m) onto a straight-in-s
+ * taper that carries the widened Pioneers wall on to the s = 10.5 shell ring, past Hastie's plaque, and meets
+ * the corridor width there, before the next (1991) plaque.
+ */
+const LOBBY_WIDEN_HOLD_S = 8.6;
+const LOBBY_WIDEN_END_S = 10.5;
+const LOBBY_WIDEN_BLEND = 0.3;
+function lobbyWiden(s: number): number {
+  const bump = (q: number) => {
+    if (!(q > 5.46 && q < 9.5)) return 0;
+    const mid = (5.46 + 9.5) / 2;
+    const w = (9.5 - 5.46) / 2;
+    const c = Math.cos((((q - mid) / w) * Math.PI) / 2);
+    return 2.55 * c * c;
+  };
+  if (s <= LOBBY_WIDEN_HOLD_S) return bump(s);
+  if (s >= LOBBY_WIDEN_END_S) return 0;
+  const e0 = bump(LOBBY_WIDEN_HOLD_S);
+  const lin = e0 * (1 - (s - LOBBY_WIDEN_HOLD_S) / (LOBBY_WIDEN_END_S - LOBBY_WIDEN_HOLD_S));
+  const w1 = smoothstep((s - LOBBY_WIDEN_HOLD_S) / LOBBY_WIDEN_BLEND);
+  return bump(s) * (1 - w1) + lin * w1;
+}
+
 function halfFor(s: number, side: 1 | -1): number {
   let h = baseHalf(s);
   // Widen the left corridor wall outward past the Museum Shop (s = 5.46..9.50) to create
   // a spacious gallery entry lane around the freestanding Foundations feature wall.
-  if (side === 1 && s > 5.46 && s < 9.5) {
-    const mid = (5.46 + 9.5) / 2;
-    const w = (9.5 - 5.46) / 2;
-    const c = Math.cos((((s - mid) / w) * Math.PI) / 2);
-    h += 2.55 * c * c;
-  }
+  if (side === 1) h += lobbyWiden(s);
   for (const bay of ALCOVE_BAYS) {
     if (bay.side !== side) continue;
     const mid = (bay.s0 + bay.s1) / 2;

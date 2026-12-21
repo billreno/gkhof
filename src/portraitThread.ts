@@ -106,8 +106,24 @@ function baseHalf(s: number): number {
   return 4.55 + (2.38 - 4.55) * smoothstep((s - 4.5) / (9.2 - 4.5));
 }
 /** Left-wall half width, including the Golden Gloves alcove bay (side 1, s 27.4-36.2, +2.85). */
+/** Mirrors hall.ts lobbyWiden: the widened left lobby wall now tapers back to the corridor by s = 10.5. */
+function lobbyWiden(s: number): number {
+  const bump = (q: number) => {
+    if (!(q > 5.46 && q < 9.5)) return 0;
+    const mid = (5.46 + 9.5) / 2;
+    const w = (9.5 - 5.46) / 2;
+    const c = Math.cos((((q - mid) / w) * Math.PI) / 2);
+    return 2.55 * c * c;
+  };
+  if (s <= 8.6) return bump(s);
+  if (s >= 10.5) return 0;
+  const e0 = bump(8.6);
+  const lin = e0 * (1 - (s - 8.6) / (10.5 - 8.6));
+  const w1 = smoothstep((s - 8.6) / 0.3);
+  return bump(s) * (1 - w1) + lin * w1;
+}
 function halfLeft(s: number): number {
-  let h = baseHalf(s);
+  let h = baseHalf(s) + lobbyWiden(s);
   const mid = (27.4 + 36.2) / 2;
   const w = (36.2 - 27.4) / 2;
   const d = (s - mid) / w;
