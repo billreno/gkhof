@@ -1093,19 +1093,75 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       });
     }
 
-    // Refined bronze gallery plaque centered above the full-width bookcase
-    const plaqueW = 1.82;
-    const plaqueH = 0.34;
-    const plaqueTex = makeSignTexture("College Yearbooks", "Press Enter or click to browse shelves", garbage, "plaque");
-    const plaqueBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plaqueW + 0.04, plaqueH + 0.04, 0.028)), bronzeMat);
-    plaqueBack.position.set(0, totalH + 0.32, -shelfD / 2 + 0.036);
-    shelfGroup.add(plaqueBack);
-    const plaque = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(plaqueW, plaqueH)),
-      trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex })),
-    );
-    plaque.position.set(0, totalH + 0.32, -shelfD / 2 + 0.052);
-    shelfGroup.add(plaque);
+    // Shelf-edge section titles: the overhead "College Yearbooks" plaque is gone; instead each shelf carries
+    // small dark-bronze / brass-trim plates on its front edge, one centred under every topic section that shelf holds.
+    // Sections are the same topic runs the walnut + brass dividers separate, read straight from the placed volumes.
+    {
+      const topicTitle = ["International", "College Seasons & Awards", "Conferences", "School Yearbooks"];
+      const boardFrontZ = 0.01 + (shelfD - 0.02) / 2; // front face of each shelf board (flush with the case front)
+      const makeShelfLabelTexture = (title: string, aspect: number) => {
+        const H = 160;
+        const W = Math.max(160, Math.round(H * aspect));
+        const tex = makeCanvasTexture(W, H, (g, w, h) => {
+          g.fillStyle = "#2b211a";
+          g.fillRect(0, 0, w, h);
+          g.strokeStyle = "#b89254";
+          g.lineWidth = 7;
+          g.strokeRect(6, 6, w - 12, h - 12);
+          g.fillStyle = "#f4ebdc";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          const text = title.toUpperCase();
+          const spaced = text.split("").join("\u2009");
+          let size = 104;
+          g.font = `600 ${size}px Teko, "Barlow Condensed", sans-serif`;
+          const maxW = w - 44;
+          const m = g.measureText(spaced).width;
+          if (m > maxW) {
+            size = Math.floor((size * maxW) / m);
+            g.font = `600 ${size}px Teko, "Barlow Condensed", sans-serif`;
+          }
+          g.fillText(spaced, w / 2, h / 2 + size * 0.06);
+        }, garbage);
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        return tex;
+      };
+
+      type Run = { topic: number; x0: number; x1: number };
+      for (let si = 0; si < shelfYs.length; si++) {
+        const rowSlots = bookSlots.filter((b) => b.row === si).sort((a, b) => a.localX - b.localX);
+        const runs: Run[] = [];
+        for (const b of rowSlots) {
+          const t = topicOf(b.volume);
+          const last = runs[runs.length - 1];
+          if (last && last.topic === t) last.x1 = b.localX + b.width / 2;
+          else runs.push({ topic: t, x0: b.localX - b.width / 2, x1: b.localX + b.width / 2 });
+        }
+        // Bottom shelf: keep the plate on the visible board face above the projecting plinth; other shelves:
+        // plate centred on the board edge, slightly taller than the 3.2 cm board, projecting forward of the books.
+        const plateH = si === 0 ? 0.03 : 0.05;
+        const plateY = shelfYs[si];
+        for (const run of runs) {
+          const span = run.x1 - run.x0;
+          const plateW = Math.min(span - 0.03, 0.92);
+          if (plateW < 0.12) continue;
+          const cx = (run.x0 + run.x1) / 2;
+          const back = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(plateW + 0.012, si === 0 ? plateH + 0.004 : plateH + 0.012, 0.008)),
+            brassMat,
+          );
+          back.position.set(cx, plateY, boardFrontZ + 0.004);
+          shelfGroup.add(back);
+          const face = new THREE.Mesh(
+            trackGeo(new THREE.PlaneGeometry(plateW, plateH)),
+            trackMat(new THREE.MeshBasicMaterial({ map: makeShelfLabelTexture(topicTitle[run.topic], plateW / plateH) })),
+          );
+          face.position.set(cx, plateY, boardFrontZ + 0.0085);
+          shelfGroup.add(face);
+        }
+      }
+    }
 
     shelfGroup.traverse((o) => { o.raycast = () => {}; });
     // Face inward (-u): rotate +90deg around Y -> local +Z points along -u
