@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MASCOT_PINS, mascotCardTexture, type MascotPin } from "./mascotPins";
+import { WWC_BALLS, wwcBallMaterial, wwcBallLabelTexture } from "./wwcBalls";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -2743,26 +2744,34 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     );
 
     // Lower shelf: mini replica match balls on carved walnut ring stands, plus folded knit scarves.
-    const ballDefs = [
-      { base: "#f4f1ea", panel: "#1e1a17", accent: "#b8914a", label: "1999" },
-      { base: "#f4f1ea", panel: "#2f3e5c", accent: "#c4551a", label: "2011" },
-      { base: "#f1e2c4", panel: "#b5694a", accent: "#2f3e5c", label: "2015" },
-      { base: "#f4f1ea", panel: "#6b3fa0", accent: "#1f8f8a", label: "2019" },
-    ];
-    const br = 0.082;
-    ballDefs.forEach((bd, i) => {
-      const z = sz0 + 0.17 + i * 0.25;
+    // Nine Women's World Cup official match balls (one per tournament, 1991-2023), high-res textured, on walnut ring stands.
+    const ballN = WWC_BALLS.length;
+    const ballZ0 = sz0 + 0.13;
+    const ballZ1 = sz1 - 0.46;
+    const br = 0.068;
+    WWC_BALLS.forEach((bd, i) => {
+      const z = ballZ0 + ((ballZ1 - ballZ0) * i) / (ballN - 1);
       // Carved walnut ring stand: round foot and a cupped ring.
-      P.add(new THREE.CylinderGeometry(0.052, 0.058, 0.012, 20), C.walnut, xm, midY + 0.006, z);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.009, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
+      P.add(new THREE.CylinderGeometry(0.046, 0.052, 0.012, 20), C.walnut, xm, midY + 0.006, z);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 10, 24), new THREE.MeshStandardMaterial({ color: C.walnut, roughness: 0.55 }));
       ring.rotation.x = Math.PI / 2;
       ring.position.set(xm, midY + 0.02, z);
       group.add(ring);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 28, 18), new THREE.MeshStandardMaterial({ map: track(matchBallTexture(bd.base, bd.panel, bd.accent, bd.label)), roughness: 0.5 }));
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 64, 40), wwcBallMaterial(bd));
       ball.position.set(xm, midY + 0.026 + br * 0.86, z);
-      ball.rotation.y = 0.6 + i * 0.9;
+      // The texture's signature face (u = 0) lies on +z; turn it to face the shop (-x).
+      ball.rotation.set(0.18, -Math.PI / 2 + bd.face + (i % 2 ? 0.12 : -0.08), 0);
+      ball.name = "wwc-ball-" + bd.year;
       group.add(ball);
+      // Small cream shelf card in front of each ball: year and ball name.
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.056), new THREE.MeshStandardMaterial({ map: track(wwcBallLabelTexture(bd)), roughness: 0.85 }));
+      card.rotation.y = -Math.PI / 2;
+      card.rotation.x = -0.32;
+      card.position.set(xFront + 0.012, midY + 0.024, z);
+      group.add(card);
+      P.box(C.walnut, xFront + 0.004, midY, z - 0.07, 0.012, 0.012, 0.14);
     });
+    const scarfStartZ = sz1 - 0.34;
     // Folded knit scarves stacked at the right end: striped terracotta/navy/cream/brass.
     const scarfZ = sz1 - 0.2;
     const scarfCols = [0xb5694a, 0x2f3e5c, 0xefe4cf, 0xb8914a];
@@ -2780,8 +2789,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       P.box(f % 2 ? 0xefe4cf : 0xb8914a, xFront - 0.004, midY - 0.07, zz, 0.006, 0.075, 0.012);
     }
     itemHit(
-      "Mini Match Balls & Knit Scarves",
-      "Desk-size replica match balls with classic panel patterns on carved walnut ring stands, beside neatly folded knit scarves in terracotta, navy, cream and brass.",
+      "Women's World Cup Match Balls & Knit Scarves",
+      "Desk-size replica official FIFA Women's World Cup match balls, one for each tournament from 1991 to 2023: Etrusco Unico, Questra, Icon, Fevernova, Teamgeist, Speedcell, Conext 15 Final Vancouver, Tricolore 19 and Final Oceaunz, each on a carved walnut ring stand with its own shelf card, beside neatly folded knit scarves.",
       xFront - 0.05, L, midY, topY - 0.03, sz0, sz1,
     );
   }
