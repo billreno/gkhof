@@ -1146,7 +1146,8 @@ export class GkWarsMatch3D {
       const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
       this.startFlight(this.ball.position.clone(), to, M(0.0), 0.9, undefined, startPrep, true);
     } else if (h && h.side === next.side && h.idx === next.actorIdx) {
-      startPrep(h.mode === "FEET");
+      // Keep the teammate-pass flag: only a ball that came from a teammate's pass stays a pass ball.
+      startPrep(!!h.viaPass);
     } else if (h && this.list(h.side)[h.idx].outOfPlay) {
       // The holder has gone off to retrieve a shanked ball: an on-pitch teammate takes the ball
       // (rolled over, no teleport) and distributes it.
@@ -1158,22 +1159,16 @@ export class GkWarsMatch3D {
       if (this.list(teamSide)[repIdx].outOfPlay) {
         // nobody on the pitch: roll it to the next actor's feet directly (never into the hands)
         const to = this.holdPoint(next.side, next.actorIdx, "FEET");
-        const pass = this.beginPassLog(h.side, h.idx, next.side, next.actorIdx, "ROLL", from.y);
-        this.startFlight(from, to, 0, 0.9, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
-          this.endPassLog(pass, "FEET");
-          startPrep(next.side === teamSide);
-        }, true);
+        this.rollLooseAlongTurf(from, to, 0.9, h.side, h.idx, next.side, next.actorIdx, () => startPrep(next.side === teamSide));
       } else {
         // rolled along the turf to the replacement teammate's feet
         const to = this.holdPoint(teamSide, repIdx, "FEET");
-        const pass = this.beginPassLog(h.side, h.idx, teamSide, repIdx, "ROLL", from.y);
-        this.startFlight(from, to, 0, 0.7, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
-          this.endPassLog(pass, "FEET");
+        this.rollLooseAlongTurf(from, to, 0.7, h.side, h.idx, teamSide, repIdx, () => {
           this.ballHolder = { side: teamSide, idx: repIdx, mode: "FEET", viaPass: true };
           // continue delivering the SAME action (do not consume the next one)
           if (this.currentAction) this.rallyQueue.unshift(this.currentAction);
           this.beginNextAction();
-        }, true);
+        });
       }
     } else if (h) {
       // Distribution from the current holder (teammate, or the opposing keeper after a save/goal):
@@ -1244,6 +1239,35 @@ export class GkWarsMatch3D {
     entry.endY = this.ball.position.y;
     entry.receiverMode = mode;
     if (this.activePass?.entry === entry) this.activePass = null;
+  }
+
+  /** Loose ball left by a keeper who went off: set it down on the turf first if it is still at hand
+   *  height, then roll it along the turf to the receiver's feet (never through the air, never into the hands). */
+  private rollLooseAlongTurf(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    dur: number,
+    fromSide: Side,
+    fromIdx: number,
+    toSide: Side,
+    toIdx: number,
+    done: () => void,
+  ): void {
+    const rollOn = () => {
+      const start = this.ball.position.clone();
+      start.y = BALL_R;
+      this.ball.position.y = BALL_R;
+      const pass = this.beginPassLog(fromSide, fromIdx, toSide, toIdx, "ROLL", start.y);
+      this.startFlight(start, to, 0, dur, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
+        this.endPassLog(pass, "FEET");
+        done();
+      }, true);
+    };
+    if (from.y > BALL_R + 0.01) {
+      const down = from.clone();
+      down.y = BALL_R;
+      this.startFlight(from, down, 0, 0.3, undefined, rollOn);
+    } else rollOn();
   }
 
   private phase: "IDLE" | "PREP" | "FLIGHT" | "POST" | "PASS" = "IDLE";
@@ -1444,11 +1468,12 @@ export class GkWarsMatch3D {
         // Volleys / drop kicks are struck from the hands: unless the ball came from a teammate's
         // pass (then she shoots off the turf), she picks it back up while standing still.
         const fromPass = !!h && h.viaPass === true;
-        const then: Carry["then"] = isThrowStyle(style) || !fromPass ? "PICKUP" : "FEET";
+        // A keeper who received a teammate's pass never picks the ball up, whatever her shot style.
+        const then: Carry["then"] = fromPass ? "FEET" : "PICKUP";
         this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: 0.5, tx, tz, moveT: 0, then };
         return;
       }
-      if (holderFeet && (isThrowStyle(style) || !(h && h.viaPass === true)) && !this.prepPickupDone) {
+      if (holderFeet && !(h && h.viaPass === true && h.side === act.side && h.idx === act.actorIdx) && !this.prepPickupDone) {
         // A throw needs the ball in the hands: pick it up while standing still.
         this.prepPickupDone = true;
         this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
@@ -1465,8 +1490,15 @@ export class GkWarsMatch3D {
       if (actor.anim.pickup) return;
       this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
       // A keeper with the ball at her feet from a teammate's pass strikes it off the turf.
-      this.shotFromFeet = holderFeet;
-      const relStyle: ReleaseStyle = holderFeet && !isThrowStyle(style) && !isGroundStyle(style) ? "GROUND_KICK" : style;
+      // A keeper who received a teammate's pass always strikes it off the turf (never picks it up to
+      // throw, drop-kick or volley), even when her planned style was a throw.
+      const passShot = !!h && h.viaPass === true && h.side === act.side && h.idx === act.actorIdx;
+      this.shotFromFeet = holderFeet || passShot;
+      const relStyle: ReleaseStyle = passShot
+        ? "GROUND_KICK"
+        : holderFeet && !isThrowStyle(style) && !isGroundStyle(style)
+          ? "GROUND_KICK"
+          : style;
       this.startRelease(actor, relStyle, () => {
         this.shotReleased = true;
         this.logRelease(actor, relStyle, true);
