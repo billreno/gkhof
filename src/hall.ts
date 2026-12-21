@@ -5251,6 +5251,7 @@ function placeDesk(
   obstacles.push({ x: ccx, z: ccz, hx: CW / 2 + 0.05, hz: CD / 2 + 0.05, yaw });
   root.updateMatrixWorld(true);
   clipAlcoveCheekOutOfShop(scene, root);
+  cleanFoyerAlcoveSeams(scene);
   return { papers, page: pagePivot as unknown as THREE.Mesh };
 }
 
@@ -5334,6 +5335,175 @@ function clipAlcoveCheekOutOfShop(scene: THREE.Scene, root: THREE.Object3D): voi
     mesh.name = "host-alcove-shop-cheek";
   });
 }
+
+/**
+ * Foyer seam cleanup along the Museum Shop exit -> host alcove -> Dick, Kerr Ladies drum.
+ *
+ * 1. The shop-side cheek of the host alcove follows the foyer wall line, a few degrees off the Museum
+ *    Shop's far side wall. After clipAlcoveCheekOutOfShop its alcove-facing face still sat 3-8 cm behind
+ *    the shop's exterior side cladding, leaving an open slot between the two that ran up to the ceiling.
+ *    The cheek is rebuilt so its alcove-facing face lies 2 mm behind the shop's exterior side plane
+ *    (parallel to it), its shop-side face stays on the clipped plane 4 mm behind the shop plaster, and it
+ *    runs from the back wall to the facade's outer face, so the shop side wall and the cheek meet flush.
+ * 2. Both cheeks and their baseboards used to run to frontZ + 0.06, ~6 cm proud of the foyer wall line
+ *    (frontZ). The drum-side cheek, its baseboard and the shop-side baseboard are cut back to frontZ so
+ *    the alcove mouth is flush with the foyer wall and the drum return.
+ * 3. The alcove baseboards become the hall's sandstone footing colour, so the footing from the shop side
+ *    wall through the alcove to the drum is one continuous 0.16 m sandstone band.
+ */
+function cleanFoyerAlcoveSeams(scene: THREE.Scene): void {
+  const cheek = scene.getObjectByName("host-alcove-shop-cheek") as THREE.Mesh | undefined;
+  const shop = scene.getObjectByName("entranceGiftShop");
+  if (!cheek || !shop) return;
+  const root = cheek.parent as THREE.Object3D;
+  scene.updateMatrixWorld(true);
+  const ext = shop.getObjectByName("gift-shop-exterior-side") as THREE.Mesh | undefined;
+  if (!ext) return;
+  const side = shop.children.find((c) => (c as THREE.Group).isGroup)?.children.find(
+    (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && Math.abs(c.rotation.y - Math.PI / 2) < 1e-6 && c.position.x > 1,
+  ) as THREE.Mesh | undefined;
+  if (!side) return;
+  const toRoot = new THREE.Matrix4().multiplyMatrices(root.matrixWorld.clone().invert(), shop.matrixWorld);
+  const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(toRoot);
+  // Shop exterior side plane and interior plaster plane, as lines x = a + b z in the desk frame.
+  const lineOf = (m: THREE.Mesh, x: number) => {
+    const h = (m.geometry as THREE.PlaneGeometry).parameters.height;
+    const a = P(x, 0, -h / 2);
+    const b = P(x, 0, h / 2);
+    const slope = (b.x - a.x) / (b.z - a.z);
+    return (z: number) => a.x + slope * (z - a.z);
+  };
+  const extX = lineOf(ext, ext.position.x);
+  const inX = lineOf(side, side.position.x);
+  const keepX = (z: number) => inX(z) + 0.004;
+  const faceX = (z: number) => extX(z) - 0.002;
+  // Facade outer face plane (shop local z = DEPTH + 0.05) -> desk-frame line z = c + d x.
+  const fo0 = P(0, 0, DEPTH_SHOP + 0.05);
+  const fo1 = P(1, 0, DEPTH_SHOP + 0.05);
+  const fSlope = (fo1.z - fo0.z) / (fo1.x - fo0.x);
+  const facadeZ = (x: number) => fo0.z + fSlope * (x - fo0.x);
+  // Existing cheek extents.
+  const cb = new THREE.Box3().setFromObject(cheek);
+  void cb;
+  cheek.geometry.computeBoundingBox();
+  const gb = cheek.geometry.boundingBox!;
+  const zBack = gb.min.z;
+  const top = 3.68;
+  // Back-wall front face: back wall spans z in [zA - 0.1, zA]; its alcove face is zA.
+  const backWall = root.children.find((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || !(m.geometry instanceof THREE.BoxGeometry)) return false;
+    const pr = m.geometry.parameters;
+    return pr.height > 3.6 && pr.depth < 0.11 && pr.width > 2;
+  }) as THREE.Mesh | undefined;
+  const zA = backWall ? backWall.position.z + 0.05 : zBack + 0.05;
+  const zFrontAt = (x: number) => facadeZ(x);
+  const mk = (pts: number[][]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts.flat(), 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) =>
+    [a, b, c, a, c, d].map((v) => [v.x, v.y, v.z]);
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // Cross-section corners (x, z): shop-side back, alcove-side back, alcove-side front, shop-side front.
+  const zb = zA - 0.002;
+  const xsB = keepX(zb);
+  const xaB = faceX(zb);
+  // front: intersect faces with facade plane
+  const frontOn = (fx: (z: number) => number) => {
+    let z = 0.83;
+    for (let i = 0; i < 8; i++) z = facadeZ(fx(z));
+    return z;
+  };
+  const zsF = frontOn(keepX);
+  const zaF = frontOn(faceX);
+  const xsF = keepX(zsF);
+  const xaF = faceX(zaF);
+  void zFrontAt;
+  const A = V(xsB, 0, zb), B = V(xaB, 0, zb), C = V(xaF, 0, zaF), D = V(xsF, 0, zsF);
+  const up = (p: THREE.Vector3) => V(p.x, top, p.z);
+  const tris: number[][] = [];
+  tris.push(...quad(B, C, up(C), up(B))); // alcove face
+  tris.push(...quad(D, A, up(A), up(D))); // shop face
+  tris.push(...quad(C, D, up(D), up(C))); // front end
+  tris.push(...quad(A, B, up(B), up(A))); // back end
+  tris.push(...quad(up(A), up(D), up(C), up(B))); // top
+  tris.push(...quad(A, B, C, D)); // bottom
+  cheek.geometry.dispose();
+  // The cheek keeps its original box offset inside the desk group.
+  const off = cheek.position.clone();
+  cheek.geometry = mk(tris.map((q) => [q[0] - off.x, q[1] - off.y, q[2] - off.z]));
+  cheek.userData.foyerSeam = { xsB, xaB, xsF, xaF, zb, zsF, zaF };
+
+  // Foyer wall line in the desk frame.
+  const fH = frameAt(HOST_S);
+  const frontZ = HOST_LAT - fH.hL;
+  const walnut = 0x4a3222;
+  const stone = new THREE.Color(0xc4965a);
+  for (const c of root.children) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || !(m.geometry instanceof THREE.BoxGeometry)) continue;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    if (!mat.color) continue;
+    const pr = m.geometry.parameters;
+    // The walnut material is shared across the hall, so match the baseboards by colour AND by their thin box.
+    const isBase = mat.color.getHex() === walnut && Math.abs(pr.height - 0.16) < 1e-6 && m.position.y < 0.1 && Math.min(pr.width, pr.depth) < 0.03;
+    const isDrumCheek = mat.color.getHex() === 0xe6d8c2 && pr.width < 0.11 && pr.depth > 1.5 && m.position.x > 0;
+    if (!isBase && !isDrumCheek) continue;
+    if (isBase) {
+      const own = (mat as THREE.MeshBasicMaterial).clone();
+      own.color.copy(stone);
+      m.material = own;
+      m.name = "host-alcove-baseboard";
+    }
+    // Side pieces (run along z) that reach past the wall line: cut back to frontZ.
+    // Box parameters are pre-scale; the desk block and plinth are unit boxes scaled in place.
+    const runsAlongZ = pr.depth * m.scale.z > pr.width * m.scale.x;
+    if (runsAlongZ && Math.abs(m.position.x) > 1.0) {
+      const z0 = m.position.z - pr.depth / 2;
+      const z1 = m.position.z + pr.depth / 2;
+      if (z1 > frontZ + 1e-4) {
+        const nd = frontZ - z0;
+        m.geometry = new THREE.BoxGeometry(pr.width, pr.height, nd);
+        m.position.z = z0 + nd / 2;
+        if (isDrumCheek) m.name = "host-alcove-drum-cheek";
+      }
+    }
+  }
+
+  // Flush footing: the hall's footing is the bottom 0.16 m of the wall itself (sandstone c4965a), not a
+  // proud board. The alcove's 2 cm proud walnut boards broke that line, so they are removed and the
+  // alcove back wall and drum-side cheek get the same flush 0.16 m sandstone band (the shop-side band is
+  // the shop's exterior side footing, which is the surface seen from the alcove).
+  const stoneMat = new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide });
+  for (const c of [...root.children]) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) continue;
+    if (m.name === "host-alcove-baseboard") {
+      m.visible = false;
+      m.name = "host-alcove-baseboard-removed";
+      continue;
+    }
+    if (!(m.geometry instanceof THREE.BoxGeometry)) continue;
+    const pr = m.geometry.parameters;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    const isBack = mat.color && mat.color.getHex() === 0xe6d8c2 && pr.height > 3.6 && pr.depth < 0.11 && pr.width > 2;
+    const isDrum = m.name === "host-alcove-drum-cheek";
+    if (!isBack && !isDrum) continue;
+    const top = m.position.y + pr.height / 2;
+    const upper = new THREE.BoxGeometry(pr.width, top - 0.16, pr.depth);
+    m.geometry = upper;
+    m.position.y = 0.16 + (top - 0.16) / 2;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(pr.width, 0.16, pr.depth), stoneMat);
+    band.position.set(m.position.x, 0.08, m.position.z);
+    band.name = isBack ? "host-alcove-back-footing" : "host-alcove-drum-cheek-footing";
+    root.add(band);
+  }
+  root.updateMatrixWorld(true);
+}
+const DEPTH_SHOP = 3.4;
 
 function add2(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number, flat = false): void {
   const mesh = new THREE.Mesh(geo, m);

@@ -2927,11 +2927,25 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     backExt.position.set(L / 2, H / 2, -0.03);
     backExt.name = "gift-shop-exterior-back";
     shell.add(backExt);
-    const sideExt = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH + 0.06, H), extStone);
-    sideExt.position.set(L + 0.09, H / 2, DEPTH / 2);
+    // Runs from 0.03 m behind the back wall to the facade's outer face (z = DEPTH + 0.05), and up to the 3.68 m
+    // ceiling (H is 4 mm lower), so the cladding ends flush with the host-alcove cheek at the corner and
+    // meets the ceiling with no slit.
+    // Split at 0.16 m: the bottom band is the hall's flush sandstone footing (c4965a), so the footing
+    // continues without a break from the shop side wall round into the host alcove.
+    const sideTop = H + 0.004;
+    const sideExt = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH + 0.08, sideTop - 0.16), extStone);
+    sideExt.position.set(L + 0.09, 0.16 + (sideTop - 0.16) / 2, (DEPTH + 0.02) / 2);
     sideExt.rotation.y = Math.PI / 2;
     sideExt.name = "gift-shop-exterior-side";
     shell.add(sideExt);
+    const sideFoot = new THREE.Mesh(
+      new THREE.PlaneGeometry(DEPTH + 0.08, 0.16),
+      new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }),
+    );
+    sideFoot.position.set(L + 0.09, 0.08, (DEPTH + 0.02) / 2);
+    sideFoot.rotation.y = Math.PI / 2;
+    sideFoot.name = "gift-shop-exterior-side-footing";
+    shell.add(sideFoot);
   }
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, IN_D), new THREE.MeshBasicMaterial({ color: 0xfbf4e6, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;
