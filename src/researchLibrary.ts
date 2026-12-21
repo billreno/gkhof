@@ -125,6 +125,10 @@ function makeCanvasTexture(
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   garbage.maps.add(tex);
+  (tex.userData as { redraw?: () => void }).redraw = () => {
+    draw(g, w, h);
+    tex.needsUpdate = true;
+  };
   return tex;
 }
 
@@ -279,7 +283,7 @@ function makeSignTexture(
 ): THREE.CanvasTexture {
   const W = variant === "entrance" ? 1280 : 960;
   const H = variant === "entrance" ? 260 : 180;
-  return makeCanvasTexture(
+  const tex = makeCanvasTexture(
     W,
     H,
     (g, w, h) => {
@@ -327,6 +331,12 @@ function makeSignTexture(
     },
     garbage,
   );
+  // Repaint once web fonts (Barlow Condensed / Teko) are ready so the lettering is crisp.
+  if (typeof document !== "undefined" && document.fonts) {
+    const redraw = (tex.userData as { redraw?: () => void }).redraw;
+    if (redraw) void document.fonts.ready.then(() => redraw());
+  }
+  return tex;
 }
 
 interface AnimatedMonitorScreen {
@@ -725,6 +735,31 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const transom = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(width + 0.04, 0.075, 0.14)), bronzeMat);
     placeLocal(transom, width / 2, TRANSOM_Y, 0);
     transom.raycast = () => {};
+
+    // Overhead "RESEARCH LIBRARY" architectural sign on the cove-facing plaster header,
+    // centred above the open doorway (restores the original door-header sign moved in ce4547c).
+    // Dark-bronze backing plate is let 4 mm into the header face (v = -0.09) so its back is buried,
+    // not coplanar; the printed sandstone face sits 3 mm proud of the backing. Header spans
+    // y = 2.86..3.68, so the 0.60 m plate (y ~2.99..3.59) clears the transom rail and ceiling.
+    {
+      const signW = 2.85;
+      const signH = 0.56;
+      const signU = (DOOR_U0 + DOOR_U1) / 2;
+      const signY = TRANSOM_Y + HEADER_H * 0.52;
+      const signTex = makeSignTexture("Research Library", null, garbage, "entrance");
+      const signBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(signW + 0.04, signH + 0.04, 0.03)), bronzeMat);
+      signBack.name = "researchLibraryEntranceSignBack";
+      placeLocal(signBack, signU, signY, -0.101);
+      signBack.raycast = () => {};
+
+      const signFace = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(signW, signH)),
+        trackMat(new THREE.MeshBasicMaterial({ map: signTex })),
+      );
+      signFace.name = "researchLibraryEntranceSign";
+      placeLocal(signFace, signU, signY, -0.119, Math.PI);
+      signFace.raycast = () => {};
+    }
 
 
     // Clear low-iron architectural museum glass material
