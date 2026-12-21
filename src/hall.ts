@@ -49,7 +49,7 @@ import { addFountainWater } from "./fountainWater";
 import { buildGkWarsOutdoor, DOOR_S0, DOOR_S1, type OutdoorFrame } from "./gkWarsOutdoor";
 import { GkWarsMatch3D } from "./gkWarsMatch3d";
 import { isGkWarsBracketPeek, isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
-import { isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
+import { HOST_TOPIC_TITLES, HOST_TOPICS, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
 let activeBookcaseBrowser: BookcaseBrowserController | null = null;
@@ -2292,9 +2292,9 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
 const DK_LEFT_S0 = -4.6; // runner starts easing toward the left just inside the entrance
 const DK_LEFT_S1 = 0.6;
 const DK_LEFT_SHIFT = 2.0; // left offset (positive lat) held along the host desk
-const DK_BOW_S0 = 0.6;
-const DK_BOW_S1 = 6.6;
-const DK_BOW_SHIFT = -0.3; // slight bow toward the centre to clear the drum's bulge
+const DK_BOW_S0 = 1.5; // shifted back with the drum (was 0.6 / 6.6 at drum s = 3.55)
+const DK_BOW_S1 = 7.5;
+const DK_BOW_SHIFT = -0.6; // bow toward the centre to clear the drum and its cove returns (was -0.3)
 
 function placeFloorPath(
   scene: THREE.Scene,
@@ -4918,6 +4918,68 @@ type Desk = { papers: THREE.Group; page: THREE.Mesh };
 
 /** Distance from the host standing point forward to the built-in counter centre. */
 const HOST_COUNTER_BACK = 0.62;
+/**
+ * Staff exit gap between the drum-side end of the reception counter and the alcove's drum-side cheek
+ * wall, so the host can walk out from behind the desk into the foyer.
+ */
+const HOST_EXIT_W = 1.0;
+
+/** Directory board texture for the wall behind the reception host: "ASK THE HOST" header and the six exact host topic titles. */
+function drawHostDirectoryBoard(w: number, h: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
+  const SER = '"EB Garamond", Georgia, serif';
+  g.fillStyle = "#f4ecdc";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(184, 145, 74, 0.55)";
+  g.lineWidth = 3;
+  g.strokeRect(18, 18, w - 36, h - 36);
+  const ls = (v: string) => {
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
+  };
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  ls("14px");
+  g.fillStyle = "#7a5a2e";
+  g.font = "600 " + Math.round(h * 0.105) + "px " + F;
+  g.fillText("ASK THE HOST", w / 2, h * 0.13);
+  ls("0px");
+  g.fillStyle = "#b8914a";
+  g.fillRect(w / 2 - w * 0.07, h * 0.215, w * 0.14, 4);
+
+  // Two columns of three, in the host's suggested visiting order (top-to-bottom, left column first).
+  const cols = 2;
+  const rows = 3;
+  const marginX = w * 0.07;
+  const colW = (w - marginX * 2) / cols;
+  const top = h * 0.29;
+  const rowH = (h * 0.95 - top) / rows;
+  g.textAlign = "left";
+  HOST_TOPICS.slice(0, 6).forEach((t, i) => {
+    const col = Math.floor(i / rows);
+    const row = i % rows;
+    const x = marginX + col * colW;
+    const y = top + rowH * (row + 0.5);
+    g.fillStyle = "#9c4b1e";
+    g.font = "700 " + Math.round(h * 0.085) + "px " + F;
+    g.fillText(t.num, x, y);
+    const tx = x + w * 0.055;
+    let size = Math.round(h * 0.1);
+    g.fillStyle = "#2b2018";
+    do {
+      g.font = "600 " + size + "px " + SER;
+      size -= 2;
+    } while (g.measureText(t.label).width > colW - w * 0.075 && size > 12);
+    g.fillText(t.label, tx, y);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
 
 /**
  * Recessed reception alcove built into the left foyer wall beside the Museum Shop doorway:
@@ -4985,24 +5047,47 @@ function placeDesk(
   // Walnut baseboard along the recess back and sides.
   add(new THREE.BoxGeometry(width, 0.16, 0.02), walnut, 0, 0.08, zA + 0.012);
   for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.16, zB - zA), walnut, sx * (W2 - 0.012), 0.08, (zA + zB) / 2);
-  // Warm walnut panel behind the host on the recess back wall.
-  add(new THREE.BoxGeometry(width - 0.5, 1.25, 0.025), walnut, 0, 1.72, zA + 0.02);
-  add(new THREE.BoxGeometry(width - 0.42, 1.33, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, 1.72, zA + 0.012);
+  // Directory board behind the host on the recess back wall: walnut frame with a brass fillet,
+  // listing the six topics visitors can ask the host about. Tall enough that the header and all
+  // six titles sit above the host's head.
+  const boardW = width - 0.42;
+  const boardH = 1.62;
+  const boardCY = 2.36; // 1.55 .. 3.17
+  add(new THREE.BoxGeometry(boardW, boardH, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, boardCY, zA + 0.012);
+  add(new THREE.BoxGeometry(boardW - 0.06, boardH - 0.06, 0.025), walnut, 0, boardCY, zA + 0.02);
+  const boardFaceW = boardW - 0.14;
+  const boardFaceH = boardH - 0.14;
+  const boardTex = drawHostDirectoryBoard(Math.round(boardFaceW * 900), Math.round(boardFaceH * 900));
+  const boardFace = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(boardFaceW, boardFaceH)),
+    trackMat(new THREE.MeshBasicMaterial({ map: boardTex })),
+  );
+  boardFace.position.set(0, boardCY, zA + 0.0335);
+  boardFace.name = "hostDirectoryBoard";
+  boardFace.userData.hostBoardTitles = [...HOST_TOPIC_TITLES];
+  boardFace.raycast = () => {};
+  root.add(boardFace);
 
   // Built-in counter across the alcove opening.
   const CD = 0.66;
   const counterFrontZ = frontZ + 0.2;
   const counterBackZ = counterFrontZ - CD;
   const cz0 = (counterFrontZ + counterBackZ) / 2;
-  const CW = width - 0.04;
+  // Staff exit: the counter stops HOST_EXIT_W short of the drum-side end of the alcove.
+  const CW = width - 0.04 - HOST_EXIT_W;
+  const counterShiftX = -HOST_EXIT_W / 2; // counter stays flush with the shop-side cheek
   const H = 1.0;
-  add(new RoundedBoxGeometry(CW - 0.1, 0.08, CD - 0.1, 2, 0.01), dark, 0, 0.04, cz0 + 0.02);
-  add(new RoundedBoxGeometry(CW, H - 0.12, CD, 3, 0.02), stone, 0, 0.08 + (H - 0.12) / 2, cz0);
-  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, 0, 0.8, counterFrontZ + 0.002);
-  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, 0, 0.2, counterFrontZ + 0.002);
-  add(new RoundedBoxGeometry(CW + 0.08, 0.025, CD + 0.08, 2, 0.008), dark, 0, H - 0.03, cz0);
-  add(new RoundedBoxGeometry(CW + 0.04, 0.035, CD + 0.04, 2, 0.008), wood, 0, H - 0.005, cz0);
+  add(new RoundedBoxGeometry(CW - 0.1, 0.08, CD - 0.1, 2, 0.01), dark, counterShiftX, 0.04, cz0 + 0.02);
+  add(new RoundedBoxGeometry(CW, H - 0.12, CD, 3, 0.02), stone, counterShiftX, 0.08 + (H - 0.12) / 2, cz0);
+  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, counterShiftX, 0.8, counterFrontZ + 0.002);
+  add(new THREE.BoxGeometry(CW - 0.3, 0.012, 0.006), stoneShade, counterShiftX, 0.2, counterFrontZ + 0.002);
+  add(new RoundedBoxGeometry(CW + 0.08, 0.025, CD + 0.08, 2, 0.008), dark, counterShiftX, H - 0.03, cz0);
+  add(new RoundedBoxGeometry(CW + 0.04, 0.035, CD + 0.04, 2, 0.008), wood, counterShiftX, H - 0.005, cz0);
   const top = H + 0.013;
+  // Finished end-cap on the counter's drum-side end, facing the staff exit gap.
+  add(new THREE.BoxGeometry(0.025, H - 0.1, CD - 0.04), walnut, counterShiftX + CW / 2 + 0.012, 0.08 + (H - 0.12) / 2, cz0);
+  // Walnut end-cap trim on the drum-side cheek wall corner beside the exit gap.
+  add(new THREE.BoxGeometry(0.03, recessH, 0.03), walnut, W2 - 0.015, recessH / 2, frontZ + 0.005);
 
   // Papers: a small neat stack near the host side of the top, plus a loose page.
   const paperMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfbf7ee }));
@@ -5030,8 +5115,8 @@ function placeDesk(
   }
 
   // Collision: the counter, plus the recess is outside the hall walkable region anyway.
-  const ccx = hx + fx * cz0;
-  const ccz = hz + fz * cz0;
+  const ccx = hx + fx * cz0 + Math.cos(yaw) * counterShiftX;
+  const ccz = hz + fz * cz0 - Math.sin(yaw) * counterShiftX;
   obstacles.push({ x: ccx, z: ccz, hx: CW / 2 + 0.05, hz: CD / 2 + 0.05, yaw });
   root.updateMatrixWorld(true);
   return { papers, page: pagePivot as unknown as THREE.Mesh };
@@ -6940,7 +7025,8 @@ let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: n
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
 /** Dick, Kerr Ladies oval moved 5 ft (~1.52 m) closer to the entrance doors for generous walk-around room. */
 /** Drum centre on the blank left foyer wall stretch between the host alcove end (s = 1.68) and where the wall widens (s = 5.46). */
-const FOUNDATIONS_WALL_S = 3.55;
+/** Moved back 0.90 m toward Annie Hastie / the Pioneers wall (was 3.55). */
+const FOUNDATIONS_WALL_S = 4.45;
 function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
   const f = frameAt(FOUNDATIONS_WALL_S);
   const wall = buildFoundationsFeatureWall({
@@ -6985,10 +7071,10 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   pickables.push(shop.hitMesh, ...shop.itemHits);
 }
 
-/** Guest book on the visitor's right-hand front corner of the reception desk. */
+/** Guest book on the visitor's left-hand front corner of the reception desk (moved from the right corner, which now opens into the staff exit gap). */
 function placeGuestBook(scene: THREE.Scene, pickables: THREE.Object3D[], garbage: Garbage): { x: number; z: number } {
   const { hx, hz, yaw } = hostPlacement();
-  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * 0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK - Math.sin(yaw) * 0.62);
+  const desk = new THREE.Vector3(hx + Math.sin(yaw) * HOST_COUNTER_BACK + Math.cos(yaw) * -0.62, 0, hz + Math.cos(yaw) * HOST_COUNTER_BACK - Math.sin(yaw) * -0.62);
   const gb = buildGuestBookProp(desk, yaw);
   scene.add(adopt(gb.group, garbage));
   pickables.push(gb.hitMesh);

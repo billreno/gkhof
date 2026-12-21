@@ -47,6 +47,8 @@ export interface FoundationsWall {
   pickables: THREE.Mesh[];
   /** Solid collision box for the freestanding partition wall. */
   obstacles: { x: number; z: number; hx: number; hz: number; yaw: number; ellipse?: boolean }[];
+  /** Plan outline of the protrusion wall (drum arc + both tangent fillet returns), world XZ, entrance side first. */
+  outline: BayPt[];
   /** Focal world point in front of the wall (for ENTER prompt range/facing). */
   spot: BayPt;
 }
@@ -532,7 +534,7 @@ function drumSolid(R: number, t0: number, t1: number, y0: number, y1: number, ma
  * +X = along the wall toward the Pioneers gallery (+s).
  */
 export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): FoundationsWall {
-  const { frame, lat } = p;
+  const { frame, lat, frameAt } = p;
   // Wall point at the drum centre, then pushed slightly into the wall.
   const wx = frame.x + frame.lx * lat;
   const wz = frame.z + frame.lz * lat;
@@ -541,6 +543,17 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
 
   // Local +Z points out of the left wall into the foyer (-left).
   const yaw = Math.atan2(-frame.lx, -frame.lz);
+
+  // Local frame: +Z = (-lx, -lz) into the foyer, +X = (-lz, lx) along the wall toward +s.
+  const toLocal = (x: number, z: number) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    return { x: dx * -frame.lz + dz * frame.lx, z: dx * -frame.lx + dz * -frame.lz };
+  };
+  const toWorld = (q: { x: number; z: number }) => ({
+    x: cx + -frame.lz * q.x + -frame.lx * q.z,
+    z: cz + frame.lx * q.x + -frame.lz * q.z,
+  });
 
   const rootGroup = new THREE.Group();
   rootGroup.name = "FoundationsFeatureWallRoot";
@@ -557,8 +570,67 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   const brassSubtleMat = new THREE.MeshBasicMaterial({ color: 0xb58f4b });
 
   const R = DRUM_R;
+
+  // ---- 0. Smooth tangent returns (cove fillets) from the drum into the foyer wall on both sides ----
+  // Each return is a circular arc of radius FILLET_R that touches the drum tangentially and meets the
+  // actual left foyer wall (sampled from frameAt, so the curving Pioneers wall is honoured) tangentially.
+  const FILLET_R = 0.6;
+  const wallSamples: { s: number; x: number; z: number }[] = [];
+  for (let ss = frame.s - 5; ss <= frame.s + 6; ss += 0.004) {
+    const wf = frameAt(ss);
+    const q = toLocal(wf.x + wf.lx * wf.hL, wf.z + wf.lz * wf.hL);
+    wallSamples.push({ s: ss, x: q.x, z: q.z });
+  }
+  const filletFor = (sgn: 1 | -1) => {
+    // Offset curve of the wall, FILLET_R toward the foyer.
+    const off: { x: number; z: number }[] = [];
+    for (let i = 1; i < wallSamples.length - 1; i++) {
+      const A = wallSamples[i - 1];
+      const B = wallSamples[i + 1];
+      let tx = B.x - A.x;
+      let tz = B.z - A.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l;
+      tz /= l;
+      let nx = -tz;
+      let nz = tx;
+      if (nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      off.push({ x: wallSamples[i].x + nx * FILLET_R, z: wallSamples[i].z + nz * FILLET_R });
+    }
+    let F: { x: number; z: number } | null = null;
+    for (let i = 1; i < off.length; i++) {
+      const A = off[i - 1];
+      const B = off[i];
+      if ((sgn * (A.x + B.x)) / 2 < 0.8) continue;
+      const ga = Math.hypot(A.x, A.z) - (R + FILLET_R);
+      const gb = Math.hypot(B.x, B.z) - (R + FILLET_R);
+      if (ga * gb <= 0) {
+        const t = ga / (ga - gb);
+        F = { x: A.x + t * (B.x - A.x), z: A.z + t * (B.z - A.z) };
+      }
+    }
+    if (!F) throw new Error("Dick, Kerr return fillet not found");
+    let best = wallSamples[0];
+    let bd = Infinity;
+    for (const w of wallSamples) {
+      const d = Math.hypot(w.x - F.x, w.z - F.z);
+      if (d < bd) {
+        bd = d;
+        best = w;
+      }
+    }
+    const T1 = { x: best.x, z: best.z }; // tangent point on the wall
+    const T2 = { x: (F.x * R) / (R + FILLET_R), z: (F.z * R) / (R + FILLET_R) }; // tangent point on the drum
+    return { F, T1, T2, s1: best.s, th2: Math.atan2(T2.x, T2.z) };
+  };
+  const filE = filletFor(-1);
+  const filP = filletFor(1);
+
   // Arc that lies on the foyer side of the wall plane (local z >= -DRUM_INSET), extended a
-  // touch so the drum ends tuck into the wall.
+  // touch so the drum ends tuck into the wall. Used for the solid drum body.
   const tEdge = Math.acos(-DRUM_INSET / R);
   const tA = -tEdge - 0.02;
   const tB = tEdge + 0.02;
@@ -577,12 +649,86 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   wallGroup.add(drumSolid(R + 0.05, tA, tB, DRUM_TOP - CROWN_H, DRUM_TOP, walnutMat));
   wallGroup.add(drumSolid(R + 0.012, tA, tB, DRUM_TOP - CROWN_H - 0.03, DRUM_TOP - CROWN_H - 0.016, brassMat));
 
+  // ---- 1b. Fillet return walls: vertical strip along each cove arc, with matching plinth, brass reveal and crown ----
+  type LP = { x: number; z: number };
+  const arcPts = (F: LP, A: LP, B: LP, r: number, n: number): LP[] => {
+    const a0 = Math.atan2(A.z - F.z, A.x - F.x);
+    let a1 = Math.atan2(B.z - F.z, B.x - F.x);
+    let d = a1 - a0;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const out: LP[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (d * i) / n;
+      out.push({ x: F.x + r * Math.cos(a), z: F.z + r * Math.sin(a) });
+    }
+    return out;
+  };
+  // Outline, entrance side -> Pioneers side: wall touch, cove arc to drum, drum arc, cove arc to wall.
+  const outlineL: LP[] = [];
+  outlineL.push(...arcPts(filE.F, filE.T1, filE.T2, FILLET_R, 28));
+  {
+    const n = 96;
+    for (let i = 1; i < n; i++) {
+      const th = filE.th2 + ((filP.th2 - filE.th2) * i) / n;
+      outlineL.push({ x: R * Math.sin(th), z: R * Math.cos(th) });
+    }
+  }
+  outlineL.push(...arcPts(filP.F, filP.T2, filP.T1, FILLET_R, 28));
+
+  /** Vertical strip following a polyline; `off` shifts it along the outward (foyer-side) normal. */
+  const strip = (pts: LP[], off: number, y0: number, y1: number, mat: THREE.Material, name: string) => {
+    const pos: number[] = [];
+    const idx: number[] = [];
+    const P = pts.map((q, i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = b.x - a.x;
+      let tz = b.z - a.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l;
+      tz /= l;
+      // Outward normal: for the entrance cove (concave) and drum, the foyer side.
+      let nx = -tz;
+      let nz = tx;
+      // Ensure normal points away from drum centre for drum part; check later globally.
+      return { x: q.x + nx * off, z: q.z + nz * off, nx, nz };
+    });
+    for (const q of P) {
+      pos.push(q.x, y0, q.z, q.x, y1, q.z);
+    }
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = 2 * i;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.name = name;
+    m.raycast = () => {};
+    wallGroup.add(m);
+    return m;
+  };
+  const dbl = (c: number) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+  // Only the two cove returns are new wall; the drum body already exists.
+  const coveE = outlineL.slice(0, 29);
+  const coveP = outlineL.slice(outlineL.length - 29);
+  for (const [cove, tag] of [[coveE, "Entrance"], [coveP, "Pioneers"]] as const) {
+    strip(cove as LP[], 0, BASE_TOP, DRUM_TOP - CROWN_H, dbl(0xe3d5be), "FoundationsReturn" + tag);
+    strip(cove as LP[], 0.045, 0, BASE_TOP, dbl(0x33231a), "FoundationsReturnPlinth" + tag);
+    strip(cove as LP[], 0.05, BASE_TOP, BASE_TOP + 0.014, dbl(0xb58f4b), "FoundationsReturnReveal" + tag);
+    strip(cove as LP[], 0.05, DRUM_TOP - CROWN_H, DRUM_TOP, dbl(0x33231a), "FoundationsReturnCrown" + tag);
+    strip(cove as LP[], 0.012, DRUM_TOP - CROWN_H - 0.03, DRUM_TOP - CROWN_H - 0.016, dbl(0xc89f56), "FoundationsReturnBrass" + tag);
+  }
+
   const pickables: THREE.Mesh[] = [];
 
   // ---- 2. Header band across the foyer arc ----
   const BAND_Y0 = 2.62;
   const BAND_Y1 = 2.96;
-  const bandHalf = 1.36;
+  const bandHalf = Math.min(1.36, Math.min(-filE.th2, filP.th2) - 0.06);
   const bandBacking = new THREE.MeshBasicMaterial({ color: 0x33231a, side: THREE.DoubleSide });
   wallGroup.add(drumShell(R, 1.012, -bandHalf - 0.03, bandHalf + 0.03, BAND_Y0 - 0.025, BAND_Y1 + 0.025, bandBacking, 64));
   const bandTex = drawBandSign("CHAPTERS I \u2013 IV", "FOUNDATIONS: DICK, KERR LADIES");
@@ -621,19 +767,47 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
 
   // Seen from the foyer looking at the left wall, the entrance is on the viewer's left, so the
   // entrance side of the arc is negative theta: Chapter I there, Chapter IV toward Pioneers.
-  const span = 0.74;
+  // Chapters I-IV stay evenly wrapped on the exposed drum arc between the two tangent returns.
+  const PANEL_MARGIN = 0.07;
   const gap = 0.035;
-  const centres = [-1.5 * (span + gap) - 0.0, -0.5 * (span + gap), 0.5 * (span + gap), 1.5 * (span + gap)];
+  const arcLo = filE.th2 + PANEL_MARGIN;
+  const arcHi = filP.th2 - PANEL_MARGIN;
+  const span = (arcHi - arcLo - 3 * gap) / 4;
+  const arcMid = (arcLo + arcHi) / 2;
+  const centres = [-1.5 * (span + gap) + arcMid, -0.5 * (span + gap) + arcMid, 0.5 * (span + gap) + arcMid, 1.5 * (span + gap) + arcMid];
   const chapters = [drawChapterI(), drawChapterII(), drawChapterIII(), drawChapterIV()];
   centres.forEach((c, i) => mountCurvedPanel(c - span / 2, c + span / 2, chapters[i]));
 
   // ---- 4. Collision: circular footprint of the drum (the part behind the wall plane is inside the wall) ----
   const obsYaw = Math.atan2(-frame.lz, frame.lx);
-  const obstacles = [{ x: cx, z: cz, hx: R + 0.05, hz: R + 0.05, yaw: obsYaw, ellipse: true }];
+  const obstacles: FoundationsWall["obstacles"] = [{ x: cx, z: cz, hx: R + 0.05, hz: R + 0.05, yaw: obsYaw, ellipse: true }];
+  // Keep-out boxes along both cove returns (the part of each cove outside the drum circle).
+  for (const cove of [coveE, coveP]) {
+    for (let i = 0; i < cove.length - 1; i += 3) {
+      const a = cove[i];
+      const b = cove[Math.min(cove.length - 1, i + 3)];
+      const mx = (a.x + b.x) / 2;
+      const mz = (a.z + b.z) / 2;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      // shift the box slightly behind the cove face (toward the wall) so its front face sits on the cove
+      let nx = -(b.z - a.z) / (len || 1);
+      let nz = (b.x - a.x) / (len || 1);
+      const bx = mx - nx * 0.08;
+      const bz = mz - nz * 0.08;
+      const w = toWorld({ x: bx, z: bz });
+      const wa = toWorld(a);
+      const wb = toWorld(b);
+      // Box local +x axis (cos yaw, -sin yaw) aligned with the segment direction.
+      const yaw = Math.atan2(-(wb.z - wa.z), wb.x - wa.x);
+      obstacles.push({ x: w.x, z: w.z, hx: len / 2 + 0.04, hz: 0.08, yaw });
+    }
+  }
 
   // Focal spot in front of the drum apex for the ENTER prompt & facing check
   const apexDist = R - DRUM_INSET + 0.1;
   const spot: BayPt = { x: wx - frame.lx * apexDist, z: wz - frame.lz * apexDist };
 
-  return { group: rootGroup, pickables, obstacles, spot };
+  const outline = outlineL.map((q) => toWorld(q));
+
+  return { group: rootGroup, pickables, obstacles, spot, outline };
 }

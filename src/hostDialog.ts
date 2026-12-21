@@ -69,6 +69,10 @@ const TOPICS: Topic[] = [
   },
 ];
 
+export const HOST_TOPICS: readonly Topic[] = TOPICS;
+/** Exact topic titles offered by the host (source of truth for the directory board behind the desk). */
+export const HOST_TOPIC_TITLES: readonly string[] = TOPICS.map((t) => t.label);
+
 const CSS = `
 .hd-overlay{position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 40%,rgba(58,42,32,.72) 0%,rgba(36,26,20,.82) 55%,rgba(20,14,10,.9) 100%);opacity:0;transition:opacity .22s ease;font-family:Montserrat,system-ui,sans-serif;color:#2a1810}
 .hd-overlay.is-in{opacity:1}

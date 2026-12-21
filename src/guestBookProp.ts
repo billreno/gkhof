@@ -158,7 +158,8 @@ export function buildGuestBookProp(
 
   // ---- Book: placed on the visitor's right front corner, turned slightly toward them.
   const book = new THREE.Group();
-  book.position.set(0.67, deskTopY, 0.16);
+  // Moved to the visitor's left end of the counter, clear of the staff exit gap at the right end.
+  book.position.set(-0.67, deskTopY, 0.16);
   book.rotation.y = -0.1;
   group.add(book);
 
@@ -225,7 +226,7 @@ export function buildGuestBookProp(
     new THREE.BoxGeometry(0.76, 0.16, 0.34),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  hitMesh.position.set(0.61, deskTopY + 0.07, 0.2);
+  hitMesh.position.set(-0.73, deskTopY + 0.07, 0.2);
   hitMesh.userData.guestBook = true;
   hitMesh.name = "guestBookHit";
   group.add(hitMesh);

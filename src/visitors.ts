@@ -567,7 +567,7 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   // Route 1: lobby -> Dick, Kerr Ladies wall -> left entry loop -> portraits -> statue -> champions -> murals -> rotunda
   R.push([
     W(at(0.8, 2.0)),
-    stop(at(3.55, 2.25), d.spots.foundations, 5),
+    stop(at(4.45, 2.25), d.spots.foundations, 5),
     W(at(6.4, 2.6)),
     W(at(7.6, 3.0)),
     stop(at(10.5, 1.1), portraitL(10.5), 6),
