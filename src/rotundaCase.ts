@@ -202,9 +202,9 @@ export const ROTUNDA_CURIOSITIES: Curiosity[] = [
   },
   {
     no: 6,
-    title: "Blank 1996 Atlanta Olympics VHS Tape",
-    story: "NBC LIVE: 1996 GOLD MEDAL MATCH — Still completely blank — the 1996 Olympic final wasn't aired live",
-    placard: ["1996 BLANK", "VHS TAPE"],
+    title: "1996 World Cup Final",
+    story: "1996 World Cup Final (tape delay) — Still completely blank — the final wasn't aired live",
+    placard: ["1996 WORLD", "CUP FINAL"],
   },
   {
     no: 7,
@@ -668,7 +668,7 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
     mg.add(handle);
   }
 
-  // ---- 6. Blank 1996 Atlanta Olympics VHS tape with a white paper label.
+  // ---- 6. 1996 World Cup Final VHS tape with a white paper label reading "(tape delay)".
   {
     const g = grp(frontX[1], FRONT_Z);
     walnutBase(g, 0.28, 0.18, 0.008);
@@ -684,14 +684,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): void {
       c.fillRect(14, 26, w - 28, 6);
       c.fillStyle = "#1d1d22";
       c.textAlign = "center";
-      c.font = "800 40px Montserrat, Arial, sans-serif";
-      c.fillText("NBC LIVE:", w / 2, 86);
-      c.font = "800 34px Montserrat, Arial, sans-serif";
-      c.fillText("1996 GOLD MEDAL", w / 2, 128);
-      c.fillText("MATCH", w / 2, 166);
+      c.font = "800 30px Montserrat, Arial, sans-serif";
+      c.fillText("1996 World Cup Final", w / 2, 100);
+      c.font = "italic 600 26px Montserrat, Arial, sans-serif";
+      c.fillText("(tape delay)", w / 2, 146);
       c.strokeStyle = "#8a8274";
       c.lineWidth = 2;
-      for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(40, 196 + i * 20); c.lineTo(w - 40, 196 + i * 20); c.stroke(); }
+      for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(40, 190 + i * 20); c.lineTo(w - 40, 190 + i * 20); c.stroke(); }
     }, 384, 256);
     const vhs = new THREE.Group();
     vhs.rotation.y = -0.18;
