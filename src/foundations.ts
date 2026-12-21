@@ -1,44 +1,8 @@
 // "Foundations of the Game": dedicated flagship essay on Dick, Kerr Ladies
 // and the devastating, unfair 1921 English FA ban on women's football.
 
-let root: HTMLElement | null = null;
-let open = false;
-let lastFocus: HTMLElement | null = null;
-
-export function isFoundationsOpen(): boolean {
-  return open;
-}
-
-export function mountFoundationsOverlay(parent: HTMLElement): void {
-  root = document.createElement("div");
-  root.className = "overlay map-overlay foundations-overlay";
-  root.hidden = true;
-
-  const sheet = document.createElement("div");
-  sheet.className = "map-sheet foundations-sheet foundations-dkl-sheet";
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-labelledby", "foundations-title");
-
-  const head = document.createElement("div");
-  head.className = "map-sheet-head foundations-dkl-head";
-  head.innerHTML =
-    '<div>' +
-      '<p class="foundations-kicker">01 &middot; Start Here &middot; Foundations of the Game</p>' +
-      '<h2 id="foundations-title">Dick, Kerr Ladies &amp; the 1921 FA Ban</h2>' +
-      '<p class="foundations-sub">Preston, England &middot; 1917&ndash;1965 &middot; The team that packed stadiums, the ban that tried to erase the women&rsquo;s game worldwide, and the club that refused to fold.</p>' +
-    '</div>';
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "close";
-  close.textContent = "Close";
-  close.addEventListener("click", () => closeFoundations());
-  head.append(close);
-
-  const body = document.createElement("article");
-  body.className = "foundations-essay";
-  body.innerHTML = `
+/** The verified Foundations essay (Dick, Kerr Ladies & the 1921 FA Ban), shared with the GKHOF companion book. */
+export const FOUNDATIONS_ESSAY_HTML = `
     <div class="foundations-stats" aria-label="Key historical figures">
       <div class="foundations-stat"><strong>53,000</strong><span>Goodison Park crowd, Boxing Day 1920</span></div>
       <div class="foundations-stat"><strong>50 Years</strong><span>English FA ban on women&rsquo;s matches (1921&ndash;1971)</span></div>
@@ -106,6 +70,45 @@ export function mountFoundationsOverlay(parent: HTMLElement): void {
       </p>
     </aside>
   `;
+
+let root: HTMLElement | null = null;
+let open = false;
+let lastFocus: HTMLElement | null = null;
+
+export function isFoundationsOpen(): boolean {
+  return open;
+}
+
+export function mountFoundationsOverlay(parent: HTMLElement): void {
+  root = document.createElement("div");
+  root.className = "overlay map-overlay foundations-overlay";
+  root.hidden = true;
+
+  const sheet = document.createElement("div");
+  sheet.className = "map-sheet foundations-sheet foundations-dkl-sheet";
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-labelledby", "foundations-title");
+
+  const head = document.createElement("div");
+  head.className = "map-sheet-head foundations-dkl-head";
+  head.innerHTML =
+    '<div>' +
+      '<p class="foundations-kicker">01 &middot; Start Here &middot; Foundations of the Game</p>' +
+      '<h2 id="foundations-title">Dick, Kerr Ladies &amp; the 1921 FA Ban</h2>' +
+      '<p class="foundations-sub">Preston, England &middot; 1917&ndash;1965 &middot; The team that packed stadiums, the ban that tried to erase the women&rsquo;s game worldwide, and the club that refused to fold.</p>' +
+    '</div>';
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "close";
+  close.textContent = "Close";
+  close.addEventListener("click", () => closeFoundations());
+  head.append(close);
+
+  const body = document.createElement("article");
+  body.className = "foundations-essay";
+  body.innerHTML = FOUNDATIONS_ESSAY_HTML;
 
   sheet.append(head, body);
   root.append(sheet);

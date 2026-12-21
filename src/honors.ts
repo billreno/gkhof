@@ -5,7 +5,7 @@ import { isOverlayOpen } from "./overlay";
 type Honor = { award: string; year: number; event: string };
 type HonorKeeper = { name: string; nation: string; honors: Honor[] };
 
-const KEEPERS = (honorsData as { keepers: HonorKeeper[] }).keepers;
+export const HONOR_KEEPERS = (honorsData as { keepers: HonorKeeper[] }).keepers;
 const NATION_FLAGS: Record<string, string> = {
   China: "cn",
   USA: "us",
@@ -73,7 +73,7 @@ export function mountHonorOverlay(parent: HTMLElement): void {
   byKeeper.innerHTML = "<h3>By goalkeeper</h3>";
   const grid = document.createElement("div");
   grid.className = "honor-grid";
-  for (const k of KEEPERS) {
+  for (const k of HONOR_KEEPERS) {
     const card = document.createElement("article");
     card.className = "honor-card";
     const top = document.createElement("div");

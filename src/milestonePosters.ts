@@ -12,7 +12,7 @@ export type MilestonePosterId = "titleIx" | "dallasSting";
 
 type Pt = { x: number; z: number };
 
-interface MilestoneSpec {
+export interface MilestoneSpec {
   id: MilestonePosterId;
   kicker: string;
   title: string;
@@ -24,7 +24,7 @@ interface MilestoneSpec {
   calloutText?: string;
 }
 
-const SPECS: Record<MilestonePosterId, MilestoneSpec> = {
+export const MILESTONE_SPECS: Record<MilestonePosterId, MilestoneSpec> = {
   titleIx: {
     id: "titleIx",
     kicker: "Federal Landmark · United States",
@@ -448,7 +448,7 @@ export function mountMilestonePosterOverlay(parent: HTMLElement): void {
 
 export function openMilestonePoster(id: MilestonePosterId): void {
   if (!root || !kickerEl || !titleEl || !subEl || !bodyEl) return;
-  const spec = SPECS[id];
+  const spec = MILESTONE_SPECS[id];
   kickerEl.textContent = spec.kicker + " · " + spec.years;
   titleEl.textContent = spec.title;
   subEl.textContent = spec.subtitle;

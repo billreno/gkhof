@@ -31,6 +31,7 @@ import { buildGuestBookProp } from "./guestBookProp";
 import { isGuestBookOpen, openGuestBook } from "./guestBook";
 import { isIntlSoccerOpen, openIntlSoccer } from "./intlSoccer";
 import { buildEntranceGiftShop, showGiftShopToast } from "./giftShop";
+import { isGkhofBookOpen, openGkhofBook } from "./gkhofBook";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
@@ -49,7 +50,7 @@ let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || isGkWarsOpen() || isGkhofBookOpen();
 }
 
 const EYE = 1.62;
@@ -410,6 +411,16 @@ async function boot(
   };
   /** Nearest exhibit hit that is not hidden behind a solid wall. */
   const OCCLUSION_EPS = 0.04;
+  /** Which shop book (if any) is under the centre of the view, within reach. */
+  const shopBookAction = (): "college" | "gkhof" | null => {
+    shopBookRay.setFromCamera(shopBookCentre, camera);
+    const hit = pickExhibit(shopBookRay);
+    const item = hit?.object.userData.shopItem as { action?: "college" | "gkhof" } | undefined;
+    if (!hit || !item?.action || hit.distance > 4.2) return null;
+    return item.action;
+  };
+  const shopBookRay = new THREE.Raycaster();
+  const shopBookCentre = new THREE.Vector2(0, 0);
   const pickExhibit = (ray: THREE.Raycaster): THREE.Intersection | undefined => {
     const hits = ray.intersectObjects(pickables, false);
     if (!hits.length) return undefined;
@@ -790,7 +801,18 @@ async function boot(
       return;
     }
     if (hit.object.userData.giftShop) {
-      showGiftShopToast(hall, hit.object.userData.shopItem as { title: string; text: string } | undefined);
+      const item = hit.object.userData.shopItem as { title: string; text: string; action?: "college" | "gkhof" } | undefined;
+      // Shop books open what they represent: the College Yearbook opens the College Encyclopedia,
+      // the Hall of Fame Inductee Bios book opens the flip-through GKHOF companion book.
+      if (item?.action === "college") {
+        openCollegeBook();
+        return;
+      }
+      if (item?.action === "gkhof") {
+        openGkhofBook();
+        return;
+      }
+      showGiftShopToast(hall, item);
       return;
     }
     const moment = hit.object.userData.moment as number | undefined;
@@ -1110,6 +1132,13 @@ async function boot(
     else if (keeper) spec = { key: `keeper-${year}`, text: `View ${keeper.name}`, run: () => openKeeper(keeper.year) };
     else if (nearMap) spec = { key: "map", text: "Open the World Map", run: () => openMap() };
     else if (!blocked && dChamp < 5.2 && facing(camera, champSpot) && seen(champSpot, 1.9)) spec = { key: "champ", text: "Open World & Olympic Champions", run: () => openChampions("wwc") };
+    else if (!blocked && shopBookSpots && shopWalkable(camera.position.x, camera.position.z) && shopBookAction()) {
+      const act = shopBookAction();
+      spec =
+        act === "gkhof"
+          ? { key: "shopGkhofBook", text: "Open the GKHOF Book", run: () => openGkhofBook() }
+          : { key: "shopCollegeBook", text: "Open the College Encyclopedia", run: () => openCollegeBook() };
+    }
     else if (!blocked && (() => {
       const bc = library.bookcase;
       const dx = camera.position.x - bc.centerWorld.x;
@@ -6536,6 +6565,7 @@ function shopOpen(side: 1 | -1, mid: number): boolean {
 }
 /** Walkable floor inside the Museum Shop (set by placeGiftShop). */
 let shopWalkable: (x: number, z: number) => boolean = () => false;
+let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: number; y: number; z: number } } | null = null;
 
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
 const FOUNDATIONS_WALL_S = 6.8;
@@ -6579,6 +6609,7 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   scene.add(adopt(shop.group, garbage));
   obstacles.push(...shop.obstacles);
   shopWalkable = shop.walkable;
+  shopBookSpots = shop.bookSpots;
   pickables.push(shop.hitMesh, ...shop.itemHits);
 }
 

@@ -1,0 +1,192 @@
+
+/* GKHOF companion book: warm archival hardcover, cream pages, walnut cover, brass fittings. */
+.gkb-overlay{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;
+  background:radial-gradient(ellipse at 50% 38%,rgba(62,44,32,.78) 0%,rgba(38,27,20,.86) 55%,rgba(20,14,10,.92) 100%);
+  opacity:0;transition:opacity .24s ease;font-family:Montserrat,system-ui,sans-serif;color:#2e2018}
+.gkb-overlay[hidden]{display:none}
+.gkb-overlay.is-in{opacity:1}
+.gkb-shell{display:flex;flex-direction:column;width:min(1240px,100%);height:min(880px,100%);gap:8px}
+.gkb-top{display:flex;align-items:center;gap:12px;color:#f1e4c9;flex:0 0 auto;flex-wrap:wrap;row-gap:6px}
+.gkb-top .gkb-close{margin-left:auto}
+.gkb-brand{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:22px;letter-spacing:.14em;text-transform:uppercase;color:#ead3a0;white-space:nowrap}
+.gkb-chapters{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;flex:1 0 100%;order:3;padding:2px 0}
+.gkb-chip{flex:0 0 auto;appearance:none;border:1px solid rgba(184,145,74,.7);background:rgba(42,30,22,.55);color:#f1e4c9;border-radius:999px;
+  font:600 11.5px/1 Montserrat,sans-serif;letter-spacing:.06em;padding:7px 11px 6px;cursor:pointer;white-space:nowrap}
+.gkb-chip:hover,.gkb-chip:focus-visible{background:rgba(184,145,74,.32);outline:none}
+.gkb-chip[aria-current="true"]{background:#b8914a;color:#2a1e16;border-color:#e3c98c}
+.gkb-close{flex:0 0 auto;appearance:none;border:1px solid #b8914a;background:#2a1e16;color:#ead3a0;border-radius:4px;cursor:pointer;
+  font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:19px;letter-spacing:.1em;text-transform:uppercase;padding:5px 14px 3px}
+.gkb-close:hover,.gkb-close:focus-visible{background:#3b2a1e;outline:2px solid #e3c98c}
+.gkb-stage{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:stretch;justify-content:center;gap:0}
+.gkb-cover{position:relative;flex:1 1 auto;display:flex;min-width:0;padding:14px 16px 18px;border-radius:7px;
+  background:linear-gradient(135deg,#4a3022 0%,#3a2418 45%,#2e1c13 100%);
+  box-shadow:0 26px 60px rgba(0,0,0,.55),inset 0 0 0 1px #6b4a2c,inset 0 0 0 4px #3a2418,inset 0 0 0 5px rgba(184,145,74,.75)}
+.gkb-page{position:relative;flex:1 1 0;min-width:0;overflow:hidden;box-sizing:border-box;padding:26px 34px 34px;
+  background-color:#f6efdf;background-image:linear-gradient(90deg,rgba(120,90,50,.0) 0%,rgba(120,90,50,.0) 100%);
+  color:#2e2018;display:flex;flex-direction:column}
+.gkb-page.left{border-radius:3px 0 0 3px;background-image:linear-gradient(90deg,rgba(90,60,30,.10) 0%,rgba(90,60,30,0) 6%,rgba(90,60,30,0) 86%,rgba(70,45,20,.20) 100%);box-shadow:inset 6px 0 10px -8px rgba(60,40,20,.5)}
+.gkb-page.right{border-radius:0 3px 3px 0;background-image:linear-gradient(270deg,rgba(90,60,30,.10) 0%,rgba(90,60,30,0) 6%,rgba(90,60,30,0) 86%,rgba(70,45,20,.20) 100%);box-shadow:inset -6px 0 10px -8px rgba(60,40,20,.5)}
+.gkb-page.single{border-radius:3px;background-image:none}
+.gkb-page.is-blank{background-color:#f3ebd9}
+.gkb-spine{position:absolute;top:14px;bottom:18px;left:50%;width:26px;margin-left:-13px;pointer-events:none;z-index:2;
+  background:linear-gradient(90deg,rgba(60,38,18,0) 0%,rgba(60,38,18,.16) 38%,rgba(40,24,10,.34) 50%,rgba(60,38,18,.16) 62%,rgba(60,38,18,0) 100%)}
+.gkb-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.gkb-folio{position:absolute;bottom:10px;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:16px;letter-spacing:.16em;color:#8a6a3a}
+.gkb-page.left .gkb-folio{left:26px}
+.gkb-page.right .gkb-folio,.gkb-page.single .gkb-folio{right:26px}
+.gkb-runhead{position:absolute;top:9px;font:600 9.5px/1 Montserrat,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#a08658}
+.gkb-page.left .gkb-runhead{left:34px}
+.gkb-page.right .gkb-runhead,.gkb-page.single .gkb-runhead{right:34px}
+.gkb-turn{flex:0 0 auto;align-self:center;width:46px;height:74px;margin:0 6px;border-radius:6px;border:1px solid #b8914a;background:rgba(42,30,22,.7);color:#ead3a0;
+  font-size:34px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.gkb-turn:hover:not(:disabled),.gkb-turn:focus-visible{background:#b8914a;color:#2a1e16;outline:none}
+.gkb-turn:disabled{opacity:.3;cursor:default}
+.gkb-bottom{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:14px;color:#f1e4c9;font:500 12.5px/1 Montserrat,sans-serif}
+.gkb-bottom kbd{font:inherit;border:1px solid rgba(184,145,74,.7);border-bottom-width:2px;border-radius:3px;padding:1px 5px;color:#ead3a0}
+.gkb-counter{min-width:150px;text-align:center;letter-spacing:.08em}
+/* page turn animation */
+@keyframes gkb-in-next{from{opacity:.2;transform:perspective(1600px) rotateY(-14deg)}to{opacity:1;transform:none}}
+@keyframes gkb-in-prev{from{opacity:.2;transform:perspective(1600px) rotateY(14deg)}to{opacity:1;transform:none}}
+.gkb-cover.turn-next .gkb-page{animation:gkb-in-next .32s ease-out;transform-origin:left center}
+.gkb-cover.turn-prev .gkb-page{animation:gkb-in-prev .32s ease-out;transform-origin:right center}
+@media (prefers-reduced-motion:reduce){.gkb-cover.turn-next .gkb-page,.gkb-cover.turn-prev .gkb-page{animation:none}}
+
+/* typography */
+.gkb-kicker{font:600 10.5px/1.2 Montserrat,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#9c6b2f;margin:0 0 6px}
+.gkb-h1{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:40px;line-height:.98;letter-spacing:.03em;text-transform:uppercase;color:#3a2418;margin:0 0 8px}
+.gkb-h2{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:31px;line-height:1;letter-spacing:.03em;text-transform:uppercase;color:#3a2418;margin:0 0 8px}
+.gkb-h3{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:22px;line-height:1.05;letter-spacing:.03em;text-transform:uppercase;color:#4b3122;margin:10px 0 4px}
+.gkb-rule{height:3px;width:72px;background:#D15B27;margin:0 0 10px;flex:0 0 auto}
+.gkb-p{font-family:Georgia,"Times New Roman",serif;font-size:13.5px;line-height:1.5;margin:0 0 8px;color:#33241a}
+.gkb-small{font:500 11.5px/1.45 Montserrat,sans-serif;color:#5b4533}
+.gkb-fit{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+
+/* title page */
+.gkb-title{align-items:center;justify-content:center;text-align:center;border:1px solid rgba(184,145,74,.7);margin:4px;padding:22px 18px;position:relative}
+.gkb-title:before{content:"";position:absolute;inset:5px;border:1px solid rgba(184,145,74,.4);pointer-events:none}
+.gkb-title .gkb-eyebrow{font:600 12px/1 Montserrat,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#8a6a3a;margin:0 0 18px}
+.gkb-title h1{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:700;font-size:58px;line-height:.92;letter-spacing:.03em;text-transform:uppercase;color:#3a2418;margin:0}
+.gkb-title .gkb-sub{font-family:Georgia,serif;font-style:italic;font-size:17px;color:#6b4a2c;margin:14px 0 0}
+.gkb-orn{display:flex;align-items:center;gap:10px;margin:18px 0;width:70%}
+.gkb-orn i{flex:1;height:1px;background:#b8914a}
+.gkb-orn b{width:9px;height:9px;background:#D15B27;transform:rotate(45deg)}
+.gkb-title .gkb-cards-fan{display:flex;justify-content:center;margin:6px 0 4px;height:190px}
+.gkb-title .gkb-cards-fan img{height:190px;border:3px solid #fffaf0;box-shadow:0 6px 14px rgba(50,30,15,.3);margin:0 -14px;background:#fff}
+.gkb-title .gkb-cards-fan img:nth-child(1){transform:rotate(-7deg) translateY(8px)}
+.gkb-title .gkb-cards-fan img:nth-child(3){transform:rotate(7deg) translateY(8px)}
+.gkb-title .gkb-cards-fan img:nth-child(2){position:relative;z-index:1}
+.gkb-title .gkb-pub{margin-top:16px;font:600 11px/1.4 Montserrat,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#8a6a3a}
+
+/* contents */
+.gkb-toc{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.gkb-toc button{appearance:none;width:100%;display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:baseline;text-align:left;border:0;border-bottom:1px dotted rgba(138,106,58,.55);
+  background:transparent;color:#2e2018;padding:7px 4px 6px;cursor:pointer;font-family:Georgia,serif}
+.gkb-toc button:hover,.gkb-toc button:focus-visible{background:#efe2c8;outline:none}
+.gkb-toc .n{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:20px;color:#b8914a}
+.gkb-toc .t{font-size:15.5px;font-weight:bold;color:#3a2418}
+.gkb-toc .d{display:block;font:500 11px/1.35 Montserrat,sans-serif;color:#6b5140;margin-top:1px}
+.gkb-toc .pg{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:19px;color:#8a6a3a}
+
+/* inductee cards */
+.gkb-card{display:flex;flex-direction:column;height:100%;min-height:0}
+.gkb-card-top{display:grid;grid-template-columns:minmax(0,40%) 1fr;gap:14px;align-items:start;flex:0 0 auto}
+.gkb-card-art{display:block;width:100%;height:auto;border:1px solid rgba(120,90,50,.45);box-shadow:0 5px 12px rgba(50,30,15,.28);background:#fff}
+.gkb-card-id .gkb-name{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:32px;line-height:.95;text-transform:uppercase;color:#3a2418;margin:0 0 6px}
+.gkb-meta{display:flex;align-items:center;gap:7px;font:600 12px/1.2 Montserrat,sans-serif;color:#4b3122;margin:0 0 8px}
+.gkb-meta img.flag{width:22px;height:auto;border:1px solid rgba(0,0,0,.15)}
+.gkb-acc{font-family:Georgia,serif;font-style:italic;font-size:13.5px;line-height:1.4;color:#7a3d17;margin:0 0 8px}
+.gkb-stats{display:flex;gap:8px;margin:0 0 6px}
+.gkb-stat{flex:1;background:#efe5d0;border-top:2px solid #b8914a;padding:5px 7px 5px}
+.gkb-stat b{display:block;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:22px;line-height:1;color:#3a2418}
+.gkb-stat span{display:block;font:600 9px/1.2 Montserrat,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#7a5d3a;margin-top:2px}
+.gkb-honors{margin:4px 0 0;padding:0;list-style:none}
+.gkb-honors li{font:500 11px/1.4 Montserrat,sans-serif;color:#4b3122;padding-left:14px;position:relative}
+.gkb-honors li:before{content:"\2726";position:absolute;left:0;color:#b8914a}
+.gkb-bio{margin-top:10px;padding-top:8px;border-top:1px solid rgba(184,145,74,.55);flex:1 1 auto;min-height:0}
+.gkb-bio p{font-family:Georgia,"Times New Roman",serif;font-size:12.8px;line-height:1.48;margin:0;color:#33241a}
+.gkb-erafilter{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px}
+.gkb-erafilter button{appearance:none;border:1px solid #b8914a;background:#fbf6ea;color:#4b3122;border-radius:3px;font:600 10.5px/1 Montserrat,sans-serif;padding:5px 8px;cursor:pointer}
+.gkb-erafilter button:hover,.gkb-erafilter button:focus-visible{background:#efe2c8;outline:none}
+.gkb-erafilter button[aria-current="true"]{background:#3a2418;color:#ead3a0;border-color:#3a2418}
+.gkb-index{display:grid;grid-template-columns:1fr 1fr;gap:1px 10px;margin-top:4px}
+.gkb-index button{appearance:none;border:0;background:transparent;text-align:left;cursor:pointer;padding:2px 3px;font:500 11px/1.3 Montserrat,sans-serif;color:#3a2418;display:flex;gap:6px}
+.gkb-index button:hover,.gkb-index button:focus-visible{background:#efe2c8;outline:none}
+.gkb-index button i{font-style:normal;color:#8a6a3a;min-width:28px;font-weight:600}
+
+/* foundations essay reuse */
+.gkb-essay .foundations-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.gkb-essay .foundations-stat{background:#efe5d0;border-left:3px solid #b8914a;padding:6px 9px}
+.gkb-essay .foundations-stat strong{display:block;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:24px;line-height:1;color:#3a2418}
+.gkb-essay .foundations-stat span{display:block;font:500 10.5px/1.3 Montserrat,sans-serif;color:#5b4533;margin-top:2px}
+.gkb-essay h3{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:24px;line-height:1.02;letter-spacing:.03em;text-transform:uppercase;color:#4b3122;margin:0 0 6px}
+.gkb-essay h4{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:21px;text-transform:uppercase;color:#4b3122;margin:0 0 4px}
+.gkb-essay p{font-family:Georgia,"Times New Roman",serif;font-size:13.2px;line-height:1.5;margin:0 0 8px}
+.gkb-essay blockquote{margin:6px 0 10px;padding:8px 12px;border-left:3px solid #D15B27;background:#f1e6d1;font-family:Georgia,serif;font-style:italic;font-size:13.5px;line-height:1.45}
+.gkb-essay blockquote cite{display:block;font-style:normal;font:600 10.5px/1.4 Montserrat,sans-serif;color:#7a5d3a;margin-top:5px}
+.gkb-essay .foundations-callout{background:#efe5d0;border:1px solid rgba(184,145,74,.6);padding:10px 12px 4px;margin-top:6px}
+.gkb-essay .foundations-section + .foundations-section{margin-top:8px}
+
+/* milestones */
+.gkb-mstats{display:flex;gap:8px;margin:4px 0 10px}
+.gkb-mstats div{flex:1;background:#efe5d0;border-top:2px solid #b8914a;padding:6px 8px}
+.gkb-mstats b{display:block;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:22px;line-height:1;color:#3a2418}
+.gkb-mstats span{display:block;font:500 10px/1.3 Montserrat,sans-serif;color:#5b4533;margin-top:2px}
+
+/* pre-1991 */
+.gkb-stop{border-top:1px solid rgba(184,145,74,.55);padding:7px 0 6px}
+.gkb-stop:first-of-type{border-top:0;padding-top:2px}
+.gkb-stop-h{display:flex;gap:9px;align-items:baseline}
+.gkb-stop-n{flex:0 0 auto;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:22px;color:#D15B27;min-width:24px}
+.gkb-stop h3{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:20px;line-height:1.02;text-transform:uppercase;color:#3a2418;margin:0}
+.gkb-stop dl{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;margin:4px 0 4px 33px;font:500 10.8px/1.35 Montserrat,sans-serif}
+.gkb-stop dt{font-weight:700;color:#7a5d3a;text-transform:uppercase;letter-spacing:.06em;font-size:9.5px;padding-top:1px}
+.gkb-stop dd{margin:0;color:#3a2418}
+.gkb-stop p{font-family:Georgia,serif;font-size:12.2px;line-height:1.42;margin:2px 0 0 33px;color:#33241a}
+.gkb-stop p.gk{font-style:italic;color:#6b3a17}
+
+/* stars */
+.gkb-star{display:grid;grid-template-columns:minmax(0,38%) 1fr;gap:14px;align-items:start}
+.gkb-star img{width:100%;height:auto;display:block;border:4px solid #fffaf0;box-shadow:0 5px 12px rgba(50,30,15,.28);background:#e9dfc9}
+.gkb-star h3{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-weight:600;font-size:29px;line-height:.95;text-transform:uppercase;color:#3a2418;margin:0 0 5px}
+.gkb-star .hl{font-family:Georgia,serif;font-style:italic;font-size:13px;line-height:1.4;color:#7a3d17;margin:6px 0}
+.gkb-star + .gkb-star{margin-top:12px;padding-top:12px;border-top:1px solid rgba(184,145,74,.55)}
+
+/* tables / lists */
+.gkb-table{width:100%;border-collapse:collapse;font:500 11px/1.3 Montserrat,sans-serif}
+.gkb-table th{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:#7a5d3a;text-align:left;border-bottom:1.5px solid #b8914a;padding:3px 5px}
+.gkb-table td{border-bottom:1px solid rgba(184,145,74,.35);padding:3px 5px;vertical-align:top;color:#33241a}
+.gkb-table td.y{font-weight:700;white-space:nowrap}
+.gkb-table tr.grp td{background:#efe5d0;font-weight:700;color:#4b3122;letter-spacing:.04em}
+.gkb-table .hof{color:#9c3f17;font-weight:700}
+.gkb-cols3{columns:3;column-gap:14px;font:500 10.8px/1.45 Montserrat,sans-serif}
+.gkb-cols3 div{break-inside:avoid}
+.gkb-cols3 b{color:#3a2418}
+.gkb-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.gkb-list li{display:grid;grid-template-columns:30px 1fr;gap:10px;background:#efe5d0;border-left:3px solid #b8914a;padding:7px 10px 7px 6px}
+.gkb-list li i{font-style:normal;font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:22px;color:#8c6c38;text-align:center;line-height:1.1}
+.gkb-list li b{display:block;font:700 12.5px/1.35 Montserrat,sans-serif}
+.gkb-list li span{display:block;font:500 11.5px/1.45 Montserrat,sans-serif;color:#4d3a2c;margin-top:2px}
+.gkb-honor-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.gkb-honor{background:#efe5d0;border-top:2px solid #b8914a;padding:6px 9px}
+.gkb-honor b{font:700 12.5px/1.3 Montserrat,sans-serif}
+.gkb-honor small{font:500 10.5px/1.3 Montserrat,sans-serif;color:#6b5140;margin-left:5px}
+.gkb-honor ul{margin:3px 0 0;padding:0;list-style:none;font:500 11px/1.4 Montserrat,sans-serif}
+.gkb-honor ul span{color:#9c3f17;font-weight:700;margin-right:4px}
+.gkb-chap-open{display:flex;flex-direction:column;justify-content:center;height:100%;text-align:center;align-items:center;padding:0 10px}
+.gkb-chap-open .num{font-family:"Barlow Condensed",Teko,"Arial Narrow",sans-serif;font-size:70px;line-height:1;color:#b8914a}
+.gkb-note{font:500 11px/1.45 Montserrat,sans-serif;color:#6b5140;margin-top:6px}
+
+@media (max-width: 900px), (max-height: 520px) and (max-width: 1000px){
+  .gkb-overlay{padding:6px}
+  .gkb-turn{width:34px;margin:0 3px;height:60px;font-size:26px}
+  .gkb-cover{padding:8px 9px 10px}
+  .gkb-page{padding:22px 18px 28px}
+  .gkb-brand{display:none}
+  .gkb-hint{display:none}
+}
+@media (max-width: 640px){
+  .gkb-card-top,.gkb-star{grid-template-columns:minmax(0,36%) 1fr;gap:10px}
+  .gkb-h1{font-size:32px}
+  .gkb-title h1{font-size:42px}
+  .gkb-cols3{columns:2}
+}

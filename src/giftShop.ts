@@ -40,6 +40,8 @@ export interface GiftShop {
   hitMesh: THREE.Mesh;
   /** Invisible click targets on individual displays, each with userData.shopItem. */
   itemHits: THREE.Mesh[];
+  /** World positions of the College Yearbook and the GKHOF Inductee Bios book. */
+  bookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: number; y: number; z: number } };
   /** Fixture footprints (shelves, counter, table, bin, rack, door leaf) for hall.ts hitObstacle. */
   obstacles: { x: number; z: number; hx: number; hz: number; yaw: number }[];
   /** True where a visitor may stand inside the shop (room floor + doorway). */
@@ -1828,6 +1830,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     return m;
   };
   const obstaclesLocal: [number, number, number, number][] = [];
+  const bookSpotsLocal: { college?: [number, number, number]; gkhof?: [number, number, number] } = {};
 
   const SH_D = 0.32;
   const zS = 0.02 + SH_D / 2;
@@ -1905,11 +1908,31 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     P.box(C.brass, m - 0.2, shelfY[0] + 0.0, zS + SH_D / 2 - 0.03, 0.4, 0.005, 0.06);
     const pl = panel(lp, 0.38, 0.127, m, shelfY[0] + 0.07, zS + SH_D / 2 + 0.012, "+z");
     pl.rotation.x = -0.25;
-    itemHit(
-      "Women's College Goalkeepers Yearbook",
-      "The Everybody Soccer yearbook of every school's goalkeepers \u2014 The Archives & Schools \u2014 in a hardcover museum-shop edition.",
-      bayEdges[0], bayEdges[1], 0.3, 1.9, 0, 0.45,
-    );
+    // Individual books open what they represent: the Women's College Goalkeepers
+    // yearbooks open the College Encyclopedia; the navy Hall of Fame Inductee Bios
+    // volumes open the flip-through GKHOF companion book.
+    const bookHit = (action: "college" | "gkhof", title: string, text: string, x0: number, x1: number, y0: number, y1: number) => {
+      itemHit(title, text, x0, x1, y0, y1, 0, 0.45);
+      itemHits[itemHits.length - 1].userData.shopItem.action = action;
+    };
+    const COLLEGE_T = "College Encyclopedia \u00b7 Women's College Goalkeepers Yearbook";
+    const COLLEGE_D = "The Everybody Soccer yearbook of every school's goalkeepers \u2014 The Archives & Schools \u2014 in a hardcover museum-shop edition.";
+    const GKHOF_T = "GKHOF Book \u00b7 Women's Goalkeeper Hall of Fame Inductee Bios";
+    const GKHOF_D = "The hardcover companion volume to the Hall of Fame, 1990 \u2013 2025.";
+    const midX = m + 0.2; // between the centre yearbook (ends m+0.15) and the bios book (starts m+0.22)
+    const stackSplitL = m - 0.17; // between the left yearbook stack and the bios stack
+    const stackSplitR = m + 0.21; // between the bios stack and the right yearbook stack
+    // Top shelf: two face-out yearbooks | face-out bios.
+    bookHit("college", COLLEGE_T, COLLEGE_D, bayEdges[0], midX, shelfY[2] - 0.02, 1.9);
+    bookHit("gkhof", GKHOF_T, GKHOF_D, midX, bayEdges[1], shelfY[2] - 0.02, 1.9);
+    // Middle shelf: yearbook stack | bios stack | yearbook stack.
+    bookHit("college", COLLEGE_T, COLLEGE_D, bayEdges[0], stackSplitL, shelfY[1] - 0.02, shelfY[2] - 0.02);
+    bookHit("gkhof", GKHOF_T, GKHOF_D, stackSplitL, stackSplitR, shelfY[1] - 0.02, shelfY[2] - 0.02);
+    bookHit("college", COLLEGE_T, COLLEGE_D, stackSplitR, bayEdges[1], shelfY[1] - 0.02, shelfY[2] - 0.02);
+    // Bottom shelf: boxed yearbook sets.
+    bookHit("college", COLLEGE_T, COLLEGE_D, bayEdges[0], bayEdges[1], 0.3, shelfY[1] - 0.02);
+    bookSpotsLocal.college = [m - 0.18, 1.66, zS + 0.1];
+    bookSpotsLocal.gkhof = [m + 0.37, 1.66, zS + 0.1];
   }
 
   // ===== Bay 2: folded t-shirts =====
@@ -2784,10 +2807,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     // The doorway, joining the room to the lobby walkway.
     return lx > DOOR_IN0 && lx < DOOR_IN1 && lz > IN_D - R - 0.12 && lz < DEPTH + 1.2;
   };
+  const spotWorld = (p?: [number, number, number]) => {
+    const w = p ? toWorld(p[0], p[2]) : { x: 0, z: 0 };
+    return { x: w.x, y: p ? p[1] : 1.6, z: w.z };
+  };
   return {
     group,
     hitMesh,
     itemHits,
+    /** World positions of the shop's books (for the walk-up "press Enter" prompts). */
+    bookSpots: { college: spotWorld(bookSpotsLocal.college), gkhof: spotWorld(bookSpotsLocal.gkhof) },
     obstacles,
     walkable,
     front: { x: frontV.x, z: frontV.z },
