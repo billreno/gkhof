@@ -774,6 +774,16 @@ export class GkWarsMatch3D {
     this.flight = null;
     this.chases = [];
     this.ballHolder = null;
+    // clear any goal-drop / retrieval / fetch left over from a previous match on this instance
+    this.goalDrop = null;
+    this.retrieve = null;
+    this.retrieveStarted = false;
+    this.retrieveThenRestart = null;
+    this.fetch = null;
+    this.dist = null;
+    this.activePass = null;
+    this.ballAnchor = null;
+    this.looseBall = null;
     this.chaseBall.visible = false;
     this.spareBall.visible = false;
     this.ball.visible = true;
