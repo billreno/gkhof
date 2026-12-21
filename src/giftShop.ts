@@ -37,11 +37,41 @@ export interface GiftShopPlacement {
   frontWall?: { point: ShopPt; normal: ShopPt };
 }
 
+/** Shop-local coordinates: x runs along the back wall, z from the back wall toward the facade. */
+export interface ShopFocusSpace {
+  group: THREE.Group;
+  L: number;
+  /** Inner face of the facade. */
+  inD: number;
+  /** Interior face of the entrance-end wall. */
+  endX: number;
+  ceiling: number;
+  toLocal: (x: number, z: number) => { x: number; z: number };
+  toWorld: (x: number, z: number) => { x: number; z: number };
+  /** Fixture footprints (local) with their solid top height. */
+  solids: { x0: number; x1: number; z0: number; z1: number; top: number }[];
+}
+
+/** What a shop click target is, for choosing between the book popups and the close-up view. */
+export interface ShopItemData {
+  title: string;
+  text: string;
+  action?: "college" | "gkhof" | "mascot";
+  mascot?: string;
+  tee?: HofTeeId;
+  /** Local bounds of the click target. */
+  box?: [number, number, number, number, number, number];
+  /** Pennant strip: frame the pennant nearest the click rather than the whole wall. */
+  wide?: boolean;
+}
+
 export interface GiftShop {
   group: THREE.Group;
   hitMesh: THREE.Mesh;
   /** Invisible click targets on individual displays, each with userData.shopItem. */
   itemHits: THREE.Mesh[];
+  /** Shop-local frame + fixture footprints, for the close-up inspection camera (shopItemFocus.ts). */
+  focusSpace: ShopFocusSpace;
   /** World positions of the College Yearbook and the GKHOF Inductee Bios book. */
   bookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: number; y: number; z: number } };
   /** Fixture footprints (shelves, counter, table, bin, rack, door leaf) for hall.ts hitObstacle. */
@@ -3061,7 +3091,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.05, x1 - x0), Math.max(0.05, y1 - y0), Math.max(0.05, z1 - z0)), hitMat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     m.userData.giftShop = true;
-    m.userData.shopItem = { title, text };
+    m.userData.shopItem = { title, text, box: [x0, x1, y0, y1, z0, z1] } satisfies ShopItemData;
     group.add(m);
     itemHits.push(m);
   };
@@ -3960,6 +3990,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in an up-and-down zig-zag above the back-wall bookcase and along the top of the other Museum Shop walls.",
       0, L, 1.99, 2.9, 0, 0.12,
     );
+    itemHits[itemHits.length - 1].userData.shopItem.wide = true;
   }
 
   // ---- Signs ----
@@ -4026,10 +4057,31 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const w = p ? toWorld(p[0], p[2]) : { x: 0, z: 0 };
     return { x: w.x, y: p ? p[1] : 1.6, z: w.z };
   };
+  const toLocalXZ = (x: number, z: number) => {
+    const dx = x - ox;
+    const dz = z - oz;
+    return { x: dx * rx + dz * rz, z: dx * n.x + dz * n.z };
+  };
+  const focusSpace: ShopFocusSpace = {
+    group,
+    L,
+    inD: IN_D,
+    endX: meetsFront ? END_FACE_X : 0,
+    ceiling: IN_H,
+    toLocal: toLocalXZ,
+    toWorld,
+    solids: [
+      { x0: bayEdges[0] - 0.02, x1: bayEdges[4] + 0.02, z0: 0, z1: SH_D + 0.06, top: 1.95 },
+      { x0: L - 0.34, x1: L, z0: TEE_Z0 - 0.12, z1: TEE_Z1 + 0.08, top: 2.22 },
+      { x0: L - 0.4, x1: L, z0: 0.4, z1: TEE_Z1 + 0.04, top: 1.18 },
+      { x0: DOOR1 - 0.04, x1: DOOR1 + 0.08, z0: IN_D - (DOOR1 - DOOR0) - 0.02, z1: IN_D, top: 2.3 },
+    ],
+  };
   return {
     group,
     hitMesh,
     itemHits,
+    focusSpace,
     /** World positions of the shop's books (for the walk-up "press Enter" prompts). */
     bookSpots: { college: spotWorld(bookSpotsLocal.college), gkhof: spotWorld(bookSpotsLocal.gkhof) },
     obstacles,

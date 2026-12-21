@@ -34,7 +34,8 @@ import { isMascotPinsOpen, mountMascotPins, openMascotPin } from "./mascotPins";
 import { buildGuestBookProp } from "./guestBookProp";
 import { isGuestBookOpen, openGuestBook } from "./guestBook";
 import { isIntlSoccerOpen, openIntlSoccer } from "./intlSoccer";
-import { buildEntranceGiftShop, showGiftShopToast, showHofTeePreview, type HofTeeId } from "./giftShop";
+import { buildEntranceGiftShop, type ShopItemData } from "./giftShop";
+import { createShopItemFocus, isShopBook, type ShopItemFocusController } from "./shopItemFocus";
 import { isGkhofBookOpen, openGkhofBook } from "./gkhofBook";
 import { buildGlovesBackdrop } from "./glovesBackdrop";
 import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
@@ -55,10 +56,11 @@ import { HOST_TOPIC_TITLES, HOST_TOPICS, isHostDialogOpen, openHostDialog, type 
 /** True while any full-screen exhibit (not the card reader) is open. */
 let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 let activeGlassCaseFocus: GlassCaseFocusController | null = null;
+let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || (activeGlassCaseFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -444,7 +446,6 @@ async function boot(
   /** Nearest exhibit hit that is not hidden behind a solid wall. */
   const OCCLUSION_EPS = 0.04;
   /** Which shop book (if any) is under the centre of the view, within reach. */
-  type ShopItemData = { title: string; text: string; action?: "college" | "gkhof" | "mascot"; mascot?: string; tee?: HofTeeId };
   const shopBookAction = (): "college" | "gkhof" | "mascot" | null => {
     shopBookRay.setFromCamera(shopBookCentre, camera);
     const hit = pickExhibit(shopBookRay);
@@ -614,6 +615,27 @@ async function boot(
       else goToPath((SHOP_S0 + SHOP_S1) / 2 + 0.6, "left");
     },
   });
+
+  const shopItemFocus = createShopItemFocus({
+    camera,
+    container: hall,
+    space: shopFocusSpace!,
+    eye: EYE,
+    getPose: () => {
+      euler.setFromQuaternion(camera.quaternion, "YXZ");
+      return { pos: camera.position.clone(), yaw: euler.y, pitch: euler.x };
+    },
+    applyPose: (pos, yaw, pitch) => {
+      camera.position.copy(pos);
+      mobileYaw = yaw;
+      mobilePitch = pitch;
+      applyLook(yaw, pitch);
+    },
+    exitPointerLock: () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
+  });
+  activeShopItemFocus = shopItemFocus;
 
   const glassCaseFocus = createGlassCaseFocus({
     camera,
@@ -951,10 +973,6 @@ async function boot(
     }
     if (hit.object.userData.giftShop) {
       const item = hit.object.userData.shopItem as ShopItemData | undefined;
-      if (item?.action === "mascot" && item.mascot) {
-        openMascotPin(item.mascot);
-        return;
-      }
       // Shop books open what they represent: the College Yearbook opens the College Encyclopedia,
       // the Hall of Fame Inductee Bios book opens the flip-through GKHOF companion book.
       if (item?.action === "college") {
@@ -965,11 +983,12 @@ async function boot(
         openGkhofBook();
         return;
       }
-      if (item?.tee) {
-        showHofTeePreview(hall, item.tee);
-        return;
+      // Every other shop display (mascot pins, tees, jerseys, shelves, pennants) opens a clean
+      // close-up of the 3D item instead of any text card. The storefront itself (no item) does nothing.
+      if (item && !isShopBook(item)) {
+        enter.classList.add("is-hidden");
+        shopItemFocus.enter(hit.object, hit.point);
       }
-      showGiftShopToast(hall, item);
       return;
     }
     const moment = hit.object.userData.moment as number | undefined;
@@ -1146,6 +1165,10 @@ async function boot(
     }
     if (event.pointerId !== lookId) return;
     lookId = -1;
+    if (shopItemFocus.isActive()) {
+      if (!dragged) shopItemFocus.exit();
+      return;
+    }
     if (dragged || isOverlayOpen() || exhibitOpen()) return;
     if (!coarse) {
       if (!controls.isLocked) {
@@ -1305,7 +1328,18 @@ async function boot(
       const act = shopBookAction();
       spec =
         act === "mascot"
-          ? { key: "shopMascotPin-" + (shopMascotId() ?? ""), text: "View Mascot Pin", run: () => { const id = shopMascotId(); if (id) openMascotPin(id); } }
+          ? {
+              key: "shopMascotPin-" + (shopMascotId() ?? ""),
+              text: "View Mascot Pin",
+              run: () => {
+                shopBookRay.setFromCamera(shopBookCentre, camera);
+                const h = pickExhibit(shopBookRay);
+                if (h) {
+                  enter.classList.add("is-hidden");
+                  shopItemFocus.enter(h.object, h.point);
+                }
+              },
+            }
           : act === "gkhof"
           ? { key: "shopGkhofBook", text: "Open the GKHOF Book", run: () => openGkhofBook() }
           : { key: "shopCollegeBook", text: "Open College Encyclopedia", run: () => openCollegeBook() };
@@ -1353,6 +1387,7 @@ async function boot(
     const liveMatch = isGkWarsLiveMatch();
     const browsingBooks = bookcaseBrowser.isActive() || glassCaseFocus.isActive();
     glassCaseFocus.update(dt);
+    shopItemFocus.update(dt);
     keysEl.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
     pad.style.visibility = liveMatch || browsingBooks ? "hidden" : "";
     bookcaseBrowser.update(dt, now / 1000);
@@ -1388,6 +1423,7 @@ async function boot(
       library,
       bookcaseBrowser,
       glassCaseFocus,
+      shopItemFocus,
       rotundaCase: rotundaCaseInfo,
       openStars,
       lectern,
@@ -1404,6 +1440,8 @@ async function boot(
     if (activeBookcaseBrowser === bookcaseBrowser) activeBookcaseBrowser = null;
     glassCaseFocus.destroy();
     if (activeGlassCaseFocus === glassCaseFocus) activeGlassCaseFocus = null;
+    shopItemFocus.destroy();
+    if (activeShopItemFocus === shopItemFocus) activeShopItemFocus = null;
     controls.dispose();
     garbage.geos.forEach((geo) => geo.dispose());
     garbage.mats.forEach((mat) => mat.dispose());
@@ -7142,6 +7180,7 @@ function shopOpen(side: 1 | -1, mid: number): boolean {
 /** Walkable floor inside the Museum Shop (set by placeGiftShop). */
 let shopWalkable: (x: number, z: number) => boolean = () => false;
 let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: number; y: number; z: number } } | null = null;
+let shopFocusSpace: import("./giftShop").ShopFocusSpace | null = null;
 
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
 /** Dick, Kerr Ladies oval moved 5 ft (~1.52 m) closer to the entrance doors for generous walk-around room. */
@@ -7190,6 +7229,7 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   shopWalkable = shop.walkable;
   shopBookSpots = shop.bookSpots;
   pickables.push(shop.hitMesh, ...shop.itemHits);
+  shopFocusSpace = shop.focusSpace;
 }
 
 /** Guest book on the visitor's left-hand front corner of the reception desk (moved from the right corner, which now opens into the staff exit gap). */

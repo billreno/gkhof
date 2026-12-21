@@ -123,6 +123,9 @@ function openLayers(): Layer[] {
   // Rotunda glass-case focus view (small top-right x button; closing returns the view to level).
   for (const el of visibleAll(".gc-focus.is-on")) add(el, () => clickIn(el, "[data-gc-close]"), 0, { closeOnEscape: true });
 
+  // Museum Shop close-up inspection view (small top-right x button, no text card).
+  for (const el of visibleAll(".shop-focus.is-on")) add(el, () => clickIn(el, "[data-shop-close]"), 0, { closeOnEscape: true });
+
   // Inductees list panel.
   for (const el of visibleAll(".keeper-list")) add(el, () => clickIn(el, ".list-head .text-btn"), 0, { closeOnEscape: true });
 
