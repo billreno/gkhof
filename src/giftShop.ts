@@ -3203,9 +3203,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     addBox(brass, 0.003, ih + 0.004, 0.002, -iw / 2 - 0.0015, PH / 2, rd + 0.001);
     addBox(brass, 0.003, ih + 0.004, 0.002, iw / 2 + 0.0015, PH / 2, rd + 0.001);
     // Brass title plate along the top of the felt.
-    const titleTex = track(textTexture(1024, 80, "#33231a", [{ text: "WOMEN'S WORLD CUP MASCOT PINS  \u00b7  1991 \u2013 2027", size: 48, color: "#ead3a0", spacing: 4 }], "#b8914a"));
-    const plateW = 0.74;
-    const plateH = 0.058;
+    const titleTex = track(textTexture(640, 120, "#33231a", [{ text: "World Cup Pins", size: 84, color: "#ead3a0", spacing: 3 }], "#b8914a"));
+    const plateW = 0.32;
+    const plateH = 0.06;
     const plateY = PH - rail - 0.012 - plateH / 2;
     addBox(wood(C.walnutDark), plateW + 0.016, plateH + 0.012, 0.004, 0, plateY, 0.006);
     const title = new THREE.Mesh(new THREE.PlaneGeometry(plateW, plateH), flat(titleTex));
@@ -3221,25 +3221,28 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       tray.add(strut);
     }
     // Nine collectible-size pins on cream backing cards, left to right by tournament year
-    // (facing the back wall, the visitor's right is +x).
+    // (facing the back wall, the visitor's right is +x), staggered in an alternating high/low
+    // zig-zag like the back-wall pennants: 5 high (1991, 1999, 2011, 2019, 2027) and 4 low.
     const pins = [...MASCOT_PINS].sort((p, q) => p.year - q.year);
     const nP = pins.length;
     const cardW = 0.078;
     const cardH = cardW * (640 / 512);
-    const cardY = rail + 0.018 + cardH / 2;
+    const cardLowY = rail + 0.014 + cardH / 2; // low row centre
+    const zigRise = 0.06; // vertical offset between the low and high rows
     const pitch = (PW - 2 * rail - 0.05 - cardW) / (nP - 1);
     tray.updateMatrixWorld(true);
     pins.forEach((mm, i) => {
       const lx = -(PW / 2 - rail - 0.025 - cardW / 2) + i * pitch;
       const card = new THREE.Mesh(new THREE.PlaneGeometry(cardW, cardH), flat(track(mascotPinCardTexture(mm))));
-      card.position.set(lx, cardY, 0.0045);
+      card.position.set(lx, cardLowY + (i % 2 === 0 ? zigRise : 0), 0.0045);
       card.name = "wwc-mascot-pin-card-" + mm.year;
       tray.add(card);
       // Individual click target (axis-aligned shop-local box around the leaning card) opening this pin's detail modal.
       tray.updateMatrixWorld(true);
       const corners: THREE.Vector3[] = [];
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-0.004, 0.012]) {
-        corners.push(group.worldToLocal(card.localToWorld(new THREE.Vector3((sx * cardW) / 2 + (sx * (pitch - cardW)) / 2, (sy * cardH) / 2, sz))));
+        // Hug each card (8 mm side margin) so neighbouring high/low click boxes never overlap.
+        corners.push(group.worldToLocal(card.localToWorld(new THREE.Vector3(sx * (cardW / 2 + 0.008), (sy * cardH) / 2, sz))));
       }
       const bb = new THREE.Box3().setFromPoints(corners);
       itemHit(mm.name + " \u00b7 " + mm.year, "Women's World Cup mascot pin", bb.min.x, bb.max.x, bb.min.y - 0.01, bb.max.y + 0.01, bb.min.z - 0.01, bb.max.z + 0.02);
