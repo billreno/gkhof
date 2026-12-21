@@ -3704,11 +3704,13 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
         continue;
       }
       if (r.back) {
-        // Back wall above the bookcase (cornice top 1.95 m, ceiling 2.92 m): two rows of 1.6x pennants.
-        const bw = pw * 1.6;
-        const bh = ph * 1.6;
-        const rows = [2.67, 2.205]; // top row, bottom row centres
-        for (const y of rows) for (const u of spread(r.len, 5, bw, 0.3)) put(r, u, bw, bh, y);
+        // Back wall above the bookcase (cornice top 1.95 m, ceiling 2.92 m): 11 pennants at 1.7x in an
+        // up/down zig-zag, alternating high and low so each low pennant sits under the gap between two high ones.
+        const bw = pw * 1.7;
+        const bh = ph * 1.7;
+        const yHigh = 2.6575;
+        const yLow = 2.2225;
+        spread(r.len, 11, bw, 0.22).forEach((u, i) => put(r, u, bw, bh, i % 2 === 0 ? yHigh : yLow));
         continue;
       }
       if (r.nz === -1) {
@@ -3725,7 +3727,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     }
     itemHit(
       "Country Pennants",
-      "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in two rows above the back-wall bookcase and along the top of the other Museum Shop walls.",
+      "Classic sideways felt sports pennants in national-team colours, each with its country's flag and name, mounted in an up-and-down zig-zag above the back-wall bookcase and along the top of the other Museum Shop walls.",
       0, L, 1.99, 2.9, 0, 0.12,
     );
   }
