@@ -421,6 +421,8 @@ select, .btn, .text-btn {
   grid-template-columns: repeat(4, 78px);
   gap: 6px;
 }
+/* Top row shifted left by half a key pitch ((78 + 6) / 2 = 42 px) so Q W E stagger evenly over Ctrl A S D. */
+.kg-q, .kg-w, .kg-e { transform: translateX(-42px); }
 .kg-q { grid-area: 1 / 2; }
 .kg-w { grid-area: 1 / 3; }
 .kg-e { grid-area: 1 / 4; }
