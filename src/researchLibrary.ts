@@ -135,26 +135,32 @@ function makeCanvasTexture(
 // Touchscreen UI for the Research Library international soccer islands. Labels match the
 // Women's Int'l Soccer archive overlay these islands open (same wording as the cove screen).
 function makeIslandScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
+  // Idle / pre-interaction screen for both international islands: quiet warm charcoal-slate with
+  // a single centred title block per viewing side and lots of open dead space.
   // Canvas: x across the island depth (u), y down the canvas = +Z along the island length.
   const W = 1120;
   const H = 1960;
-  return makeCanvasTexture(W, H, (g) => {
-    g.fillStyle = "#1d2530";
+  const tex = makeCanvasTexture(W, H, (g) => {
+    g.fillStyle = "#171a1f";
     g.fillRect(0, 0, W, H);
-    const glow = g.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, H * 0.55);
-    glow.addColorStop(0, "rgba(224, 150, 70, 0.20)");
-    glow.addColorStop(1, "rgba(224, 150, 70, 0)");
-    g.fillStyle = glow;
-    g.fillRect(0, 0, W, H);
-    // Faint goal-net grid
-    g.strokeStyle = "rgba(247, 241, 230, 0.045)";
-    g.lineWidth = 2;
-    for (let x = 40; x < W; x += 56) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    for (let y = 40; y < H; y += 56) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    // Centre spine line between the two viewing halves
-    g.strokeStyle = "rgba(224, 170, 100, 0.35)";
+    // Very subtle perimeter hairline so the live screen reads crisply inside the bronze bezel.
+    g.strokeStyle = "rgba(201, 166, 107, 0.22)";
     g.lineWidth = 3;
-    g.beginPath(); g.moveTo(W / 2, 70); g.lineTo(W / 2, H - 70); g.stroke();
+    g.strokeRect(26, 26, W - 52, H - 52);
+
+    const spaced = (text: string, x: number, y: number, spacing: number) => {
+      // Manual tracking (keeps true centring regardless of letterSpacing support).
+      const widths = [...text].map((ch) => g.measureText(ch).width);
+      const total = widths.reduce((a, b) => a + b, 0) + spacing * (text.length - 1);
+      let cx = x - total / 2;
+      const prevAlign = g.textAlign;
+      g.textAlign = "left";
+      [...text].forEach((ch, i) => {
+        g.fillText(ch, cx, y);
+        cx += widths[i] + spacing;
+      });
+      g.textAlign = prevAlign;
+    };
 
     const panel = (side: 1 | -1) => {
       // side = +1: content read by a visitor standing on the +X aisle; side = -1: the -X aisle.
@@ -162,72 +168,48 @@ function makeIslandScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.C
       g.translate(side > 0 ? W * 0.75 : W * 0.25, H / 2);
       // +X viewer reads left-to-right toward -Z (canvas up) with glyph tops toward -X (canvas left).
       g.rotate(side > 0 ? -Math.PI / 2 : Math.PI / 2);
-      // Now local coords: x runs along the island length, y runs across the half depth toward the viewer.
-      const LW = H - 160; // usable length
-      const LH = W / 2 - 90; // usable half-depth
-      const left = -LW / 2;
-      g.textAlign = "left";
+      g.textAlign = "center";
       g.textBaseline = "alphabetic";
-      // Kicker
-      g.fillStyle = "#f0c08a";
-      g.font = '600 40px Montserrat, sans-serif';
-      g.fillText("ALL-TIME ELO & MATCH ARCHIVE  \u00b7  1968\u20132004", left, -LH / 2 + 50);
-      g.fillStyle = "#e07a28";
-      g.fillRect(left, -LH / 2 + 70, 130, 9);
+      // Eyebrow
+      g.fillStyle = "rgba(201, 166, 107, 0.72)";
+      g.font = '600 34px Montserrat, sans-serif';
+      spaced("RESEARCH LIBRARY", 0, -128, 12);
       // Title
-      g.fillStyle = "#f7f1e6";
-      g.font = '600 140px Teko, sans-serif';
-      g.fillText("WOMEN'S INT'L SOCCER", left - 4, -LH / 2 + 215);
-      // Section tiles
-      const items = ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"];
-      const gap = 26;
-      const tw = (LW - gap * 2) / 3;
-      const th = 120;
-      const ty = LH / 2 - th - 78;
-      items.forEach((t, i) => {
-        const x = left + i * (tw + gap);
-        g.fillStyle = "rgba(247, 241, 230, 0.07)";
-        g.strokeStyle = "rgba(224, 170, 100, 0.55)";
-        g.lineWidth = 3;
-        g.beginPath();
-        g.roundRect(x, ty, tw, th, 14);
-        g.fill();
-        g.stroke();
-        g.fillStyle = "#e07a28";
-        g.fillRect(x + 26, ty + 28, 18, 18);
-        g.fillStyle = "#e8dcc8";
-        g.font = '500 40px Montserrat, sans-serif';
-        g.fillText(t, x + 60, ty + 48);
-        g.fillStyle = "#f0c08a";
-        g.font = '500 28px Montserrat, sans-serif';
-        g.fillText("Tap to browse", x + 60, ty + 92);
-      });
-      // Touch affordance at the lower right of each panel
-      const foot = "Touch the screen to explore";
-      g.font = '500 36px Montserrat, sans-serif';
-      const fw = g.measureText(foot).width;
-      const fy = LH / 2 - 30;
-      const fx = LW / 2 - fw;
-      g.fillStyle = "#f0c08a";
-      g.fillText(foot, fx, fy);
-      const cx = fx - 46;
-      const cy = fy - 12;
-      g.strokeStyle = "rgba(240, 192, 138, 0.9)";
-      g.lineWidth = 4;
-      g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = "rgba(240, 192, 138, 0.5)";
-      g.beginPath(); g.arc(cx, cy, 19, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = "rgba(240, 192, 138, 0.25)";
-      g.beginPath(); g.arc(cx, cy, 29, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#f4efe6";
+      g.font = '600 168px Teko, sans-serif';
+      g.fillText("WOMEN'S INT'L SOCCER", 0, 34);
+      // Thin brass hairline rule
+      g.strokeStyle = "#c9a66b";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(-150, 86);
+      g.lineTo(150, 86);
+      g.stroke();
+      // Interactive cue in a subtle hairline pill
+      const cue = "CLICK TO EXPLORE";
+      g.font = '600 32px Montserrat, sans-serif';
+      const cueW = [...cue].reduce((a, ch) => a + g.measureText(ch).width, 0) + 9 * (cue.length - 1);
+      const pw = cueW + 96;
+      const ph = 74;
+      const py = 136;
+      g.strokeStyle = "rgba(201, 166, 107, 0.55)";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.roundRect(-pw / 2, py, pw, ph, ph / 2);
+      g.stroke();
+      g.fillStyle = "#d8c39a";
+      spaced(cue, 0, py + ph / 2 + 11, 9);
       g.restore();
     };
     panel(1);
     panel(-1);
-    // Thin inner border
-    g.strokeStyle = "rgba(224, 170, 100, 0.45)";
-    g.lineWidth = 4;
-    g.strokeRect(22, 22, W - 44, H - 44);
   }, garbage);
+  // Repaint once the web fonts are ready so the lettering is crisp.
+  if (typeof document !== "undefined" && document.fonts) {
+    const redraw = (tex.userData as { redraw?: () => void }).redraw;
+    if (redraw) void document.fonts.ready.then(() => redraw());
+  }
+  return tex;
 }
 
 function libraryFloorTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
