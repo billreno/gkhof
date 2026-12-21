@@ -810,6 +810,21 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       shelfGroup.add(board);
     }
 
+    // Crisp walnut shelf divider / bookend with a satin-brass foot and front edge, seated on the shelf board
+    const dividerFootMat = brassMat;
+    const addShelfDivider = (x: number, shelfTop: number, h: number) => {
+      const dD = shelfD - 0.1;
+      const fin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.016, h, dD)), walnutDarkMat);
+      fin.position.set(x, shelfTop + h / 2, -shelfD / 2 + 0.04 + dD / 2 + 0.03);
+      shelfGroup.add(fin);
+      const foot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.012, 0.05)), dividerFootMat);
+      foot.position.set(x, shelfTop + 0.006, fin.position.z + dD / 2 - 0.03);
+      shelfGroup.add(foot);
+      const edge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.018, h - 0.02, 0.006)), dividerFootMat);
+      edge.position.set(x, shelfTop + h / 2, fin.position.z + dD / 2 + 0.002);
+      shelfGroup.add(edge);
+    };
+
     // First pass: generate book slot geometry across all 29 bay-shelves (leaving center niche bay=2, row=2 for open showcase)
     type RawSlot = {
       bay: number;
@@ -852,6 +867,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           continue;
         }
         let cursor = bx0 + 0.02;
+        let lastRight: number | null = null;
         while (cursor < bx1 - 0.05) {
           const bw = 0.032 + rand() * 0.028;
           if (cursor + bw > bx1) break;
@@ -871,22 +887,57 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             colorIdx,
             hasBand,
           });
-          cursor += bw + (rand() > 0.9 ? 0.04 : 0.002);
+          lastRight = cursor + bw;
+          cursor += bw + 0.002;
         }
       }
     }
 
-    // Order slots by eye-level priority rows (row 3 -> 2 -> 4 -> 1 -> 5 -> 0), left-to-right within each row,
-    // so the 5 Award Archives and A-Z School Yearbooks sit front-and-center at eye level!
-    const rowPriority = [3, 2, 4, 1, 5, 0];
-    const orderedSlots = [...rawSlots].sort((a, b) => {
-      const pa = rowPriority.indexOf(a.row);
-      const pb = rowPriority.indexOf(b.row);
-      if (pa !== pb) return pa - pb;
-      return a.x - b.x;
-    });
+    // Group the collection by topic from left to right across the whole bookcase:
+    // International (left) -> US college history / awards / general reference (left-center)
+    // -> Conferences (own section) -> Schools (far right).
+    const orderedSlots = [...rawSlots].sort((a, b) => (a.x - b.x) || (a.row - b.row));
 
-    const catalog = buildBookcaseCatalog(orderedSlots.length);
+    const rawCatalog = buildBookcaseCatalog(orderedSlots.length);
+    const US_SERIES = new Set(["naia", "ncaa-d2", "ncaa-d3"]);
+    const topicOf = (v: BookVolume): number => {
+      if (v.kind === "school") return 3;
+      if (v.kind === "conference") return 2;
+      if (v.kind === "tournament") return 0;
+      if (v.kind === "record-series") return v.series && !US_SERIES.has(v.series) && !v.id.startsWith("usports:") ? 0 : 1;
+      return 1; // awards + college season archives (US college history)
+    };
+    const catalog = rawCatalog
+      .map((v, i) => ({ v, i, t: topicOf(v) }))
+      .sort((a, b) => (a.t - b.t) || (a.i - b.i))
+      .map((e) => e.v);
+    const slotTopic = new Map<RawSlot, number>();
+    orderedSlots.forEach((s, i) => slotTopic.set(s, topicOf(catalog[i])));
+
+    // Walnut + satin-brass dividers between topic sections on every shelf, plus bookends at row ends
+    {
+      const byRowBay = new Map<string, RawSlot[]>();
+      for (const s of rawSlots) {
+        const k = `${s.bay}:${s.row}`;
+        if (!byRowBay.has(k)) byRowBay.set(k, []);
+        byRowBay.get(k)!.push(s);
+      }
+      for (const arr of byRowBay.values()) {
+        arr.sort((a, b) => a.x - b.x);
+        const shelfTop = arr[0].y - arr[0].bh / 2;
+        const h = 0.27;
+        addShelfDivider(arr[0].x - arr[0].bw / 2 - 0.011, shelfTop, h);
+        for (let i = 1; i < arr.length; i++) {
+          if (slotTopic.get(arr[i]) !== slotTopic.get(arr[i - 1])) {
+            const left = arr[i - 1].x + arr[i - 1].bw / 2;
+            const right = arr[i].x - arr[i].bw / 2;
+            addShelfDivider((left + right) / 2, shelfTop, h);
+          }
+        }
+        const last = arr[arr.length - 1];
+        addShelfDivider(last.x + last.bw / 2 + 0.011, shelfTop, h);
+      }
+    }
 
     // Paint packed Spine Texture Atlases (32 cols x 2 rows = 64 spines per 2048x1024 canvas -> ~10 textures total)
     const ATLAS_COLS = 32;
@@ -941,10 +992,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
               g.fillRect(cx + 3, cy + CELL_H - 22, CELL_W - 6, 1.5);
             }
 
-            // Crisp embossed spine title (top-to-bottom standard vertical book lettering)
+            // Crisp embossed spine title, reading bottom-to-top (first letter at the foot of the spine)
             g.save();
             g.translate(cx + CELL_W / 2, cy + CELL_H / 2 - 6);
-            g.rotate(Math.PI / 2);
+            g.rotate(-Math.PI / 2);
             g.textAlign = "center";
             g.textBaseline = "middle";
             const label = vol.spineTitle.toUpperCase();
@@ -1020,7 +1071,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       uv.setXY(19, u1, vBot);
       uv.needsUpdate = true;
 
-      const book = new THREE.Mesh(geo, atlasMats[ai]);
+      // Own material instance per book so the shelf browser can brighten the selected spine and dim its neighbours
+      const book = new THREE.Mesh(geo, atlasMats[ai].clone());
       book.position.set(s.x, s.y, s.z);
       shelfGroup.add(book);
 

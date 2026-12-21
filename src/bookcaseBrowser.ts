@@ -63,6 +63,8 @@ const CSS = `
 .bk-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px;margin-top:10px}
 .bk-card-chip{appearance:none;text-align:left;border:1px solid rgba(45,36,30,.2);background:#efe6d6;color:#231912;border-radius:6px;padding:8px 10px;font-family:Montserrat,system-ui,sans-serif;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease}
 .bk-card-chip:hover{background:#e3d2b5;border-color:#9e7438}
+.bk-sel-pill{position:absolute;left:0;top:0;z-index:94;pointer-events:none;opacity:0;transition:opacity .18s ease;background:linear-gradient(#3a2a1c,#261b12);color:#ffe3a3;border:1.5px solid #d9b36c;border-radius:999px;padding:4px 12px 3px;font-family:"Barlow Condensed",Teko,sans-serif;font-size:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 0 1px rgba(255,226,160,.18)}
+.bk-sel-pill.is-on{opacity:1}
 .bk-card-chip small{display:block;font-weight:400;font-size:11px;color:#6b5542;margin-top:2px}
 .bk-card-sec{margin-top:14px}
 .bk-card-sec h3{margin:0 0 6px;font-family:"Barlow Condensed",Teko,sans-serif;font-size:18px;letter-spacing:.08em;text-transform:uppercase;color:#6b4623;border-bottom:1px solid rgba(107,70,35,.22);padding-bottom:3px}
@@ -89,104 +91,193 @@ function esc(s: string): string {
 }
 
 /**
- * Builds a warm, tasteful, museum-friendly 3D right hand & cuffed forearm.
- * Origin (0, 0, 0) is the tip of the extended index finger; +Z runs back through the hand to the wrist/forearm.
+ * Sculptural museum-style right hand, relaxed pointing pose, seen from the back.
+ * Built as ONE smooth mesh via implicit surfaces (smooth-union of tapered capsules and ellipsoids)
+ * polygonised with marching cubes, so palm, fingers, thumb and wrist flow together with no seams,
+ * no stacked cylinders and no ball joints.
+ * Origin (0, 0, 0) is the tip of the extended index finger; +Z runs back toward the wrist,
+ * +Y is the back of the hand, +X is the pinky side.
  */
 function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
   const group = new THREE.Group();
   group.name = "bookcase-reaching-hand";
-
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
-  const geo = <T extends THREE.BufferGeometry>(g: T): T => { geos.push(g); return g; };
-  const mat = <T extends THREE.Material>(m: T): T => { mats.push(m); return m; };
 
-  const skinMat = mat(new THREE.MeshStandardMaterial({ color: 0xdba986, roughness: 0.58, metalness: 0.02 }));
-  const nailMat = mat(new THREE.MeshStandardMaterial({ color: 0xedd1bc, roughness: 0.34, metalness: 0.04 }));
-  const cuffMat = mat(new THREE.MeshStandardMaterial({ color: 0xf0e8da, roughness: 0.78, metalness: 0.02 }));
-  const sleeveMat = mat(new THREE.MeshStandardMaterial({ color: 0x2b231e, roughness: 0.84, metalness: 0.03 }));
+  type V3 = [number, number, number];
+  type Prim =
+    | { kind: "cap"; a: V3; b: V3; ra: number; rb: number; flat: number; k: number }
+    | { kind: "ell"; c: V3; r: V3; k: number };
+  const prims: Prim[] = [];
+  const cap = (a: V3, b: V3, ra: number, rb: number, flat = 1, k = 0.006) => prims.push({ kind: "cap", a, b, ra, rb, flat, k });
+  const ell = (c: V3, r: V3, k = 0.006) => prims.push({ kind: "ell", c, r, k });
 
-  const addSeg = (
-    p0: [number, number, number],
-    p1: [number, number, number],
-    r0: number,
-    r1: number,
-    material: THREE.Material,
-    capStart = true,
-    capEnd = true,
-  ) => {
-    const a = new THREE.Vector3(...p0);
-    const b = new THREE.Vector3(...p1);
-    const dir = new THREE.Vector3().subVectors(b, a);
-    const len = dir.length();
-    if (len < 1e-4) return;
-    const cyl = new THREE.Mesh(geo(new THREE.CylinderGeometry(r1, r0, len, 14)), material);
-    cyl.position.copy(a).addScaledVector(dir, 0.5);
-    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    group.add(cyl);
-    if (capStart) {
-      const sp = new THREE.Mesh(geo(new THREE.SphereGeometry(r0, 12, 10)), material);
-      sp.position.copy(a);
-      group.add(sp);
-    }
-    if (capEnd) {
-      const sp = new THREE.Mesh(geo(new THREE.SphereGeometry(r1, 12, 10)), material);
-      sp.position.copy(b);
-      group.add(sp);
-    }
-  };
+  // Index finger, extended with a very slight natural bend
+  cap([0, 0.0, 0.004], [0.0005, 0.001, 0.04], 0.0062, 0.0072, 0.92, 0.004);
+  cap([0.0005, 0.001, 0.04], [0.001, 0.0, 0.086], 0.0072, 0.0086, 0.92, 0.005);
 
-  // Extended index finger (tip at z = 0.008 -> knuckle at z = 0.095)
-  addSeg([0, 0, 0.008], [0, 0.001, 0.034], 0.0074, 0.0086, skinMat);
-  addSeg([0, 0.001, 0.034], [0, 0.001, 0.062], 0.0086, 0.0094, skinMat, false, true);
-  addSeg([0, 0.001, 0.062], [0.002, -0.002, 0.096], 0.0094, 0.0106, skinMat, false, true);
-
-  // Subtle fingernail on top of index fingertip
-  const nail = new THREE.Mesh(geo(new THREE.BoxGeometry(0.0105, 0.0024, 0.013)), nailMat);
-  nail.position.set(0, 0.0074, 0.013);
-  group.add(nail);
-
-  // Gently curled middle, ring, and pinky fingers (to the +X side of a right hand)
-  const curledFingers: Array<{ x: number; yOff: number; r: number; lenScale: number }> = [
-    { x: 0.021, yOff: -0.002, r: 0.0096, lenScale: 1.0 },
-    { x: 0.041, yOff: -0.006, r: 0.0088, lenScale: 0.92 },
-    { x: 0.059, yOff: -0.012, r: 0.0076, lenScale: 0.78 },
+  // Middle, ring, pinky: relaxed, gently curled toward the palm, each clearly separated
+  const curled = [
+    { x: 0.0195, r: 0.0076, L: 1.0 },
+    { x: 0.0365, r: 0.0071, L: 0.93 },
+    { x: 0.052, r: 0.0062, L: 0.8 },
   ];
-  for (const f of curledFingers) {
-    const k0: [number, number, number] = [f.x, f.yOff - 0.003, 0.102];
-    const k1: [number, number, number] = [f.x, f.yOff - 0.014, 0.102 - 0.036 * f.lenScale];
-    const k2: [number, number, number] = [f.x - 0.002, f.yOff - 0.036, 0.102 - 0.038 * f.lenScale];
-    const k3: [number, number, number] = [f.x - 0.004, f.yOff - 0.042, 0.102 - 0.018 * f.lenScale];
-    addSeg(k0, k1, f.r, f.r * 0.92, skinMat);
-    addSeg(k1, k2, f.r * 0.92, f.r * 0.84, skinMat, false, true);
-    addSeg(k2, k3, f.r * 0.84, f.r * 0.74, skinMat, false, true);
+  for (const f of curled) {
+    const z0 = 0.088;
+    cap([f.x, -0.002, z0], [f.x, -0.009, z0 - 0.028 * f.L], f.r, f.r * 0.95, 0.95, 0.0045);
+    cap([f.x, -0.009, z0 - 0.028 * f.L], [f.x - 0.001, -0.03, z0 - 0.04 * f.L], f.r * 0.95, f.r * 0.88, 0.95, 0.004);
+    cap([f.x - 0.001, -0.03, z0 - 0.04 * f.L], [f.x - 0.001, -0.043, z0 - 0.026 * f.L], f.r * 0.88, f.r * 0.78, 0.95, 0.004);
   }
 
-  // Natural resting thumb on the inner (-X) side of the right hand
-  addSeg([-0.014, -0.014, 0.142], [-0.030, -0.022, 0.108], 0.013, 0.0108, skinMat);
-  addSeg([-0.030, -0.022, 0.108], [-0.026, -0.026, 0.076], 0.0105, 0.009, skinMat, false, true);
-
-  // Palm (sculpted rounded block + dorsal contour)
-  const palm = new THREE.Mesh(geo(new THREE.BoxGeometry(0.078, 0.027, 0.088)), skinMat);
-  palm.position.set(0.026, -0.011, 0.142);
-  group.add(palm);
-
-  // Rounded palm edges
-  addSeg([-0.011, -0.012, 0.106], [-0.010, -0.014, 0.178], 0.013, 0.0135, skinMat);
-  addSeg([0.063, -0.014, 0.108], [0.058, -0.015, 0.178], 0.012, 0.013, skinMat);
-
+  // Knuckle ridge
+  ell([0.026, -0.004, 0.09], [0.036, 0.011, 0.014], 0.006);
+  // Palm: broad, softly rounded, slightly thicker at the heel
+  ell([0.023, -0.011, 0.132], [0.04, 0.0145, 0.05], 0.008);
+  // Thenar eminence at the thumb base
+  ell([-0.004, -0.014, 0.146], [0.017, 0.013, 0.03], 0.007);
+  // Thumb resting along the side, angled forward
+  cap([-0.012, -0.013, 0.15], [-0.029, -0.015, 0.112], 0.0105, 0.0088, 0.92, 0.006);
+  cap([-0.029, -0.015, 0.112], [-0.028, -0.011, 0.078], 0.0088, 0.0072, 0.92, 0.004);
   // Wrist
-  addSeg([0.024, -0.014, 0.184], [0.026, -0.018, 0.228], 0.026, 0.028, skinMat);
+  cap([0.022, -0.013, 0.165], [0.023, -0.015, 0.222], 0.024, 0.0215, 0.76, 0.008);
 
-  // Crisp museum shirt cuff
-  addSeg([0.026, -0.018, 0.222], [0.028, -0.020, 0.252], 0.032, 0.034, cuffMat, false, false);
+  const smin = (a: number, b: number, k: number) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - h * h * k * 0.25;
+  };
+  const sdPrim = (p: Prim, x: number, y: number, z: number): number => {
+    if (p.kind === "ell") {
+      const dx = (x - p.c[0]) / p.r[0], dy = (y - p.c[1]) / p.r[1], dz = (z - p.c[2]) / p.r[2];
+      const k0 = Math.hypot(dx, dy, dz);
+      const k1 = Math.hypot(dx / p.r[0], dy / p.r[1], dz / p.r[2]);
+      return k1 === 0 ? -Math.min(...p.r) : (k0 * (k0 - 1)) / k1;
+    }
+    // tapered capsule, flattened along Y
+    const yy = y / p.flat;
+    const pax = p.a[0], pay = p.a[1] / p.flat, paz = p.a[2];
+    const bax = p.b[0] - pax, bay = p.b[1] / p.flat - pay, baz = p.b[2] - paz;
+    const pax2 = x - pax, pay2 = yy - pay, paz2 = z - paz;
+    let h = (pax2 * bax + pay2 * bay + paz2 * baz) / (bax * bax + bay * bay + baz * baz);
+    h = Math.max(0, Math.min(1, h));
+    const dx = pax2 - bax * h, dy = pay2 - bay * h, dz = paz2 - baz * h;
+    return Math.hypot(dx, dy, dz) - (p.ra + (p.rb - p.ra) * h);
+  };
+  const field = (x: number, y: number, z: number) => {
+    let d = 1e9;
+    for (const p of prims) d = smin(d, sdPrim(p, x, y, z), p.k);
+    return d;
+  };
 
-  // Dark walnut-charcoal jacket forearm extending back into lower-right foreground
-  addSeg([0.028, -0.020, 0.248], [0.038, -0.032, 0.56], 0.038, 0.050, sleeveMat, true, false);
+  // Marching cubes over a padded bounding box
+  const min: V3 = [-0.06, -0.075, -0.02];
+  const max: V3 = [0.085, 0.035, 0.235];
+  const cell = 0.0022;
+  const nx = Math.ceil((max[0] - min[0]) / cell), ny = Math.ceil((max[1] - min[1]) / cell), nz = Math.ceil((max[2] - min[2]) / cell);
+  const sx = nx + 1, sy = ny + 1;
+  const vals = new Float32Array(sx * sy * (nz + 1));
+  const vid = (i: number, j: number, k: number) => (k * sy + j) * sx + i;
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    vals[vid(i, j, k)] = field(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
+  }
+  const positions: number[] = [];
+  const edgeVerts = new Map<string, number>();
+  const corner = (i: number, j: number, k: number, c: number): V3 => [
+    min[0] + (i + (c & 1 ? 1 : 0)) * cell,
+    min[1] + (j + ((c >> 1) & 1 ? 1 : 0)) * cell,
+    min[2] + (k + ((c >> 2) & 1 ? 1 : 0)) * cell,
+  ];
+  const cornerVal = (i: number, j: number, k: number, c: number) => vals[vid(i + (c & 1 ? 1 : 0), j + ((c >> 1) & 1 ? 1 : 0), k + ((c >> 2) & 1 ? 1 : 0))];
+  const edges: Array<[number, number]> = [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[3,7],[2,6]];
+  const vertOnEdge = (i: number, j: number, k: number, e: number) => {
+    const [c0, c1] = edges[e];
+    const key = `${i},${j},${k},${e}`;
+    // canonical edge key by global coordinates
+    const p0 = corner(i, j, k, c0), p1 = corner(i, j, k, c1);
+    const gk = [p0, p1].map((p) => p.map((v) => Math.round(v * 1e5)).join("_")).sort().join("|");
+    const got = edgeVerts.get(gk);
+    if (got !== undefined) return got;
+    const v0 = cornerVal(i, j, k, c0), v1 = cornerVal(i, j, k, c1);
+    const t = Math.abs(v1 - v0) < 1e-12 ? 0.5 : v0 / (v0 - v1);
+    const idx = positions.length / 3;
+    positions.push(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t);
+    edgeVerts.set(gk, idx);
+    void key;
+    return idx;
+  };
+  // Tetrahedral decomposition (6 tets) keeps the surface manifold and simple
+  const tets: number[][] = [
+    [0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7],
+  ];
+  const edgeIndex = (a: number, b: number) => edges.findIndex(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    for (const tet of tets) {
+      const inside = tet.filter((c) => cornerVal(i, j, k, c) < 0);
+      const outside = tet.filter((c) => cornerVal(i, j, k, c) >= 0);
+      if (inside.length === 0 || inside.length === 4) continue;
+      const tri = (a: number, b: number, c: number) => { positions.push(); positions.pop(); void a; void b; void c; };
+      void tri;
+      const polys: number[][] = [];
+      if (inside.length === 1 || outside.length === 1) {
+        const single = inside.length === 1 ? inside[0] : outside[0];
+        const others = inside.length === 1 ? outside : inside;
+        polys.push(others.map((o) => vertOnEdge(i, j, k, edgeIndex(single, o))));
+      } else {
+        const [a, b] = inside, [c, d] = outside;
+        const ac = vertOnEdge(i, j, k, edgeIndex(a, c));
+        const ad = vertOnEdge(i, j, k, edgeIndex(a, d));
+        const bc = vertOnEdge(i, j, k, edgeIndex(b, c));
+        const bd = vertOnEdge(i, j, k, edgeIndex(b, d));
+        polys.push([ac, ad, bd], [ac, bd, bc]);
+      }
+      for (const poly of polys) {
+        // orient using gradient
+        const P = (n: number): V3 => [positions[n * 3], positions[n * 3 + 1], positions[n * 3 + 2]];
+        const [p0, p1, p2] = [P(poly[0]), P(poly[1]), P(poly[2])];
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+        const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        const nrm: V3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        const cx = (p0[0] + p1[0] + p2[0]) / 3, cy = (p0[1] + p1[1] + p2[1]) / 3, cz = (p0[2] + p1[2] + p2[2]) / 3;
+        const e = 0.0008;
+        const gx = field(cx + e, cy, cz) - field(cx - e, cy, cz);
+        const gy = field(cx, cy + e, cz) - field(cx, cy - e, cz);
+        const gz = field(cx, cy, cz + e) - field(cx, cy, cz - e);
+        const flip = nrm[0] * gx + nrm[1] * gy + nrm[2] * gz < 0;
+        indicesPush(poly, flip);
+      }
+    }
+  }
+  const indices: number[] = [];
+  function indicesPush(poly: number[], flip: boolean) {
+    if (!flip) indices.push(poly[0], poly[1], poly[2]);
+    else indices.push(poly[0], poly[2], poly[1]);
+  }
+  const handGeo = new THREE.BufferGeometry();
+  handGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  handGeo.setIndex(indices);
+  handGeo.computeVertexNormals();
+  geos.push(handGeo);
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe9dfcf, roughness: 0.58, metalness: 0.0 });
+  mats.push(skinMat);
+  group.add(new THREE.Mesh(handGeo, skinMat));
+
+  // Tailored dark sleeve with a slim ivory shirt cuff, starting just past the wrist
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf2ebdd, roughness: 0.8, metalness: 0 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.88, metalness: 0 });
+  mats.push(cuffMat, sleeveMat);
+  const tube = (z0: number, z1: number, r0: number, r1: number, m: THREE.Material, y0: number, y1: number) => {
+    const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 28, 1, false);
+    geos.push(g);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.scale.z = 0.8; // flatten slightly (local z becomes world y after rotation)
+    mesh.position.set(0.023, (y0 + y1) / 2, (z0 + z1) / 2);
+    group.add(mesh);
+  };
+  tube(0.206, 0.228, 0.0235, 0.0245, cuffMat, -0.015, -0.016);
+  tube(0.226, 0.62, 0.0265, 0.04, sleeveMat, -0.016, -0.034);
 
   group.traverse((o) => { o.raycast = () => {}; });
   group.visible = false;
-
   return {
     group,
     dispose: () => {
@@ -217,16 +308,48 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
   const hand = buildReachingHand();
   scene.add(hand.group);
 
-  // Subtle brass highlight bracket around the selected spine
-  const selGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
-  const selMat = new THREE.LineBasicMaterial({ color: 0xe8c47a, transparent: true, opacity: 0.92 });
-  const selFrame = new THREE.LineSegments(selGeo, selMat);
+  // Crisp warm-gold / satin-brass highlight frame around the selected spine (solid bars, clearly visible)
+  const selMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, depthTest: true });
+  const selFrame = new THREE.Group();
+  {
+    const t = 0.0075;
+    const bar = (w: number, h: number, x: number, y: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.006), selMat);
+      m.position.set(x, y, 0);
+      m.raycast = () => {};
+      selFrame.add(m);
+    };
+    bar(1 + t, t, 0, 0.5);
+    bar(1 + t, t, 0, -0.5);
+    bar(t, 1 + t, -0.5, 0);
+    bar(t, 1 + t, 0.5, 0);
+  }
   selFrame.visible = false;
   selFrame.raycast = () => {};
   bookcase.shelfGroup.add(selFrame);
 
   // HUD bar
   const hud = document.createElement("div");
+  const selPill = document.createElement("div");
+  selPill.className = "bk-sel-pill";
+  container.appendChild(selPill);
+  const pillVec = new THREE.Vector3();
+  function updateSelPill(slot: BookSlot): void {
+    if (!active || isChildModalOpen()) {
+      selPill.classList.remove("is-on");
+      return;
+    }
+    pillVec.set(slot.localX, slot.mesh.position.y + slot.height / 2 + 0.045, slot.mesh.position.z + slot.depth / 2);
+    bookcase.shelfGroup.localToWorld(pillVec);
+    pillVec.project(camera);
+    const rect = container.getBoundingClientRect();
+    const x = ((pillVec.x + 1) / 2) * rect.width;
+    const y = ((1 - pillVec.y) / 2) * rect.height;
+    selPill.textContent = slot.volume.spineTitle;
+    selPill.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    selPill.classList.add("is-on");
+  }
+
   hud.className = "bk-hud";
   hud.setAttribute("role", "region");
   hud.setAttribute("aria-label", "Bookcase browser");
@@ -416,7 +539,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
               ${matches
                 .map(
                   (s) =>
-                    `<button type="button" class="bk-card-chip" data-open-school="${esc(s.name)}">${esc(s.name)}<small>${s.keepers.length} notable ${s.keepers.length === 1 ? "keeper" : "keepers"}</small></button>`,
+                    `<button type="button" class="bk-card-chip" data-open-school="${esc(s.name)}">${esc(s.name)}</button>`,
                 )
                 .join("")}
             </div>
@@ -542,6 +665,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
     active = false;
     hud.classList.remove("is-on");
     selFrame.visible = false;
+    selPill.classList.remove("is-on");
     animatedSlots.add(selectedIndex);
     if (savedPose) {
       onExit(savedPose);
@@ -664,11 +788,34 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
         animatedSlots.delete(idx);
         continue;
       }
-      const targetZ = s.baseZ + (active && idx === selectedIndex ? 0.055 : 0);
+      const isSel = active && idx === selectedIndex;
+      const targetZ = s.baseZ + (isSel ? 0.125 : 0);
+      // Slight forward tip from the top edge, like a book being eased out of the shelf
+      const targetTilt = isSel ? 0.11 : 0;
       s.mesh.position.z += (targetZ - s.mesh.position.z) * smooth;
-      if (Math.abs(targetZ - s.mesh.position.z) < 0.0005) {
+      s.mesh.rotation.x += (targetTilt - s.mesh.rotation.x) * smooth;
+      if (Math.abs(targetZ - s.mesh.position.z) < 0.0005 && Math.abs(targetTilt - s.mesh.rotation.x) < 0.0008) {
         s.mesh.position.z = targetZ;
-        if (!active || idx !== selectedIndex) animatedSlots.delete(idx);
+        s.mesh.rotation.x = targetTilt;
+        if (!isSel) animatedSlots.delete(idx);
+      }
+    }
+
+    // 1b. Brighten the selected spine and gently dim the other spines while browsing
+    {
+      const k = 1 - Math.exp(-dt * 8);
+      for (const sl of bookcase.slots) {
+        const m = sl.mesh.material as THREE.MeshStandardMaterial;
+        const target = !active ? 1 : sl.index === selectedIndex ? 1.0 : 0.62;
+        const cur = m.color.r;
+        const next = Math.abs(target - cur) < 0.003 ? target : cur + (target - cur) * k;
+        if (next !== cur) m.color.setScalar(next);
+        if (active && sl.index === selectedIndex) {
+          m.emissive.setHex(0xc99a4a);
+          m.emissiveIntensity = 0.22;
+        } else if (m.emissiveIntensity !== 0) {
+          m.emissiveIntensity = 0;
+        }
       }
     }
 
@@ -702,9 +849,11 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
 
     // 4. Update subtle brass selection frame around the pulled-out spine
     selFrame.visible = !isChildModalOpen();
-    selFrame.scale.set(slot.width + 0.007, slot.height + 0.007, 0.012);
-    selFrame.position.set(slot.localX, slot.localY, slot.mesh.position.z + slot.depth / 2 + 0.004);
-    selMat.opacity = 0.72 + 0.22 * Math.sin(tSec * 4.2);
+    selFrame.scale.set(slot.width + 0.012, slot.height + 0.012, 1);
+    selFrame.position.set(slot.localX, slot.mesh.position.y, slot.mesh.position.z + slot.depth / 2 + 0.006);
+    selFrame.rotation.x = slot.mesh.rotation.x;
+    selMat.opacity = 0.86 + 0.14 * Math.sin(tSec * 4.2);
+    updateSelPill(slot);
 
     // 5. Position & orient 3D reaching hand from lower-right foreground pointing at the spine
     hand.group.visible = handExtend > 0.01;
@@ -750,7 +899,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
     hand.dispose();
     scene.remove(hand.group);
     bookcase.shelfGroup.remove(selFrame);
-    selGeo.dispose();
+    selPill.remove();
     selMat.dispose();
     hud.remove();
     cardBackdrop.remove();
