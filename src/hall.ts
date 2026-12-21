@@ -4925,71 +4925,204 @@ const HOST_COUNTER_BACK = 0.62;
  */
 const HOST_EXIT_W = 1.0;
 
-/** Directory board texture for the wall behind the reception host: "ASK THE HOST" header and the six exact host topic titles. */
+/** Directory board texture for the wall behind the reception host: "ASK THE HOST" header and the six exact host topic titles.
+ * Warm museum-directory design: deep navy-slate matte backdrop, brass-gold double rule with corner diamonds,
+ * ivory spaced-caps header over a terracotta rule, and six tall warm-cream plaque rows, each with a terracotta
+ * numbered medallion and a large deep-ink condensed title. One shared title size, single line, never truncated. */
+function paintHostDirectoryBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
+  const NAVY = "#1b2a3a";
+  const BRASS = "#d6ad60";
+  const BRASS_DEEP = "#c99c4e";
+  const IVORY = "#f7f1e3";
+  const CREAM = "#f7f1e3";
+  const TERRACOTTA = "#b95b38";
+  const INK = "#221a14";
+  const ls = (v: string) => {
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
+  };
+  const rr = (x: number, y: number, ww: number, hh: number, r: number) => {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + ww, y, x + ww, y + hh, r);
+    g.arcTo(x + ww, y + hh, x, y + hh, r);
+    g.arcTo(x, y + hh, x, y, r);
+    g.arcTo(x, y, x + ww, y, r);
+    g.closePath();
+  };
+
+  // Backdrop: deep navy-slate with a soft centre lift and a fine woven matte grain.
+  const bg = g.createRadialGradient(w / 2, h * 0.42, h * 0.1, w / 2, h * 0.5, Math.hypot(w, h) * 0.62);
+  bg.addColorStop(0, "#23364a");
+  bg.addColorStop(1, "#172533");
+  g.fillStyle = NAVY;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.save();
+  g.lineWidth = 1;
+  const step = Math.max(6, Math.round(h / 190));
+  g.strokeStyle = "rgba(255, 244, 222, 0.028)";
+  for (let x = -h; x < w; x += step) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + h, h);
+    g.stroke();
+  }
+  g.strokeStyle = "rgba(0, 0, 0, 0.07)";
+  for (let x = 0; x < w + h; x += step) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x - h, h);
+    g.stroke();
+  }
+  g.restore();
+
+  // Brass-gold double rule with small corner diamonds.
+  const o1 = Math.round(h * 0.022);
+  const o2 = Math.round(h * 0.036);
+  g.strokeStyle = BRASS;
+  g.lineWidth = Math.max(3, h * 0.0045);
+  g.strokeRect(o1, o1, w - o1 * 2, h - o1 * 2);
+  g.strokeStyle = "rgba(214, 173, 96, 0.75)";
+  g.lineWidth = Math.max(1.5, h * 0.0018);
+  g.strokeRect(o2, o2, w - o2 * 2, h - o2 * 2);
+  const dia = h * 0.011;
+  for (const [cx, cy] of [[o1, o1], [w - o1, o1], [o1, h - o1], [w - o1, h - o1]] as const) {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(Math.PI / 4);
+    g.fillStyle = NAVY;
+    g.fillRect(-dia * 1.35, -dia * 1.35, dia * 2.7, dia * 2.7);
+    g.fillStyle = BRASS;
+    g.fillRect(-dia, -dia, dia * 2, dia * 2);
+    g.fillStyle = NAVY;
+    g.fillRect(-dia * 0.42, -dia * 0.42, dia * 0.84, dia * 0.84);
+    g.restore();
+  }
+
+  // Header.
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  ls(Math.round(h * 0.022) + "px");
+  g.fillStyle = IVORY;
+  g.font = "700 " + Math.round(h * 0.112) + "px " + F;
+  g.fillText("ASK THE HOST", w / 2 + h * 0.011, h * 0.108);
+  ls("0px");
+  // Terracotta rule flanked by thin brass lines and brass diamonds.
+  const ry = h * 0.178;
+  const ruleW = w * 0.11;
+  g.fillStyle = TERRACOTTA;
+  g.fillRect(w / 2 - ruleW / 2, ry - h * 0.0035, ruleW, h * 0.007);
+  g.fillStyle = BRASS_DEEP;
+  const flank = w * 0.075;
+  g.fillRect(w / 2 - ruleW / 2 - flank - h * 0.03, ry - h * 0.0012, flank, h * 0.0024);
+  g.fillRect(w / 2 + ruleW / 2 + h * 0.03, ry - h * 0.0012, flank, h * 0.0024);
+  for (const dx of [-ruleW / 2 - h * 0.016, ruleW / 2 + h * 0.016]) {
+    g.save();
+    g.translate(w / 2 + dx, ry);
+    g.rotate(Math.PI / 4);
+    g.fillStyle = BRASS;
+    g.fillRect(-h * 0.006, -h * 0.006, h * 0.012, h * 0.012);
+    g.restore();
+  }
+
+  // Six full-width plaque rows, in the host's suggested visiting order.
+  const topics = HOST_TOPICS.slice(0, 6);
+  const left = w * 0.058;
+  const right = w * 0.942;
+  const top = h * 0.212;
+  const bottom = h * 0.952;
+  const gap = h * 0.0135;
+  const rowH = (bottom - top - gap * (topics.length - 1)) / topics.length;
+  const rad = rowH * 0.16;
+  const medR = rowH * 0.37;
+  const medCX = left + rowH * 0.58;
+  const textX = medCX + medR + rowH * 0.36;
+  const textMax = right - rowH * 0.3 - textX;
+  let titleSize = Math.round(rowH * 0.74);
+  ls(Math.round(titleSize * 0.025) + "px");
+  for (;;) {
+    g.font = "600 " + titleSize + "px " + F;
+    const widest = Math.max(...topics.map((t) => g.measureText(t.label.toUpperCase()).width));
+    if (widest <= textMax || titleSize <= 12) break;
+    titleSize -= 1;
+  }
+  ls("0px");
+  topics.forEach((t, i) => {
+    const y0 = top + i * (rowH + gap);
+    const yc = y0 + rowH / 2;
+    // soft drop shadow, cream plaque, thin brass edge
+    g.fillStyle = "rgba(0, 0, 0, 0.28)";
+    rr(left, y0 + rowH * 0.035, right - left, rowH, rad);
+    g.fill();
+    const card = g.createLinearGradient(0, y0, 0, y0 + rowH);
+    card.addColorStop(0, "#fbf6ea");
+    card.addColorStop(1, CREAM === "#f7f1e3" ? "#f1e8d5" : CREAM);
+    g.fillStyle = card;
+    rr(left, y0, right - left, rowH, rad);
+    g.fill();
+    g.strokeStyle = "rgba(201, 156, 78, 0.85)";
+    g.lineWidth = Math.max(1.5, h * 0.0018);
+    rr(left, y0, right - left, rowH, rad);
+    g.stroke();
+    // terracotta accent tab at the left edge of the first ("Start here") plaque
+    if (i === 0) {
+      g.save();
+      rr(left, y0, right - left, rowH, rad);
+      g.clip();
+      g.fillStyle = TERRACOTTA;
+      g.fillRect(left, y0, rowH * 0.07, rowH);
+      g.restore();
+    }
+    // numbered medallion: terracotta disc with brass ring and ivory numeral
+    g.beginPath();
+    g.arc(medCX, yc, medR, 0, Math.PI * 2);
+    g.fillStyle = TERRACOTTA;
+    g.fill();
+    g.beginPath();
+    g.arc(medCX, yc, medR * 0.84, 0, Math.PI * 2);
+    g.strokeStyle = "rgba(247, 241, 227, 0.55)";
+    g.lineWidth = Math.max(1.5, h * 0.0016);
+    g.stroke();
+    g.fillStyle = IVORY;
+    g.font = "700 " + Math.round(medR * 1.25) + "px " + F;
+    g.textAlign = "center";
+    g.fillText(String(i + 1), medCX, yc + medR * 0.06);
+    // title
+    g.textAlign = "left";
+    g.fillStyle = INK;
+    ls(Math.round(titleSize * 0.025) + "px");
+    g.font = "600 " + titleSize + "px " + F;
+    g.fillText(t.label.toUpperCase(), textX, yc + titleSize * 0.05);
+    ls("0px");
+  });
+}
+
 function drawHostDirectoryBoard(w: number, h: number): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const g = c.getContext("2d")!;
-  const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-  const SER = '"EB Garamond", Georgia, serif';
-  g.fillStyle = "#f4ecdc";
-  g.fillRect(0, 0, w, h);
-  g.strokeStyle = "rgba(184, 145, 74, 0.55)";
-  g.lineWidth = 3;
-  g.strokeRect(18, 18, w - 36, h - 36);
-  const ls = (v: string) => {
-    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
-  };
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  ls("14px");
-  g.fillStyle = "#7a5a2e";
-  g.font = "600 " + Math.round(h * 0.105) + "px " + F;
-  g.fillText("ASK THE HOST", w / 2, h * 0.13);
-  ls("0px");
-  g.fillStyle = "#b8914a";
-  g.fillRect(w / 2 - w * 0.07, h * 0.215, w * 0.14, 4);
-
-  // Two columns of three, in the host's suggested visiting order (top-to-bottom, left column first).
-  // Every item uses one shared title size (the largest size at which the longest title fits its
-  // column), one weight, single-line titles, aligned number columns and uniform row spacing.
-  const rows = 3;
-  const topics = HOST_TOPICS.slice(0, 6);
-  const marginX = w * 0.07;
-  const colGap = w * 0.04;
-  const colW = (w - marginX * 2 - colGap) / 2;
-  const numW = w * 0.05; // aligned number column
-  const numGap = w * 0.018;
-  const titleMax = colW - numW - numGap;
-  const top = h * 0.27;
-  const bottom = h * 0.95;
-  const rowH = (bottom - top) / rows;
-  let titleSize = Math.round(h * 0.1);
-  for (;;) {
-    g.font = "600 " + titleSize + "px " + SER;
-    const widest = Math.max(...topics.map((t) => g.measureText(t.label).width));
-    if (widest <= titleMax || titleSize <= 12) break;
-    titleSize -= 1;
-  }
-  g.textBaseline = "middle";
-  topics.forEach((t, i) => {
-    const col = Math.floor(i / rows);
-    const row = i % rows;
-    const x = marginX + col * (colW + colGap);
-    const y = top + rowH * (row + 0.5);
-    g.textAlign = "right";
-    g.fillStyle = "#9c4b1e";
-    g.font = "700 " + Math.round(titleSize * 0.82) + "px " + F;
-    g.fillText(t.num, x + numW, y + titleSize * 0.04);
-    g.textAlign = "left";
-    g.fillStyle = "#2b2018";
-    g.font = "600 " + titleSize + "px " + SER;
-    g.fillText(t.label, x + numW + numGap, y);
-  });
+  paintHostDirectoryBoard(g, w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  // Barlow Condensed arrives from Google Fonts after first paint; repaint once it is ready.
+  if (typeof document !== "undefined" && document.fonts) {
+    Promise.all([
+      document.fonts.load('700 120px "Barlow Condensed"'),
+      document.fonts.load('600 120px "Barlow Condensed"'),
+    ])
+      .then(() => document.fonts.ready)
+      .then(() => {
+        const gg = c.getContext("2d");
+        if (!gg) return;
+        paintHostDirectoryBoard(gg, w, h);
+        tex.needsUpdate = true;
+      })
+      .catch(() => undefined);
+  }
   return tex;
 }
 
@@ -5062,9 +5195,11 @@ function placeDesk(
   // Directory board behind the host on the recess back wall: walnut frame with a brass fillet,
   // listing the six topics visitors can ask the host about. Tall enough that the header and all
   // six titles sit above the host's head.
-  const boardW = width - 0.42;
-  const boardH = 1.62;
-  const boardCY = 2.36; // 1.55 .. 3.17
+  // Modestly enlarged: ~0.14 m clear of each alcove cheek, bottom kept at 1.55 m (above the host's head),
+  // top raised to 3.42 m (0.26 m below the 3.68 m recess ceiling).
+  const boardW = width - 0.28;
+  const boardH = 1.87;
+  const boardCY = 2.485; // 1.55 .. 3.42
   add(new THREE.BoxGeometry(boardW, boardH, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, boardCY, zA + 0.012);
   add(new THREE.BoxGeometry(boardW - 0.06, boardH - 0.06, 0.025), walnut, 0, boardCY, zA + 0.02);
   const boardFaceW = boardW - 0.14;
