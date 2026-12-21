@@ -1,4 +1,4 @@
-// Main hallway / gallery ceiling: a quiet, minimal contemporary museum ceiling.
+// Main hallway / gallery ceiling (continued back through the starting lobby to the entrance wall): a quiet, minimal contemporary museum ceiling.
 // Shallow tone-on-tone warm-plaster coffers along a gently recessed centre bay, divided by
 // slim plaster cross reveals, with discreet flush pinhole downlights. Follows the curved
 // hall spline. No dark beams, no brass, no glowing strips. Wired from hall.ts with one call.
@@ -18,8 +18,13 @@ export type CeilingFrame = {
 
 const CEILING = 3.68;
 /** Gallery stretch: after the lobby narrows (s 9.2) up to just before the rotunda doorway. */
-const S0 = 9.6;
+const S0 = -5.88; // entrance wall: the gallery ceiling now runs back through the starting lobby
+const S_GALLERY = 9.6; // where the gallery bays were originally stationed (bay rhythm is kept from here)
 const S1 = 56.9;
+/** Small inset of the entrance-end caps from the entrance wall plane, so they never sit coplanar with it. */
+const END_INSET = 0.003;
+/** Extra s the lobby coffer ends run toward their dividers (see below). */
+const LOBBY_TUCK = 0.016;
 const BAY = 3.0; // coffer length along the hall
 
 // Tone-on-tone warm plaster palette, all within a few percent of the ceiling (0xf6f1e7).
@@ -104,25 +109,47 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
   const BAND = 0.34; // width of the shallow surround band outside the coffers
 
   // Bay stations.
-  const count = Math.max(1, Math.round((S1 - S0) / BAY));
-  const stations: number[] = [];
-  for (let i = 0; i <= count; i++) stations.push(S0 + ((S1 - S0) * i) / count);
+  // Same bay length as the established gallery (stationed from S_GALLERY), carried backward through the
+  // lobby so the coffer / divider rhythm crosses s = 9.6 without a jump. The lobby stretch before the first
+  // full bay station is a shorter end bay closed by the entrance-end caps.
+  const count = Math.max(1, Math.round((S1 - S_GALLERY) / BAY));
+  const bay = (S1 - S_GALLERY) / count;
+  const stations: number[] = [S0];
+  let first = S_GALLERY;
+  while (first - bay > S0 + 0.5) first -= bay;
+  for (let s = first; s <= S1 + 1e-6; s += bay) stations.push(s);
+  stations[stations.length - 1] = S1;
 
   // Shallow surround bands flanking the centre coffers, running the full gallery length.
+  // Longitudinal runs are split at S_GALLERY so the established gallery keeps its exact tessellation.
+  const runs: [number, number][] = [[S0, S_GALLERY], [S_GALLERY, S1]];
   for (const sg of [-1, 1]) {
     const a0 = sg < 0 ? -(INNER + BAND) : INNER;
     const a1 = sg < 0 ? -INNER : INNER + BAND;
-    sweep(b, frameAt, S0, S1, a0, a1, SURROUND_Y, SOFFIT);
-    // Outer edge reveal up to the ceiling.
-    sweepWall(b, frameAt, S0, S1, sg * (INNER + BAND), SURROUND_Y, TOP, REVEAL_LIGHT);
-    // Inner edge reveal: the shadow line where the surround meets the recessed coffer.
-    sweepWall(b, frameAt, S0, S1, sg * INNER, SURROUND_Y, PANEL_Y, REVEAL_SHADOW);
+    for (const [r0, r1] of runs) {
+      sweep(b, frameAt, r0, r1, a0, a1, SURROUND_Y, SOFFIT);
+      // Outer edge reveal up to the ceiling.
+      sweepWall(b, frameAt, r0, r1, sg * (INNER + BAND), SURROUND_Y, TOP, REVEAL_LIGHT);
+      // Inner edge reveal: the shadow line where the surround meets the recessed coffer.
+      sweepWall(b, frameAt, r0, r1, sg * INNER, SURROUND_Y, PANEL_Y, REVEAL_SHADOW);
+    }
   }
 
   const DIV_HALF = 0.045; // slim plaster cross divider half thickness
   for (let i = 0; i < stations.length - 1; i++) {
-    const p0 = i === 0 ? stations[i] : stations[i] + DIV_HALF;
-    const p1 = i === stations.length - 2 ? stations[i + 1] : stations[i + 1] - DIV_HALF;
+    // The bay boundary at S_GALLERY now carries a divider like every other interior station.
+    let p0 = i === 0 ? stations[i] : stations[i] + DIV_HALF;
+    let p1 = i === stations.length - 2 ? stations[i + 1] : stations[i + 1] - DIV_HALF;
+    // In the lobby the hall spline runs diagonally to the s axis, so a divider offset of DIV_HALF along the
+    // tangent spans less than DIV_HALF in s, while the coffer ends are cut DIV_HALF in s from the station.
+    // That left ~6-11 mm open slits between the coffer ends and the divider faces. Run the lobby coffer ends
+    // (and their cross reveals) LOBBY_TUCK past the station offset so they tuck inside the divider; the
+    // gallery bays after S_GALLERY keep their established cuts.
+    if (i > 0 && stations[i] < S_GALLERY - 1e-6) p0 -= LOBBY_TUCK;
+    if (i < stations.length - 2 && stations[i + 1] <= S_GALLERY + 1e-6) p1 += LOBBY_TUCK;
+    // Gallery side of the divider at S_GALLERY: the established first gallery coffer began on the station
+    // itself (no divider there before); start it ~6 mm earlier so it tucks under the new divider face.
+    if (i > 0 && Math.abs(stations[i] - S_GALLERY) < 1e-6) p0 -= 0.006;
     // Recessed coffer face.
     sweep(b, frameAt, p0, p1, -INNER, INNER, PANEL_Y, PANEL);
     // Cross-reveal shadows at the coffer ends (where it meets a divider).
@@ -149,7 +176,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
   }
 
   // End caps of the surround bands at the gallery ends.
-  for (const sEnd of [S0, S1]) {
+  for (const sEnd of [S0 + END_INSET, S1]) {
     const f = frameAt(sEnd);
     const c = centre(f);
     for (const sg of [-1, 1]) {
