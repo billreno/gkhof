@@ -42,6 +42,7 @@ import { isMomentVideoOpen, openMomentVideo } from "./momentsVideo";
 import { placeRotundaCase } from "./rotundaCase";
 import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCaseFocus";
 import { buildExteriorRoof } from "./exteriorRoof";
+import { buildFrontParking } from "./frontParking";
 import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
@@ -267,6 +268,11 @@ async function boot(
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
   placeDoors(scene, trackGeo, trackMat, garbage);
+  {
+    // Front-door parking lot and paved approach walkway outside the entrance glass doors.
+    const ef = frameAt(ENTRANCE_S);
+    scene.add(buildFrontParking({ x: ef.x, z: ef.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }));
+  }
   placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
   const library = buildResearchLibrary({
@@ -3300,26 +3306,8 @@ function placeDoors(
   const jamb = 0.07;
   const leafW = (W - side * 2) / 2;
 
-  // Daylight outside: a bright, soft gradient a little beyond the glass.
-  const sky = canvasTexture((g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#f4f8fb");
-    grad.addColorStop(0.45, "#ffffff");
-    grad.addColorStop(0.72, "#f3f1ea");
-    grad.addColorStop(1, "#dfe3df");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, w, h);
-    const glow = g.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.42, w * 0.55);
-    glow.addColorStop(0, "rgba(255,255,255,0.95)");
-    glow.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
-  }, 256, 256);
-  garbage.maps.add(sky);
-  const outside = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(W + 1.6, H + 1.2)), trackMat(new THREE.MeshBasicMaterial({ map: sky })));
-  outside.position.set(0, H / 2 + 0.2, 0.55);
-  outside.rotation.y = Math.PI;
-  group.add(outside);
+  // The former opaque daylight backdrop 0.55 m outside the glass is removed so the
+  // front parking lot and approach walkway are visible through the entrance doors.
 
   // Glass: slightly tinted, a little transparent so the daylight shows through, with a soft reflection streak.
   const glassTex = canvasTexture((g, w, h) => {
