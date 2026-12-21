@@ -192,7 +192,8 @@ const PILE_SLOTS: [number, number, number][] = (() => {
 type Fetch = {
   side: Side;
   idx: number;
-  stage: "toPile" | "pickup" | "back";
+  stage: "toPile" | "pickup" | "drop" | "back";
+  dropT: number;
   spot: { x: number; z: number };
   ball: THREE.Mesh | null;
 };
@@ -200,8 +201,22 @@ type Fetch = {
 type Retrieve = {
   side: Side;
   idx: number;
-  stage: "wait" | "go" | "pickup" | "out";
+  stage: "wait" | "go" | "pickup" | "drop" | "out";
+  dropT: number;
   log: GoalLog;
+};
+
+/** Scripted put-down / dribble / pick-up sequence for a keeper in possession. */
+type Carry = {
+  stage: "drop" | "move" | "pickup";
+  t: number;
+  dur: number;
+  tx: number;
+  tz: number;
+  moveT: number;
+  /** What happens after the dribble: pick the ball back up into the hands (to throw), or
+   *  leave it at the feet (to shoot off the turf). */
+  then: "PICKUP" | "FEET";
 };
 
 type Dist = {
@@ -524,6 +539,10 @@ const smooth = (u: number) => {
  *   - A keeper who shanks a shot off the frame leaves to retrieve it by running
  *     around the OUTSIDE of the pitch along the sideline, and stays out of play for
  *     1, 2 or 3 opposing attacks on their goal depending on how far the shank went.
+ *   - No moving with the ball in hand: while a keeper holds the ball in her hands she
+ *     stays planted (pivoting / winding up is fine). She either distributes from where
+ *     she stands, or puts the ball down on the turf at her feet first and then dribbles
+ *     with her feet.
  */
 export class GkWarsMatch3D {
   readonly group: THREE.Group;
@@ -555,7 +574,10 @@ export class GkWarsMatch3D {
   // Sequencing
   private pending: { t: number; fn: () => void }[] = [];
   private flight: Flight | null = null;
-  private ballHolder: { side: Side; idx: number; mode: "HANDS" | "FEET" } | null = null;
+  private ballHolder: { side: Side; idx: number; mode: "HANDS" | "FEET"; viaPass?: boolean } | null = null;
+  // No-carry rule: spot where each keeper stood when she took the ball into her hands.
+  private handsAnchor = new Map<KeeperMesh, { x: number; z: number }>();
+  private prepCarry: Carry | null = null;
   private ballVisibleMain = true;
   private kickoffPending = false;
   private chases: Chase[] = [];
@@ -576,6 +598,8 @@ export class GkWarsMatch3D {
     releases: [] as ReleaseLog[],
     piles: [] as { t: number; side: Side; count: number; why: string }[],
     goals: [] as GoalLog[],
+    carries: { drops: 0, dribbles: 0, pickupsAfterDribble: 0, stationaryHandShots: 0, stationaryHandPasses: 0, fetchDribbles: 0, retrieveDribbles: 0, chaseDribbles: 0 },
+    handTravel: { maxEpisodeM: 0, totalM: 0, episodes: 0, violations: 0 },
     frames: 0,
     nan: 0,
     minRootY: Infinity,
@@ -1015,16 +1039,30 @@ export class GkWarsMatch3D {
     next.kind = isThrowStyle(next.style) ? "HOLD_THROW" : "DRIBBLE_KICK";
     next.channel = [-3.6, 0, 3.6][Math.floor(Math.random() * 3)];
     this.shotReleased = false;
-    const startPrep = () => {
-      this.ballHolder = { side: next.side, idx: next.actorIdx, mode: "HANDS" };
+    const startPrep = (viaPass = false) => {
+      const atFeet = viaPass;
+      this.ballHolder = { side: next.side, idx: next.actorIdx, mode: atFeet ? "FEET" : "HANDS", viaPass };
       this.prepT = 0;
+      this.prepCarry = null;
+      this.prepWantsAdvance = false;
+      this.prepDribbleDone = false;
+      this.shotFromFeet = false;
+      this.prepPickupDone = false;
       this.phase = "PREP";
       const st = this.state(next.side);
       const actorName = st.onField[next.actorIdx].player.name;
-      this.playByPlay =
-        next.kind === "HOLD_THROW"
-          ? actorName + " charges forward with the ball — winds up to throw!"
-          : actorName + " charges forward with the ball and sets up her kick...";
+      const dir = this.dirOf(next.side);
+      const standOff = isThrowStyle(next.style!) ? 3.4 : 2.7;
+      const advDist = Math.hypot(-dir * standOff - actor.curX, (next.channel ?? 0) - actor.curZ);
+      this.prepWantsAdvance = advDist > 1.4 && Math.random() < 0.72;
+      const wants = this.prepWantsAdvance;
+      this.playByPlay = atFeet
+        ? actorName + (wants ? " dribbles the pass forward at her feet and sets up her shot..." : " lines up her shot from the ground...")
+        : wants
+          ? actorName + " puts the ball down at her feet and dribbles forward..."
+          : next.kind === "HOLD_THROW"
+            ? actorName + " holds the ball, plants her feet and winds up to throw!"
+            : actorName + " holds the ball, plants her feet and sets up her kick...";
       this.emitHud();
     };
 
@@ -1034,10 +1072,10 @@ export class GkWarsMatch3D {
       this.kickoffPending = false;
       // Kickoff: the centre ball rolls to the first attacker.
       this.phase = "PASS";
-      const to = this.holdPoint(next.side, next.actorIdx, next.kind === "HOLD_THROW" ? "HANDS" : "FEET");
+      const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
       this.startFlight(this.ball.position.clone(), to, M(0.0), 0.9, undefined, startPrep, true);
     } else if (h && h.side === next.side && h.idx === next.actorIdx) {
-      startPrep();
+      startPrep(h.mode === "FEET");
     } else if (h && this.list(h.side)[h.idx].outOfPlay) {
       // The holder has gone off to retrieve a shanked ball: an on-pitch teammate takes the ball
       // (rolled over, no teleport) and distributes it.
@@ -1072,9 +1110,10 @@ export class GkWarsMatch3D {
             : "LOW_VOLLEY";
       const side = h.side;
       const idx = h.idx;
-      this.ballHolder = { side, idx, mode: "HANDS" };
+      if (h.mode !== "FEET") this.debug.carries.stationaryHandPasses++;
+      this.ballHolder = { side, idx, mode: h.mode === "FEET" ? "FEET" : "HANDS", viaPass: h.viaPass };
       this.dist = { side, idx, style, launch: () => {} };
-      const begin = () => {
+      const beginRelease = () => {
         this.faceToward(passer, actor.curX, actor.curZ);
         this.startRelease(passer, style, () => {
           this.logRelease(passer, style, false);
@@ -1084,6 +1123,24 @@ export class GkWarsMatch3D {
           const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
           this.startFlight(from, to, thrown ? M(1.0) : M(1.6), thrown ? 0.85 : 0.95, undefined, startPrep);
         });
+      };
+      const begin = () => {
+        const groundStyle = (style as string).startsWith("GROUND_");
+        if (this.ballHolder && this.ballHolder.side === side && this.ballHolder.idx === idx && this.ballHolder.mode === "FEET" && !groundStyle) {
+          // Ball is at her feet: pick it up standing still, then distribute from her hands.
+          this.faceToward(passer, actor.curX, actor.curZ);
+          passer.anim.pickup = {
+            t: 0,
+            dur: 0.85,
+            grabbed: false,
+            onGrab: () => {
+              if (this.ballHolder) this.ballHolder.mode = "HANDS";
+            },
+          };
+          this.after(0.9, beginRelease);
+          return;
+        }
+        beginRelease();
       };
       // let a diving keeper get back up first
       if (passer.anim.dive || passer.outOfPlay) this.waitForPasser(side, idx, begin, 0);
@@ -1144,12 +1201,14 @@ export class GkWarsMatch3D {
     this.simT += dt;
 
     this.updateChases(dt, t);
+    this.anchorHands();
     this.updateBench(dt, t);
     this.updatePiles(dt);
     this.updateFetch(dt);
     this.updateRetrieve(dt);
     this.updateGoalDrop(dt);
     this.moveKeepers(dt, t);
+    this.anchorHands();
 
     for (const side of ["A", "B"] as const) {
       for (const k of this.list(side)) {
@@ -1157,6 +1216,7 @@ export class GkWarsMatch3D {
         this.poseKeeper(k, side, dt, t);
       }
     }
+    this.anchorHands();
 
     // Ball flight
     if (this.flight) {
@@ -1182,14 +1242,17 @@ export class GkWarsMatch3D {
       if (rel && !rel.released) hp = this.releaseBallPos(k, rel);
       else if (k.anim.pickup && !k.anim.pickup.grabbed) hp = this.ball.position.clone();
       else if (rel && rel.released) hp = this.ball.position.clone(); // follow-through: ball already gone
-      else hp = this.heldPoint(h.side, h.idx);
+      else if (this.prepCarry && this.prepCarry.stage === "drop" && h.mode === "HANDS") hp = this.dropPoint(h.side, h.idx, this.prepCarry.t / this.prepCarry.dur);
+      else if (this.retrieve && this.retrieve.stage === "drop" && h.side === this.retrieve.side && h.idx === this.retrieve.idx)
+        hp = this.dropPoint(h.side, h.idx, this.retrieve.dropT / 0.45);
+      else hp = h.mode === "FEET" ? this.feetPoint(h.side, h.idx, true) : this.heldPoint(h.side, h.idx);
       if (rel && !rel.released) this.ball.position.copy(hp);
       else this.ball.position.lerp(hp, Math.min(1, dt * 22));
     }
     // Carried pile ball during a fetch
-    if (this.fetch && this.fetch.ball && this.fetch.stage !== "toPile") {
+    if (this.fetch && this.fetch.ball && this.fetch.stage !== "toPile" && this.fetch.stage !== "drop") {
       const k = this.list(this.fetch.side)[this.fetch.idx];
-      const hp = this.heldPoint(this.fetch.side, this.fetch.idx);
+      const hp = this.fetch.stage === "back" ? this.feetPoint(this.fetch.side, this.fetch.idx, true) : this.heldPoint(this.fetch.side, this.fetch.idx);
       if (k.anim.pickup && !k.anim.pickup.grabbed) {
         // stays on the pile until grabbed
       } else this.fetch.ball.position.lerp(hp, Math.min(1, dt * 18));
@@ -1204,6 +1267,9 @@ export class GkWarsMatch3D {
       this.pending = this.pending.filter((p) => p.t > 0);
       for (const fn of due) fn();
     }
+    this.anchorHands();
+
+    this.enforceNoCarry();
 
     this.checkSanity();
     if (this.finished) return;
@@ -1213,30 +1279,183 @@ export class GkWarsMatch3D {
     const actor = this.list(act.side)[act.actorIdx];
     this.prepT += dt;
     const style = act.style!;
-    // Approach: run / step toward the shooting zone, then start the wind-up.
+    const h = this.ballHolder;
+    const inHands = !!h && h.side === act.side && h.idx === act.actorIdx && h.mode === "HANDS";
+    // Approach: a keeper with the ball in her hands never runs with it. If she wants to
+    // advance or reposition she first puts the ball down at her feet and dribbles; otherwise
+    // she winds up and releases from where she stands.
     if (!actor.anim.release && !this.shotReleased) {
-      const approach = isThrowStyle(style) ? 0.42 : 0.62;
-      if (this.prepT >= approach) {
-        this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
-        this.startRelease(actor, style, () => {
-          this.shotReleased = true;
-          this.logRelease(actor, style, true);
-          this.launchShot(act);
-        });
+      const c = this.prepCarry;
+      if (c) {
+        c.t += dt;
+        if (c.stage === "drop") {
+          if (c.t >= c.dur) {
+            c.stage = "move";
+            if (inHands) h!.mode = "FEET";
+            this.debug.carries.drops++;
+          }
+          return;
+        }
+        if (c.stage === "move") {
+          const d = this.stepToward(actor, c.tx, c.tz, JOG_MPS, dt);
+          c.moveT += dt;
+          if (d < 0.14 || c.moveT > 7) {
+            this.debug.carries.dribbles++;
+            if (c.then === "PICKUP") {
+              c.stage = "pickup";
+              this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
+              actor.anim.pickup = {
+                t: 0,
+                dur: 0.9,
+                grabbed: false,
+                onGrab: () => {
+                  if (this.ballHolder) this.ballHolder.mode = "HANDS";
+                  this.debug.carries.pickupsAfterDribble++;
+                },
+              };
+            } else {
+              this.prepCarry = null;
+            }
+          }
+          return;
+        }
+        if (c.stage === "pickup") {
+          if (!actor.anim.pickup) this.prepCarry = null;
+          return;
+        }
       }
+      const approach = isThrowStyle(style) ? 0.42 : 0.62;
+      if (this.prepT < approach) return;
+      const holderFeet = !!h && h.mode === "FEET";
+      if (this.prepWantsAdvance && !this.prepDribbleDone && (inHands || holderFeet)) {
+        this.prepDribbleDone = true;
+        const dir = this.dirOf(act.side);
+        const standOff = isThrowStyle(style) ? 3.4 : 2.7;
+        const tx = this.clampHalf(act.side, -dir * standOff);
+        const tz = act.channel ?? 0;
+        // After dribbling, a keeper who wants to throw / volley from her hands picks the ball
+        // back up while standing still; a keeper with the ball at her feet from a pass shoots off the turf.
+        const then: Carry["then"] = isThrowStyle(style) ? "PICKUP" : "FEET";
+        this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: 0.5, tx, tz, moveT: 0, then };
+        return;
+      }
+      if (holderFeet && isThrowStyle(style) && !this.prepPickupDone) {
+        // A throw needs the ball in the hands: pick it up while standing still.
+        this.prepPickupDone = true;
+        this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
+        actor.anim.pickup = {
+          t: 0,
+          dur: 0.9,
+          grabbed: false,
+          onGrab: () => {
+            if (this.ballHolder) this.ballHolder.mode = "HANDS";
+          },
+        };
+        return;
+      }
+      if (actor.anim.pickup) return;
+      this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
+      const relStyle = style;
+      // A keeper with the ball at her feet strikes it off the turf (never picks it up to volley).
+      this.shotFromFeet = holderFeet;
+      this.startRelease(actor, relStyle, () => {
+        this.shotReleased = true;
+        this.logRelease(actor, relStyle, true);
+        this.launchShot(act);
+      });
+      if (inHands) this.debug.carries.stationaryHandShots++;
     }
   }
 
+  private prepWantsAdvance = false;
+  private prepDribbleDone = false;
+  private shotFromFeet = false;
+  private prepPickupDone = false;
   private shotReleased = false;
 
   private clampHalf(side: Side, x: number): number {
     return side === "A" ? Math.min(x, -HALF_MARGIN) : Math.max(x, HALF_MARGIN);
   }
 
+  /** Ball on the turf just in front of a keeper's feet (dribbling / ground possession). */
+  private feetPoint(side: Side, idx: number, useFacing = false): THREE.Vector3 {
+    const k = this.list(side)[idx];
+    if (useFacing) {
+      const f = this.fwd(k);
+      return new THREE.Vector3(k.curX + f.fx * M(0.42), BALL_R, k.curZ + f.fz * M(0.42));
+    }
+    const dir = this.dirOf(side);
+    return new THREE.Vector3(k.curX + dir * M(0.45), BALL_R, k.curZ);
+  }
+
+  /** Ball being lowered from the hands onto the turf at the feet (u: 0 = hands, 1 = turf). */
+  private dropPoint(side: Side, idx: number, u: number): THREE.Vector3 {
+    const a = this.heldPoint(side, idx);
+    const b = this.feetPoint(side, idx, true);
+    const e = smooth(u);
+    return new THREE.Vector3(THREE.MathUtils.lerp(a.x, b.x, e), THREE.MathUtils.lerp(a.y, b.y, e), THREE.MathUtils.lerp(a.z, b.z, e));
+  }
+
   private heldPoint(side: Side, idx: number): THREE.Vector3 {
     const k = this.list(side)[idx];
     const f = this.fwd(k);
     return new THREE.Vector3(k.curX + f.fx * M(0.34), M(1.08), k.curZ + f.fz * M(0.34));
+  }
+
+  /**
+   * No-carry rule (hard guarantee): a keeper holding the live ball in her hands never
+   * translates across the pitch. She may pivot, wind up, recover or bend, but her ground
+   * position stays where she took the ball into her hands. A dive happens before the
+   * catch, so it is never clamped.
+   * Remember where a keeper stands at the moment the ball comes into her hands (checked
+   * between every movement stage), so enforceNoCarry can put her back there.
+   */
+  private anchorHands(): void {
+    const k = this.handsHolderNow();
+    for (const key of [...this.handsAnchor.keys()]) if (key !== k) this.handsAnchor.delete(key);
+    if (k && !this.handsAnchor.has(k)) {
+      this.handsAnchor.set(k, { x: k.curX, z: k.curZ });
+      this.debug.handTravel.episodes++;
+    }
+  }
+
+  /** The keeper currently holding a ball in her hands (live ball, or a fetched pile ball), if any. */
+  private handsHolderNow(): KeeperMesh | null {
+    const h = this.ballHolder;
+    if (h && h.mode === "HANDS") {
+      const k = this.list(h.side)[h.idx];
+      const rel = k.anim.release;
+      // During a kick wind-up the ball leaves the hands at dropAt (dropped / tossed to the foot).
+      const releasedFromHands = !!rel && !isThrowStyle(rel.style) && rel.t >= rel.dropAt;
+      const pickingUp = !!k.anim.pickup && !k.anim.pickup.grabbed;
+      // (A saver who caught the ball may still be finishing her landing slide; she stops there.)
+      if (!releasedFromHands && !pickingUp) return k;
+    }
+    const f = this.fetch;
+    if (f && f.ball && (f.stage === "pickup" || f.stage === "drop")) {
+      const k = this.list(f.side)[f.idx];
+      if (!(k.anim.pickup && !k.anim.pickup.grabbed)) return k;
+    }
+    return null;
+  }
+
+  private enforceNoCarry(): void {
+    this.anchorHands();
+    const holder = this.handsHolderNow();
+    if (!holder) return;
+    const a = this.handsAnchor.get(holder);
+    if (!a) return;
+    const d = Math.hypot(holder.curX - a.x, holder.curZ - a.z) * PS;
+    if (d > 1e-9) {
+      // How far the simulation tried to move her while holding the ball (corrected below).
+      this.debug.handTravel.totalM += d;
+      this.debug.handTravel.maxEpisodeM = Math.max(this.debug.handTravel.maxEpisodeM, d);
+      this.debug.handTravel.violations++;
+      holder.curX = a.x;
+      holder.curZ = a.z;
+      holder.root.position.x = a.x;
+      holder.root.position.z = a.z;
+    }
   }
 
   private checkSanity(): void {
@@ -1466,15 +1685,20 @@ export class GkWarsMatch3D {
         // Stride phase locked to distance covered: ~3.3 m per full stride cycle.
         k.gait += (dt * speed * Math.PI * 2) / M(3.3);
         applyGait(k, k.runAmt, 0);
-        if (c.pickedUp) {
-          this.chaseBall.position.set(k.curX, M(1.05), k.curZ);
+        if (c.pickedUp && !c.deposited) {
+          // No-carry rule: the shanked ball is dribbled back along the turf at her feet.
+          const fx = Math.sin(k.root.rotation.y);
+          const fz = Math.cos(k.root.rotation.y);
+          this.chaseBall.position.set(k.curX + fx * M(0.42), BALL_R, k.curZ + fz * M(0.42));
+          this.chaseBall.rotation.x += dt * 8;
         }
         if (u >= 1) {
           c.seg++;
           c.segT = 0;
           c.segStart = { x: k.curX, z: k.curZ };
           if (c.seg === 3 && !c.pickedUp) {
-            c.pickedUp = true; // reached the ball
+            c.pickedUp = true; // reached the ball (kept on the turf at her feet)
+            this.debug.carries.chaseDribbles++;
           }
           if (c.seg === c.depositIdx && !c.deposited) {
             // puts the retrieved ball onto her own team's pile beside the goal she defends
@@ -1486,7 +1710,7 @@ export class GkWarsMatch3D {
           if (c.seg >= c.path.length) c.arrivedHome = true;
         }
       } else {
-        if (c.pickedUp) this.chaseBall.position.set(k.curX, M(1.05), k.curZ);
+        if (c.pickedUp && !c.deposited) this.chaseBall.position.set(k.curX, BALL_R, k.curZ + M(0.42));
         // Back on her own side, waiting for the opposing attacks to finish: stand relaxed.
         k.runAmt = damp(k.runAmt, 0, 8, dt);
         if (k.runAmt < 0.05) resetPose(k);
@@ -1639,8 +1863,9 @@ export class GkWarsMatch3D {
         if (attacking && act) {
           const ch = act.channel ?? 0;
           if (idx === act.actorIdx && ph === "PREP") {
-            const standOff = isThrowStyle(act.style ?? "DROP_KICK") ? 3.4 : 2.7;
-            this.duty(k, -dir * standOff, ch, 5.8);
+            // No-carry rule: the shooter is moved only by her own scripted dribble (ball at
+            // her feet); with the ball in her hands she stays planted where she received it.
+            this.duty(k, k.curX, k.curZ, 2.0);
           } else if (idx === act.actorIdx) {
             this.duty(k, k.curX, k.curZ, 2.0);
           } else {
@@ -1689,6 +1914,7 @@ export class GkWarsMatch3D {
     for (const side of ["A", "B"] as const) {
       for (const k of this.list(side)) {
         if (k.outOfPlay || this.isBusy(k)) continue;
+        if (k === this.handsHolderNow()) continue; // no-carry rule: planted while holding the ball
         const d = this.duties.get(k);
         if (!d) continue;
         const dx = d.tx - k.curX;
@@ -1716,11 +1942,18 @@ export class GkWarsMatch3D {
         const dz = b.curZ - a.curZ;
         const d = Math.hypot(dx, dz);
         if (d < 0.62 && d > 1e-4) {
-          const push = (0.62 - d) / 2;
-          a.curX -= (dx / d) * push;
-          a.curZ -= (dz / d) * push;
-          b.curX += (dx / d) * push;
-          b.curZ += (dz / d) * push;
+          const planted = this.handsHolderNow();
+          const aFixed = a === planted;
+          const bFixed = b === planted;
+          const push = (0.62 - d) / (aFixed || bFixed ? 1 : 2);
+          if (!aFixed) {
+            a.curX -= (dx / d) * push;
+            a.curZ -= (dz / d) * push;
+          }
+          if (!bFixed) {
+            b.curX += (dx / d) * push;
+            b.curZ += (dz / d) * push;
+          }
         }
       }
     }
@@ -1823,8 +2056,8 @@ export class GkWarsMatch3D {
       const d = a.dive;
       d.t += dt;
       applyDive(k, d);
-      // travel
-      if (d.t >= 0.07) {
+      // travel (a saver who has caught the ball stays where she landed: no-carry rule)
+      if (d.t >= 0.07 && this.handsHolderNow() !== k) {
         const u = Math.min(1, (d.t - 0.07) / (d.flight - 0.07));
         const e = 1 - (1 - u) * (1 - u);
         k.curX = THREE.MathUtils.lerp(d.startX, d.endX, e);
@@ -1910,6 +2143,10 @@ export class GkWarsMatch3D {
     const c = r.contact;
     const P = (forward: number, y: number, right: number) =>
       new THREE.Vector3(k.curX + f.fx * forward + f.rx * right, y, k.curZ + f.fz * forward + f.rz * right);
+    if (this.shotFromFeet && !isThrowStyle(r.style)) {
+      // Shot off the turf: the ball stays on the ground at the feet through the wind-up.
+      return P(M(0.45), BALL_R, 0);
+    }
     if (isThrowStyle(r.style)) {
       const load = Math.min(1, t / Math.max(0.05, c - 0.22));
       const whip = THREE.MathUtils.clamp((t - (c - 0.22)) / 0.22, 0, 1);
@@ -1965,6 +2202,10 @@ export class GkWarsMatch3D {
     // The ball leaves exactly from the boot / throwing glove on the contact frame.
     const cp = this.contactPoint(k, style);
     cp.y = Math.max(BALL_R, cp.y);
+    if (shot && this.shotFromFeet) {
+      const f = this.fwd(k);
+      cp.set(k.curX + f.fx * M(0.5), BALL_R, k.curZ + f.fz * M(0.5));
+    }
     this.ball.position.copy(cp);
     this.debug.releases.push({ t: this.simT, style, shot, gap: cp.distanceTo(this.ball.position), ballY: this.ball.position.y });
   }
@@ -2111,7 +2352,7 @@ export class GkWarsMatch3D {
     }
     // stand just inside the pile
     const spot = { x: p.x - Math.sign(p.x) * 0.55, z: p.z - Math.sign(p.z) * 0.45 };
-    this.fetch = { side, idx, stage: "toPile", spot, ball: null };
+    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null };
     this.ballHolder = null;
   }
 
@@ -2157,7 +2398,16 @@ export class GkWarsMatch3D {
       }
     } else if (f.stage === "pickup") {
       if (!k.anim.pickup) {
+        // No-carry rule: she puts the fresh ball down on the turf at her feet before moving.
+        f.stage = "drop";
+        f.dropT = 0;
+      }
+    } else if (f.stage === "drop") {
+      f.dropT += dt;
+      if (f.ball) f.ball.position.lerp(this.feetPoint(f.side, f.idx, true), Math.min(1, dt * 8));
+      if (f.dropT >= 0.45) {
         f.stage = "back";
+        this.debug.carries.drops++;
       }
     } else if (f.stage === "back") {
       const dir = this.dirOf(f.side);
@@ -2171,7 +2421,8 @@ export class GkWarsMatch3D {
           this.pitchGroup.remove(f.ball);
         }
         this.ballVisibleMain = true;
-        this.ballHolder = { side: f.side, idx: f.idx, mode: "HANDS" };
+        this.ballHolder = { side: f.side, idx: f.idx, mode: "FEET" };
+        this.debug.carries.fetchDribbles++;
         this.fetch = null;
         this.after(0.2, () => this.beginNextAction());
       }
@@ -2268,7 +2519,7 @@ export class GkWarsMatch3D {
     const log = this.currentGoalLog ?? { t: this.simT, minYAfterNet: 0, settledY: 0, retrieverDist: 0, pickedUp: false, maxBend: 0, fell: false };
     log.retrieverDist = bd;
     this.debug.goals.push(log);
-    this.retrieve = { side: defSide, idx, stage: "go", log };
+    this.retrieve = { side: defSide, idx, stage: "go", dropT: 0, log };
   }
 
   private updateRetrieve(dt: number): void {
@@ -2299,11 +2550,26 @@ export class GkWarsMatch3D {
       }
     } else if (r.stage === "pickup") {
       r.log.maxBend = Math.max(r.log.maxBend, k.body.rotation.x);
-      if (!k.anim.pickup) r.stage = "out";
+      if (!k.anim.pickup) {
+        // No-carry rule: she puts the ball down at her feet before walking out of the goal.
+        r.stage = "drop";
+        r.dropT = 0;
+      }
+    } else if (r.stage === "drop") {
+      r.dropT += dt;
+      if (this.ballHolder && this.ballHolder.mode === "HANDS") {
+        this.ball.position.lerp(this.dropPoint(r.side, r.idx, r.dropT / 0.45), Math.min(1, dt * 18));
+      }
+      if (r.dropT >= 0.45) {
+        if (this.ballHolder) this.ballHolder.mode = "FEET";
+        r.stage = "out";
+        this.debug.carries.drops++;
+      }
     } else if (r.stage === "out") {
       const dir = this.dirOf(r.side);
       const d = this.stepToward(k, -dir * 9.2, k.curZ * 0.5, 3.6, dt);
       if (d < 0.12) {
+        this.debug.carries.retrieveDribbles++;
         this.retrieve = null;
         const rr = this.retrieveThenRestart;
         this.retrieveThenRestart = null;
