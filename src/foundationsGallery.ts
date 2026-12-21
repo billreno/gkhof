@@ -164,250 +164,252 @@ function panelChrome(g: CanvasRenderingContext2D, w: number, h: number, dark: bo
   g.strokeRect(48, 48, w - 96, h - 96);
 }
 
-/** Front-left panel: essay Chapter I. */
-function drawChapterI(): THREE.CanvasTexture {
-  return makeCanvasTex(1000, 1360, (g, w, h) => {
-    panelChrome(g, w, h, false);
-    const L = 86;
-    const maxW = w - 172;
-    g.textAlign = "left";
-    g.fillStyle = "#9c4b1e";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER I  ·  1917–1920", L, 128);
-    g.fillStyle = "#c89f56";
-    g.fillRect(L, 148, 96, 6);
+/**
+ * "Unsuitable for Females": one sweeping curved installation across the foyer arc of the drum,
+ * replacing the former four Chapter I-IV panels. Every text run is recorded in `TEXT_BOUNDS`
+ * (canvas px) so a verification pass can confirm nothing leaves the inner frame.
+ */
+export const TEXT_BOUNDS: { panel: string; text: string; x0: number; x1: number; y0: number; y1: number }[] = [];
 
-    g.fillStyle = "#261b14";
-    g.font = "700 76px " + SER;
-    g.fillText("The Crowds", L, 242);
-    g.fillText("They Feared", L, 326);
+function drawUnsuitableForFemales(aspect: number): THREE.CanvasTexture {
+  const H = 1400;
+  const W = Math.round(H * aspect);
+  return makeCanvasTex(W, H, (g, w, h) => {
+    const tag = "unsuitable";
+    const ls = (v: string) => {
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = v;
+    };
+    const text = (s: string, x: number, y: number) => {
+      const m = g.measureText(s);
+      const x0 = g.textAlign === "center" ? x - m.width / 2 : g.textAlign === "right" ? x - m.width : x;
+      const asc = m.actualBoundingBoxAscent || 0;
+      const desc = m.actualBoundingBoxDescent || 0;
+      TEXT_BOUNDS.push({ panel: tag, text: s, x0, x1: x0 + m.width, y0: y - asc, y1: y + desc });
+      g.fillText(s, x, y);
+    };
+    const wrap = (s: string, x: number, y: number, maxW: number, lineH: number): number => {
+      const words = s.split(" ");
+      let line = "";
+      let cy = y;
+      for (const wd of words) {
+        const t = line ? line + " " + wd : wd;
+        if (g.measureText(t).width > maxW && line) {
+          text(line, x, cy);
+          line = wd;
+          cy += lineH;
+        } else line = t;
+      }
+      if (line) {
+        text(line, x, cy);
+        cy += lineH;
+      }
+      return cy;
+    };
 
-    g.fillStyle = "#2b2018";
-    g.fillRect(L, 384, maxW, 206);
-    g.fillStyle = "#e8c27a";
-    g.font = "700 112px " + F;
-    g.fillText("53,000", L + 34, 498);
-    g.fillStyle = "#f4ead8";
-    g.font = "500 34px " + F;
-    g.fillText("GOODISON PARK  ·  BOXING DAY 1920", L + 34, 556);
-
-    g.fillStyle = "#36281e";
-    g.font = "400 38px " + SER;
-    let y = 664;
-    y = wrapText(
-      g,
-      "Formed in 1917 by munitions workers at Dick, Kerr & Co. in Preston, the team drew 10,000 on Christmas Day 1917 and played England’s first recognized women’s internationals against France in 1920.",
-      L,
-      y,
-      maxW,
-      54,
-    );
-    y += 28;
-    wrapText(
-      g,
-      "At Goodison Park on Boxing Day 1920, 53,000 packed the stands — with thousands more locked outside — setting a women’s club attendance record that stood for nearly a century.",
-      L,
-      y,
-      maxW,
-      54,
-    );
-
-    g.fillStyle = "#8a6a3a";
-    g.font = "600 30px " + F;
-    g.fillText("PRESTON, LANCASHIRE  ·  ENGLAND", L, h - 88);
-  });
-}
-
-/** Front-right panel: essay Chapter II. */
-function drawChapterII(): THREE.CanvasTexture {
-  return makeCanvasTex(1000, 1360, (g, w, h) => {
-    panelChrome(g, w, h, true);
-    const L = 86;
-    const maxW = w - 172;
-    g.textAlign = "left";
-    g.fillStyle = "#e8bc72";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER II  ·  DECEMBER 5, 1921", L, 128);
-    g.fillStyle = "#d96b27";
-    g.fillRect(L, 148, 96, 6);
-
-    g.fillStyle = "#faf3e6";
-    g.font = "700 78px " + SER;
-    g.fillText("An Unfair Ban", L, 246);
-
-    g.fillStyle = "rgba(184, 72, 34, 0.18)";
-    g.fillRect(L, 300, maxW, 262);
-    g.fillStyle = "#d96b27";
-    g.fillRect(L, 300, 10, 262);
-    g.fillStyle = "#fbf2e3";
-    g.font = "italic 42px " + SER;
-    wrapText(
-      g,
-      "“Council felt impelled to express the strong opinion that the game of football is quite unsuitable for females and should not be encouraged.”",
-      L + 36,
-      362,
-      maxW - 60,
-      54,
-    );
-    g.fillStyle = "#e0b673";
-    g.font = "600 28px " + F;
-    g.fillText("— THE FOOTBALL ASSOCIATION, DECEMBER 5, 1921", L + 36, 536);
-
-    g.fillStyle = "#ece0cc";
-    g.font = "400 37px " + SER;
-    let y = 636;
-    y = wrapText(
-      g,
-      "The FA barred women’s matches from every affiliated ground and forbade FA referees from officiating them. Built on hollow pretexts, the real motive was jealousy and control.",
-      L,
-      y,
-      maxW,
-      52,
-    );
-    y += 26;
-    wrapText(
-      g,
-      "With a single vote, an all-male governing body stripped women of England’s stadiums, qualified referees, and left that ban in place for fifty years, until 1971.",
-      L,
-      y,
-      maxW,
-      52,
-    );
-
-    const fy = h - 176;
-    g.strokeStyle = "rgba(232, 194, 122, 0.35)";
+    // Deep museum-navy ground with a soft warm glow behind the title.
+    g.fillStyle = "#18243a";
+    g.fillRect(0, 0, w, h);
+    const glow = g.createRadialGradient(w * 0.5, h * 0.22, 40, w * 0.5, h * 0.3, w * 0.42);
+    glow.addColorStop(0, "rgba(214, 160, 84, 0.16)");
+    glow.addColorStop(1, "rgba(214, 160, 84, 0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#c89f56";
+    g.lineWidth = 5;
+    g.strokeRect(34, 34, w - 68, h - 68);
+    g.strokeStyle = "rgba(200, 159, 86, 0.38)";
     g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(L, fy);
-    g.lineTo(w - L, fy);
-    g.stroke();
-    g.fillStyle = "#e8bc72";
-    g.font = "700 36px " + F;
-    g.fillText("CONTINUE AROUND THE RIGHT  →", L, fy + 56);
-    g.fillStyle = "#d9c4a2";
-    g.font = "600 28px " + F;
-    g.fillText("CLICK OR PRESS ENTER TO READ THE FULL ESSAY", L, fy + 100);
-  });
-}
+    g.strokeRect(48, 48, w - 96, h - 96);
 
-/** Back panel: essay Chapter III (viewer's left on the back face). */
-function drawChapterIII(): THREE.CanvasTexture {
-  return makeCanvasTex(1000, 1360, (g, w, h) => {
-    panelChrome(g, w, h, true);
-    const L = 86;
-    const maxW = w - 172;
-    g.textAlign = "left";
-    g.fillStyle = "#e8bc72";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER III  ·  1922–1991", L, 128);
-    g.fillStyle = "#d96b27";
-    g.fillRect(L, 148, 96, 6);
+    const cx = w / 2;
+    g.textBaseline = "alphabetic";
 
-    g.fillStyle = "#faf3e6";
-    g.font = "700 78px " + SER;
-    g.fillText("A Worldwide", L, 244);
-    g.fillText("Setback", L, 328);
-
-    // Timeline chips
-    const chips: [string, string][] = [
-      ["1922", "CANADA BARS DICK, KERR LADIES"],
-      ["1941", "BRAZIL BAN (TO 1979)"],
-      ["1955", "WEST GERMANY BAN (TO 1970)"],
-      ["1991", "FIRST FIFA WOMEN’S WORLD CUP"],
-    ];
-    let cy = 376;
-    for (const [yr, label] of chips) {
-      g.fillStyle = "rgba(184, 72, 34, 0.18)";
-      g.fillRect(L, cy, maxW, 62);
-      g.fillStyle = "#d96b27";
-      g.fillRect(L, cy, 8, 62);
-      g.fillStyle = "#e8c27a";
-      g.font = "700 40px " + F;
-      g.fillText(yr, L + 26, cy + 43);
-      g.fillStyle = "#f4ead8";
-      g.font = "500 30px " + F;
-      g.fillText(label, L + 130, cy + 42);
-      cy += 74;
+    // ---- Title block ----
+    g.textAlign = "center";
+    ls("12px");
+    g.fillStyle = "#e0b673";
+    g.font = "600 40px " + F;
+    text("THE FOOTBALL ASSOCIATION  \u00b7  5 DECEMBER 1921", cx, 128);
+    ls("6px");
+    g.fillStyle = "#f8f0e0";
+    let ts = 188;
+    g.font = "700 " + ts + "px " + F;
+    while (g.measureText("UNSUITABLE FOR FEMALES").width > w * 0.72 && ts > 80) {
+      ts -= 4;
+      g.font = "700 " + ts + "px " + F;
     }
+    text("UNSUITABLE FOR FEMALES", cx, 300);
+    ls("0px");
+    // Brass rules flanking a small diamond under the title.
+    g.fillStyle = "#c89f56";
+    g.fillRect(cx - 520, 340, 470, 3);
+    g.fillRect(cx + 50, 340, 470, 3);
+    g.save();
+    g.translate(cx, 341);
+    g.rotate(Math.PI / 4);
+    g.fillRect(-9, -9, 18, 18);
+    g.restore();
 
-    g.fillStyle = "#ece0cc";
-    g.font = "400 37px " + SER;
-    let y = cy + 56;
-    y = wrapText(
-      g,
-      "Because England was football’s institutional gatekeeper, the FA’s 1921 resolution handed conservative federations around the world a blueprint for locking women out of the game.",
-      L,
-      y,
-      maxW,
-      52,
-    );
-    y += 26;
-    wrapText(
-      g,
-      "Generations of players and goalkeepers were denied coaching, pitches, national teams, and professional pathways because the men running the sport chose to shut the gates.",
-      L,
-      y,
-      maxW,
-      52,
-    );
+    // ---- The 1921 resolution ----
+    g.fillStyle = "#f6ecd9";
+    g.font = "italic 62px " + SER;
+    text("\u201c\u2026the game of football is quite unsuitable for females and ought not to be encouraged.\u201d", cx, 418);
+    ls("5px");
+    g.fillStyle = "#d9b36a";
+    g.font = "600 32px " + F;
+    text("FROM THE FA COUNCIL RESOLUTION, 5 DECEMBER 1921", cx, 470);
+    ls("0px");
 
-    g.fillStyle = "#e8bc72";
-    g.font = "700 32px " + F;
-    g.fillText("CLICK OR PRESS ENTER TO READ THE FULL ESSAY", L, h - 88);
+    // ---- Four chronological panels ----
+    const M = 96;
+    const gap = 40;
+    const n = 4;
+    const cw = (w - 2 * M - (n - 1) * gap) / n;
+    const top = 540;
+    const bot = h - 112;
+    const cards: {
+      dark: boolean;
+      kicker: string;
+      title: string[];
+      stat?: [string, string];
+      chips?: [string, string][];
+      body: string[];
+    }[] = [
+      {
+        dark: false,
+        kicker: "26 DECEMBER 1920",
+        title: ["The Crowds"],
+        stat: ["53,000", "AT GOODISON PARK  \u00b7  BOXING DAY 1920"],
+        body: [
+          "On Boxing Day 1920, 53,000 spectators packed Goodison Park in Liverpool to watch Dick, Kerr Ladies play St. Helens Ladies, with thousands more locked outside.",
+        ],
+      },
+      {
+        dark: true,
+        kicker: "5 DECEMBER 1921",
+        title: ["The FA Ban"],
+        body: [
+          "Less than a year later, the FA Council passed a resolution asking its member clubs to refuse women the use of their grounds.",
+          "Women\u2019s teams were shut out of Football League and FA-affiliated grounds.",
+        ],
+      },
+      {
+        dark: true,
+        kicker: "1921\u20131971",
+        title: ["Fifty Years Outside"],
+        chips: [
+          ["1941", "BRAZIL BANS WOMEN\u2019S FOOTBALL (TO 1979)"],
+          ["1955", "WEST GERMANY\u2019S DFB BAN (TO 1970)"],
+          ["1969", "WOMEN\u2019S FOOTBALL ASSOCIATION FORMED"],
+        ],
+        body: [
+          "Similar bans followed elsewhere, yet women kept playing on unsanctioned pitches, factory fields and on tour.",
+        ],
+      },
+      {
+        dark: false,
+        kicker: "1971",
+        title: ["The Ban Lifted"],
+        stat: ["50 YEARS", "THE FA BAN, 1921\u20131971"],
+        body: [
+          "The FA formally lifted its ban in 1971, fifty years after the 1921 resolution.",
+          "The first FIFA Women\u2019s World Cup followed in 1991.",
+        ],
+      },
+    ];
+    cards.forEach((c, i) => {
+      const x = M + i * (cw + gap);
+      const L = x + 52;
+      const maxW = cw - 104;
+      g.fillStyle = c.dark ? "#221a14" : "#f3ebdc";
+      g.fillRect(x, top, cw, bot - top);
+      g.strokeStyle = c.dark ? "#c89f56" : "#b89254";
+      g.lineWidth = 3;
+      g.strokeRect(x + 12, top + 12, cw - 24, bot - top - 24);
+
+      g.textAlign = "left";
+      ls("4px");
+      g.fillStyle = c.dark ? "#e8bc72" : "#9c4b1e";
+      g.font = "700 42px " + F;
+      text(c.kicker, L, top + 78);
+      ls("0px");
+      g.fillStyle = c.dark ? "#d96b27" : "#c89f56";
+      g.fillRect(L, top + 98, 100, 6);
+
+      g.fillStyle = c.dark ? "#faf3e6" : "#261b14";
+      g.font = "700 84px " + SER;
+      let y = top + 196;
+      for (const t of c.title) {
+        text(t, L, y);
+        y += 90;
+      }
+      y += 6;
+      if (c.stat) {
+        g.fillStyle = "#2b2018";
+        g.fillRect(L, y, maxW, 196);
+        g.fillStyle = "#e8c27a";
+        g.font = "700 118px " + F;
+        text(c.stat[0], L + 32, y + 116);
+        g.fillStyle = "#f4ead8";
+        ls("2px");
+        g.font = "500 35px " + F;
+        text(c.stat[1], L + 32, y + 168);
+        ls("0px");
+        y += 196 + 76;
+      }
+      if (c.chips) {
+        for (const [yr, label] of c.chips) {
+          g.fillStyle = "rgba(184, 72, 34, 0.22)";
+          g.fillRect(L, y, maxW, 74);
+          g.fillStyle = "#d96b27";
+          g.fillRect(L, y, 8, 74);
+          g.fillStyle = "#e8c27a";
+          g.font = "700 44px " + F;
+          text(yr, L + 26, y + 51);
+          g.fillStyle = "#f4ead8";
+          g.font = "500 33px " + F;
+          text(label, L + 128, y + 50);
+          y += 88;
+        }
+        y += 58;
+      }
+      g.fillStyle = c.dark ? "#ece0cc" : "#36281e";
+      g.font = "400 40px " + SER;
+      for (const para of c.body) {
+        y = wrap(para, L, y, maxW, 52) + 22;
+      }
+    });
+
+    // ---- Footer ----
+    g.textAlign = "center";
+    ls("5px");
+    g.fillStyle = "#d9b36a";
+    g.font = "600 36px " + F;
+    text("CLICK OR PRESS ENTER TO READ THE FULL STORY", cx, h - 70);
+    ls("0px");
   });
 }
 
-/** Back panel: essay Chapter IV (viewer's right on the back face). */
-function drawChapterIV(): THREE.CanvasTexture {
-  return makeCanvasTex(1000, 1360, (g, w, h) => {
-    panelChrome(g, w, h, false);
-    const L = 86;
-    const maxW = w - 172;
-    g.textAlign = "left";
-    g.fillStyle = "#9c4b1e";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER IV  ·  1922–1965", L, 128);
-    g.fillStyle = "#c89f56";
-    g.fillRect(L, 148, 96, 6);
-
-    g.fillStyle = "#261b14";
-    g.font = "700 76px " + SER;
-    g.fillText("Defiance: The Club", L, 242);
-    g.fillText("That Refused to Fold", L, 326);
-
-    g.fillStyle = "#2b2018";
-    g.fillRect(L, 384, maxW, 206);
-    g.fillStyle = "#e8c27a";
-    g.font = "700 104px " + F;
-    g.fillText("759 – 46 – 28", L + 34, 496);
-    g.fillStyle = "#f4ead8";
-    g.font = "500 34px " + F;
-    g.fillText("833 MATCHES  ·  PRESTON LADIES UNTIL 1965", L + 34, 556);
-
-    g.fillStyle = "#36281e";
-    g.font = "400 37px " + SER;
-    let y = 662;
-    y = wrapText(
-      g,
-      "Manager Alfred “Pop” Frankland vowed the team would keep playing “even if we have to play on ploughed fields.” Locked out of FA stadiums, they played on rugby grounds, unaffiliated pitches, and public parks.",
-      L,
-      y,
-      maxW,
-      53,
-    );
-    y += 28;
-    wrapText(
-      g,
-      "Blocked in Canada in 1922, they toured the U.S. and went 3–3–3 against American men’s clubs. Renamed Preston Ladies F.C. in 1926, the club kept playing until 1965.",
-      L,
-      y,
-      maxW,
-      53,
-    );
-
-    g.fillStyle = "#8a6a3a";
-    g.font = "600 30px " + F;
-    g.fillText("IN GOAL: E. CLAYTON · ANNIE HASTIE · EMMA GRICE · JUNE GREGSON", L, h - 88);
+/** Curved header band with one centred title. */
+function drawBandTitle(title: string): THREE.CanvasTexture {
+  return makeCanvasTex(2048, 256, (g, w, h) => {
+    g.fillStyle = "#2e2119";
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#b8914a";
+    g.lineWidth = 5;
+    g.strokeRect(14, 14, w - 28, h - 28);
+    g.textBaseline = "middle";
+    g.textAlign = "center";
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "14px";
+    let size = 132;
+    g.font = "600 " + size + "px " + F;
+    while (g.measureText(title).width > w - 360 && size > 40) {
+      size -= 4;
+      g.font = "600 " + size + "px " + F;
+    }
+    g.fillStyle = "#e6c483";
+    g.fillText(title, w / 2 + 7, h / 2 + 6);
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";
   });
 }
 
@@ -526,9 +528,8 @@ function drumSolid(R: number, t0: number, t1: number, y0: number, y1: number, ma
  * Dick, Kerr Ladies rotund protrusion: a semi-cylindrical drum built into the left foyer wall
  * on the blank stretch between the recessed host alcove and the Pioneers wall. The drum axis
  * sits just inside the wall plane, so a little over half the drum bulges into the foyer and
- * joins the wall with no gap behind it. All four chapter panels and the header band wrap the
- * outward foyer arc, in walking order from the entrance side (Chapter I) to the Pioneers side
- * (Chapter IV).
+ * joins the wall with no gap behind it. The "Unsuitable for Females" installation and the
+ * header band wrap the outward foyer arc.
  *
  * Local frame: origin on the drum axis, +Z = into the foyer (away from the left wall),
  * +X = along the wall toward the Pioneers gallery (+s).
@@ -727,10 +728,10 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   const bandHalf = Math.min(1.36, Math.min(-filE.th2, filP.th2) - 0.06);
   const bandBacking = new THREE.MeshBasicMaterial({ color: 0x33231a, side: THREE.DoubleSide });
   wallGroup.add(drumShell(R, 1.012, -bandHalf - 0.03, bandHalf + 0.03, BAND_Y0 - 0.025, BAND_Y1 + 0.025, bandBacking, 64));
-  const bandTex = drawBandSign("CHAPTERS I \u2013 IV", "FOUNDATIONS: DICK, KERR LADIES");
+  const bandTex = drawBandTitle("UNSUITABLE FOR FEMALES");
   wallGroup.add(drumShell(R, 1.02, -bandHalf, bandHalf, BAND_Y0, BAND_Y1, new THREE.MeshBasicMaterial({ map: bandTex, side: THREE.DoubleSide }), 64));
 
-  // ---- 3. Four curved chapter panels around the foyer arc ----
+  // ---- 3. One curved "Unsuitable for Females" installation around the foyer arc ----
   const PANEL_Y0 = 0.46;
   const PANEL_Y1 = 2.44;
   const mountCurvedPanel = (t0: number, t1: number, tex: THREE.CanvasTexture) => {
@@ -762,17 +763,33 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   };
 
   // Seen from the foyer looking at the left wall, the entrance is on the viewer's left, so the
-  // entrance side of the arc is negative theta: Chapter I there, Chapter IV toward Pioneers.
-  // Chapters I-IV stay evenly wrapped on the exposed drum arc between the two tangent returns.
+  // entrance side of the arc is negative theta. One continuous "Unsuitable for Females"
+  // installation wraps the exposed drum arc between the two tangent returns.
   const PANEL_MARGIN = 0.07;
-  const gap = 0.035;
   const arcLo = filE.th2 + PANEL_MARGIN;
   const arcHi = filP.th2 - PANEL_MARGIN;
-  const span = (arcHi - arcLo - 3 * gap) / 4;
-  const arcMid = (arcLo + arcHi) / 2;
-  const centres = [-1.5 * (span + gap) + arcMid, -0.5 * (span + gap) + arcMid, 0.5 * (span + gap) + arcMid, 1.5 * (span + gap) + arcMid];
-  const chapters = [drawChapterI(), drawChapterII(), drawChapterIII(), drawChapterIV()];
-  centres.forEach((c, i) => mountCurvedPanel(c - span / 2, c + span / 2, chapters[i]));
+  const artAspect = (R * 1.024 * (arcHi - arcLo)) / (PANEL_Y1 - PANEL_Y0);
+  mountCurvedPanel(arcLo, arcHi, drawUnsuitableForFemales(artAspect));
+  if (typeof window !== "undefined") {
+    (window as unknown as { __uffBounds?: unknown }).__uffBounds = TEXT_BOUNDS;
+  }
+  // Two extra picture lights so the wide installation is lit evenly (the mount adds one at centre).
+  for (const f of [0.2, 0.8]) {
+    const tc = arcLo + (arcHi - arcLo) * f;
+    const lamp = new THREE.Group();
+    lamp.position.set(R * Math.sin(tc), PANEL_Y1 + 0.09, R * Math.cos(tc));
+    lamp.rotation.y = tc;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.16), brassMat);
+    arm.position.set(0, 0, 0.08);
+    lamp.add(arm);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.028, 0.044), brassMat);
+    hood.position.set(0, 0, 0.16);
+    lamp.add(hood);
+    lamp.traverse((o) => {
+      o.raycast = () => {};
+    });
+    wallGroup.add(lamp);
+  }
 
   // ---- 4. Collision: circular footprint of the drum (the part behind the wall plane is inside the wall) ----
   const obsYaw = Math.atan2(-frame.lz, frame.lx);
