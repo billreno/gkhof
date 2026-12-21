@@ -144,18 +144,14 @@ export function mountHall(root: HTMLElement): () => void {
   const keysEl = document.createElement("div");
   keysEl.className = "keys";
   keysEl.innerHTML = `
-    <div class="key-row">
-      <div class="key"><kbd>Q</kbd><span>Turn left</span></div>
-      <div class="key"><kbd>W</kbd><span>Forward</span></div>
-      <div class="key"><kbd>E</kbd><span>Turn right</span></div>
-    </div>
-    <div class="key-row home">
-      <div class="key"><kbd>A</kbd><span>Left</span></div>
-      <div class="key"><kbd>S</kbd><span>Back</span></div>
-      <div class="key"><kbd>D</kbd><span>Right</span></div>
-    </div>
-    <div class="key-row crouch">
-      <div class="key"><kbd>Ctrl</kbd><span>Crouch</span></div>
+    <div class="key-grid">
+      <div class="key kg-q"><kbd>Q</kbd><span>Turn left</span></div>
+      <div class="key kg-w"><kbd>W</kbd><span>Forward</span></div>
+      <div class="key kg-e"><kbd>E</kbd><span>Turn right</span></div>
+      <div class="key kg-ctrl"><kbd>Ctrl</kbd><span>Crouch</span></div>
+      <div class="key kg-a"><kbd>A</kbd><span>Left</span></div>
+      <div class="key kg-s"><kbd>S</kbd><span>Back</span></div>
+      <div class="key kg-d"><kbd>D</kbd><span>Right</span></div>
     </div>`;
   const pad = document.createElement("div");
   pad.className = "pad";
