@@ -103,7 +103,7 @@ type Frame = Pt & {
 };
 type Ring = Frame & { openL: boolean; openR: boolean };
 type ColPt = { x: number; z: number; tx: number; tz: number; lx: number; lz: number; hL: number; hR: number };
-type Obstacle = { x: number; z: number; hx: number; hz: number; yaw: number };
+type Obstacle = { x: number; z: number; hx: number; hz: number; yaw: number; ellipse?: boolean };
 type Hold = "f" | "b" | "l" | "r" | "tl" | "tr";
 
 export function mountHall(root: HTMLElement): () => void {
@@ -1937,6 +1937,11 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
   return { x: frame.lx * side, z: frame.lz * side };
 }
 
+/** Dick, Kerr oval detour: the main floor runner curves right between these s values. */
+const DK_DETOUR_S0 = 3.9;
+const DK_DETOUR_S1 = 9.7;
+const DK_DETOUR_SHIFT = -2.8;
+
 function placeFloorPath(
   scene: THREE.Scene,
   endS: number,
@@ -1949,9 +1954,16 @@ function placeFloorPath(
   // Runner / inlay-line layout (unchanged from the original path runner).
   const layout = (s: number) => {
     const f = frameAt(s);
-    const center = Math.min(0.55, (f.hL + f.hR) * 0.14) * Math.min(1, Math.max(0, (s - 0.35) / 4));
+    let center = Math.min(0.55, (f.hL + f.hR) * 0.14) * Math.min(1, Math.max(0, (s - 0.35) / 4));
     let half = 0.95 + 0.28 * bump(s, 5.55, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
     half = Math.min(half, (f.hL + f.hR) / 2 - 0.5);
+    // Dick, Kerr oval wall: the main runner and its inlay lines sweep smoothly to the
+    // RIGHT around the oval (negative lat) and rejoin the straight hall lines past it.
+    const t = (s - DK_DETOUR_S0) / (DK_DETOUR_S1 - DK_DETOUR_S0);
+    if (t > 0 && t < 1) {
+      const b = Math.sin(Math.PI * t);
+      center += DK_DETOUR_SHIFT * b * b;
+    }
     return { f, center, half };
   };
   const C = rotundaCenter();
@@ -3543,6 +3555,13 @@ function hitObstacle(obstacles: Obstacle[], x: number, z: number): boolean {
     const sin = Math.sin(box.yaw);
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
+    if (box.ellipse) {
+      // Elliptical footprint (Dick, Kerr oval wall): smooth boundary so visitors slide around the curves.
+      const ax = box.hx + RADIUS * 0.86;
+      const az = box.hz + RADIUS * 0.86;
+      if ((lx * lx) / (ax * ax) + (lz * lz) / (az * az) < 1) return true;
+      continue;
+    }
     if (Math.abs(lx) < box.hx + RADIUS * 0.72 && Math.abs(lz) < box.hz + RADIUS) return true;
   }
   return false;
@@ -6304,7 +6323,8 @@ let shopWalkable: (x: number, z: number) => boolean = () => false;
 
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
 const FOUNDATIONS_WALL_S = 6.8;
-const FOUNDATIONS_WALL_LAT = 0.55;
+// Shifted toward the left so the right-hand lane around the oval is wide enough for the curved floor lines.
+const FOUNDATIONS_WALL_LAT = 1.2;
 function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
   const wall = buildFoundationsFeatureWall({
     frame: frameAt(FOUNDATIONS_WALL_S),
