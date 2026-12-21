@@ -128,6 +128,104 @@ function makeCanvasTexture(
   return tex;
 }
 
+// Touchscreen UI for the Research Library international soccer islands. Labels match the
+// Women's Int'l Soccer archive overlay these islands open (same wording as the cove screen).
+function makeIslandScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
+  // Canvas: x across the island depth (u), y down the canvas = +Z along the island length.
+  const W = 1120;
+  const H = 1960;
+  return makeCanvasTexture(W, H, (g) => {
+    g.fillStyle = "#1d2530";
+    g.fillRect(0, 0, W, H);
+    const glow = g.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, H * 0.55);
+    glow.addColorStop(0, "rgba(224, 150, 70, 0.20)");
+    glow.addColorStop(1, "rgba(224, 150, 70, 0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+    // Faint goal-net grid
+    g.strokeStyle = "rgba(247, 241, 230, 0.045)";
+    g.lineWidth = 2;
+    for (let x = 40; x < W; x += 56) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    for (let y = 40; y < H; y += 56) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    // Centre spine line between the two viewing halves
+    g.strokeStyle = "rgba(224, 170, 100, 0.35)";
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(W / 2, 70); g.lineTo(W / 2, H - 70); g.stroke();
+
+    const panel = (side: 1 | -1) => {
+      // side = +1: content read by a visitor standing on the +X aisle; side = -1: the -X aisle.
+      g.save();
+      g.translate(side > 0 ? W * 0.75 : W * 0.25, H / 2);
+      // +X viewer reads left-to-right toward -Z (canvas up) with glyph tops toward -X (canvas left).
+      g.rotate(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      // Now local coords: x runs along the island length, y runs across the half depth toward the viewer.
+      const LW = H - 160; // usable length
+      const LH = W / 2 - 90; // usable half-depth
+      const left = -LW / 2;
+      g.textAlign = "left";
+      g.textBaseline = "alphabetic";
+      // Kicker
+      g.fillStyle = "#f0c08a";
+      g.font = '600 40px Montserrat, sans-serif';
+      g.fillText("ALL-TIME ELO & MATCH ARCHIVE  \u00b7  1968\u20132004", left, -LH / 2 + 50);
+      g.fillStyle = "#e07a28";
+      g.fillRect(left, -LH / 2 + 70, 130, 9);
+      // Title
+      g.fillStyle = "#f7f1e6";
+      g.font = '600 140px Teko, sans-serif';
+      g.fillText("WOMEN'S INT'L SOCCER", left - 4, -LH / 2 + 215);
+      // Section tiles
+      const items = ["All-Time Elo Ratings", "Every Known Match", "Teams & Tournaments"];
+      const gap = 26;
+      const tw = (LW - gap * 2) / 3;
+      const th = 120;
+      const ty = LH / 2 - th - 78;
+      items.forEach((t, i) => {
+        const x = left + i * (tw + gap);
+        g.fillStyle = "rgba(247, 241, 230, 0.07)";
+        g.strokeStyle = "rgba(224, 170, 100, 0.55)";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(x, ty, tw, th, 14);
+        g.fill();
+        g.stroke();
+        g.fillStyle = "#e07a28";
+        g.fillRect(x + 26, ty + 28, 18, 18);
+        g.fillStyle = "#e8dcc8";
+        g.font = '500 40px Montserrat, sans-serif';
+        g.fillText(t, x + 60, ty + 48);
+        g.fillStyle = "#f0c08a";
+        g.font = '500 28px Montserrat, sans-serif';
+        g.fillText("Tap to browse", x + 60, ty + 92);
+      });
+      // Touch affordance at the lower right of each panel
+      const foot = "Touch the screen to explore";
+      g.font = '500 36px Montserrat, sans-serif';
+      const fw = g.measureText(foot).width;
+      const fy = LH / 2 - 30;
+      const fx = LW / 2 - fw;
+      g.fillStyle = "#f0c08a";
+      g.fillText(foot, fx, fy);
+      const cx = fx - 46;
+      const cy = fy - 12;
+      g.strokeStyle = "rgba(240, 192, 138, 0.9)";
+      g.lineWidth = 4;
+      g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "rgba(240, 192, 138, 0.5)";
+      g.beginPath(); g.arc(cx, cy, 19, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "rgba(240, 192, 138, 0.25)";
+      g.beginPath(); g.arc(cx, cy, 29, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    };
+    panel(1);
+    panel(-1);
+    // Thin inner border
+    g.strokeStyle = "rgba(224, 170, 100, 0.45)";
+    g.lineWidth = 4;
+    g.strokeRect(22, 22, W - 44, H - 44);
+  }, garbage);
+}
+
 function libraryFloorTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
   const tex = makeCanvasTexture(
     512,
@@ -1565,9 +1663,63 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     { u: 2.15, v: 5.0 },
     { u: 5.45, v: 5.0 },
   ];
-  const folioPalette = [0x8b3a2b, 0x2a3b52, 0x5c4632, 0xd9cbb4, 0x3b5240];
-  const folioMats = folioPalette.map((hex) => trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 })));
-  const buildIsland = (idx: number): THREE.Group => {
+  // Touchscreen footprint: 1.26 m across x 2.22 m along, i.e. 90.0% x 94.1% of the 1.40 x 2.36 m limestone top,
+  // leaving an even 0.07 m limestone margin all round.
+  const ISL_SCREEN_W = 1.26; // across depth (u)
+  const ISL_SCREEN_L = 2.22; // along length (v)
+  const islandScreenTex = makeIslandScreenTexture(garbage);
+  const buildIslandTouchscreen = (H: number): { group: THREE.Group } => {
+    const g = new THREE.Group();
+    const W = ISL_SCREEN_W;
+    const Ln = ISL_SCREEN_L;
+    const tag = (m: THREE.Mesh) => {
+      m.userData.islandScreen = true;
+      g.add(m);
+      return m;
+    };
+    // Walnut rim tray sitting just above the limestone (no coplanar faces)
+    const trayH = 0.012;
+    const tray = tag(new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W, trayH, Ln)), walnutMat));
+    tray.position.y = H + 0.0015 + trayH / 2;
+    const trayTop = H + 0.0015 + trayH;
+    // Dark-bronze bezel, inset from the tray edge so a slim walnut rim shows
+    const bezInset = 0.018;
+    const bezH = 0.012;
+    const bezel = tag(new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W - bezInset * 2, bezH, Ln - bezInset * 2)), bronzeMat));
+    bezel.position.y = trayTop + bezH / 2;
+    const bezTop = trayTop + bezH;
+    // Brushed-brass hairline around the bezel's outer top edge
+    const hl = 0.006;
+    const bw = W - bezInset * 2;
+    const bl = Ln - bezInset * 2;
+    for (const sx of [-1, 1]) {
+      const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hl, 0.002, bl)), brassMat);
+      strip.position.set(sx * (bw / 2 - hl / 2), bezTop + 0.001, 0);
+      strip.raycast = () => {};
+      g.add(strip);
+    }
+    for (const sz of [-1, 1]) {
+      const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, 0.002, hl)), brassMat);
+      strip.position.set(0, bezTop + 0.001, sz * (bl / 2 - hl / 2));
+      strip.raycast = () => {};
+      g.add(strip);
+    }
+    // Glass display, recessed inside the bezel
+    const glassInset = 0.022;
+    const gw = bw - glassInset * 2;
+    const gl = bl - glassInset * 2;
+    const glass = tag(
+      new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(gw, gl)),
+        trackMat(new THREE.MeshBasicMaterial({ map: islandScreenTex, toneMapped: false })),
+      ),
+    );
+    glass.rotation.x = -Math.PI / 2;
+    glass.position.y = bezTop + 0.0015;
+    return { group: g };
+  };
+
+  const buildIsland = (_idx: number): THREE.Group => {
     const g = new THREE.Group();
     const L = ISL_LEN;
     const D = ISL_DEP;
@@ -1619,37 +1771,26 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       g.add(inset);
     }
 
-    // Occasional folios / reference trays on the limestone top
-    const n = 2 + (idx % 2);
-    for (let k = 0; k < n; k++) {
-      const folio = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.03 + (k % 2) * 0.018, 0.32)), folioMats[(idx + k) % folioMats.length]);
-      folio.position.set(-0.25 + k * 0.26, H + 0.016 + (k % 2) * 0.012, -0.6 + k * 0.55 + (idx % 2) * 0.2);
-      folio.rotation.y = (k - 1) * 0.09 + idx * 0.03;
-      g.add(folio);
-    }
-    // Small brass archival marker standing on the top, facing the entrance end
-    const markerTex = makeSignTexture("International Soccer", null, garbage, "plaque");
-    const marker = new THREE.Group();
-    marker.position.set(0.18 - (idx % 2) * 0.3, H, L / 2 - 0.42);
-    const mBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.5, 0.02, 0.12)), brassMat);
-    mBase.position.y = 0.01;
-    marker.add(mBase);
-    const mPlate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.5, 0.15)), trackMat(new THREE.MeshBasicMaterial({ map: markerTex })));
-    mPlate.position.set(0, 0.1, 0.012);
-    mPlate.rotation.x = -0.18;
-    marker.add(mPlate);
-    const mBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.17, 0.015)), bronzeMat);
-    mBack.position.set(0, 0.1, 0);
-    mBack.rotation.x = -0.18;
-    marker.add(mBack);
-    g.add(marker);
+    // Full-tabletop interactive touchscreen (replaces the former folios and standing brass marker):
+    // slim walnut rim tray, dark-bronze bezel with a brushed-brass hairline, and a flush glass display
+    // spanning almost the whole limestone top. Geometry is in island-local axes (+X across depth, +Z along length).
+    const screen = buildIslandTouchscreen(H);
+    g.add(screen.group);
 
     g.traverse((o) => { o.raycast = () => {}; });
     return g;
   };
   islandCenters.forEach((c, idx) => {
     // Rotate so local +Z runs along +v and the drawer sides (+/-X) face the aisles (+/-u).
-    placeLocal(buildIsland(idx), c.u, 0, c.v, 0);
+    const island = placeLocal(buildIsland(idx), c.u, 0, c.v, 0);
+    // Touchscreen + bezel are click targets too (same exhibit as the island's invisible hit volume).
+    island.traverse((o) => {
+      if (o.userData.islandScreen) {
+        o.userData.exhibit = "intlSoccer";
+        o.raycast = THREE.Mesh.prototype.raycast;
+        pickables.push(o);
+      }
+    });
     const hit = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(ISL_DEP + 0.2, ISL_H + 0.5, ISL_LEN + 0.2)),
       trackMat(new THREE.MeshBasicMaterial({ visible: false })),
