@@ -1231,6 +1231,245 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       }
     }
 
+
+    // ---- Research Library shelf balance + College Seasons & Awards series order ----
+    // 1) The shelf slots were generated at random 3-6 cm thicknesses, which capped the bookcase at 564
+    //    volumes and silently dropped the tail of the catalog (NCAA D-II 2025, NCAA D-III, the later
+    //    international league/cup series and U SPORTS). Restore every real catalog volume (never the
+    //    "GK Index" filler) by adding the missing slots; placement below decides where they go.
+    // 2) College Seasons & Awards quarter: group by series (Awards, NCAA D-I seasons, NCAA D-II,
+    //    NCAA D-III, NAIA, U SPORTS), each series oldest -> newest, flowing shelf by shelf from the top,
+    //    left to right, exactly like the International quarter. Each series shares one binding.
+    // 3) International quarter: same series order as before, now spread over all six shelves.
+    // 4) Every quarter on every shelf is packed from the left at a natural library spacing and the
+    //    remaining space on the right is filled with plain, unlabeled archival cloth volumes (and a short
+    //    horizontal stack when only a slim gap is left), so every shelf reads evenly full with no big
+    //    empty gaps on the right.
+    {
+      const fullReal = buildBookcaseCatalog(100000).filter((v) => !v.id.startsWith("ref:"));
+      const present = new Set(catalog.map((v) => v.id));
+      for (const v of fullReal) {
+        if (present.has(v.id)) continue;
+        // Only the missing College Seasons & Awards volumes are restored; the International quarter keeps
+        // exactly the collection it shows today (its later league/cup series would not fit at readable thickness).
+        if (topicOf(v) !== 1) continue;
+        const proto = rawSlots[rawSlots.length - 1];
+        const s: RawSlot = { ...proto };
+        rawSlots.push(s);
+        orderedSlots.push(s);
+        catalog.push(v);
+      }
+
+      const idxByTopic: number[][] = [[], [], [], []];
+      orderedSlots.forEach((_, i) => idxByTopic[topicOf(catalog[i])].push(i));
+
+      // College series
+      const collegeKeyOf = (v: BookVolume): string => {
+        if (v.kind === "award") return "awards";
+        if (v.kind === "college-season") return "ncaa-d1";
+        if (v.id.startsWith("usports:")) return "usports";
+        return v.id.split(":")[0];
+      };
+      const COLLEGE_ORDER = ["awards", "ncaa-d1", "ncaa-d2", "ncaa-d3", "naia", "usports"];
+      const COLLEGE_STYLE: Record<string, { pal: number; h: number; d: number }> = {
+        awards: { pal: 0, h: 0.3, d: 0.268 }, // oxblood leather
+        "ncaa-d1": { pal: 2, h: 0.295, d: 0.265 }, // archival navy
+        "ncaa-d2": { pal: 1, h: 0.29, d: 0.262 }, // heritage forest
+        "ncaa-d3": { pal: 7, h: 0.285, d: 0.26 }, // mahogany
+        naia: { pal: 4, h: 0.29, d: 0.262 }, // chestnut leather
+        usports: { pal: 8, h: 0.285, d: 0.26 }, // slate teal
+      };
+      const collegeRank = (v: BookVolume) => {
+        const r = COLLEGE_ORDER.indexOf(collegeKeyOf(v));
+        return r < 0 ? COLLEGE_ORDER.length : r;
+      };
+      const collegeIdx = idxByTopic[1]
+        .map((i) => ({ i, v: catalog[i] }))
+        .sort((a, b) => collegeRank(a.v) - collegeRank(b.v) || (a.v.seasonYear ?? 0) - (b.v.seasonYear ?? 0) || a.i - b.i);
+
+      // International series (museum order = first appearance, then oldest -> newest), as before.
+      const intlRank = new Map<string, number>();
+      for (const i of idxByTopic[0]) {
+        const k = seriesKeyOf(catalog[i]);
+        if (!intlRank.has(k)) intlRank.set(k, intlRank.size);
+      }
+      const intlIdx = idxByTopic[0]
+        .map((i) => ({ i, v: catalog[i] }))
+        .sort(
+          (a, b) =>
+            intlRank.get(seriesKeyOf(a.v))! - intlRank.get(seriesKeyOf(b.v))! ||
+            (a.v.seasonYear ?? 0) - (b.v.seasonYear ?? 0) ||
+            a.i - b.i,
+        );
+
+      type QSeg = { row: number; a: number; b: number };
+      const quarterSegs = (k: number): QSeg[] => {
+        const out: QSeg[] = [];
+        for (let row = shelfYs.length - 1; row >= 0; row--) {
+          let segs = freeSegments(quarterEdge(k), quarterEdge(k + 1), k);
+          if (k === 1 && row === 2) {
+            const cut: [number, number][] = [];
+            for (const [a, b] of segs) {
+              if (nicheX + NICHE_HALF <= a || nicheX - NICHE_HALF >= b) { cut.push([a, b]); continue; }
+              if (nicheX - NICHE_HALF > a) cut.push([a, nicheX - NICHE_HALF]);
+              if (nicheX + NICHE_HALF < b) cut.push([nicheX + NICHE_HALF, b]);
+            }
+            segs = cut;
+          }
+          for (const [a, b] of segs) out.push({ row, a, b });
+        }
+        return out;
+      };
+      const rowMaxH = (row: number) => (row < shelfYs.length - 1 ? shelfYs[row + 1] - shelfYs[row] : totalH - shelfYs[row]) - 0.06;
+
+      type QBook = { slot: RawSlot; w: number; series: string | null };
+      const placed: { row: number; x: number; w: number }[] = [];
+      const fillerPlaced: { row: number; x: number; w: number }[] = [];
+
+      // Plain unlabeled archival cloth volumes (decorative only, never interactive, never titled).
+      const fillerPalette = [0, 1, 2, 4, 6, 7, 8, 3, 9, 5];
+      let fillerSeed = 7;
+      const frand = () => {
+        fillerSeed = (fillerSeed * 1664525 + 1013904223) >>> 0;
+        return fillerSeed / 4294967296;
+      };
+      const addFillerBook = (row: number, left: number, w: number, d: number) => {
+        const h = Math.min(rowMaxH(row), 0.255 + frand() * 0.04);
+        const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), bookMats[fillerPalette[Math.floor(frand() * fillerPalette.length)]]);
+        mesh.position.set(left + w / 2, shelfYs[row] + 0.016 + h / 2, -shelfD / 2 + 0.04 + d / 2 + 0.05);
+        mesh.name = "library-archival-filler";
+        shelfGroup.add(mesh);
+        fillerPlaced.push({ row, x: left + w / 2, w });
+      };
+      const addFillerStack = (row: number, left: number, w: number, d: number) => {
+        // Two or three volumes lying flat, squaring off a slim leftover gap.
+        const n = 2 + (frand() > 0.5 ? 1 : 0);
+        const th = 0.034 + frand() * 0.008;
+        for (let j = 0; j < n; j++) {
+          const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, th, d)), bookMats[fillerPalette[Math.floor(frand() * fillerPalette.length)]]);
+          mesh.position.set(left + w / 2, shelfYs[row] + 0.016 + th / 2 + j * th, -shelfD / 2 + 0.04 + d / 2 + 0.05);
+          mesh.name = "library-archival-filler";
+          shelfGroup.add(mesh);
+        }
+        fillerPlaced.push({ row, x: left + w / 2, w });
+      };
+
+      const GAP = 0.0025; // natural gap between neighbouring volumes
+      const SERIES_GAP = 0.009; // breathing gap between two different series
+      const END_PAD = 0.003;
+
+      const layoutQuarter = (k: number, books: QBook[]) => {
+        const segs = quarterSegs(k);
+        const rowsDesc = [5, 4, 3, 2, 1, 0];
+        const rowSegs = rowsDesc.map((r) => segs.filter((s) => s.row === r));
+        const rowLen = rowSegs.map((ss) => ss.reduce((t, s) => t + (s.b - s.a), 0));
+        const totalLen = rowLen.reduce((t, v) => t + v, 0);
+        // Split the ordered sequence into six contiguous shelf runs balanced by width.
+        const widths = books.map((b) => b.w);
+        const totalW = widths.reduce((t, v) => t + v, 0) + GAP * books.length;
+        const rowBooks: QBook[][] = rowsDesc.map(() => []);
+        let bi = 0;
+        let cum = 0;
+        for (let ri = 0; ri < rowsDesc.length; ri++) {
+          const target = (totalW * rowLen.slice(0, ri + 1).reduce((t, v) => t + v, 0)) / totalLen;
+          while (bi < books.length) {
+            const next = cum + widths[bi] + GAP;
+            if (ri < rowsDesc.length - 1 && next > target + (widths[bi] + GAP) / 2 && rowBooks[ri].length > 0) break;
+            rowBooks[ri].push(books[bi]);
+            cum = next;
+            bi++;
+          }
+        }
+        rowsDesc.forEach((row, ri) => {
+          const ss = rowSegs[ri];
+          const list = rowBooks[ri];
+          // Shrink slightly only if a shelf run would overflow.
+          const leads: number[] = list.map((b, j) => (j === 0 ? 0 : b.series !== null && list[j - 1].series !== null && b.series !== list[j - 1].series ? SERIES_GAP : GAP));
+          const need = list.reduce((t, b) => t + b.w, 0) + leads.reduce((t, v) => t + v, 0) + GAP * 2;
+          const len = rowLen[ri];
+          const scale = need > len ? Math.max(0.5, (len - GAP * 2 - leads.reduce((t, v) => t + v, 0)) / Math.max(1e-6, list.reduce((t, b) => t + b.w, 0))) : 1;
+          let si = 0;
+          let cursor = ss.length ? ss[0].a + END_PAD : 0;
+          let lastDepth = 0.25;
+          list.forEach((b, j) => {
+            const w = b.w * scale;
+            let lead = j === 0 ? 0 : leads[j];
+            while (si < ss.length && cursor + lead + w > ss[si].b - END_PAD + 1e-9) {
+              si++;
+              if (si < ss.length) cursor = ss[si].a + END_PAD;
+              lead = 0;
+            }
+            if (si >= ss.length) {
+              console.warn("Research Library: shelf overflow", k, row);
+              return;
+            }
+            const s = b.slot;
+            s.bw = w + 0.004;
+            s.x = cursor + lead + w / 2;
+            s.row = row;
+            s.y = shelfYs[row] + 0.016 + s.bh / 2;
+            s.bay = Math.min(bays - 1, Math.max(0, Math.floor((s.x + totalW0 / 2) / bayW)));
+            placed.push({ row, x: s.x, w });
+            lastDepth = s.bd;
+            cursor += lead + w + GAP;
+          });
+          // Fill the rest of this shelf run (to the right) with plain archival volumes.
+          const fd = Math.min(0.27, Math.max(0.24, lastDepth || 0.25));
+          const fw = Math.min(0.046, Math.max(0.017, list.length ? list.reduce((t, b) => t + b.w * scale, 0) / list.length : 0.034));
+          for (let sj = si; sj < ss.length; sj++) {
+            const seg = ss[sj];
+            let c = sj === si && list.length ? cursor : seg.a + END_PAD;
+            if (sj === si && list.length && !(c >= seg.a - 1e-9 && c <= seg.b + 1e-9)) c = seg.a + END_PAD;
+            const end = seg.b - END_PAD;
+            while (end - c >= 0.02) {
+              const remaining = end - c;
+              let w = fw * (0.85 + frand() * 0.3);
+              if (remaining - w < 0.0215) w = remaining; // absorb a sliver into the last volume
+              if (w > 0.06) w = remaining / 2;
+              addFillerBook(row, c, w, fd);
+              c += w + 0.0015;
+            }
+            const rem = end - c;
+            if (rem >= 0.0105) addFillerStack(row, c, rem, fd);
+          }
+        });
+      };
+      const totalW0 = totalW;
+
+      const mk = (i: number, w: number, series: string | null): QBook => ({ slot: orderedSlots[i], w, series });
+
+      // International: keep its uniform thin series binding; spread across all six shelves.
+      {
+        const books = intlIdx.map(({ i }) => mk(i, orderedSlots[i].bw - 0.004, seriesKeyOf(catalog[i])));
+        layoutQuarter(0, books);
+      }
+      // College Seasons & Awards: series bindings + uniform series thickness.
+      {
+        const CBW = 0.0215; // mesh width
+        const books = collegeIdx.map(({ i, v }) => mk(i, CBW, collegeKeyOf(v)));
+        // Assign sorted volumes to the college slots in slot order so catalog[i] follows the slot.
+        const slotsInOrder = idxByTopic[1].slice();
+        collegeIdx.forEach((e, j) => {
+          catalog[slotsInOrder[j]] = e.v;
+          books[j].slot = orderedSlots[slotsInOrder[j]];
+          const s = orderedSlots[slotsInOrder[j]];
+          const st = COLLEGE_STYLE[collegeKeyOf(e.v)] ?? { pal: 6, h: 0.29, d: 0.262 };
+          s.bh = st.h;
+          s.bd = st.d;
+          s.colorIdx = st.pal;
+          s.hasBand = true;
+        });
+        layoutQuarter(1, books);
+      }
+      // Conferences and School Yearbooks: keep their existing order, balanced across shelves.
+      for (const k of [2, 3]) {
+        const books = idxByTopic[k].map((i) => mk(i, orderedSlots[i].bw - 0.004, null));
+        layoutQuarter(k, books);
+      }
+      void placed;
+      void fillerPlaced;
+    }
+
     // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
     // plus bookends at both ends of every shelf row.
     {
