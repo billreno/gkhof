@@ -1073,7 +1073,7 @@ async function boot(
   const hostActions = (): HostDialogOptions["actions"] => ({
     foundations: [
       { label: "Open Foundations of the Game", run: () => openFoundations() },
-      { label: "Take me there", run: () => goToPath(4.55, "ahead", 0.55) },
+      { label: "Take me there", run: () => goToPath(FOUNDATIONS_WALL_S, "left", 1.6) },
     ],
     galleries: [{ label: "Take me there", run: () => goToPath(9.0, "ahead") }],
     stars: [
@@ -2245,10 +2245,13 @@ function wallOutward(frame: Frame, side: 1 | -1): Pt {
   return { x: frame.lx * side, z: frame.lz * side };
 }
 
-/** Dick, Kerr oval detour: the main floor runner curves right between these s values. */
-const DK_DETOUR_S0 = 3.9 - 1.524;
-const DK_DETOUR_S1 = 9.7 - 1.524;
-const DK_DETOUR_SHIFT = -2.8;
+/** Dick, Kerr wall protrusion: the runner keeps to the left foyer side and bows gently around the drum. */
+const DK_LEFT_S0 = -4.6; // runner starts easing toward the left just inside the entrance
+const DK_LEFT_S1 = 0.6;
+const DK_LEFT_SHIFT = 2.0; // left offset (positive lat) held along the host desk
+const DK_BOW_S0 = 0.6;
+const DK_BOW_S1 = 6.6;
+const DK_BOW_SHIFT = -0.3; // slight bow toward the centre to clear the drum's bulge
 
 function placeFloorPath(
   scene: THREE.Scene,
@@ -2265,12 +2268,22 @@ function placeFloorPath(
     let center = Math.min(0.55, (f.hL + f.hR) * 0.14) * Math.min(1, Math.max(0, (s - 0.35) / 4));
     let half = 0.95 + 0.28 * bump(s, 5.55, 1.6) + 0.4 * bump(s, STATUE_S, 2.2);
     half = Math.min(half, (f.hL + f.hR) / 2 - 0.5);
-    // Dick, Kerr oval wall: the main runner and its inlay lines sweep smoothly to the
-    // RIGHT around the oval (negative lat) and rejoin the straight hall lines past it.
-    const t = (s - DK_DETOUR_S0) / (DK_DETOUR_S1 - DK_DETOUR_S0);
-    if (t > 0 && t < 1) {
-      const b = Math.sin(Math.PI * t);
-      center += DK_DETOUR_SHIFT * b * b;
+    // Dick, Kerr wall protrusion: from the entrance the runner eases over to the LEFT side
+    // (past the Gift Shop and host desk), bows gently right around the drum bulging from the
+    // left wall, and returns to the left before rejoining the hall lines toward Pioneers.
+    if (s > DK_LEFT_S0 && s < DK_BOW_S1 + 3.2) {
+      let left = 0;
+      if (s < DK_LEFT_S1) {
+        left = smoothstep((s - DK_LEFT_S0) / (DK_LEFT_S1 - DK_LEFT_S0));
+      } else {
+        left = 1 - smoothstep((s - DK_BOW_S1) / 3.2);
+      }
+      center += DK_LEFT_SHIFT * left;
+      const t = (s - DK_BOW_S0) / (DK_BOW_S1 - DK_BOW_S0);
+      if (t > 0 && t < 1) {
+        const b = Math.sin(Math.PI * t);
+        center += DK_BOW_SHIFT * b * b;
+      }
     }
     return { f, center, half };
   };
@@ -6846,14 +6859,14 @@ let shopBookSpots: { college: { x: number; y: number; z: number }; gkhof: { x: n
 
 /** Freestanding perpendicular Foundations: Dick, Kerr Ladies feature wall behind the host desk. */
 /** Dick, Kerr Ladies oval moved 5 ft (~1.52 m) closer to the entrance doors for generous walk-around room. */
-const FOUNDATIONS_WALL_S = 6.8 - 1.524;
-// Shifted toward the left so the right-hand lane around the oval is wide enough for the curved floor lines.
-const FOUNDATIONS_WALL_LAT = 1.2;
+/** Drum centre on the blank left foyer wall stretch between the host alcove end (s = 1.68) and where the wall widens (s = 5.46). */
+const FOUNDATIONS_WALL_S = 3.55;
 function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], pickables: THREE.Object3D[], garbage: Garbage): Pt {
+  const f = frameAt(FOUNDATIONS_WALL_S);
   const wall = buildFoundationsFeatureWall({
-    frame: frameAt(FOUNDATIONS_WALL_S),
+    frame: f,
     frameAt,
-    lat: FOUNDATIONS_WALL_LAT,
+    lat: f.hL,
   });
   scene.add(adopt(wall.group, garbage));
   obstacles.push(...wall.obstacles.map((o) => ({ ...o, visitorKeepOut: true })));

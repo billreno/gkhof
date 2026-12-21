@@ -1,9 +1,8 @@
 import * as THREE from "three";
 
 /**
- * Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies"
- * museum feature wall placed just past the reception host desk, facing incoming
- * visitors head-on.
+ * Rotund "Foundations: Dick, Kerr Ladies" wall protrusion built into the left foyer wall
+ * between the recessed host alcove and the Pioneers wall.
  *
  * Architectural layout:
  *  - The left corridor wall widens smoothly outward around s = 5.46..9.50 so
@@ -490,23 +489,63 @@ function ovalPoint(theta: number, k: number): { x: number; z: number; nx: number
   return { x, z, nx, nz };
 }
 
+/** Radius of the semi-cylindrical Dick, Kerr Ladies rotund protrusion from the left foyer wall. */
+export const DRUM_R = 1.75;
+/** How far the drum axis sits inside the wall plane, so the drum meets the wall cleanly (slightly over a half-drum). */
+export const DRUM_INSET = 0.05;
+
+/** Open cylindrical shell of radius R*k spanning theta in [t0, t1] (theta 0 = +Z, the foyer-facing apex). */
+function drumShell(
+  R: number,
+  k: number,
+  t0: number,
+  t1: number,
+  y0: number,
+  y1: number,
+  mat: THREE.Material,
+  segs = 48,
+): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(R * k, R * k, y1 - y0, segs, 1, true, t0, t1 - t0);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = (y0 + y1) / 2;
+  m.raycast = () => {};
+  return m;
+}
+
+/** Solid cylindrical segment (with caps) spanning theta in [t0, t1]. */
+function drumSolid(R: number, t0: number, t1: number, y0: number, y1: number, mat: THREE.Material): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(R, R, y1 - y0, 96, 1, false, t0, t1 - t0);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = (y0 + y1) / 2;
+  return m;
+}
+
+/**
+ * Dick, Kerr Ladies rotund protrusion: a semi-cylindrical drum built into the left foyer wall
+ * on the blank stretch between the recessed host alcove and the Pioneers wall. The drum axis
+ * sits just inside the wall plane, so a little over half the drum bulges into the foyer and
+ * joins the wall with no gap behind it. All four chapter panels and the header band wrap the
+ * outward foyer arc, in walking order from the entrance side (Chapter I) to the Pioneers side
+ * (Chapter IV).
+ *
+ * Local frame: origin on the drum axis, +Z = into the foyer (away from the left wall),
+ * +X = along the wall toward the Pioneers gallery (+s).
+ */
 export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): FoundationsWall {
   const { frame, lat } = p;
-  const cx = frame.x + frame.lx * lat;
-  const cz = frame.z + frame.lz * lat;
+  // Wall point at the drum centre, then pushed slightly into the wall.
+  const wx = frame.x + frame.lx * lat;
+  const wz = frame.z + frame.lz * lat;
+  const cx = wx + frame.lx * DRUM_INSET;
+  const cz = wz + frame.lz * DRUM_INSET;
 
-  // Front face points toward the incoming visitor (-frame.tx, -frame.tz).
-  const fnx = -frame.tx;
-  const fnz = -frame.tz;
-  const yaw = Math.atan2(fnx, fnz);
+  // Local +Z points out of the left wall into the foyer (-left).
+  const yaw = Math.atan2(-frame.lx, -frame.lz);
 
   const rootGroup = new THREE.Group();
   rootGroup.name = "FoundationsFeatureWallRoot";
-
-  // Local wall group centered at (cx, 0, cz), local +Z = front face (toward spawn),
-  // local -Z = back face (toward Hall), local +X = viewer's right when facing front (-frame.lx).
   const wallGroup = new THREE.Group();
-  wallGroup.name = "FoundationsFeatureWall";
+  wallGroup.name = "FoundationsWallProtrusion";
   wallGroup.position.set(cx, 0, cz);
   wallGroup.rotation.y = yaw;
   rootGroup.add(wallGroup);
@@ -517,59 +556,61 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
   const brassMat = new THREE.MeshBasicMaterial({ color: 0xc89f56 });
   const brassSubtleMat = new THREE.MeshBasicMaterial({ color: 0xb58f4b });
 
-  // ---- 1. Oval-cylinder stone body with walnut/brass plinth and cornice ----
-  const BASE_TOP = 0.17;
-  const CAP_H = 0.07;
-  const body = ovalSolid(OVAL_A, OVAL_B, 0, WALL_H - CAP_H, plasterMat);
-  body.name = "FoundationsOvalBody";
-  wallGroup.add(body);
+  const R = DRUM_R;
+  // Arc that lies on the foyer side of the wall plane (local z >= -DRUM_INSET), extended a
+  // touch so the drum ends tuck into the wall.
+  const tEdge = Math.acos(-DRUM_INSET / R);
+  const tA = -tEdge - 0.02;
+  const tB = tEdge + 0.02;
 
-  // Plinth: dark walnut oval foot + slim brass reveal on top of it
-  wallGroup.add(ovalSolid(OVAL_A + 0.045, OVAL_B + 0.045, 0, BASE_TOP, walnutMat));
-  wallGroup.add(ovalSolid(OVAL_A + 0.05, OVAL_B + 0.05, BASE_TOP, BASE_TOP + 0.014, brassSubtleMat));
-  // Cornice: dark walnut cap with a brass hairline just below
-  wallGroup.add(ovalSolid(OVAL_A + 0.05, OVAL_B + 0.05, WALL_H - CAP_H, WALL_H, walnutMat));
-  wallGroup.add(ovalSolid(OVAL_A + 0.012, OVAL_B + 0.012, WALL_H - CAP_H - 0.03, WALL_H - CAP_H - 0.016, brassMat));
+  // ---- 1. Drum body up to the ceiling, with walnut plinth and crown continuing the wall trim ----
+  const DRUM_TOP = 3.665;
+  const BASE_TOP = 0.17;
+  const CROWN_H = 0.12;
+  const body = drumSolid(R, tA, tB, 0, DRUM_TOP - CROWN_H, plasterMat);
+  body.name = "FoundationsDrumBody";
+  wallGroup.add(body);
+  // Plinth: dark walnut foot + slim brass reveal
+  wallGroup.add(drumSolid(R + 0.045, tA, tB, 0, BASE_TOP, walnutMat));
+  wallGroup.add(drumSolid(R + 0.05, tA, tB, BASE_TOP, BASE_TOP + 0.014, brassSubtleMat));
+  // Crown: dark walnut band at the top with a brass hairline just below
+  wallGroup.add(drumSolid(R + 0.05, tA, tB, DRUM_TOP - CROWN_H, DRUM_TOP, walnutMat));
+  wallGroup.add(drumSolid(R + 0.012, tA, tB, DRUM_TOP - CROWN_H - 0.03, DRUM_TOP - CROWN_H - 0.016, brassMat));
 
   const pickables: THREE.Mesh[] = [];
 
-  // ---- 2. Curved header bands (front and back) ----
-  const BAND_Y0 = 2.5;
-  const BAND_Y1 = 2.84;
-  const bandHalf = 1.2; // radians of theta either side of the face centre
+  // ---- 2. Header band across the foyer arc ----
+  const BAND_Y0 = 2.62;
+  const BAND_Y1 = 2.96;
+  const bandHalf = 1.36;
   const bandBacking = new THREE.MeshBasicMaterial({ color: 0x33231a, side: THREE.DoubleSide });
-  const mountBand = (centre: number, tex: THREE.CanvasTexture) => {
-    wallGroup.add(ovalShell(1.012, centre - bandHalf - 0.03, centre + bandHalf + 0.03, BAND_Y0 - 0.025, BAND_Y1 + 0.025, bandBacking, 64));
-    const sign = ovalShell(1.02, centre - bandHalf, centre + bandHalf, BAND_Y0, BAND_Y1, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), 64);
-    wallGroup.add(sign);
-  };
-  mountBand(0, drawBandSign("CHAPTERS I & II", "FOUNDATIONS: DICK, KERR LADIES"));
-  mountBand(Math.PI, drawBandSign("CHAPTERS III & IV", "FOUNDATIONS: DICK, KERR LADIES"));
+  wallGroup.add(drumShell(R, 1.012, -bandHalf - 0.03, bandHalf + 0.03, BAND_Y0 - 0.025, BAND_Y1 + 0.025, bandBacking, 64));
+  const bandTex = drawBandSign("CHAPTERS I \u2013 IV", "FOUNDATIONS: DICK, KERR LADIES");
+  wallGroup.add(drumShell(R, 1.02, -bandHalf, bandHalf, BAND_Y0, BAND_Y1, new THREE.MeshBasicMaterial({ map: bandTex, side: THREE.DoubleSide }), 64));
 
-  // ---- 3. Curved chapter panels ----
+  // ---- 3. Four curved chapter panels around the foyer arc ----
   const PANEL_Y0 = 0.46;
-  const PANEL_Y1 = 2.34;
+  const PANEL_Y1 = 2.44;
   const mountCurvedPanel = (t0: number, t1: number, tex: THREE.CanvasTexture) => {
     const tc = (t0 + t1) / 2;
-    // Dark walnut backing board, slightly larger than the panel
-    wallGroup.add(ovalShell(1.012, t0 - 0.025, t1 + 0.025, PANEL_Y0 - 0.035, PANEL_Y1 + 0.035, walnutDarkMat, 40));
-    // Slim brass liner
-    wallGroup.add(ovalShell(1.018, t0 - 0.012, t1 + 0.012, PANEL_Y0 - 0.018, PANEL_Y1 + 0.018, brassMat, 40));
-    const art = ovalShell(1.024, t0, t1, PANEL_Y0, PANEL_Y1, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), 40);
+    wallGroup.add(drumShell(R, 1.012, t0 - 0.02, t1 + 0.02, PANEL_Y0 - 0.035, PANEL_Y1 + 0.035, walnutDarkMat, 32));
+    wallGroup.add(drumShell(R, 1.018, t0 - 0.01, t1 + 0.01, PANEL_Y0 - 0.018, PANEL_Y1 + 0.018, brassMat, 32));
+    const art = drumShell(R, 1.024, t0, t1, PANEL_Y0, PANEL_Y1, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), 32);
     art.raycast = THREE.Mesh.prototype.raycast;
     art.userData.exhibit = "foundations";
     wallGroup.add(art);
     pickables.push(art);
 
     // Brass picture light above the panel centre
-    const q = ovalPoint(tc, 1.0);
+    const qx = R * Math.sin(tc);
+    const qz = R * Math.cos(tc);
     const lamp = new THREE.Group();
-    lamp.position.set(q.x, PANEL_Y1 + 0.1, q.z);
-    lamp.rotation.y = Math.atan2(q.nx, q.nz);
+    lamp.position.set(qx, PANEL_Y1 + 0.09, qz);
+    lamp.rotation.y = tc;
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.16), brassMat);
     arm.position.set(0, 0, 0.08);
     lamp.add(arm);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.028, 0.044), brassMat);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.028, 0.044), brassMat);
     hood.position.set(0, 0, 0.16);
     lamp.add(hood);
     lamp.traverse((o) => {
@@ -578,22 +619,21 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
     wallGroup.add(lamp);
   };
 
-  // Front face (theta 0): viewer's left = negative theta. Chapter I left, Chapter II right.
-  mountCurvedPanel(-1.2, -0.07, drawChapterI());
-  mountCurvedPanel(0.07, 1.2, drawChapterII());
-  // Back face (theta PI): increasing theta runs toward the back viewer's right.
-  // Chapter III on the back viewer's left, Chapter IV on the right.
-  mountCurvedPanel(Math.PI - 1.2, Math.PI - 0.07, drawChapterIII());
-  mountCurvedPanel(Math.PI + 0.07, Math.PI + 1.2, drawChapterIV());
+  // Seen from the foyer looking at the left wall, the entrance is on the viewer's left, so the
+  // entrance side of the arc is negative theta: Chapter I there, Chapter IV toward Pioneers.
+  const span = 0.74;
+  const gap = 0.035;
+  const centres = [-1.5 * (span + gap) - 0.0, -0.5 * (span + gap), 0.5 * (span + gap), 1.5 * (span + gap)];
+  const chapters = [drawChapterI(), drawChapterII(), drawChapterIII(), drawChapterIV()];
+  centres.forEach((c, i) => mountCurvedPanel(c - span / 2, c + span / 2, chapters[i]));
 
-  // ---- 4. Collision: elliptical footprint matching the oval (smooth sliding around the curves) ----
+  // ---- 4. Collision: circular footprint of the drum (the part behind the wall plane is inside the wall) ----
   const obsYaw = Math.atan2(-frame.lz, frame.lx);
-  const obstacles = [
-    { x: cx, z: cz, hx: OVAL_A, hz: OVAL_B, yaw: obsYaw, ellipse: true },
-  ];
+  const obstacles = [{ x: cx, z: cz, hx: R + 0.05, hz: R + 0.05, yaw: obsYaw, ellipse: true }];
 
-  // Focal spot on the front face for ENTER prompt & facing check
-  const spot: BayPt = { x: cx + fnx * (OVAL_B + 0.12), z: cz + fnz * (OVAL_B + 0.12) };
+  // Focal spot in front of the drum apex for the ENTER prompt & facing check
+  const apexDist = R - DRUM_INSET + 0.1;
+  const spot: BayPt = { x: wx - frame.lx * apexDist, z: wz - frame.lz * apexDist };
 
   return { group: rootGroup, pickables, obstacles, spot };
 }
