@@ -19,6 +19,8 @@ import { isChalkboardInspectOpen, mountChalkboardInspect, openChalkboardInspect 
 import { isPre1991OverlayOpen, mountPre1991Overlay, nearestStopFromUV, openPre1991Overlay } from "./pre1991Tournaments";
 import { buildResearchLibrary } from "./researchLibrary";
 import { createBookcaseBrowser, type BookcaseBrowserController } from "./bookcaseBrowser";
+import { isLibrarySearchOpen, mountLibrarySearch, openLibrarySearch } from "./librarySearch";
+import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
@@ -52,7 +54,7 @@ let activeBookcaseBrowser: BookcaseBrowserController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen();
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen();
 }
 
 const EYE = 1.62;
@@ -452,8 +454,16 @@ async function boot(
     const hits = ray.intersectObjects(pickables, false);
     if (!hits.length) return undefined;
     const wall = nearestOccluder(ray);
-    for (const h of hits) if (h.distance <= wall + OCCLUSION_EPS) return h;
-    return undefined;
+    let first: THREE.Intersection | undefined;
+    for (const h of hits) if (h.distance <= wall + OCCLUSION_EPS) { first = h; break; }
+    if (!first) return undefined;
+    // The hanging search sign sits inside the invisible bookcase hitbox, so prefer it whenever the
+    // ray goes on to strike the sign (the visitor is aiming at the sign, not the shelves).
+    if (first.object.userData.exhibit === "collegeBook") {
+      const sign = hits.find((h) => h.object.userData.exhibit === "librarySearch" && h.distance <= wall + OCCLUSION_EPS);
+      if (sign) return sign;
+    }
+    return first;
   };
   /** True when a solid wall lies between the camera and a world point. */
   const occludedFrom = (from: THREE.Vector3, to: THREE.Vector3): boolean => {
@@ -568,6 +578,30 @@ async function boot(
     isOtherOverlayOpen: () => isOverlayOpen() || !list.hidden,
   });
   activeBookcaseBrowser = bookcaseBrowser;
+
+  // Hanging cursive search sign in the Research Library bookcase: opens ONLY the search panel.
+  void loadScriptFont();
+  mountLibrarySearch(hall, {
+    champions: (tab) => openChampions(tab),
+    stars: (i) => openStars(i),
+    honors: () => openHonors(),
+    collegeBook: (opts) => openCollegeBook(opts),
+    map: (view) => openMap(view),
+    foundations: () => openFoundations(),
+    milestone: (id) => openMilestonePoster(id),
+    pre1991: (i) => openPre1991Overlay(i),
+    mascot: (id) => openMascotPin(id),
+    intlSoccer: () => openIntlSoccer(),
+    guestBook: () => openGuestBook(),
+    gkhofBook: () => openGkhofBook(),
+    gkWars: () => openGkWars(),
+    browseShelves: () => bookcaseBrowser.enter(),
+    chalkboards: () => openChalkboardInspect(0),
+    goTo: (place) => {
+      if (place === "library") goToPath(40.5, "right");
+      else goToPath((SHOP_S0 + SHOP_S1) / 2 + 0.6, "left");
+    },
+  });
 
   const keys = new Set<string>();
   const held: Record<Hold, boolean> = { f: false, b: false, l: false, r: false, tl: false, tr: false };
@@ -918,6 +952,11 @@ async function boot(
       });
       return;
     }
+    if (hit.object.userData.exhibit === "librarySearch") {
+      enter.classList.add("is-hidden");
+      openLibrarySearch();
+      return;
+    }
     if (hit.object.userData.exhibit === "collegeBook") {
       enter.classList.add("is-hidden");
       bookcaseBrowser.enter();
@@ -1232,6 +1271,12 @@ async function boot(
           ? { key: "shopGkhofBook", text: "Open the GKHOF Book", run: () => openGkhofBook() }
           : { key: "shopCollegeBook", text: "Open College Encyclopedia", run: () => openCollegeBook() };
     }
+    else if (!blocked && !coarse && controls.isLocked && (() => {
+      // Crosshair on the hanging cursive search sign in the library bookcase.
+      shopBookRay.setFromCamera(shopBookCentre, camera);
+      const h = pickExhibit(shopBookRay);
+      return !!h && h.object.userData.exhibit === "librarySearch" && h.distance < 4.5;
+    })()) spec = { key: "librarySearch", text: "Search the Hall of Fame", run: () => { enter.classList.add("is-hidden"); openLibrarySearch(); } };
     else if (!blocked && (() => {
       const bc = library.bookcase;
       const dx = camera.position.x - bc.centerWorld.x;

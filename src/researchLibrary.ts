@@ -10,6 +10,7 @@ import { mountLibraryChalkboards } from "./libraryChalkboards";
 import { mountPre1991Poster3D } from "./pre1991Tournaments";
 import { mountMilestonePosters3D } from "./milestonePosters";
 import { buildBookcaseCatalog, type BookVolume } from "./bookcaseCatalog";
+import { buildLibrarySearchSign } from "./librarySearchSign";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -1128,6 +1129,14 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       totalH,
       shelfYs,
     };
+
+    // Hanging cursive search sign under the shelf directly above the open showcase yearbook (centre niche)
+    {
+      const sign = buildLibrarySearchSign({ shelfYs, shelfThickness: 0.032, brassMat, walnutMat, trackGeo, trackMat, garbage });
+      shelfGroup.add(sign.group);
+      shelfGroup.updateMatrixWorld(true);
+      pickables.push(sign.hit);
+    }
 
     // Interactive clickable hitbox
     const hit = new THREE.Mesh(
