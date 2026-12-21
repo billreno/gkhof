@@ -43,6 +43,7 @@ import { placeRotundaCase } from "./rotundaCase";
 import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCaseFocus";
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
+import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildHofRoof } from "./hofRoof";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
@@ -308,6 +309,15 @@ async function boot(
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
   const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame);
+  {
+    // Living exterior trees, walkway border plantings, brass bollard lights, bench pockets and planters.
+    const of = outside.outFrame;
+    const dm = frameAt((DOOR_S0 + DOOR_S1) / 2).right;
+    const landscaping = buildExteriorLandscaping({ doorLoc: of.toLocal(dm.x, dm.z), toLocal: of.toLocal, toWorld: of.toWorld, frameAt });
+    landscaping.group.position.set(of.origin.x, 0, of.origin.z);
+    landscaping.group.rotation.y = of.yaw;
+    scene.add(adopt(landscaping.group, garbage));
+  }
   scene.add(adopt(gkOutdoor.group, garbage));
   pickables.push(gkOutdoor.organizerHit);
   const gkMatch = new GkWarsMatch3D(outside.outFrame);
@@ -5671,25 +5681,9 @@ function placeGlassWall(
   const plazaRing = add(new THREE.RingGeometry(6.2, 6.55, 40), flat(0xd2c2a4), 1.5, -0.002, 12.5);
   plazaRing.rotation.x = -Math.PI / 2;
 
-  // Distant tree line.
-  const treeDark = flat(0x7fa06c);
-  const treeMid = flat(0x8fb079);
-  const trunk = flat(0x8a6a4a);
-  const tree = (x: number, z: number, sc: number, m: THREE.Material) => {
-    add(new THREE.CylinderGeometry(0.12 * sc, 0.16 * sc, 1.4 * sc, 6), trunk, x, 0.7 * sc, z);
-    const c1 = add(new THREE.SphereGeometry(1.25 * sc, 10, 8), m, x, 2.1 * sc, z);
-    c1.scale.y = 1.15;
-    add(new THREE.SphereGeometry(0.85 * sc, 10, 8), m, x + 0.7 * sc, 1.7 * sc, z + 0.1);
-  };
-  for (let i = 0; i < 16; i++) {
-    const x = -48 + i * 6.4 + (i % 3) * 0.8;
-    tree(x, 62 + (i % 4) * 2.2, 2.2 + (i % 3) * 0.4, i % 2 ? treeDark : treeMid);
-  }
-  // Nearer garden trees flanking the view.
-  tree(-31, 18, 1.8, treeMid);
-  tree(15, 24, 2.0, treeDark);
-  tree(-33, 30, 2.2, treeDark);
-  tree(20, 36, 2.1, treeMid);
+  // Garden trees (distant tree line and the nearer trees flanking the view) are now
+  // the living Mediterranean trees built by buildExteriorLandscaping(), added to
+  // this same outdoor frame in boot().
 
   // Fountain: contemporary travertine / brushed-brass architectural fountain with
   // animated water (src/gardenFountain.ts). Same footprint as the original basin.

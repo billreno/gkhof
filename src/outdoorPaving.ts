@@ -320,8 +320,9 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
 }
 
 function addParkDetails(group: THREE.Group, loops: P2[][], doorLoc: P2) {
-  const bronze = new THREE.MeshBasicMaterial({ color: 0x3b332c });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xf6e7bf });
+  // Warm-brass architectural bollard lights with soft warm emissive-toned lenses.
+  const bronze = new THREE.MeshBasicMaterial({ color: 0xa8854a });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffe2a6 });
   const bollard = (x: number, z: number) => {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.05, 12), bronze);
