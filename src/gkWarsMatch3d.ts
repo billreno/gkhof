@@ -63,6 +63,8 @@ const KEEPER_SCALE = 1.045;
 const SPRINT_MPS = 6.6;
 /** Easy jog pace when dribbling the ball at the feet (metres / second). */
 const JOG_MPS = 3.2;
+/** Share of eligible hand-held shots / distributions struck as a side volley. */
+const SIDE_VOLLEY_HAND_SHARE = 0.74;
 
 type Chase = {
   active: boolean;
@@ -274,19 +276,108 @@ function lastNameOf(fullName: string): string {
   return parts[parts.length - 1] || cleaned;
 }
 
-function kitNumberTexture(number: number, fg: number): THREE.CanvasTexture {
+function kitNumberTexture(number: number, fg: number, kit: number): THREE.CanvasTexture {
+  // High-resolution athletic block numerals with a clean contrast keyline.
+  const S = 512;
   const cv = document.createElement("canvas");
-  cv.width = 64;
-  cv.height = 64;
+  cv.width = S;
+  cv.height = S;
   const g = cv.getContext("2d")!;
-  g.fillStyle = "#" + fg.toString(16).padStart(6, "0");
-  g.font = "700 52px Montserrat, sans-serif";
+  g.clearRect(0, 0, S, S);
+  const text = String(number);
+  const fgHex = "#" + fg.toString(16).padStart(6, "0");
+  const outline = lum(fg) > 0.5 ? "rgba(18, 16, 14, 0.92)" : "rgba(247, 243, 232, 0.95)";
+  void kit;
+  const family = '"Arial Black", "Helvetica Neue", Arial, Montserrat, sans-serif';
+  let fontUsed = "";
+  let size = text.length > 1 ? 330 : 410;
+  g.font = "900 " + size + "px " + family;
+  fontUsed = g.font;
+  const maxW = S * (text.length > 1 ? 0.86 : 0.62);
+  const w = g.measureText(text).width;
+  if (w > maxW) {
+    size = Math.floor(size * (maxW / w));
+    g.font = "900 " + size + "px " + family;
+  }
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(String(number), 32, 35);
+  g.lineJoin = "round";
+  g.miterLimit = 2;
+  // subtle soft backing shadow, then crisp keyline, then the solid numeral
+  g.save();
+  g.shadowColor = "rgba(0, 0, 0, 0.28)";
+  g.shadowBlur = 10;
+  g.shadowOffsetY = 4;
+  g.lineWidth = Math.round(size * 0.11);
+  g.strokeStyle = outline;
+  g.strokeText(text, S / 2, S / 2 + size * 0.04);
+  g.restore();
+  g.fillStyle = fgHex;
+  g.fillText(text, S / 2, S / 2 + size * 0.04);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.userData.kitNumber = { size: S, font: "900 " + size + "px " + family, text };
   return tex;
+}
+
+/**
+ * Curved decal that follows the tapered elliptical jersey torso, offset a fixed
+ * distance outside the cloth, so a back number never sinks into or z-fights the shirt.
+ */
+function torsoDecalGeometry(cx: number, cy: number, w: number, h: number, back: boolean, offset: number): THREE.BufferGeometry {
+  const segU = 16;
+  const segV = 6;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const radiusAt = (y: number) => {
+    const t = THREE.MathUtils.clamp((y - 0.72) / 0.48, 0, 1);
+    return 0.135 + (0.165 - 0.135) * t;
+  };
+  for (let j = 0; j <= segV; j++) {
+    for (let i = 0; i <= segU; i++) {
+      const u = i / segU;
+      const v = j / segV;
+      const x = cx + (u - 0.5) * w;
+      const y = cy + (v - 0.5) * h;
+      const r = radiusAt(y);
+      const rx = r * 1.05;
+      const rz = r * 0.72;
+      const q = Math.max(0, 1 - (x * x) / (rx * rx));
+      const zSurf = rz * Math.sqrt(q);
+      // outward normal of the ellipse x^2/rx^2 + z^2/rz^2 = 1
+      const zs = back ? -zSurf : zSurf;
+      let nx = x / (rx * rx);
+      let nz = zs / (rz * rz);
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      pos.push(x + nx * offset, y, zs + nz * offset);
+      // viewed from behind, screen-right is -x: mirror u so digits are not mirrored
+      uv.push(back ? 1 - u : u, v);
+    }
+  }
+  for (let j = 0; j < segV; j++) {
+    for (let i = 0; i < segU; i++) {
+      const a = j * (segU + 1) + i;
+      const b = a + 1;
+      const c = a + segU + 1;
+      const d = c + 1;
+      // back decal faces -Z (toward the viewer behind the keeper); front faces +Z
+      if (back) idx.push(a, c, b, b, c, d);
+      else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** Perceived luminance 0..1 of a hex colour. */
@@ -375,13 +466,23 @@ export function buildKeeperMesh(
 
   // Jersey numbers: front chest and back.
   const numFg = Math.abs(lum(trimColor) - lum(kitPrimary)) > 0.18 ? trimColor : 0xf7f1e3;
-  const numTex = kitNumberTexture(number, numFg);
-  const numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false });
-  const numPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), numMat);
-  numPlate.position.set(-0.02, 1.0, 0.106);
-  const backNum = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), numMat);
-  backNum.position.set(0, 1.0, -0.106);
-  backNum.rotation.y = Math.PI;
+  const numTex = kitNumberTexture(number, numFg, kitPrimary);
+  const numMat = new THREE.MeshBasicMaterial({
+    map: numTex,
+    transparent: true,
+    alphaTest: 0.35,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  // Front chest number and back number: curved decals ~7 mm off the jersey cloth.
+  const numPlate = new THREE.Mesh(torsoDecalGeometry(-0.02, 1.0, 0.13, 0.13, false, 0.007), numMat);
+  numPlate.name = "kitNumberFront";
+  numPlate.renderOrder = 1;
+  const backNum = new THREE.Mesh(torsoDecalGeometry(0, 1.0, 0.23, 0.23, true, 0.007), numMat);
+  backNum.name = "kitNumberBack";
+  backNum.renderOrder = 1;
 
   // Smooth hairless turned-wood neck and head.
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.09, 10), woodMat);
@@ -619,6 +720,9 @@ export class GkWarsMatch3D {
     carries: { drops: 0, dribbles: 0, pickupsAfterDribble: 0, stationaryHandShots: 0, stationaryHandPasses: 0, fetchDribbles: 0, retrieveDribbles: 0, chaseDribbles: 0 },
     handTravel: { maxEpisodeM: 0, totalM: 0, episodes: 0, violations: 0 },
     passes: [] as { t: number; fromSide: Side; fromIdx: number; toSide: Side; toIdx: number; style: ReleaseStyle | "ROLL"; teammate: boolean; receiverMode: "HANDS" | "FEET"; startY: number; maxY: number; endY: number }[],
+    volley: { eligibleHandShots: 0, sideVolleys: 0, feetShots: 0 },
+    feetToHands: 0,
+    overMisses: [] as { samples: { x: number; y: number; z: number; t: number }[]; dir: number; landDistM: number; minHorizRatio: number; maxDropJump: number }[],
     collapses: [] as { t: number; outcome: string; targetY: number; lateral: number; saver: boolean }[],
     saveKinds: {
       KNEE_DROP_SCOOP: 0,
@@ -808,6 +912,7 @@ export class GkWarsMatch3D {
     this.deficitPlayerName = null;
     this.pending = [];
     this.flight = null;
+    this.overFlight = null;
     this.chases = [];
     this.ballHolder = null;
     // clear any goal-drop / retrieval / fetch left over from a previous match on this instance
@@ -1095,6 +1200,15 @@ export class GkWarsMatch3D {
     this.currentAction = next;
     if (!next) return;
     next.actorIdx = this.availableIdx(next.side, next.actorIdx) as 0 | 1 | 2;
+    {
+      // The keeper who saved / caught the ball holds it in her hands: she takes the next
+      // strike herself from her hands (a side volley, drop kick, low volley or throw) instead
+      // of rolling it to a teammate's feet, where it could no longer be picked up.
+      const hh = this.ballHolder;
+      if (hh && hh.side === next.side && hh.mode === "HANDS" && !this.list(hh.side)[hh.idx].outOfPlay) {
+        next.actorIdx = hh.idx as 0 | 1 | 2;
+      }
+    }
     next.saverIdx = this.availableIdx(this.other(next.side), next.saverIdx) as 0 | 1 | 2;
 
     const actor = this.list(next.side)[next.actorIdx];
@@ -1126,6 +1240,12 @@ export class GkWarsMatch3D {
       const standOff = isThrowStyle(next.style!) ? 3.4 : 2.7;
       const advDist = Math.hypot(-dir * standOff - actor.curX, (next.channel ?? 0) - actor.curZ);
       this.prepWantsAdvance = advDist > 1.4 && Math.random() < 0.72;
+      // A keeper holding the ball in her hands (just caught / saved it) usually strikes it
+      // from her hands where she stands — often with a side volley — rather than putting it
+      // down to dribble (after which she could no longer pick it up).
+      const hh0 = this.ballHolder;
+      const holdsHands = !atFeet && (!hh0 || hh0.mode === "HANDS");
+      if (holdsHands && Math.random() < 0.9) this.prepWantsAdvance = false;
       const wants = this.prepWantsAdvance;
       this.playByPlay = atFeet
         ? actorName + (wants ? " dribbles the pass forward at her feet and sets up her shot..." : " lines up her shot from the ground...")
@@ -1146,8 +1266,9 @@ export class GkWarsMatch3D {
       const to = this.holdPoint(next.side, next.actorIdx, "HANDS");
       this.startFlight(this.ball.position.clone(), to, M(0.0), 0.9, undefined, startPrep, true);
     } else if (h && h.side === next.side && h.idx === next.actorIdx) {
-      // Keep the teammate-pass flag: only a ball that came from a teammate's pass stays a pass ball.
-      startPrep(!!h.viaPass);
+      // Same keeper continues: a ball already at her feet (own dribble / drop, or a pass played to
+      // her feet) stays on the turf, so she never picks it back up into her hands.
+      startPrep(h.mode === "FEET" || !!h.viaPass);
     } else if (h && this.list(h.side)[h.idx].outOfPlay) {
       // The holder has gone off to retrieve a shanked ball: an on-pitch teammate takes the ball
       // (rolled over, no teleport) and distributes it.
@@ -1159,7 +1280,7 @@ export class GkWarsMatch3D {
       if (this.list(teamSide)[repIdx].outOfPlay) {
         // nobody on the pitch: roll it to the next actor's feet directly (never into the hands)
         const to = this.holdPoint(next.side, next.actorIdx, "FEET");
-        this.rollLooseAlongTurf(from, to, 0.9, h.side, h.idx, next.side, next.actorIdx, () => startPrep(next.side === teamSide));
+        this.rollLooseAlongTurf(from, to, 0.9, h.side, h.idx, next.side, next.actorIdx, () => startPrep(true)); // rolled to her feet
       } else {
         // rolled along the turf to the replacement teammate's feet
         const to = this.holdPoint(teamSide, repIdx, "FEET");
@@ -1197,26 +1318,15 @@ export class GkWarsMatch3D {
           const pass = this.beginPassLog(side, idx, next.side, next.actorIdx, style, from.y);
           this.startFlight(from, to, 0, 0.95, { dir: new THREE.Vector3(), dist: 0, bounce: 0 }, () => {
             this.endPassLog(pass, "FEET");
-            startPrep(teammate);
+            // Ground distribution arrives at the receiver's feet: a keeper may not pick up a ball
+          // played to her feet, whether from a teammate or from the opponents (Laws of the Game).
+          startPrep(true);
+          void teammate;
           }, true);
         });
       };
       const begin = () => {
         const groundStyle = (style as string).startsWith("GROUND_");
-        if (this.ballHolder && this.ballHolder.side === side && this.ballHolder.idx === idx && this.ballHolder.mode === "FEET" && !groundStyle) {
-          // Ball is at her feet: pick it up standing still, then distribute from her hands.
-          this.faceToward(passer, actor.curX, actor.curZ);
-          passer.anim.pickup = {
-            t: 0,
-            dur: 0.85,
-            grabbed: false,
-            onGrab: () => {
-              if (this.ballHolder) this.ballHolder.mode = "HANDS";
-            },
-          };
-          this.after(0.9, beginRelease);
-          return;
-        }
         beginRelease();
       };
       // let a diving keeper get back up first
@@ -1318,6 +1428,8 @@ export class GkWarsMatch3D {
     if (!this.active) return;
     const dt = Math.min(0.05, dtRaw) * this.speed;
     this.simT += dt;
+    this.frameNo++;
+    this.lastDt = dt;
 
     this.updateChases(dt, t);
     this.anchorHands();
@@ -1339,7 +1451,9 @@ export class GkWarsMatch3D {
     this.anchorHands();
 
     // Ball flight
-    if (this.flight) {
+    if (this.overFlight) {
+      this.updateOverMiss(dt);
+    } else if (this.flight) {
       const f = this.flight;
       // the release frame shows the ball exactly at the boot / glove; flight advances from the next frame
       if (f.fresh) f.fresh = false;
@@ -1431,21 +1545,7 @@ export class GkWarsMatch3D {
           c.moveT += dt;
           if (d < 0.14 || c.moveT > 7) {
             this.debug.carries.dribbles++;
-            if (c.then === "PICKUP") {
-              c.stage = "pickup";
-              this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
-              actor.anim.pickup = {
-                t: 0,
-                dur: 0.9,
-                grabbed: false,
-                onGrab: () => {
-                  if (this.ballHolder) this.ballHolder.mode = "HANDS";
-                  this.debug.carries.pickupsAfterDribble++;
-                },
-              };
-            } else {
-              this.prepCarry = null;
-            }
+            this.prepCarry = null;
           }
           return;
         }
@@ -1468,37 +1568,32 @@ export class GkWarsMatch3D {
         // Volleys / drop kicks are struck from the hands: unless the ball came from a teammate's
         // pass (then she shoots off the turf), she picks it back up while standing still.
         const fromPass = !!h && h.viaPass === true;
-        // A keeper who received a teammate's pass never picks the ball up, whatever her shot style.
-        const then: Carry["then"] = fromPass ? "FEET" : "PICKUP";
+        // Laws of the Game: once the ball is at her feet she keeps it on the turf and plays it
+        // with her feet; she never picks it back up into her hands.
+        const then: Carry["then"] = "FEET";
+        void fromPass;
         this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: 0.5, tx, tz, moveT: 0, then };
-        return;
-      }
-      if (holderFeet && !(h && h.viaPass === true && h.side === act.side && h.idx === act.actorIdx) && !this.prepPickupDone) {
-        // A throw needs the ball in the hands: pick it up while standing still.
-        this.prepPickupDone = true;
-        this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
-        actor.anim.pickup = {
-          t: 0,
-          dur: 0.9,
-          grabbed: false,
-          onGrab: () => {
-            if (this.ballHolder) this.ballHolder.mode = "HANDS";
-          },
-        };
         return;
       }
       if (actor.anim.pickup) return;
       this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
-      // A keeper with the ball at her feet from a teammate's pass strikes it off the turf.
-      // A keeper who received a teammate's pass always strikes it off the turf (never picks it up to
-      // throw, drop-kick or volley), even when her planned style was a throw.
-      const passShot = !!h && h.viaPass === true && h.side === act.side && h.idx === act.actorIdx;
-      this.shotFromFeet = holderFeet || passShot;
-      const relStyle: ReleaseStyle = passShot
-        ? "GROUND_KICK"
-        : holderFeet && !isThrowStyle(style) && !isGroundStyle(style)
-          ? "GROUND_KICK"
-          : style;
+      // A keeper with the ball at her feet (own dribble / drop, or a pass played to her feet)
+      // strikes it off the turf with a driven ground kick: no throws, volleys or pick-ups.
+      this.shotFromFeet = holderFeet;
+      let relStyle: ReleaseStyle = holderFeet ? (isGroundStyle(style) ? style : "GROUND_KICK") : style;
+      const overMiss = act.outcome === "MISS_CHASE" && act.missKind === "OVER";
+      if (!holderFeet && inHands) {
+        // Ball in her hands (caught / saved): most hand-held strikes are side volleys.
+        this.debug.volley.eligibleHandShots++;
+        if (!overMiss && Math.random() < SIDE_VOLLEY_HAND_SHARE) relStyle = "SIDE_VOLLEY";
+        else if (relStyle === "SIDE_VOLLEY" || isGroundStyle(relStyle)) relStyle = Math.random() < 0.5 ? "DROP_KICK" : Math.random() < 0.5 ? "LOW_VOLLEY" : "OVERHEAD_THROW";
+        if (relStyle === "SIDE_VOLLEY") {
+          this.debug.volley.sideVolleys++;
+          if (act.outcome !== "MISS_CHASE") act.targetY = Math.min(act.targetY, M(1.55));
+        }
+      } else if (holderFeet) {
+        this.debug.volley.feetShots++;
+      }
       this.startRelease(actor, relStyle, () => {
         this.shotReleased = true;
         this.logRelease(actor, relStyle, true);
@@ -1692,17 +1787,134 @@ export class GkWarsMatch3D {
         this.startFlight(from, to, M(1.1) * apexScale, arrive, undefined, () => this.resolveShot(act));
       }
     } else if (act.missKind === "OVER") {
-      const cross = new THREE.Vector3(goalX, act.targetY, act.targetZ);
-      this.startFlight(from, cross, M(0.3), 0.7, undefined, () => {
-        const land = new THREE.Vector3(act.landX!, BALL_R, act.landZ!);
-        this.startFlight(cross, land, M(0.2), 0.55, undefined, () => this.rollOut(act, land));
-      });
-    } else {
+      // Natural ballistic arc: the ball soars over the crossbar and carries on past the goal
+      // line on the same parabola (gentle air drag), landing a short way behind the goal.
+      this.startOverMiss(act, from);
+        } else {
       const beside = new THREE.Vector3(goalX, Math.max(BALL_R, act.targetY), act.targetZ);
       this.startFlight(from, beside, sv ? M(0.18) : M(0.5) * apexScale, sv ? 0.62 : 0.72, undefined, () => {
         const land = new THREE.Vector3(act.landX!, BALL_R, act.landZ!);
         this.startFlight(beside, land, 0, 0.6, { dir: new THREE.Vector3(), dist: 0, bounce: M(0.25) }, () => this.resolveShot(act));
       });
+    }
+  }
+
+  private overFlight: {
+    act: RallyAction;
+    dir: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    bounces: number;
+    grounded: boolean;
+    rollT: number;
+    log: { samples: { x: number; y: number; z: number; t: number }[]; dir: number; landDistM: number; minHorizRatio: number; maxDropJump: number };
+  } | null = null;
+
+  /** Launch an over-the-bar miss as one continuous ballistic trajectory. */
+  private startOverMiss(act: RallyAction, from: THREE.Vector3): void {
+    const dir = this.dirOf(act.side);
+    const sev = act.missSeverity ?? 2;
+    const behindM = sev === 1 ? 3.2 + Math.random() * 0.8 : sev === 2 ? 4.6 + Math.random() * 0.9 : 6.0 + Math.random() * 1.4;
+    const landX = dir * (GOAL_LINE + M(behindM));
+    const landZ = act.landZ ?? act.targetZ;
+    const G = M(9.81);
+    const drag = 0.06;
+    const clearY = Math.max(act.targetY, CROSSBAR + M(0.45)) + BALL_R;
+    let best: { T: number; vx: number; vy: number; vz: number; clear: number } | null = null;
+    for (let T = 0.8; T <= 2.8; T += 0.02) {
+      const f = (1 - Math.exp(-drag * T)) / drag;
+      const vx = (landX - from.x) / f;
+      const vz = (landZ - from.z) / f;
+      const simY = (v0: number) => {
+        let yy = from.y;
+        let vv = v0;
+        const n = 120;
+        const h = T / n;
+        for (let i = 0; i < n; i++) {
+          vv += (-G - drag * vv) * h;
+          yy += vv * h;
+        }
+        return yy;
+      };
+      const y0 = simY(0);
+      const y1 = simY(1);
+      const vy = (BALL_R - y0) / (y1 - y0);
+      let xx = from.x;
+      let yy = from.y;
+      let vv = vy;
+      let hvx = vx;
+      const n = 240;
+      const h = T / n;
+      let yAtGoal = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const px = xx;
+        xx += hvx * h;
+        hvx -= drag * hvx * h;
+        vv += (-G - drag * vv) * h;
+        yy += vv * h;
+        if ((px - dir * GOAL_LINE) * (xx - dir * GOAL_LINE) <= 0) yAtGoal = yy;
+      }
+      if (!best || yAtGoal > best.clear) best = { T, vx, vy, vz, clear: yAtGoal };
+      if (yAtGoal >= clearY) break;
+    }
+    const bsel = best!;
+    this.flight = null;
+    this.overFlight = {
+      act,
+      dir,
+      vx: bsel.vx,
+      vy: bsel.vy,
+      vz: bsel.vz,
+      bounces: 0,
+      grounded: false,
+      rollT: 0,
+      log: { samples: [], dir, landDistM: 0, minHorizRatio: 1, maxDropJump: 0 },
+    };
+    this.debug.overMisses.push(this.overFlight.log);
+  }
+
+  private updateOverMiss(dt: number): void {
+    const o = this.overFlight!;
+    const G = M(9.81);
+    const drag = 0.06;
+    const p = this.ball.position;
+    if (!o.grounded) {
+      o.vx -= drag * o.vx * dt;
+      o.vz -= drag * o.vz * dt;
+      o.vy += (-G - drag * o.vy) * dt;
+      p.x += o.vx * dt;
+      p.z += o.vz * dt;
+      p.y += o.vy * dt;
+      if (p.y <= BALL_R && o.vy < 0) {
+        p.y = BALL_R;
+        if (o.bounces === 0 && !o.grounded && o.log.landDistM === 0) o.log.landDistM = (Math.abs(p.x) - GOAL_LINE) * PS;
+        if (o.bounces < 2 && Math.abs(o.vy) > M(1.4)) {
+          o.vy = -o.vy * 0.42;
+          o.vx *= 0.7;
+          o.vz *= 0.7;
+          o.bounces++;
+        } else {
+          o.vy = 0;
+          o.grounded = true;
+        }
+      }
+    } else {
+      const decay = Math.exp(-3.0 * dt);
+      o.vx *= decay;
+      o.vz *= decay;
+      p.x += o.vx * dt;
+      p.z += o.vz * dt;
+      p.y = BALL_R;
+      o.rollT += dt;
+    }
+    this.ball.rotation.x += dt * 10;
+    o.log.samples.push({ x: p.x, y: p.y, z: p.z, t: this.simT });
+    if (this.shotPlan && !this.shotPlan.resolved) this.shotPlan.clock += dt;
+    if (o.grounded && o.rollT > 0.45) {
+      const act = o.act;
+      this.overFlight = null;
+      this.resolveShot(act);
     }
   }
 
@@ -2118,7 +2330,15 @@ export class GkWarsMatch3D {
         const a = c.segStart;
         const b = c.path[c.seg];
         const len = Math.hypot(b.x - a.x, b.z - a.z) || 1e-6;
-        c.segT += (dt * speed) / len;
+        // Ease down over the last stretch of the final leg back to her pile, so she arrives
+        // at a jog rather than stopping dead from a sprint if she re-enters straight away.
+        let spd = speed;
+        if (c.seg === c.path.length - 1) {
+          const remain = len * (1 - Math.min(1, c.segT));
+          const ease = smooth(remain / 2.2);
+          spd = M(2.0) + (speed - M(2.0)) * ease;
+        }
+        c.segT += (dt * spd) / len;
         const u = Math.min(1, c.segT);
         k.curX = THREE.MathUtils.lerp(a.x, b.x, u);
         k.curZ = THREE.MathUtils.lerp(a.z, b.z, u);
@@ -2126,7 +2346,7 @@ export class GkWarsMatch3D {
         k.runAmt = Math.min(1, k.runAmt + dt * 7);
         k.jogAmt = 0;
         // Stride phase locked to distance covered: ~3.3 m per full stride cycle.
-        k.gait += (dt * speed * Math.PI * 2) / M(3.3);
+        k.gait += (dt * spd * Math.PI * 2) / M(3.3);
         applyGait(k, k.runAmt, 0);
         if (c.pickedUp && !c.deposited) {
           // No-carry rule: the shanked ball is dribbled back along the turf at her feet.
@@ -2164,14 +2384,27 @@ export class GkWarsMatch3D {
       if (c.arrivedHome && c.deposited && c.attacksLeft <= 0) {
         c.active = false;
         k.outOfPlay = false;
-        k.runAmt = 0;
-        resetPose(k);
-        k.root.rotation.y = c.side === "A" ? Math.PI / 2 : -Math.PI / 2;
+        if (Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
+        // hand back to off-ball steering with her current velocity and facing (no snap);
+        // the gait / pose blends decay smoothly in updateLocomotion / poseKeeper.
+        // carry on with whatever velocity she had on the last chase frame (rest if she was waiting)
+        const cv = this.chaseVel.get(k) ?? { x: 0, z: 0 };
+        k.anim.vx = cv.x;
+        k.anim.vz = cv.z;
+        k.anim.prevX = k.curX;
+        k.anim.prevZ = k.curZ;
         this.chaseBall.visible = false;
         this.updateDeficitHud();
         this.emitHud();
       }
       k.root.position.set(k.curX, 0, k.curZ);
+      if (c.active) {
+        const pvx = k.anim.prevX === k.anim.prevX ? (k.curX - k.anim.prevX) / Math.max(1e-4, this.lastDt) : 0;
+        const pvz = k.anim.prevZ === k.anim.prevZ ? (k.curZ - k.anim.prevZ) / Math.max(1e-4, this.lastDt) : 0;
+        this.chaseVel.set(k, Math.hypot(pvx, pvz) < M(8) ? { x: pvx, z: pvz } : { x: 0, z: 0 });
+        k.anim.prevX = k.curX;
+        k.anim.prevZ = k.curZ;
+      }
     }
     this.chases = this.chases.filter((c) => c.active);
   }
@@ -2355,31 +2588,134 @@ export class GkWarsMatch3D {
 
   private moveKeepers(dt: number, t: number): void {
     this.planDuties(t);
+    const steered = new Set<KeeperMesh>();
     for (const side of ["A", "B"] as const) {
       for (const k of this.list(side)) {
+        if (this.steppedFrame.get(k) === this.frameNo) {
+          // already moved by a scripted step this frame (e.g. the fetch ended this frame)
+          steered.add(k);
+          continue;
+        }
         if (k.outOfPlay || this.isBusy(k)) continue;
         if (k === this.handsHolderNow()) continue; // no-carry rule: planted while holding the ball
         const d = this.duties.get(k);
         if (!d) continue;
         const bh = this.ballHolder;
         if (bh && bh.mode === "HANDS" && this.list(bh.side)[bh.idx] === k) continue; // no moving with the ball in hand
-        const dx = d.tx - k.curX;
-        const dz = d.tz - k.curZ;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.06) {
-          const pace = M(d.pace) * Math.min(1, 0.3 + dist / 1.0);
-          const step = Math.min(dist, pace * dt);
-          k.curX += (dx / dist) * step;
-          k.curZ += (dz / dist) * step;
+        steered.add(k);
+        this.steerToward(k, d.tx, d.tz, M(d.pace), dt);
+      }
+    }
+    // Keepers moved by scripted routines: remember their real velocity so that when the
+    // routine hands them back to off-ball steering they carry on without a speed jump.
+    for (const side of ["A", "B"] as const) {
+      for (const k of this.list(side)) {
+        const a = k.anim;
+        if (steered.has(k) || dt <= 0) continue;
+        if (!Number.isNaN(a.prevX)) {
+          const mvx = (k.curX - a.prevX) / dt;
+          const mvz = (k.curZ - a.prevZ) / dt;
+          if (Math.hypot(mvx, mvz) < M(9)) {
+            a.vx = mvx;
+            a.vz = mvz;
+          }
         }
       }
     }
-    this.separateAndClamp();
+    this.separateAndClamp(dt);
   }
 
-  private separateAndClamp(): void {
+  /**
+   * Smooth off-ball steering: critically-damped velocity tracking toward a desired
+   * velocity that points at the duty target and eases down on arrival, with bounded
+   * acceleration / braking and a bounded turn rate of the velocity direction, so an
+   * off-ball keeper never snaps speed or heading when her duty target changes.
+   */
+  private steerToward(k: KeeperMesh, tx: number, tz: number, pace: number, dt: number): void {
+    const a = k.anim;
+    if (dt <= 0) return;
+    const dx = tx - k.curX;
+    const dz = tz - k.curZ;
+    const dist = Math.hypot(dx, dz);
+    // Arrival: full pace far away, easing smoothly to a stop at the target.
+    const arrive = smooth((dist - 0.05) / 1.5);
+    const want = pace * arrive;
+    let dvx = 0;
+    let dvz = 0;
+    if (dist > 1e-5) {
+      dvx = (dx / dist) * want;
+      dvz = (dz / dist) * want;
+    }
+    // Critically damped approach of the velocity to the desired velocity (omega ~ 7 / s).
+    const omega = 7;
+    let ax = (dvx - a.vx) * (1 - Math.exp(-omega * dt)) / dt;
+    let az = (dvz - a.vz) * (1 - Math.exp(-omega * dt)) / dt;
+    const speeding = Math.hypot(dvx, dvz) > Math.hypot(a.vx, a.vz);
+    const aMax = M(speeding ? 7.5 : 9.5); // gentle acceleration, slightly firmer braking
+    const am = Math.hypot(ax, az);
+    if (am > aMax) {
+      ax *= aMax / am;
+      az *= aMax / am;
+    }
+    let nvx = a.vx + ax * dt;
+    let nvz = a.vz + az * dt;
+    // Bounded turn rate of the velocity heading (no instant direction reversals).
+    const sp0 = Math.hypot(a.vx, a.vz);
+    const sp1 = Math.hypot(nvx, nvz);
+    if (sp0 > M(0.35) && sp1 > M(0.05)) {
+      const h0 = Math.atan2(a.vx, a.vz);
+      const h1 = Math.atan2(nvx, nvz);
+      let dh = h1 - h0;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      const maxTurn = 5.5 * dt;
+      if (Math.abs(dh) > maxTurn) {
+        const h = h0 + Math.sign(dh) * maxTurn;
+        nvx = Math.sin(h) * sp1;
+        nvz = Math.cos(h) * sp1;
+      }
+    }
+    a.vx = nvx;
+    a.vz = nvz;
+    if (dist < 0.05 && Math.hypot(a.vx, a.vz) < M(0.08)) {
+      a.vx = 0;
+      a.vz = 0;
+    }
+    k.curX += a.vx * dt;
+    k.curZ += a.vz * dt;
+  }
+
+  /** Soft separation offsets (kept apart from the steering position so pushes ease in/out). */
+  private sepOff = new Map<KeeperMesh, { x: number; z: number }>();
+  private sepVel = new Map<KeeperMesh, { x: number; z: number }>();
+  private reentryOutside = new Set<KeeperMesh>();
+  private chaseVel = new Map<KeeperMesh, { x: number; z: number }>();
+  private lastDt = 1 / 60;
+  private steppedFrame = new Map<KeeperMesh, number>();
+  private frameNo = 0;
+  private sepShown = new Map<KeeperMesh, { x: number; z: number }>();
+
+  private separateAndClamp(dt = 1 / 60): void {
     const all: { k: KeeperMesh; side: Side }[] = [];
     for (const side of ["A", "B"] as const) for (const k of this.list(side)) if (!k.outOfPlay) all.push({ k, side });
+    // Base position = displayed position minus last frame's soft offset, plus whatever the
+    // simulation moved her this frame.
+    const base = new Map<KeeperMesh, { x: number; z: number }>();
+    for (const { k } of all) {
+      const off = this.sepOff.get(k) ?? { x: 0, z: 0 };
+      // If something external (e.g. the no-carry anchor) moved her since we last wrote her
+      // displayed position, drop the stored offset so it is never re-applied as drift.
+      const last = this.sepShown.get(k);
+      if (last && (Math.abs(last.x - k.curX) > 1e-9 || Math.abs(last.z - k.curZ) > 1e-9)) {
+        off.x = 0;
+        off.z = 0;
+      }
+      base.set(k, { x: k.curX - off.x, z: k.curZ - off.z });
+    }
+    // Desired separation offset from overlaps of the displayed positions.
+    const want = new Map<KeeperMesh, { x: number; z: number }>();
+    for (const { k } of all) want.set(k, { x: 0, z: 0 });
+    const planted = this.handsHolderNow();
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i].k;
@@ -2388,30 +2724,104 @@ export class GkWarsMatch3D {
         const dz = b.curZ - a.curZ;
         const d = Math.hypot(dx, dz);
         if (d < 0.62 && d > 1e-4) {
-          const planted = this.handsHolderNow();
           const aFixed = a === planted;
           const bFixed = b === planted;
           const push = (0.62 - d) / (aFixed || bFixed ? 1 : 2);
           if (!aFixed) {
-            a.curX -= (dx / d) * push;
-            a.curZ -= (dz / d) * push;
+            const w = want.get(a)!;
+            w.x -= (dx / d) * push;
+            w.z -= (dz / d) * push;
           }
           if (!bFixed) {
-            b.curX += (dx / d) * push;
-            b.curZ += (dz / d) * push;
+            const w = want.get(b)!;
+            w.x += (dx / d) * push;
+            w.z += (dz / d) * push;
           }
         }
       }
+    }
+    for (const { k } of all) {
+      const off = this.sepOff.get(k) ?? { x: 0, z: 0 };
+      const vel = this.sepVel.get(k) ?? { x: 0, z: 0 };
+      const w = want.get(k)!;
+      // target offset = current offset + needed push, limited in size
+      let tx = off.x + w.x;
+      let tz = off.z + w.z;
+      const tl = Math.hypot(tx, tz);
+      if (tl > 0.45) {
+        tx *= 0.45 / tl;
+        tz *= 0.45 / tl;
+      }
+      if (k.anim.dive || k === planted) {
+        // a keeper holding the ball in her hands stays exactly planted (no-carry rule)
+        tx = 0;
+        tz = 0;
+        if (k === planted) {
+          off.x = 0;
+          off.z = 0;
+          vel.x = 0;
+          vel.z = 0;
+        }
+      }
+      // critically damped spring toward the target offset (smooth push in and release)
+      // critically damped, with bounded offset acceleration and speed so a push never jerks
+      const omega = 6;
+      let ax = omega * omega * (tx - off.x) - 2 * omega * vel.x;
+      let az = omega * omega * (tz - off.z) - 2 * omega * vel.z;
+      const aMax = M(7);
+      const am = Math.hypot(ax, az);
+      if (am > aMax) {
+        ax *= aMax / am;
+        az *= aMax / am;
+      }
+      vel.x += ax * dt;
+      vel.z += az * dt;
+      const vMax = M(1.6);
+      const vm = Math.hypot(vel.x, vel.z);
+      if (vm > vMax) {
+        vel.x *= vMax / vm;
+        vel.z *= vMax / vm;
+      }
+      off.x += vel.x * dt;
+      off.z += vel.z * dt;
+      if (Math.hypot(off.x, off.z) < 1e-4 && Math.hypot(tx, tz) < 1e-4) {
+        off.x = 0;
+        off.z = 0;
+        vel.x = 0;
+        vel.z = 0;
+      }
+      this.sepOff.set(k, off);
+      this.sepVel.set(k, vel);
+      const bpos = base.get(k)!;
+      k.curX = bpos.x + off.x;
+      k.curZ = bpos.z + off.z;
     }
     for (const { k, side } of all) {
       const diving = !!k.anim.dive;
       if (!diving) k.curX = this.clampHalf(side, k.curX);
       k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
       if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k)) {
-        k.curX = Math.sign(k.curX) * (GOAL_LINE - 0.3);
+        if (k.anim.dive && Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
+        if (this.reentryOutside.has(k)) {
+          // returning from a sideline chase behind the goal line: let her jog back in
+          if (Math.abs(k.curX) <= GOAL_LINE - 0.3 + 1e-6) this.reentryOutside.delete(k);
+        } else {
+          k.curX = Math.sign(k.curX) * (GOAL_LINE - 0.3);
+        }
+      } else if (this.reentryOutside.has(k) && Math.abs(k.curX) <= GOAL_LINE - 0.3) {
+        this.reentryOutside.delete(k);
       }
     }
+    // keep offsets consistent with any clamp correction
+    for (const { k } of all) {
+      const off = this.sepOff.get(k)!;
+      const bpos = base.get(k)!;
+      off.x = k.curX - bpos.x;
+      off.z = k.curZ - bpos.z;
+    }
+    for (const { k } of all) this.sepShown.set(k, { x: k.curX, z: k.curZ });
   }
+
 
   private updateLocomotion(k: KeeperMesh, side: Side, dt: number, t: number): void {
     const a = k.anim;
@@ -2434,19 +2844,31 @@ export class GkWarsMatch3D {
     a.speed = dt > 0 ? moved / dt : 0;
     const busy = this.isBusy(k);
     const d = this.duties.get(k);
-    const moving = a.speed > M(0.4) && !busy;
     const b = this.ball.position;
     const act = this.currentAction;
+    // Facing hysteresis: start facing the way she runs once clearly moving, go back to
+    // watching the ball only once nearly stopped, so facing never flickers at the threshold.
+    if (a.faceMode === "look" && a.speed > M(0.75)) a.faceMode = "move";
+    else if (a.faceMode === "move" && a.speed < M(0.3)) a.faceMode = "look";
+    const moving = a.faceMode === "move" && !busy;
     let wantYaw = k.root.rotation.y;
     const faceBall = () => yaw2(b.x - k.curX, b.z - k.curZ);
-    if (a.dive || a.release || a.pickup) {
+    const travelYaw = () => (Math.hypot(dx, dz) > 1e-6 ? yaw2(dx, dz) : k.root.rotation.y);
+    const faceTarget = this.faceTargets.get(k);
+    if (faceTarget !== undefined && !a.release) this.faceTargets.delete(k);
+    if (a.dive || a.pickup) {
+      // scripted facing
+      this.faceTargets.delete(k);
+    } else if (faceTarget !== undefined) {
+      wantYaw = faceTarget;
+    } else if (a.release) {
       // scripted facing
     } else if (this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k) {
-      if (moving) wantYaw = yaw2(dx, dz);
+      if (moving) wantYaw = travelYaw();
     } else if (d?.shuffle) {
       wantYaw = faceBall();
     } else if (moving) {
-      wantYaw = yaw2(dx, dz);
+      wantYaw = travelYaw();
     } else if (act && act.side !== side) {
       wantYaw = faceBall();
     } else if (this.ballHolder && this.list(this.ballHolder.side)[this.ballHolder.idx] !== k && Math.hypot(b.x - k.curX, b.z - k.curZ) > 0.5) {
@@ -2454,24 +2876,46 @@ export class GkWarsMatch3D {
     } else {
       wantYaw = side === "A" ? Math.PI / 2 : -Math.PI / 2;
     }
-    if (!(a.dive || a.release || a.pickup)) k.root.rotation.y = angleDamp(k.root.rotation.y, wantYaw, 9, dt);
+    if (!(a.dive || a.pickup || (a.release && faceTarget === undefined))) {
+      // Critically damped shortest-angle turn with bounded turn rate and turn acceleration.
+      let dyaw = wantYaw - k.root.rotation.y;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      const w = 6.5;
+      let targetRate = dyaw * w;
+      const maxRate = 4.2;
+      targetRate = THREE.MathUtils.clamp(targetRate, -maxRate, maxRate);
+      const maxAcc = 26 * dt;
+      a.yawVel += THREE.MathUtils.clamp(targetRate - a.yawVel, -maxAcc, maxAcc);
+      let step = a.yawVel * dt;
+      if (Math.abs(step) > Math.abs(dyaw) && Math.sign(step) === Math.sign(dyaw) && Math.abs(a.yawVel) < 1.0) {
+        step = dyaw;
+        a.yawVel = 0;
+      }
+      k.root.rotation.y += step;
+    } else {
+      a.yawVel = 0;
+    }
 
     const fx = Math.sin(k.root.rotation.y);
     const fz = Math.cos(k.root.rotation.y);
     const fwd = moved > 1e-6 ? (dx * fx + dz * fz) / moved : 1;
     const lateral = moving && (Math.abs(fwd) < 0.55 || (!!d?.shuffle && Math.abs(fwd) < 0.8));
-    a.shuffle = damp(a.shuffle, lateral ? Math.min(1, a.speed / M(2.0)) : 0, 10, dt);
-    if (lateral) a.shufflePh += dt * 9.5;
-    const sprint = moving && !lateral ? THREE.MathUtils.clamp((a.speed - M(1.2)) / M(3.4), 0, 1) : 0;
-    const jog = moving && !lateral ? Math.min(1, a.speed / M(2.2)) * (1 - sprint) : 0;
-    if (moving && !lateral) k.gait += (moved * Math.PI * 2) / M(sprint > 0.5 ? 3.3 : 2.6);
-    k.runAmt = sprint > k.runAmt ? sprint : damp(k.runAmt, sprint, 8, dt);
-    k.jogAmt = jog;
+    a.shuffle = damp(a.shuffle, lateral ? Math.min(1, a.speed / M(2.0)) : 0, 6, dt);
+    if (a.shuffle > 0.01) a.shufflePh += dt * 9.5 * Math.min(1, 0.35 + a.speed / M(2.0));
+    // Continuous idle -> jog -> sprint blend driven by smoothed speed (no hard cuts).
+    const loco = busy ? 0 : smooth((a.speed - M(0.2)) / M(0.9));
+    const sprint = lateral ? 0 : loco * THREE.MathUtils.clamp((a.speed - M(1.2)) / M(3.4), 0, 1);
+    const jog = lateral ? 0 : loco * Math.min(1, a.speed / M(2.2)) * (1 - sprint);
+    const stride = M(THREE.MathUtils.lerp(2.6, 3.3, THREE.MathUtils.clamp((a.speed - M(2.0)) / M(3.0), 0, 1)));
+    if (!lateral && moved > 1e-6 && moved < 1.5) k.gait += (moved * Math.PI * 2) / stride;
+    k.runAmt = damp(k.runAmt, sprint, 7, dt);
+    k.jogAmt = damp(k.jogAmt, jog, 7, dt);
     // split-step just before the shot is struck
     const defendingSet =
       !!act && act.side !== side && this.phase === "PREP" && !!this.list(act.side)[act.actorIdx].anim.release &&
       this.list(act.side)[act.actorIdx].anim.release!.t > this.list(act.side)[act.actorIdx].anim.release!.contact - 0.32;
-    a.setPos = damp(a.setPos, defendingSet && !moving ? 1 : 0, 12, dt);
+    a.setPos = damp(a.setPos, defendingSet && !moving ? 1 : 0, 8, dt);
     const holder = this.ballHolder && this.list(this.ballHolder.side)[this.ballHolder.idx] === k ? 1 : 0;
     a.holdHands = damp(a.holdHands, holder && this.ballHolder!.mode === "HANDS" ? 1 : 0, 8, dt);
     void t;
@@ -2697,8 +3141,11 @@ export class GkWarsMatch3D {
 
   /** Turn a keeper to face a world point (instantly, for scripted actions). */
   private faceToward(k: KeeperMesh, x: number, z: number): void {
-    k.root.rotation.y = yaw2(x - k.curX, z - k.curZ);
+    // Remember the desired facing; updateLocomotion turns her there smoothly (and finishes
+    // the turn before the release contact frame, so the ball still leaves from the boot / glove).
+    this.faceTargets.set(k, yaw2(x - k.curX, z - k.curZ));
   }
+  private faceTargets = new Map<KeeperMesh, number>();
 
   // ---------------------------------------------------------------- saves & off-ball support
   private startDive(
@@ -2933,7 +3380,6 @@ export class GkWarsMatch3D {
         tx = this.clampHalf(defSide, k.curX + (Math.random() - 0.5) * 0.5);
         tz = THREE.MathUtils.clamp(k.curZ + Math.sign(target.z - k.curZ || 1) * (0.35 + Math.random() * 0.35), -5.8, 5.8);
       }
-      k.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
       k.anim.support = {
         kind: roleKind,
         delay: reactDelay,
@@ -2983,17 +3429,62 @@ export class GkWarsMatch3D {
   }
 
   private stepToward(k: KeeperMesh, tx: number, tz: number, paceMps: number, dt: number): number {
+    const a = k.anim;
     const dx = tx - k.curX;
     const dz = tz - k.curZ;
     const dist = Math.hypot(dx, dz);
-    if (dist > 1e-4) {
-      const step = Math.min(dist, M(paceMps) * dt);
-      k.curX += (dx / dist) * step;
-      k.curZ += (dz / dist) * step;
-      k.root.rotation.y = angleDamp(k.root.rotation.y, yaw2(dx, dz), 10, dt);
+    if (dist > 1e-4 && dt > 0) {
+      this.steppedFrame.set(k, this.frameNo);
+      // Smooth accel / arrival damping toward the scripted pace (no instant speed jumps).
+      const want = Math.min(M(paceMps), Math.max(M(0.6), dist * 3.2)) * smooth(dist / 0.35) + (dist < 0.02 ? 0 : 0);
+      const dvx = (dx / dist) * Math.min(want, dist / dt);
+      const dvz = (dz / dist) * Math.min(want, dist / dt);
+      const blend = 1 - Math.exp(-8 * dt);
+      let ax = ((dvx - a.vx) * blend) / dt;
+      let az = ((dvz - a.vz) * blend) / dt;
+      const aMax = M(9);
+      const am = Math.hypot(ax, az);
+      if (am > aMax) {
+        ax *= aMax / am;
+        az *= aMax / am;
+      }
+      a.vx += ax * dt;
+      a.vz += az * dt;
+      let sx = a.vx * dt;
+      let sz = a.vz * dt;
+      if (Math.hypot(sx, sz) > dist && (sx * dx + sz * dz) > 0) {
+        sx = dx;
+        sz = dz;
+        a.vx = 0;
+        a.vz = 0;
+      }
+      k.curX += sx;
+      k.curZ += sz;
+      // facing is handled once per frame by updateLocomotion (smooth shortest-angle turn)
+    } else if (dist <= 1e-4) {
+      a.vx = 0;
+      a.vz = 0;
     }
     return dist;
   }
+
+  /** Critically damped, rate- and acceleration-limited shortest-angle turn. */
+  private smoothTurn(k: KeeperMesh, wantYaw: number, dt: number): void {
+    const a = k.anim;
+    let dyaw = wantYaw - k.root.rotation.y;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    const targetRate = THREE.MathUtils.clamp(dyaw * 6.5, -4.2, 4.2);
+    const maxAcc = 26 * dt;
+    a.yawVel += THREE.MathUtils.clamp(targetRate - a.yawVel, -maxAcc, maxAcc);
+    let step = a.yawVel * dt;
+    if (Math.abs(step) > Math.abs(dyaw) && Math.sign(step) === Math.sign(dyaw) && Math.abs(a.yawVel) < 1.0) {
+      step = dyaw;
+      a.yawVel = 0;
+    }
+    k.root.rotation.y += step;
+  }
+
 
   private updateFetch(dt: number): void {
     const f = this.fetch;

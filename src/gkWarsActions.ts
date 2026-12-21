@@ -94,6 +94,12 @@ export type KeeperAnim = {
   prevX: number;
   prevZ: number;
   speed: number;
+  /** Smoothed off-ball steering velocity (pitch-local units / s). */
+  vx: number;
+  vz: number;
+  /** Smoothed yaw rate (rad / s) and facing hysteresis state. */
+  yawVel: number;
+  faceMode: "move" | "look";
   travel: number;
   minX: number;
   maxX: number;
@@ -132,6 +138,10 @@ export function newAnim(): KeeperAnim {
     prevX: NaN,
     prevZ: NaN,
     speed: 0,
+    vx: 0,
+    vz: 0,
+    yawVel: 0,
+    faceMode: "look",
     travel: 0,
     minX: Infinity,
     maxX: -Infinity,
