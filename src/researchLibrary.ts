@@ -1282,6 +1282,37 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (ri >= 0) rawSlots.splice(ri, 1);
       }
 
+      // GKH-170 fix: the raw slot grid is generated from the bookcase width. The earlier harness ran the
+      // library on a stub layout where the case was 5.4 m wide (~485 slots), but the real Research Library
+      // wall carries a 9.68 m case, which generates 967 slots. buildBookcaseCatalog(orderedSlots.length)
+      // returns the first N volumes of the full catalog, so the wider real case silently pulled in the
+      // 482 later international league/cup record series (fbl, d1f, dam, jpn, ... cdff) that were never part
+      // of the 485-volume collection. The per-bay counts sum to 485, so all 482 extra volumes were dumped
+      // into the LAST bay (bottom shelf, rightmost column), which packed ~300 extra books from that bay
+      // straight through the right end of the bookcase and out past the wall. Pin the shelves to the
+      // established 485-volume collection regardless of how many slots the grid happens to generate.
+      const SHELVED_PREFIXES = new Set(["award", "school", "conf", "season", "tourn", "wsl"]);
+      const isShelvedVolume = (v: BookVolume) => SHELVED_PREFIXES.has(v.id.split(":")[0]) && !DROP_COLLEGE.has(v.id.split(":")[0]);
+      for (let i = orderedSlots.length - 1; i >= 0; i--) {
+        if (isShelvedVolume(catalog[i])) continue;
+        const s = orderedSlots[i];
+        orderedSlots.splice(i, 1);
+        catalog.splice(i, 1);
+        const ri = rawSlots.indexOf(s);
+        if (ri >= 0) rawSlots.splice(ri, 1);
+      }
+      {
+        const fullReal = buildBookcaseCatalog(100000).filter(isShelvedVolume);
+        const present = new Set(catalog.map((v) => v.id));
+        for (const v of fullReal) {
+          if (present.has(v.id)) continue;
+          const s: RawSlot = { ...rawSlots[rawSlots.length - 1] };
+          rawSlots.push(s);
+          orderedSlots.push(s);
+          catalog.push(v);
+        }
+      }
+
       const idxByTopic: number[][] = [[], [], [], []];
       orderedSlots.forEach((_, i) => idxByTopic[topicOf(catalog[i])].push(i));
 
