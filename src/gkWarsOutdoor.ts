@@ -667,7 +667,6 @@ export function buildGkWarsOutdoor(
   const skinMat = walnutMaterial(); // hairless medium-walnut turned wood
   
   const jacketMat = new THREE.MeshBasicMaterial({ color: 0x213b54 }); // tailored museum navy jacket
-  const shirtMat = new THREE.MeshBasicMaterial({ color: 0xf4efe4 });
   const pantsMat = new THREE.MeshBasicMaterial({ color: 0x3b3833 });
   const shoeMat = new THREE.MeshBasicMaterial({ color: 0x211d1a });
   const woodMat = new THREE.MeshBasicMaterial({ color: 0x8d5e35 });
@@ -685,15 +684,13 @@ export function buildGkWarsOutdoor(
     body.add(leg, shoe);
   }
 
-  // Torso (jacket + collared shirt + lanyard badge)
+  // Torso (jacket + lanyard badge)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 12), jacketMat);
   torso.position.y = 1.15;
   torso.scale.set(1.05, 1, 0.72);
-  const shirtV = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.26, 0.04), shirtMat);
-  shirtV.position.set(0, 1.31, 0.125);
   const lanyard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.015), clipMetal);
   lanyard.position.set(0.02, 1.12, 0.15);
-  body.add(torso, shirtV, lanyard);
+  body.add(torso, lanyard);
 
   // Head pivot (tracks visitor smoothly)
   const headPivot = new THREE.Group();
