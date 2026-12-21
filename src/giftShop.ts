@@ -770,7 +770,7 @@ function teeFrontTexture(kind: TeeKind): THREE.CanvasTexture {
   });
 }
 
-/** Hall of Fame graphic tees: three approved designs hung face-out on the far-wall tee rail. */
+/** Hall of Fame graphic tees: the two approved designs hung face-out on the far-wall tee rail. */
 export type HofTeeId = "goalframe" | "spread" | "newspaper";
 export const HOF_TEES: Record<HofTeeId, { title: string; text: string; cloth: number; collar: number }> = {
   goalframe: {
@@ -2975,9 +2975,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const m = bayMid(1);
     const tees: { kind: TeeKind; cloth: number; band: number }[] = [
       { kind: "crest", cloth: 0x35447a, band: C.cream },
-      { kind: "cleansheet", cloth: C.navy, band: C.cream },
-      { kind: "stoptheshot", cloth: C.sage, band: C.cream },
-      { kind: "gkhof", cloth: C.espresso, band: C.brass },
     ];
     // Neat folded tee stack: square, even layers with soft folded edges, the folded collar
     // and the chest print painted straight onto the top shirt's fabric (one lit canvas), and a slim paper band.
@@ -3012,18 +3009,20 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       const stackH = top - y;
       P.box(t.band, x - w / 2 - 0.002, y, bz - 0.022, w + 0.004, stackH + 0.0022, 0.044);
     };
+    // Only the navy heather Everybody Soccer crest tee is stocked folded; the old Clean Sheet,
+    // Stop the Shot and GKHOF tees are gone, and the Hall of Fame graphic tees hang on the rail.
     foldedTee(tees[0], m - 0.4, shelfY[2], 5);
-    foldedTee(tees[1], m + 0.4, shelfY[2], 4);
-    foldedTee(tees[2], m - 0.4, shelfY[1], 4);
-    foldedTee(tees[3], m + 0.4, shelfY[1], 5);
-    foldedTee(tees[1], m - 0.4, shelfY[0], 5);
+    foldedTee(tees[0], m + 0.4, shelfY[2], 4);
+    foldedTee(tees[0], m - 0.4, shelfY[1], 4);
+    foldedTee(tees[0], m + 0.4, shelfY[1], 5);
+    foldedTee(tees[0], m - 0.4, shelfY[0], 5);
     foldedTee(tees[0], m + 0.4, shelfY[0], 4);
     const lp = track(placardTexture("T-SHIRTS", "Everybody Soccer \u00b7 GKHOF"));
     const pl = panel(lp, 0.32, 0.107, m, shelfY[0] + 0.07, zS + SH_D / 2 + 0.004);
     pl.rotation.x = -0.22;
     itemHit(
       "T-Shirts",
-      "Neatly folded tees, stacked and banded: the navy heather Everybody Soccer crest tee, plus Clean Sheet, Stop the Shot and GKHOF \u2014 the Hall of Fame graphic tees hang on the rail by the door.",
+      "Neatly folded navy heather Everybody Soccer crest tees, stacked and banded \u2014 the two Hall of Fame graphic tees hang on the rail by the door.",
       bayEdges[1], bayEdges[2], 0.3, 1.9, 0, 0.45,
     );
   }
@@ -3247,7 +3246,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const shirts: { id: HofTeeId; cloth: number; collar: number }[] = ([
       "goalframe",
       "spread",
-      "newspaper",
     ] as HofTeeId[]).map((id) => ({ id, cloth: HOF_TEES[id].cloth, collar: HOF_TEES[id].collar }));
     const nT = shirts.length;
     const shirtBottom = 1.17;
