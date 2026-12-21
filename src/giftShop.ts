@@ -95,6 +95,7 @@ class Parts {
       new THREE.Vector3(sx, sy, sz),
     );
     g.applyMatrix4(m);
+    { g.computeBoundingBox(); const b = g.boundingBox!; ((globalThis as any).__parts ||= []).push({ color: color.toString(16), geo: geo.type, x: [b.min.x, b.max.x], y: [b.min.y, b.max.y], z: [b.min.z, b.max.z] }); }
     this.tmpColor.setHex(color);
     const n = g.attributes.position.count;
     const col = new Float32Array(n * 3);
@@ -3087,10 +3088,19 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const bayStep = (L - 0.4) / 4;
   const bayEdges = [0, 1, 2, 3, 4].map((i) => 0.2 + i * bayStep);
   const bayMid = (i: number) => (bayEdges[i] + bayEdges[i + 1]) / 2;
-  P.box(C.walnut, bayEdges[0], 0, 0.02, bayEdges[4] - bayEdges[0], 0.12, SH_D + 0.02); // plinth
-  for (const y of shelfY) P.box(C.oakLight, bayEdges[0], y - 0.028, 0.02, bayEdges[4] - bayEdges[0], 0.028, SH_D);
-  P.box(C.walnut, bayEdges[0], 1.9, 0.02, bayEdges[4] - bayEdges[0], 0.05, SH_D + 0.01); // top cornice
-  for (const x of bayEdges) P.box(C.walnut, x - 0.022, 0, 0.02, 0.044, 1.95, SH_D + 0.005);
+  // The bookcase's left end used to stop at x = 0.178 (end upright outer face), ~9.7 cm short of the squared
+  // entrance-end (retro jerseys) wall's interior face (x = END_FACE_X + 0.001 = 0.081). Run the plinth, shelves,
+  // cornice and the left end upright out to 1 mm off that wall so the unit sits flush against it. The bay
+  // divisions and everything on the shelves stay where they are.
+  const bcLeft = meetsFront ? END_FACE_X + 0.002 : bayEdges[0] - 0.022;
+  P.box(C.walnut, bcLeft, 0, 0.02, bayEdges[4] - bcLeft, 0.12, SH_D + 0.02); // plinth
+  for (const y of shelfY) P.box(C.oakLight, bcLeft, y - 0.028, 0.02, bayEdges[4] - bcLeft, 0.028, SH_D);
+  P.box(C.walnut, bcLeft, 1.9, 0.02, bayEdges[4] - bcLeft, 0.05, SH_D + 0.01); // top cornice
+  bayEdges.forEach((x, i) => {
+    // Left end upright keeps its 44 mm thickness, moved out against the jersey wall.
+    if (i === 0) P.box(C.walnut, bcLeft, 0, 0.02, meetsFront ? 0.044 : bayEdges[0] + 0.022 - bcLeft, 1.95, SH_D + 0.005);
+    else P.box(C.walnut, x - 0.022, 0, 0.02, 0.044, 1.95, SH_D + 0.005);
+  });
   // Bay header labels on the cornice.
   const bayTitles = ["BOOKS", "RETRO", "KEEPER GLOVES", "CLEAN SHEETS"];
   bayTitles.forEach((t, i) => {
@@ -3098,7 +3108,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const w = Math.min(1.3, bayEdges[i + 1] - bayEdges[i] - 0.2);
     panel(tex, w, w * (80 / 512), bayMid(i), 1.925, 0.02 + SH_D + 0.016);
   });
-  obstaclesLocal.push([bayEdges[0] - 0.02, bayEdges[4] + 0.02, 0, SH_D + 0.06]);
+  obstaclesLocal.push([Math.min(bayEdges[0] - 0.02, bcLeft), bayEdges[4] + 0.02, 0, SH_D + 0.06]);
 
   const faceOutBook = (cover: THREE.Texture, x: number, y: number, z: number, w: number, h: number, cloth: number) => {
     P.box(cloth, x - w / 2, y, z - 0.025, w, h, 0.04);
@@ -3556,7 +3566,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       { kit: "dk", label: "DICK, KERR LADIES" },
       { kit: "earps", label: "ENGLAND 2023" },
     ];
-    const J_UC = 1.62; // grid centred across the wall
+    // Shift the whole grid 0.10 m toward the facade (+u): viewer's left when standing in the shop facing this wall.
+    const J_UC = 1.62 + 0.1; // grid centred across the wall (was 1.62)
     const J_FW = 1.06;
     const J_FH = 0.885;
     const J_COLS = [J_UC - 0.66, J_UC + 0.66]; // column gap 0.26 m
@@ -3591,7 +3602,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       wallPanel(cap, 0.7, 0.064, u, yc - J_PLQ_DY, 0.098);
     });
     // Brass picture rail above the mounted jerseys, just above the larger top row.
-    wallBox(C.brass, 2.7, 0.015, 0.015, 1.62, 2.44, 0.1);
+    wallBox(C.brass, 2.7, 0.015, 0.015, J_UC, 2.44, 0.1);
 
     // (The Women's World Cup mascot pin board that used to hang below the jerseys now stands
     //  as a tilted easel tray on the top shelf of the Retro bay — see below.)
