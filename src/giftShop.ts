@@ -3148,7 +3148,11 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       return gr;
     };
     // Walnut shelf unit below the hanging tees.
-    const sz0 = TEE_Z0 - 0.02;
+    // Its back end starts clear of the back-wall bookcase: the bookcase plinth reaches z = 0.36 and the
+    // bottom-shelf CLEAN SHEETS placard in the end bay reaches z ~0.357 and x ~6.05, so starting the unit
+    // at TEE_Z0 - 0.02 (z = 0.10) drove it ~26 cm into the bookcase. Leave an 8 cm gap after z = 0.36.
+    const BOOKCASE_FRONT_Z = 0.36;
+    const sz0 = BOOKCASE_FRONT_Z + 0.08;
     const sz1 = TEE_Z1 + 0.02;
     const sLen = sz1 - sz0;
     const sDep = 0.34;
@@ -3165,7 +3169,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const zc = (sz0 + sz1) / 2;
     const xm = (xFront + xBack) / 2;
 
-    // Top shelf: matte ceramic "Clean Sheet" / "0 GA" mugs, with a couple stacked.
+    // Top shelf: matte ceramic "Clean Sheet" / "0 GA" mugs, all standing in one row.
     const mugDefs = [
       { bg: "#efe4cf", ink: "#2f3e5c", accent: "#b5694a", big: "CLEAN SHEET", small: "GKHOF  \u00b7  MUSEUM SHOP", body: 0xefe4cf },
       { bg: "#b5694a", ink: "#fbf4e6", accent: "#f1e2c4", big: "0 GA", small: "CLEAN SHEET", body: 0xb5694a },
@@ -3196,14 +3200,24 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       h.rotation.x = -Math.PI * 0.08;
       group.add(h);
     };
-    const mugZ = [sz0 + 0.22, sz0 + 0.5, sz0 + 0.8];
-    mug(mugDefs[0], mugZ[0], mugShelfTopY + mugLift);
-    mug(mugDefs[1], mugZ[1], mugShelfTopY + mugLift);
-    mug(mugDefs[0], mugZ[2], mugShelfTopY + mugLift);
-    // Stack of two mugs beside the row: the upper mug rests on the lower mug's rim.
-    const stackZ = sz1 - 0.22;
-    mug(mugDefs[1], stackZ, mugShelfTopY + mugLift);
-    mug(mugDefs[0], stackZ, mugShelfTopY + mugLift + 0.136);
+    // Clean Sheet mugs all stand directly on the shelf (none stacked). The unframed empty 1970 gloves
+    // spot sits in the middle of the top shelf (mat z 1.23..1.67), so the five mugs form one row at one
+    // level: three evenly spaced to its left and two to its right, clear of it and of both end posts.
+    // Each mug spans 0.063 m behind its centre and 0.110 m ahead of it (the handle).
+    const mugBack = 0.063;
+    const mugFront = 0.110;
+    const gloves1970HalfZ = 0.22; // half the 0.44 m linen mat
+    const gloves1970Z = 1.45;
+    const shelfGap = 0.04;
+    const placeMugRow = (n: number, from: number, to: number, first: number) => {
+      const gap = (to - from - n * (mugBack + mugFront)) / (n + 1);
+      for (let i = 0; i < n; i++) {
+        const z = from + gap + mugBack + i * (mugBack + mugFront + gap);
+        mug(mugDefs[(first + i) % 2], z, mugShelfTopY + mugLift);
+      }
+    };
+    placeMugRow(3, sz0 + 0.03, gloves1970Z - gloves1970HalfZ - shelfGap, 0);
+    placeMugRow(2, gloves1970Z + gloves1970HalfZ + shelfGap, sz1 - 0.03, 1);
     const mugLab = track(placardTexture("CLEAN SHEET MUGS", "Matte ceramic \u00b7 0 GA"));
     const ml = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.087), flat(mugLab));
     ml.rotation.y = -Math.PI / 2;
@@ -3216,7 +3230,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     itemHit("Clean Sheet Mugs", mugDesc, xFront - 0.05, L, topY, topY + 0.25, 1.77, sz1);
 
     // Intentionally EMPTY 1970 retro goalkeeper gloves: an unframed spot on the top shelf between the
-    // mug row (rightmost handle ends z ~1.01) and the two-mug stack (starts z ~1.896). A flat linen mat
+    // three mugs on its left and the two mugs on its right (all standing, none stacked). A flat linen mat
     // with two dashed glove outlines and nothing in them, plus a small tilted cream shelf card in front.
     {
       const ez = 1.45;
