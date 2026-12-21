@@ -323,6 +323,161 @@ function addGloveOnStand(P: Parts, color: number, cuff: number, x: number, y: nu
   addGlove(P, color, cuff, x, y + 0.05, z, ry);
 }
 
+/**
+ * Understated repeating pizza-slice print for the backhand of the bottom-shelf "Late-Night Match Gloves":
+ * warm ivory ground, small refined slices (golden crust, muted tomato, mozzarella, tiny basil leaves) on a
+ * staggered half-drop grid. Museum-shop tasteful rather than loud clipart.
+ */
+function pizzaGloveTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const t = canvasTex(W, W, (g) => {
+    g.fillStyle = "#efe3cc";
+    g.fillRect(0, 0, W, W);
+    // Faint woven-fabric flecks.
+    g.fillStyle = "rgba(150,120,80,0.06)";
+    for (let y = 0; y < W; y += 4) g.fillRect(0, y, W, 1);
+    const slice = (cx: number, cy: number, rot: number, sc: number) => {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(rot);
+      g.scale(sc, sc);
+      const L = 30; // tip-to-crust length
+      const hw = 13.5; // half-width at crust
+      // Cheese body.
+      g.beginPath();
+      g.moveTo(0, L * 0.62);
+      g.lineTo(-hw, -L * 0.3);
+      g.quadraticCurveTo(0, -L * 0.42, hw, -L * 0.3);
+      g.closePath();
+      g.fillStyle = "#ecd49a";
+      g.fill();
+      // Tomato sauce peeking at the edges.
+      g.strokeStyle = "#b5563c";
+      g.lineWidth = 1.6;
+      g.stroke();
+      // Crust arc.
+      g.beginPath();
+      g.moveTo(-hw - 1.5, -L * 0.3);
+      g.quadraticCurveTo(0, -L * 0.5, hw + 1.5, -L * 0.3);
+      g.lineWidth = 6.5;
+      g.lineCap = "round";
+      g.strokeStyle = "#c8954f";
+      g.stroke();
+      // Muted pepperoni rounds.
+      g.fillStyle = "#b5563c";
+      for (const [mx, my, r] of [[-3.2, -1, 3.1], [3.6, -8, 2.9], [0.2, 8, 2.7]] as [number, number, number][]) {
+        g.beginPath();
+        g.ellipse(mx, my, r, r * 0.8, 0.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Tiny basil leaves.
+      g.fillStyle = "#6f7f52";
+      for (const [bx, by, br] of [[3.2, 1.5, -0.6], [-3.6, -10, 0.7]] as [number, number, number][]) {
+        g.save();
+        g.translate(bx, by);
+        g.rotate(br);
+        g.beginPath();
+        g.ellipse(0, 0, 2.6, 1.3, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      g.restore();
+    };
+    const step = 64;
+    const rots = [0.35, -2.6, 2.4, -0.5];
+    let k = 0;
+    for (let row = -1; row <= 4; row++) {
+      for (let col = -1; col <= 4; col++) {
+        const cx = col * step + (row % 2 ? step / 2 : 0) + 8;
+        const cy = row * step + 10;
+        slice(cx, cy, rots[k % 4] + ((row + col) % 3) * 0.25, 0.92);
+        k++;
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/**
+ * Bottom-shelf keeper glove, displayed BACKHAND toward the shop (+z) so the printed backhand shows;
+ * the clean latex palm faces the back of the shelf. Same silhouette as addGlove. Origin at cuff bottom centre.
+ */
+function addPizzaGlove(
+  group: THREE.Group,
+  tex: THREE.Texture,
+  x: number,
+  y: number,
+  z: number,
+  ry: number,
+): void {
+  const body = new THREE.MeshStandardMaterial({ color: 0xefe3cc, roughness: 0.88 });
+  const palm = new THREE.MeshStandardMaterial({ color: 0xe9e1d0, roughness: 0.8 });
+  const strap = new THREE.MeshStandardMaterial({ color: C.espresso, roughness: 0.85 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe6d6b8, roughness: 0.88 });
+  const rot = (px: number, pz: number) => ({ x: x + px * Math.cos(ry) + pz * Math.sin(ry), z: z - px * Math.sin(ry) + pz * Math.cos(ry) });
+  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, px: number, py: number, pz: number, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    const q = rot(px, pz);
+    m.position.set(q.x, y + py, q.z);
+    m.rotation.set(0, ry, rz);
+    m.name = "pizza-glove";
+    group.add(m);
+    return m;
+  };
+  /** Printed backhand panel on the local -z face, facing the shop after the half turn. */
+  const print = (w: number, h: number, px: number, py: number, backZ: number, uOff = 0, vOff = 0) => {
+    const map = tex.clone();
+    map.needsUpdate = true;
+    // Keep slice size consistent in metres across panels (~0.075 m per texture tile).
+    map.repeat.set(w / 0.075, h / 0.075);
+    map.offset.set(uOff, vOff);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.86 }));
+    const q = rot(px, backZ);
+    m.position.set(q.x, y + py, q.z);
+    m.rotation.set(0, ry + Math.PI, 0);
+    m.name = "pizza-glove-backhand-print";
+    group.add(m);
+  };
+  // Cuff (printed on its back).
+  part(new THREE.BoxGeometry(0.07, 0.032, 0.036), cuffMat, 0, 0.016, 0);
+  print(0.064, 0.026, 0, 0.016, -0.018 - 0.0006, 0.1, 0.6);
+  // Hand.
+  part(new THREE.BoxGeometry(0.074, 0.075, 0.03), body, 0, 0.069, 0);
+  print(0.068, 0.069, 0, 0.069, -0.015 - 0.0006, 0.05, 0.2);
+  // Fingers.
+  for (let i = 0; i < 4; i++) {
+    const h = i === 0 || i === 3 ? 0.036 : 0.044;
+    const fx = -0.027 + i * 0.018;
+    part(new THREE.BoxGeometry(0.016, h, 0.024), body, fx, 0.107 + h / 2, 0);
+    print(0.012, h - 0.005, fx, 0.107 + h / 2, -0.012 - 0.0006, 0.05 + fx / 0.075, 0.2 + 0.05 / 0.075);
+  }
+  // Thumb (spun rz about its centre; the back face stays at local -z).
+  const trz = -0.55;
+  part(new THREE.BoxGeometry(0.016, 0.04, 0.022), body, 0.046, 0.075, 0.004, trz);
+  {
+    const map = tex.clone();
+    map.needsUpdate = true;
+    map.repeat.set(0.012 / 0.075, 0.034 / 0.075);
+    map.offset.set(0.7, 0.9);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.034), new THREE.MeshStandardMaterial({ map, roughness: 0.86 }));
+    const q = rot(0.046, 0.004 - 0.011 - 0.0006);
+    m.position.set(q.x, y + 0.075, q.z);
+    m.rotation.set(0, ry + Math.PI, trz);
+    m.name = "pizza-glove-backhand-print";
+    group.add(m);
+  }
+  // Clean latex palm on the local +z face (turned toward the back of the shelf), plus wrist strap.
+  part(new THREE.BoxGeometry(0.06, 0.06, 0.004), palm, 0, 0.072, 0.017);
+  part(new THREE.BoxGeometry(0.074, 0.012, 0.038), strap, 0, 0.034, 0);
+}
+
+function addPizzaGloveOnStand(group: THREE.Group, tex: THREE.Texture, P: Parts, x: number, y: number, z: number, ry = 0): void {
+  P.add(new THREE.CylinderGeometry(0.032, 0.036, 0.012, 14), C.walnutDark, x, y + 0.006, z);
+  P.add(new THREE.CylinderGeometry(0.004, 0.004, 0.045, 6), C.brass, x, y + 0.034, z);
+  addPizzaGlove(group, tex, x, y + 0.05, z, ry);
+}
+
 /** Rolled striped scarf lying along x. */
 function addScarf(P: Parts, a: number, b: number, x: number, y: number, z: number): void {
   const r = 0.042;
@@ -2899,8 +3054,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const gloveSets: { y: number; items: [number, number, string][] }[] = [
       { y: shelfY[2], items: [[C.white, C.navy, "CLASSIC"], [C.white, C.navy, "CLASSIC"]] },
       { y: shelfY[1], items: [[C.orange, C.espresso, "ROLL FINGER"], [C.sage, C.cream, "FLAT PALM"]] },
-      { y: shelfY[0], items: [[C.navy, C.cream, "NEGATIVE CUT"], [C.cream, C.orange, "HYBRID CUT"]] },
     ];
+    const pizzaTex = track(pizzaGloveTexture());
     gloveSets.forEach((row) => {
       row.items.forEach(([col, cuff], i) => {
         const gx = m - 0.36 + i * 0.72;
@@ -2910,10 +3065,17 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
         addGloveOnStand(P, col, cuff, gx + 0.05, row.y + 0.035, zS - 0.01, -0.1);
       });
     });
+    // Bottom shelf: "Late-Night Match Gloves", backhand-out with a subtle pizza-slice print.
+    for (let i = 0; i < 2; i++) {
+      const gx = m - 0.36 + i * 0.72;
+      P.box(C.walnut, gx - 0.13, shelfY[0], zS - 0.1, 0.26, 0.035, 0.22);
+      addPizzaGloveOnStand(group, pizzaTex, P, gx - 0.045, shelfY[0] + 0.035, zS, Math.PI + 0.1);
+      addPizzaGloveOnStand(group, pizzaTex, P, gx + 0.05, shelfY[0] + 0.035, zS - 0.01, Math.PI - 0.1);
+    }
     const labels: [number, string, string][] = [
       [shelfY[2], "CLASSIC KEEPER GLOVES", "White palm \u00b7 navy backhand"],
       [shelfY[1], "MODERN CUTS", "Roll finger & flat palm"],
-      [shelfY[0], "MATCH GLOVES", "Negative cut & hybrid cut"],
+      [shelfY[0], "LATE-NIGHT MATCH GLOVES", "4 mm grease-proof contact latex"],
     ];
     for (const [y, t, sub] of labels) {
       const tex = track(placardTexture(t, sub));
@@ -2924,7 +3086,12 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     itemHit(
       "Goalkeeper Gloves Display",
       "Replica keeper gloves on walnut stands: classic white-palm gloves with navy backs, plus modern roll-finger, flat-palm, negative-cut and hybrid-cut pairs.",
-      bayEdges[2], bayEdges[3], 0.3, 1.9, 0, 0.45,
+      bayEdges[2], bayEdges[3], shelfY[1] - 0.02, 1.9, 0, 0.45,
+    );
+    itemHit(
+      "Late-Night Match Gloves",
+      "Negative-cut and hybrid-cut replica goalkeeper gloves on walnut stands. 4 mm grease-proof contact latex \u00b7 negative cut \u00b7 removable wrist strap. Ivory backhand with a small repeating printed motif; clean white latex palm.",
+      bayEdges[2], bayEdges[3], 0.3, shelfY[1] - 0.02, 0, 0.45,
     );
   }
 
