@@ -276,7 +276,7 @@ async function boot(
     const ef = frameAt(ENTRANCE_S);
     scene.add(buildFrontParking({ x: ef.x, z: ef.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }));
   }
-  placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
+  const hallwayCoveFloorTex = placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
   const library = buildResearchLibrary({
     scene,
@@ -288,6 +288,7 @@ async function boot(
     trackGeo,
     trackMat,
     applyWallPlaster,
+    hallwayFloorTexture: hallwayCoveFloorTex,
   });
   mountChalkboardInspect(hall, library.chalkboardCanvases);
   mountMascotPins(hall);
@@ -2368,7 +2369,7 @@ function placeFloorPath(
   mapS: number | null,
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T,
   trackMat: TrackMat,
-): void {
+): THREE.CanvasTexture {
   void mapS;
   const bump = (s: number, c: number, w: number) => Math.exp(-((s - c) * (s - c)) / (2 * w * w));
   // Runner / inlay-line layout (unchanged from the original path runner).
@@ -2440,6 +2441,11 @@ function placeFloorPath(
   const tex = hallwayFloorTexture(layout, C, U0);
   tex.anisotropy = 8;
   tex.flipY = false;
+  // Continuation of the same floor painting past the right wall (lat < -7), used by the
+  // Research Library cove floor so it matches the hallway exactly.
+  const coveTex = hallwayFloorTexture(layout, C, U0, COVE_FLOOR_TEX_EXTEND);
+  coveTex.anisotropy = 8;
+  coveTex.flipY = false;
   const g = trackGeo(new THREE.BufferGeometry());
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
@@ -2584,7 +2590,11 @@ function placeFloorPath(
 
   function f_lx(s: number) { return frameAt(s).lx; }
   function f_lz(s: number) { return frameAt(s).lz; }
+  return coveTex;
 }
+
+/** Metres of hallway floor painting continued past lat = -7 for the Research Library cove. */
+export const COVE_FLOOR_TEX_EXTEND = 7;
 
 /**
  * Main hallway floor texture: warm honed limestone (soft tonal clouds, fine grain,
@@ -2598,19 +2608,26 @@ function hallwayFloorTexture(
   layout: (s: number) => { f: Frame; center: number; half: number },
   C: Pt,
   U0: number,
+  extendLeft = 0,
 ): THREE.CanvasTexture {
-  const W = 1024;
+  // extendLeft > 0: the same painting continued `extendLeft` metres further to the right-hand
+  // (negative lat) side, at the identical pixel density, for the Research Library cove floor.
+  // The original hallway area lands on exactly the same pixels (shifted by PAD), so the
+  // limestone clouds, grain and slab joints carry on across the cove mouth without a change.
+  const PAD = Math.round((extendLeft / (2 * U0)) * 1024);
+  const W = 1024 + PAD;
   const H = 4096;
+  const latLo = -U0 - (PAD / 1024) * 2 * U0;
   return canvasTexture((g) => {
     const rnd = rng(23);
     const FLOOR_S_SPAN = 60 - ENTRANCE_S;
-    const X = (lat: number) => ((lat + U0) / (2 * U0)) * W;
+    const X = (lat: number) => ((lat - latLo) / (U0 - latLo)) * W;
     const Y = (s: number) => ((s - ENTRANCE_S) / FLOOR_S_SPAN) * H;
     g.fillStyle = "#dcc096";
     g.fillRect(0, 0, W, H);
     // Soft tonal clouds (honed stone variation).
     for (let i = 0; i < 260; i++) {
-      const x = rnd() * W;
+      const x = PAD + rnd() * (W - PAD);
       const y = rnd() * H;
       const r = 60 + rnd() * 220;
       const light = rnd() > 0.5;
@@ -2622,10 +2639,37 @@ function hallwayFloorTexture(
     }
     // Fine grain.
     for (let i = 0; i < 90000; i++) {
-      const x = rnd() * W;
+      const x = PAD + rnd() * (W - PAD);
       const y = rnd() * H;
       g.fillStyle = rnd() > 0.5 ? "rgba(255,246,226,0.10)" : "rgba(140,108,70,0.09)";
       g.fillRect(x, y, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+    }
+    if (PAD > 0) {
+      // Same cloud / grain statistics over the extension strip (separate stream), clipped to
+      // the strip so the hallway's own area stays pixel-identical to the hallway texture.
+      const rndX = rng(1801);
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, PAD, H);
+      g.clip();
+      for (let i = 0; i < Math.ceil((260 * PAD) / 1024) + 6; i++) {
+        const x = rndX() * PAD;
+        const y = rndX() * H;
+        const r = 60 + rndX() * 220;
+        const light = rndX() > 0.5;
+        const grd = g.createRadialGradient(x, y, 0, x, y, r);
+        grd.addColorStop(0, light ? "rgba(240,224,194,0.16)" : "rgba(176,142,98,0.13)");
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grd;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < Math.ceil((90000 * PAD) / 1024); i++) {
+        const x = rndX() * PAD;
+        const y = rndX() * H;
+        g.fillStyle = rndX() > 0.5 ? "rgba(255,246,226,0.10)" : "rgba(140,108,70,0.09)";
+        g.fillRect(x, y, 1 + rndX() * 1.5, 1 + rndX() * 1.5);
+      }
+      g.restore();
     }
     // Faint large-format slab joints (1.2 m courses, staggered).
     const pxPerM = W / (2 * U0);
@@ -2642,6 +2686,13 @@ function hallwayFloorTexture(
       g.moveTo(0, Y(s) + 1.6);
       g.lineTo(W, Y(s) + 1.6);
       g.stroke();
+      for (let lat = -7 + (k % 2) * 0.9 - 1.8; lat > latLo; lat -= 1.8) {
+        g.strokeStyle = "rgba(150,116,76,0.11)";
+        g.beginPath();
+        g.moveTo(X(lat), Y(s));
+        g.lineTo(X(lat), Y(s + 1.2));
+        g.stroke();
+      }
       for (let lat = -7 + (k % 2) * 0.9; lat < 7; lat += 1.8) {
         g.strokeStyle = "rgba(150,116,76,0.11)";
         g.beginPath();
@@ -2708,7 +2759,7 @@ function hallwayFloorTexture(
       if (s < 48) continue;
       const f = frameAt(Math.min(s, 58.2));
       for (let x = 0; x < W; x++) {
-        const lat = ((x + 0.5) / W) * 2 * U0 - U0;
+        const lat = ((x + 0.5) / W) * (U0 - latLo) + latLo;
         const wx = f.x + f.lx * lat;
         const wz = f.z + f.lz * lat;
         const dc = Math.hypot(wx - C.x, wz - C.z);

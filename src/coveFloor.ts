@@ -4,38 +4,81 @@ import * as THREE from "three";
  * Map-cove floor: the covered vestibule between the main hallway and the Research Library
  * glass entrance.
  *
- * Before: the cove floor was only the bare shell slab, one flat untextured ochre (0xd2ae72)
- * patch, noticeably darker and duller than the textured honed-limestone hallway floor at the
- * cove mouth and the Research Library floor beyond the glass, with a raised dark-bronze bar
- * across the doorway.
+ * Billy: "i don't like how the cove flooring is different from the hallway flooring".
  *
- * Now: a honed warm travertine inlay (same warm limestone tone as the hallway floor, large-format
- * running-bond slabs aligned with the library glass wall) framed by a subtle dark-walnut border
- * with a fine brass hairline, laid as one flat textured polygon at y = 0.0046 (above the shell
- * slab at 0 / 0.0008 and its 0.004 jamb corner wedges, never coplanar with them). The polygon
- * follows the cove mouth line, the map-side cove wall and the cove back wall exactly, and stops
- * on the glass-wall line (v = 0) where the Research Library floor (y = 0.003) begins, so the
- * library floor's 6 cm lip into the cove is covered and the two floors meet on one straight line.
+ * The separate honed-travertine inlay with its dark-walnut border and brass hairline is gone.
+ * The cove floor is now the main hallway floor continued: the very same warm honed-limestone
+ * painting (same clouds, grain and 1.2 m staggered slab joints, same pixel density), mapped in
+ * the hallway's own (s, lateral) coordinates, so the joints and tone run straight across the
+ * cove mouth with no seam, border or texture jump.
+ *
+ * Geometry (unchanged outline): one flat polygon at y = 0.0046 (above the shell slab at
+ * 0 / 0.0008 and its 0.004 jamb corner wedges, never coplanar with them), following the cove
+ * mouth, the map-side cove wall and the cove back wall, carried 0.12 m back under the hallway
+ * floor edge to close the bare crescent along the curved cove mouth, and stopping on the
+ * glass-wall line (v = 0) where it covers the Research Library floor's 6 cm lip.
+ *
+ * The hallway floor painting only spans lateral [-7, 7] m and the cove reaches lateral ~-9.96 m,
+ * so the cove uses a copy of the painting continued 7 m further to the negative-lateral side
+ * (hall.ts hallwayFloorTexture(..., COVE_FLOOR_TEX_EXTEND)); over the hallway's own area that
+ * copy is pixel-identical.
+ *
+ * The polygon is subdivided on a grid so the (s, lateral) -> world mapping is followed closely
+ * inside the cove too (a plain earcut fan would interpolate UVs linearly across ~8 m triangles).
  */
 
 type LP = { u: number; v: number };
+type WP = { x: number; z: number };
+type FrameLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number };
 
 export const COVE_FLOOR_Y = 0.0046;
-const BORDER = 0.2;
+/** Hallway floor mapping constants (hall.ts placeFloorPath / hallwayFloorTexture). */
+export const HALL_FLOOR_U0 = 7;
+export const HALL_FLOOR_TEX_EXTEND = 7; // = COVE_FLOOR_TEX_EXTEND in hall.ts
+export const HALL_ENTRANCE_S = -5.88;
+export const HALL_FLOOR_S_SPAN = 60 - HALL_ENTRANCE_S;
+const GRID = 0.25;
+
+/** World (x, z) -> hallway (s, lateral). Lateral is + toward the left wall, - toward the right wall. */
+export function hallCoords(
+  frameAt: (s: number) => FrameLike,
+  x: number,
+  z: number,
+): { s: number; lat: number } {
+  const g = (s: number) => {
+    const f = frameAt(s);
+    return (x - f.x) * f.tx + (z - f.z) * f.tz;
+  };
+  let lo = -8;
+  let hi = 62;
+  // g decreases with s along the path near the cove.
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (g(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  const s = (lo + hi) / 2;
+  const f = frameAt(s);
+  return { s, lat: (x - f.x) * f.lx + (z - f.z) * f.lz };
+}
+
+/** Hallway (s, lateral) -> cove-texture UV (flipY = false, as on the hallway floor). */
+export function coveFloorUV(s: number, lat: number): { u: number; v: number } {
+  const latLo = -HALL_FLOOR_U0 - HALL_FLOOR_TEX_EXTEND;
+  return { u: (lat - latLo) / (HALL_FLOOR_U0 - latLo), v: (s - HALL_ENTRANCE_S) / HALL_FLOOR_S_SPAN };
+}
 
 export function buildCoveFloor(opts: {
   coveRings: { left: { x: number; z: number }; right: { x: number; z: number } }[];
   toLocal: (x: number, z: number) => LP;
-  toWorld: (u: number, v: number) => { x: number; z: number };
+  toWorld: (u: number, v: number) => WP;
+  frameAt: (s: number) => FrameLike;
+  floorTexture: THREE.Texture;
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T;
   trackMat: <T extends THREE.Material>(mat: T) => T;
-  garbage: { maps: Set<THREE.Texture> };
 }): THREE.Mesh {
-  const { coveRings, toLocal, toWorld, trackGeo, trackMat, garbage } = opts;
+  const { coveRings, toLocal, toWorld, frameAt, floorTexture, trackGeo, trackMat } = opts;
   const last = coveRings[coveRings.length - 1];
-  // Outline: library-side jamb -> cove mouth line is NOT included; the mouth runs from the
-  // library-side jamb to the map-side jamb, then along the map-side cove wall to the back corner,
-  // across the back wall to the library-side back corner, and back along the glass wall (v = 0).
   const poly: LP[] = [];
   const j0 = toLocal(coveRings[1].right.x, coveRings[1].right.z);
   poly.push({ u: j0.u, v: 0 });
@@ -43,9 +86,8 @@ export function buildCoveFloor(opts: {
   const b1 = toLocal(last.right.x, last.right.z);
   poly.push({ u: b1.u, v: 0 });
   // The cove mouth line is the straight chord between the jambs, but the hallway floor follows the
-  // curved hall wall, which bows up to ~6 cm to the hall side of that chord: a crescent of bare
-  // shell slab showed between the hallway limestone and the chord. Carry the inlay 0.12 m back
-  // past the chord (under the hallway floor's edge) to close it.
+  // curved hall wall, which bows up to ~6 cm to the hall side of that chord. Carry the floor
+  // 0.12 m back past the chord (under the hallway floor's edge) to close the bare crescent.
   const MOUTH_EXT = 0.12;
   const mA = poly[0];
   const mB = poly[1];
@@ -61,174 +103,104 @@ export function buildCoveFloor(opts: {
     onu = -onu;
     onv = -onv;
   }
-  // Only offset outward; do not run past the jambs (that would poke into the library / jamb corners).
   const extA = { u: mA.u + onu * MOUTH_EXT, v: mA.v + onv * MOUTH_EXT };
   const extB = { u: mB.u + onu * MOUTH_EXT, v: mB.v + onv * MOUTH_EXT };
-  // Order: extA, extB, map-side jamb, map-side wall ..., back corner, library-side jamb.
   poly.splice(0, 1, extA, extB);
   poly.push({ u: mA.u, v: 0 });
 
-  const uMin = Math.min(...poly.map((p) => p.u)) - 0.05;
-  const uMax = Math.max(...poly.map((p) => p.u)) + 0.05;
-  const vMin = Math.min(...poly.map((p) => p.v)) - 0.05;
-  const vMax = 0.05;
-  const PPM = 200;
-  const TW = Math.ceil((uMax - uMin) * PPM);
-  const TH = Math.ceil((vMax - vMin) * PPM);
+  const worldPoly: WP[] = poly.map((p) => toWorld(p.u, p.v));
 
-  const canvas = document.createElement("canvas");
-  canvas.width = TW;
-  canvas.height = TH;
-  const g = canvas.getContext("2d")!;
-  const PX = (u: number) => (u - uMin) * PPM;
-  const PY = (v: number) => (vMax - v) * PPM;
-  const trace = (pts: LP[]) => {
-    pts.forEach((p, i) => (i ? g.lineTo(PX(p.u), PY(p.v)) : g.moveTo(PX(p.u), PY(p.v))));
-    g.closePath();
-  };
-  let seed = 180;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  // Orthonormal basis aligned with the hallway frame at the cove, so grid lines follow s / lateral.
+  const hc = worldPoly.map((p) => hallCoords(frameAt, p.x, p.z));
+  const sMid = hc.reduce((a, c) => a + c.s, 0) / hc.length;
+  const fm = frameAt(sMid);
+  // Grid axes: hall tangent (s direction) and hall lateral.
+  const ax = { x: fm.tx, z: fm.tz };
+  const ay = { x: fm.lx, z: fm.lz };
+  const toGrid = (p: WP) => ({ a: p.x * ax.x + p.z * ax.z, b: p.x * ay.x + p.z * ay.z });
+  const fromGrid = (a: number, b: number): WP => ({ x: ax.x * a + ay.x * b, z: ax.z * a + ay.z * b });
+  const gp = worldPoly.map(toGrid);
+  const aMin = Math.min(...gp.map((p) => p.a));
+  const aMax = Math.max(...gp.map((p) => p.a));
+  const bMin = Math.min(...gp.map((p) => p.b));
+  const bMax = Math.max(...gp.map((p) => p.b));
 
-  // Honed warm travertine.
-  g.fillStyle = "#dcc096";
-  g.fillRect(0, 0, TW, TH);
-  for (let i = 0; i < 160; i++) {
-    const x = rnd() * TW;
-    const y = rnd() * TH;
-    const r = 40 + rnd() * 150;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, rnd() > 0.5 ? "rgba(242,227,198,0.17)" : "rgba(176,142,98,0.13)");
-    grd.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = grd;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  for (let i = 0; i < 30000; i++) {
-    const x = rnd() * TW;
-    const y = rnd() * TH;
-    const k = rnd();
-    g.fillStyle = k > 0.55 ? "rgba(255,246,226,0.11)" : k > 0.12 ? "rgba(140,108,70,0.10)" : "rgba(120,92,60,0.16)";
-    g.fillRect(x, y, k > 0.12 ? 1 + rnd() * 1.6 : 2 + rnd() * 4, 1 + rnd() * 1.4);
-  }
-  // Slab joints: 1.2 m x 0.6 m running bond, courses parallel to the glass wall.
-  const joint = (u0: number, v0: number, u1: number, v1: number) => {
-    g.strokeStyle = "rgba(150,116,76,0.20)";
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.moveTo(PX(u0), PY(v0));
-    g.lineTo(PX(u1), PY(v1));
-    g.stroke();
-    g.strokeStyle = "rgba(255,246,226,0.14)";
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(PX(u0), PY(v0) + 1.8);
-    g.lineTo(PX(u1), PY(v1) + 1.8);
-    g.stroke();
-  };
-  let row = 0;
-  for (let v = -0.6; v > vMin - 0.5; v -= 0.6, row++) {
-    joint(uMin - 1, v, uMax + 1, v);
-    for (let u = uMin - 1 + (row % 2) * 0.6; u < uMax + 1; u += 1.2) joint(u, v, u, v + 0.6);
-  }
-
-  // Inward offset polygon for the walnut border.
-  const area = poly.reduce((s, p, i) => {
-    const q = poly[(i + 1) % poly.length];
-    return s + (p.u * q.v - q.u * p.v);
-  }, 0);
-  const orient = area > 0 ? 1 : -1;
-  const borderPoly = [mA, mB, ...poly.slice(3)];
-  const bArea = borderPoly.reduce((s, p, i) => {
-    const q = borderPoly[(i + 1) % borderPoly.length];
-    return s + (p.u * q.v - q.u * p.v);
-  }, 0);
-  const bOrient = bArea > 0 ? 1 : -1;
-  const lines = borderPoly.map((a, i) => {
-    const b = borderPoly[(i + 1) % borderPoly.length];
-    let du = b.u - a.u;
-    let dv = b.v - a.v;
-    const l = Math.hypot(du, dv) || 1;
-    du /= l;
-    dv /= l;
-    return { p: { u: a.u - dv * bOrient * BORDER, v: a.v + du * bOrient * BORDER }, d: { u: du, v: dv } };
-  });
-  const inner: LP[] = lines.map((ln, i) => {
-    const prev = lines[(i + lines.length - 1) % lines.length];
-    const den = prev.d.u * ln.d.v - prev.d.v * ln.d.u;
-    if (Math.abs(den) < 1e-6) return ln.p;
-    const t = ((ln.p.u - prev.p.u) * ln.d.v - (ln.p.v - prev.p.v) * ln.d.u) / den;
-    return { u: prev.p.u + prev.d.u * t, v: prev.p.v + prev.d.v * t };
-  });
-
-  // Walnut border = polygon minus inner polygon (even-odd).
-  g.save();
-  g.beginPath();
-  trace(poly);
-  trace(inner);
-  g.clip("evenodd");
-  g.fillStyle = "#46301f";
-  g.fillRect(0, 0, TW, TH);
-  for (let i = 0; i < 1400; i++) {
-    const x = rnd() * TW;
-    const y = rnd() * TH;
-    g.strokeStyle = rnd() > 0.5 ? "rgba(96,64,40,0.32)" : "rgba(28,17,9,0.30)";
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + 14 + rnd() * 50, y + (rnd() - 0.5) * 3);
-    g.stroke();
-  }
-  g.restore();
-  // Fine brass hairline along the inner edge of the walnut border.
-  g.beginPath();
-  trace(inner);
-  g.strokeStyle = "rgba(184,146,84,0.8)";
-  g.lineWidth = 0.014 * PPM;
-  g.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  garbage.maps.add(tex);
-
-  const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p.u, p.v)));
-  const geo = trackGeo(new THREE.ShapeGeometry(shape));
-  const pos = geo.getAttribute("position");
-  const uv = geo.getAttribute("uv");
-  for (let i = 0; i < pos.count; i++) {
-    const u = pos.getX(i);
-    const v = pos.getY(i);
-    const w = toWorld(u, v);
-    pos.setXYZ(i, w.x, COVE_FLOOR_Y, w.z);
-    uv.setXY(i, (u - uMin) / (uMax - uMin), (v - vMin) / (vMax - vMin));
-  }
-  pos.needsUpdate = true;
-  uv.needsUpdate = true;
-  geo.computeVertexNormals();
-  // Face up (+Y): fix each triangle's winding (ShapeGeometry earcut output is not uniform here).
-  {
-    const idx = geo.getIndex();
-    if (idx) {
-      for (let i = 0; i < idx.count; i += 3) {
-        const a = idx.getX(i);
-        const b = idx.getX(i + 1);
-        const c = idx.getX(i + 2);
-        const ny =
-          (pos.getX(b) - pos.getX(a)) * (pos.getZ(c) - pos.getZ(a)) -
-          (pos.getZ(b) - pos.getZ(a)) * (pos.getX(c) - pos.getX(a));
-        if (ny < 0) {
-          idx.setX(i + 1, c);
-          idx.setX(i + 2, b);
-        }
-      }
-      idx.needsUpdate = true;
+  // Sutherland-Hodgman clip of a polygon against one axis-aligned half-plane.
+  const clipHalf = (pts: { a: number; b: number }[], inside: (p: { a: number; b: number }) => boolean, cut: (p: { a: number; b: number }, q: { a: number; b: number }) => { a: number; b: number }) => {
+    const out: { a: number; b: number }[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      const pin = inside(p);
+      const qin = inside(q);
+      if (pin) out.push(p);
+      if (pin !== qin) out.push(cut(p, q));
     }
-    geo.computeVertexNormals();
+    return out;
+  };
+  const clipRect = (pts: { a: number; b: number }[], a0: number, a1: number, b0: number, b1: number) => {
+    const lerpA = (v: number) => (p: { a: number; b: number }, q: { a: number; b: number }) => {
+      const t = (v - p.a) / (q.a - p.a);
+      return { a: v, b: p.b + (q.b - p.b) * t };
+    };
+    const lerpB = (v: number) => (p: { a: number; b: number }, q: { a: number; b: number }) => {
+      const t = (v - p.b) / (q.b - p.b);
+      return { a: p.a + (q.a - p.a) * t, b: v };
+    };
+    let r = clipHalf(pts, (p) => p.a >= a0, lerpA(a0));
+    if (r.length) r = clipHalf(r, (p) => p.a <= a1, lerpA(a1));
+    if (r.length) r = clipHalf(r, (p) => p.b >= b0, lerpB(b0));
+    if (r.length) r = clipHalf(r, (p) => p.b <= b1, lerpB(b1));
+    return r;
+  };
+
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const pushTri = (p: WP, q: WP, r: WP) => {
+    // Face up (+Y).
+    const ny = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+    if (Math.abs(ny) < 1e-10) return;
+    const tri = ny < 0 ? [p, r, q] : [p, q, r];
+    for (const w of tri) {
+      pos.push(w.x, COVE_FLOOR_Y, w.z);
+      const c = hallCoords(frameAt, w.x, w.z);
+      const t = coveFloorUV(c.s, c.lat);
+      uv.push(t.u, t.v);
+    }
+  };
+  // Triangulate the outline first (it is slightly concave at the map-side mouth corner), then
+  // clip each convex triangle against the grid cells, so pieces never overlap or leave holes.
+  const tris2 = THREE.ShapeUtils.triangulateShape(gp.map((p) => new THREE.Vector2(p.a, p.b)), []);
+  const na = Math.ceil((aMax - aMin) / GRID);
+  const nb = Math.ceil((bMax - bMin) / GRID);
+  for (const tri of tris2) {
+    const tp = tri.map((k) => gp[k]);
+    const ta0 = Math.min(...tp.map((p) => p.a));
+    const ta1 = Math.max(...tp.map((p) => p.a));
+    const tb0 = Math.min(...tp.map((p) => p.b));
+    const tb1 = Math.max(...tp.map((p) => p.b));
+    for (let i = Math.max(0, Math.floor((ta0 - aMin) / GRID)); i < na; i++) {
+      const a0 = aMin + i * GRID;
+      if (a0 > ta1) break;
+      const a1 = i === na - 1 ? aMax + 1e-6 : a0 + GRID;
+      for (let j = Math.max(0, Math.floor((tb0 - bMin) / GRID)); j < nb; j++) {
+        const b0 = bMin + j * GRID;
+        if (b0 > tb1) break;
+        const b1 = j === nb - 1 ? bMax + 1e-6 : b0 + GRID;
+        const cell = clipRect(tp, a0 - (i === 0 ? 1e-6 : 0), a1, b0 - (j === 0 ? 1e-6 : 0), b1);
+        if (cell.length < 3) continue;
+        const cw = cell.map((p) => fromGrid(p.a, p.b));
+        for (let k = 1; k < cw.length - 1; k++) pushTri(cw[0], cw[k], cw[k + 1]);
+      }
+    }
   }
-  const mesh = new THREE.Mesh(geo, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
-  mesh.name = "CoveThresholdFloor";
+
+  const geo = trackGeo(new THREE.BufferGeometry());
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, trackMat(new THREE.MeshBasicMaterial({ map: floorTexture, side: THREE.DoubleSide })));
+  mesh.name = "CoveHallwayFloor";
   mesh.raycast = () => {};
   return mesh;
 }

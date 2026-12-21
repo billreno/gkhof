@@ -109,6 +109,8 @@ export interface ResearchLibraryDeps {
   trackGeo: TrackGeo;
   trackMat: TrackMat;
   applyWallPlaster: <M extends THREE.Material>(mat: M) => M;
+  /** Main hallway floor painting continued past the right wall, for the cove floor. */
+  hallwayFloorTexture: THREE.Texture;
 }
 
 function makeCanvasTexture(
@@ -471,7 +473,17 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     return obj;
   };
 
-  group.add(buildCoveFloor({ coveRings, toLocal, toWorld, trackGeo, trackMat, garbage }));
+  group.add(
+    buildCoveFloor({
+      coveRings,
+      toLocal,
+      toWorld,
+      frameAt,
+      floorTexture: deps.hallwayFloorTexture,
+      trackGeo,
+      trackMat,
+    }),
+  );
 
   const addLocalObstacle = (u: number, v: number, hu: number, hv: number, extraYaw = 0, visitorKeepOut = false) => {
     const w = toWorld(u, v);
@@ -788,8 +800,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     rail.raycast = () => {};
 
     // Flush subtle floor threshold strip across the open doorway
-    // Crisp flush brushed-brass threshold strip: 3 mm thin, top ~1 mm above the cove travertine
-    // (0.0046) and 2 mm above the library floor, spanning the doorway between the cove inlay and
+    // Crisp flush brushed-brass threshold strip: 3 mm thin, top ~1 mm above the cove floor
+    // (0.0046) and 2 mm above the library floor, spanning the doorway between the cove floor and
     // the library floor (was a raised 8 mm dark-bronze bar sitting 1 mm above the bare slab).
     const thresh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(DOOR_U1 - DOOR_U0, 0.0012, 0.12)), brassMat);
     placeLocal(thresh, (DOOR_U0 + DOOR_U1) / 2, 0.0054, 0);
