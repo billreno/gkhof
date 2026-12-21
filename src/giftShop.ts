@@ -2627,6 +2627,77 @@ function historicShadowBoxTexture(kit: WallKit): THREE.CanvasTexture {
   });
 }
 
+/** Backing linen of the empty 1970 retro goalkeeper glove shadow box, with two dashed glove outlines and nothing in them. */
+function gloves1970LinenTexture(): THREE.CanvasTexture {
+  const W = 1280;
+  const H = 720;
+  return canvasTex(W, H, (g) => {
+    retroLinen(g, W, H, 1970);
+    // Warm pool of gallery light falling on the empty centre.
+    const spot = g.createRadialGradient(W / 2, H * 0.46, 40, W / 2, H * 0.46, W * 0.42);
+    spot.addColorStop(0, "rgba(255,244,214,0.42)");
+    spot.addColorStop(1, "rgba(255,244,214,0)");
+    g.fillStyle = spot;
+    g.fillRect(0, 0, W, H);
+
+    // One glove outline: palm, four fingers, thumb. Drawn for a left hand; mirrored for the right.
+    const glove = (cx: number, cy: number, mirror: boolean) => {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(mirror ? -1 : 1, 1);
+      const p = new Path2D();
+      p.moveTo(-118, 196);
+      p.lineTo(-124, 40);
+      p.quadraticCurveTo(-126, -6, -150, -40); // thumb outer base
+      p.quadraticCurveTo(-206, -96, -176, -128);
+      p.quadraticCurveTo(-150, -150, -118, -104);
+      p.quadraticCurveTo(-100, -76, -92, -70); // thumb crotch
+      p.lineTo(-98, -150);
+      p.quadraticCurveTo(-100, -214, -70, -218); // index
+      p.quadraticCurveTo(-44, -220, -42, -156);
+      p.lineTo(-40, -176);
+      p.quadraticCurveTo(-40, -262, -8, -266); // middle
+      p.quadraticCurveTo(22, -268, 22, -180);
+      p.lineTo(24, -160);
+      p.quadraticCurveTo(24, -244, 54, -244); // ring
+      p.quadraticCurveTo(82, -244, 82, -160);
+      p.lineTo(84, -130);
+      p.quadraticCurveTo(86, -196, 112, -194); // little
+      p.quadraticCurveTo(138, -192, 134, -120);
+      p.lineTo(128, 40);
+      p.quadraticCurveTo(128, 120, 124, 196);
+      p.quadraticCurveTo(2, 214, -118, 196);
+      p.closePath();
+      // Faint recessed shadow, as if a glove once pressed into the linen.
+      g.save();
+      g.clip(p);
+      g.fillStyle = "rgba(120,96,64,0.07)";
+      g.fill(p);
+      g.restore();
+      g.setLineDash([16, 12]);
+      g.lineWidth = 5;
+      g.strokeStyle = "rgba(122,90,50,0.62)";
+      g.stroke(p);
+      // Cuff seam line.
+      g.beginPath();
+      g.moveTo(-122, 150);
+      g.quadraticCurveTo(2, 166, 126, 150);
+      g.stroke();
+      g.setLineDash([]);
+      g.restore();
+    };
+    glove(W * 0.3, H * 0.47, false);
+    glove(W * 0.7, H * 0.47, true);
+
+    // Dry caption along the bottom of the linen.
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "rgba(96,70,40,0.78)";
+    g.font = "italic 40px " + SERIF;
+    g.fillText("Gloves not yet in use, c. 1970", W / 2, H - 62);
+  });
+}
+
 export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   const group = new THREE.Group();
   group.name = "entranceGiftShop";
@@ -3399,6 +3470,98 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   }
 
 
+
+  // ===== Far side wall, between the shelf/tee rail and the open door: intentionally EMPTY 1970 retro goalkeeper gloves shadow box =====
+  {
+    const wallX = L - 0.005; // inner face of the far side wall
+    const zc = (TEE_Z1 + 0.08 + (IN_D - 0.12)) / 2;
+    const BW = 0.92; // along the wall (z)
+    const BH = 0.56; // height
+    const yc = 1.5;
+    const D = 0.075; // depth into the room
+    const fr = 0.045;
+    // x0 of a box whose back face is `off` from the wall and which is `d` deep.
+    const bx = (off: number, d: number) => wallX - off - d;
+    // Walnut back board and linen.
+    P.box(C.walnutDark, bx(0, 0.02), yc - BH / 2, zc - BW / 2, 0.02, BH, BW);
+    const linen = panel(track(gloves1970LinenTexture()), BW - 2 * fr + 0.004, BH - 2 * fr + 0.004, bx(0.0215, 0), yc, zc, "-x");
+    void linen;
+    // Walnut moulding.
+    P.box(C.walnut, bx(0.018, D - 0.018), yc + BH / 2 - fr, zc - BW / 2, D - 0.018, fr, BW);
+    P.box(C.walnut, bx(0.018, D - 0.018), yc - BH / 2, zc - BW / 2, D - 0.018, fr, BW);
+    P.box(C.walnut, bx(0.018, D - 0.018), yc - BH / 2 + fr, zc - BW / 2, D - 0.018, BH - 2 * fr, fr);
+    P.box(C.walnut, bx(0.018, D - 0.018), yc - BH / 2 + fr, zc + BW / 2 - fr, D - 0.018, BH - 2 * fr, fr);
+    // Slim brass fillet on the inner edge of the moulding.
+    const iw = BW - 2 * fr;
+    const ih = BH - 2 * fr;
+    const fx = bx(D - 0.004, 0.004);
+    P.box(C.brass, fx, yc + ih / 2, zc - iw / 2 - 0.004, 0.004, 0.006, iw + 0.008);
+    P.box(C.brass, fx, yc - ih / 2 - 0.006, zc - iw / 2 - 0.004, 0.004, 0.006, iw + 0.008);
+    P.box(C.brass, fx, yc - ih / 2, zc - iw / 2 - 0.006, 0.004, ih, 0.006);
+    P.box(C.brass, fx, yc - ih / 2, zc + iw / 2, 0.004, ih, 0.006);
+
+    // Brass header nameplate above the box.
+    const hdrY = yc + BH / 2 + 0.2;
+    P.box(C.walnutDark, bx(0, 0.024), hdrY - 0.085, zc - 0.5, 0.024, 0.17, 1.0);
+    panel(
+      track(textTexture(1024, 128, "#33231a", [{ text: "1970 RETRO GOALKEEPER GLOVES", size: 70, color: "#ead3a0", spacing: 5 }], "#b8914a")),
+      0.96,
+      0.12,
+      bx(0.0255, 0),
+      hdrY,
+      zc,
+      "-x",
+    );
+
+    // Brass picture light on two arms above the nameplate, with a warm glow on the wall and linen.
+    const lampY = hdrY + 0.2;
+    for (const dz of [-0.22, 0.22]) {
+      P.box(C.brass, bx(0, 0.2), lampY - 0.006, zc + dz - 0.006, 0.2, 0.012, 0.012);
+    }
+    P.add(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 14), C.brass, bx(0.2, 0.03) + 0.015, lampY, zc, Math.PI / 2, 0, 0);
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 1.25),
+      new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, opacity: 0.85 }),
+    );
+    glow.rotation.y = -Math.PI / 2;
+    glow.position.set(wallX - 0.003, yc + 0.2, zc);
+    group.add(glow);
+
+    // Shallow walnut ledge under the box with a small cream museum shelf card.
+    const ledgeY = yc - BH / 2 - 0.05;
+    P.box(C.walnut, bx(0, 0.16), ledgeY - 0.022, zc - 0.3, 0.16, 0.022, 0.6);
+    for (const dz of [-0.24, 0.24]) P.box(C.brass, bx(0, 0.1), ledgeY - 0.07, zc + dz - 0.005, 0.1, 0.048, 0.01);
+    const card = panel(
+      track(
+        textTexture(512, 200, "#f6efe2", [
+          { text: "1970  \u00b7  BARE HANDS ONLY", size: 52, spacing: 2, gap: 14 },
+          { text: "$0.00 \u2014 Gloves weren't standard yet", size: 36, color: "#7a5a32", font: "italic " + SERIF },
+        ], "#b8914a"),
+      ),
+      0.4,
+      0.156,
+      bx(0.1, 0),
+      ledgeY + 0.07,
+      zc,
+      "-x",
+    );
+    card.rotation.z = 0.0;
+    card.rotation.x = 0;
+    // Tilt the card back against a small brass lip: rotate about the wall axis (z).
+    card.rotation.z = -0.28;
+    P.box(C.brass, bx(0.13, 0.012), ledgeY, zc - 0.21, 0.012, 0.012, 0.42);
+
+    itemHit(
+      "1970 Retro Goalkeeper Gloves",
+      "Bare Hands \u00b7 $0.00 (Not Included). In 1970, goalkeepers almost universally played bare-handed, occasionally pulling on thin cotton or wool gloves in pouring rain. Padded latex goalkeeper gloves only began appearing in the mid-to-late 1970s and didn't become standard equipment until the 1980s \u2014 so a truly authentic 1970 goalkeeper glove display is an empty one.",
+      L - 0.24,
+      L,
+      ledgeY - 0.08,
+      lampY + 0.05,
+      zc - 0.52,
+      zc + 0.52,
+    );
+  }
 
   // ===== Country pennants: sideways felt baseball-style pennants along the upper interior walls =====
   {
