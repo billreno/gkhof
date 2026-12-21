@@ -3474,7 +3474,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   // ===== Far side wall, between the shelf/tee rail and the open door: intentionally EMPTY 1970 retro goalkeeper gloves shadow box =====
   {
     const wallX = L - 0.005; // inner face of the far side wall
-    const zc = (TEE_Z1 + 0.08 + (IN_D - 0.12)) / 2;
+    // Centred in the clear stretch between the tee rail's end bracket (ends z ~2.214) and the facade
+    // corner (IN_D 3.26), with a few cm of wall showing on each side of the nameplate.
+    const zc = 2.725;
     const BW = 0.92; // along the wall (z)
     const BH = 0.56; // height
     const yc = 1.5;
@@ -3484,8 +3486,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const bx = (off: number, d: number) => wallX - off - d;
     // Walnut back board and linen.
     P.box(C.walnutDark, bx(0, 0.02), yc - BH / 2, zc - BW / 2, 0.02, BH, BW);
-    const linen = panel(track(gloves1970LinenTexture()), BW - 2 * fr + 0.004, BH - 2 * fr + 0.004, bx(0.0215, 0), yc, zc, "-x");
-    void linen;
+    panel(track(gloves1970LinenTexture()), BW - 2 * fr + 0.004, BH - 2 * fr + 0.004, bx(0.0215, 0), yc, zc, "-x");
     // Walnut moulding.
     P.box(C.walnut, bx(0.018, D - 0.018), yc + BH / 2 - fr, zc - BW / 2, D - 0.018, fr, BW);
     P.box(C.walnut, bx(0.018, D - 0.018), yc - BH / 2, zc - BW / 2, D - 0.018, fr, BW);
@@ -3502,10 +3503,10 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
     // Brass header nameplate above the box.
     const hdrY = yc + BH / 2 + 0.2;
-    P.box(C.walnutDark, bx(0, 0.024), hdrY - 0.085, zc - 0.5, 0.024, 0.17, 1.0);
+    P.box(C.walnutDark, bx(0, 0.024), hdrY - 0.085, zc - 0.48, 0.024, 0.17, 0.96);
     panel(
       track(textTexture(1024, 128, "#33231a", [{ text: "1970 RETRO GOALKEEPER GLOVES", size: 70, color: "#ead3a0", spacing: 5 }], "#b8914a")),
-      0.96,
+      0.92,
       0.12,
       bx(0.0255, 0),
       hdrY,
@@ -3545,10 +3546,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       zc,
       "-x",
     );
-    card.rotation.z = 0.0;
-    card.rotation.x = 0;
-    // Tilt the card back against a small brass lip: rotate about the wall axis (z).
-    card.rotation.z = -0.28;
+    // Lean the card back against the small brass lip: tilt about the world z axis (along the wall),
+    // so the top edge rests toward the wall and the face tips up toward the viewer.
+    card.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), -0.28);
     P.box(C.brass, bx(0.13, 0.012), ledgeY, zc - 0.21, 0.012, 0.012, 0.42);
 
     itemHit(
