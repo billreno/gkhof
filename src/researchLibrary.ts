@@ -1492,50 +1492,17 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       const COL_GAP = 0.0025;
       const COL_SERIES_GAP = 0.009;
       const COL_PAD = 0.004;
-      // Right edge reached by real books on each column/shelf (for accent placement).
-      const usedRight = new Map<string, number>();
-      const keyOf = (ci: number, row: number) => `${ci}:${row}`;
-
-      const flowTopic = (k: number, items: { slot: RawSlot; series: string | null }[]) => {
+      type FlowItem = { slot: RawSlot; series: string | null };
+      const topicCells: { ci: number; row: number }[][] = [];
+      const topicItems: FlowItem[][] = [];
+      const flowTopic = (k: number, items: FlowItem[]) => {
         const cells: { ci: number; row: number }[] = [];
         cols.forEach((c, ci) => {
           if (c.topic !== k) return;
           for (let row = shelfYs.length - 1; row >= 0; row--) if (!nicheOn(c, row)) cells.push({ ci, row });
         });
-        let cell = 0;
-        let cursor = cells.length ? cols[cells[0].ci].a + COL_PAD : 0;
-        let prevSeries: string | null = null;
-        let countInCell = 0;
-        items.forEach((it, j) => {
-          const s = it.slot;
-          const w = meshW(s);
-          for (;;) {
-            if (cell >= cells.length) {
-              console.warn("Research Library: column flow overflow", k, j);
-              return;
-            }
-            const { ci, row } = cells[cell];
-            const c = cols[ci];
-            const lead = countInCell === 0 ? 0 : it.series !== null && prevSeries !== null && it.series !== prevSeries ? COL_SERIES_GAP : COL_GAP;
-            if (cursor + lead + w <= c.b - COL_PAD + 1e-9 || countInCell === 0) {
-              const left = cursor + lead;
-              s.bw = w + 0.004;
-              s.x = left + w / 2;
-              s.row = row;
-              s.y = shelfTopOf(row) + s.bh / 2;
-              s.bay = Math.min(bays - 1, Math.max(0, Math.floor((s.x + totalW / 2) / bayW)));
-              cursor = left + w;
-              usedRight.set(keyOf(ci, row), cursor);
-              prevSeries = it.series;
-              countInCell++;
-              return;
-            }
-            cell++;
-            if (cell < cells.length) cursor = cols[cells[cell].ci].a + COL_PAD;
-            prevSeries = null;
-            countInCell = 0;
-          }
-        });
+        topicCells[k] = cells;
+        topicItems[k] = items;
       };
 
       const slotSeries = (i: number, k: number): string | null =>
@@ -1684,43 +1651,154 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         accentRoot.add(g);
       };
 
-      let accentCount = 0;
-      const accentKinds: string[] = [];
-      cols.forEach((c, ci) => {
-        for (let row = shelfYs.length - 1; row >= 0; row--) {
-          if (nicheOn(c, row)) continue;
-          const used = usedRight.get(keyOf(ci, row));
-          let start = used !== undefined ? used + 0.022 : c.a + COL_PAD;
-          const end = c.b - 0.006;
-          if (used !== undefined) {
-            const last = orderedSlots
-              .filter((s) => s.row === row && s.x > c.a && s.x < c.b)
-              .sort((p, q) => q.x - p.x)[0];
-            if (end - used >= bookendW + 0.01) {
-              addBookend(used + 0.002, row, last ? last.bh : 0.28);
-              start = used + 0.002 + bookendW + 0.03;
-            }
-          }
-          const maxH = (row < shelfYs.length - 1 ? shelfYs[row + 1] - shelfYs[row] : totalH - shelfYs[row]) - 0.06;
-          let guard = 0;
-          while (end - start >= 0.15 && guard++ < 6) {
-            const span = end - start;
-            const fit = accents.filter((a) => a.width <= span);
-            if (!fit.length) break;
-            const pick = fit[(ci * 3 + row * 2 + guard + accentCount) % fit.length];
-            const cx = start + pick.width / 2 + (span > pick.width * 2.2 ? 0.02 : Math.max(0, (span - pick.width) / 2));
-            const g = new THREE.Group();
-            g.name = `library-accent-${pick.name}`;
-            g.position.x = cx;
-            pick.build(g, shelfTopOf(row), maxH);
-            accentRoot.add(g);
-            accentKinds.push(pick.name);
-            accentCount++;
-            start = cx + pick.width / 2 + 0.035;
-            if (span <= pick.width * 2.2) break;
+
+      // ---- GKH-170: spread every topic over all of its columns/shelves, accents as section breaks ----
+      // Each topic's volumes are shared out across ALL of that topic's column/shelf cells (column by
+      // column, top shelf down), in proportion to cell width, so no column or shelf is left without books.
+      // Reading order is unchanged: left-to-right within a cell, then the cell below in the same column,
+      // then the top of the next column to the right. In some cells one small accent (sometimes flanked by
+      // walnut + brass bookends) sits between two runs of books as a section break; staggered positions keep
+      // the accents from lining up into rows or columns of decor.
+      type CellPlan = { k: number; ci: number; row: number; items: FlowItem[]; accent: Accent | null; split: number; bookend: boolean };
+      const plans: CellPlan[] = [];
+      const cellLen = (ci: number) => cols[ci].b - cols[ci].a - 2 * COL_PAD;
+      const leadsOf = (list: FlowItem[]) =>
+        list.map((b, j) => (j === 0 ? 0 : b.series !== null && list[j - 1].series !== null && b.series !== list[j - 1].series ? COL_SERIES_GAP : COL_GAP));
+      const runW = (list: FlowItem[]) => list.reduce((t, b) => t + meshW(b.slot), 0) + leadsOf(list).reduce<number>((t, v) => t + v, 0);
+      const BE_GAP = 0.003;
+      const ACC_GAP = 0.012;
+      // Accent footprints (slightly above the measured mesh widths) used for fitting.
+      const FOOT: Record<string, number> = { succulent: 0.126, "trailing-ivy": 0.138, "trophy-cup": 0.16, "folded-gloves": 0.166, "vintage-ball": 0.206 };
+      const foot = (a: Accent) => FOOT[a.name] ?? a.width;
+      // Curated accent spots: three per column, staggered row by row so accents never line up into
+      // rows or columns of decor. [column] -> shelf rows (5 = top).
+      const ACCENT_SPOTS: number[][] = [[5, 2, 0], [3, 1], [4, 1], [5, 3, 0], [4, 2], [5, 3, 1], [4, 0], [4, 2, 0]];
+      // Preferred kind per spot (cycled); tight cells fall back to the smallest accent that fits.
+      const KIND_ORDER = ["trailing-ivy", "vintage-ball", "succulent", "trophy-cup", "folded-gloves", "succulent", "trailing-ivy", "trophy-cup"];
+      // Where the accent sits inside a cell: share of the cell's books on its left (staggered).
+      const SPLIT_AT = [0.4, 0.6, 0.5, 0.35, 0.65, 0.45];
+      let spotNo = 0;
+      for (let k = 0; k < 4; k++) {
+        const cells = topicCells[k];
+        const items = topicItems[k];
+        const tp: CellPlan[] = cells.map((c) => ({ k, ci: c.ci, row: c.row, items: [], accent: null, split: 0, bookend: false }));
+        // Choose accent kinds for this topic's spots (smallest first where space is tight).
+        const spotKind = new Map<CellPlan, Accent[]>();
+        for (const p of tp) {
+          if (!ACCENT_SPOTS[p.ci]?.includes(p.row)) continue;
+          const pref = KIND_ORDER[spotNo++ % KIND_ORDER.length];
+          const prefs = [pref, ...accents.map((a) => a.name).filter((n) => n !== pref)];
+          spotKind.set(p, prefs.map((n) => accents.find((a) => a.name === n)!).sort((a, b) => (a.name === pref ? -1 : b.name === pref ? 1 : foot(a) - foot(b))));
+        }
+        const reserveOf = (p: CellPlan) => (spotKind.has(p) ? 0.126 + 2 * ACC_GAP : 0);
+        const lens = tp.map((p) => Math.max(0.02, cellLen(p.ci) - reserveOf(p)));
+        const totalLen = lens.reduce((t, v) => t + v, 0);
+        const totalRun = runW(items);
+        let bi = 0;
+        let cumLen = 0;
+        for (let j = 0; j < tp.length; j++) {
+          cumLen += lens[j];
+          const target = (totalRun * cumLen) / totalLen;
+          const later = tp.length - 1 - j;
+          while (bi < items.length) {
+            if (items.length - bi <= later && tp[j].items.length > 0) break; // keep >= 1 book for every later cell
+            const w = meshW(items[bi].slot);
+            const next = runW(items.slice(0, bi + 1));
+            if (j < tp.length - 1 && tp[j].items.length > 0 && next > target + w / 2) break;
+            tp[j].items.push(items[bi++]);
           }
         }
-      });
+        while (bi < items.length) tp[tp.length - 1].items.push(items[bi++]);
+        // Fit an accent into each chosen cell: between two runs of books when possible, otherwise
+        // right after the run (still beside books, never alone).
+        for (const p of tp) {
+          const kinds = spotKind.get(p);
+          const list = p.items;
+          const n = list.length;
+          if (!kinds || n < 1) continue;
+          const len = cellLen(p.ci);
+          const tryBetween = n >= 3;
+          if (tryBetween) {
+            const want = Math.max(1, Math.min(n - 2, Math.round(n * SPLIT_AT[(p.ci * 2 + p.row) % SPLIT_AT.length])));
+            let split = want;
+            for (let d = 0; d <= 3; d++) {
+              const cands = [want - d, want + d].filter((s) => s >= 1 && s <= n - 1 && (s >= 2 || n - s >= 2));
+              const sb = cands.find((s) => list[s].series !== null && list[s - 1].series !== null && list[s].series !== list[s - 1].series);
+              if (sb !== undefined) { split = sb; break; }
+            }
+            const base = runW(list.slice(0, split)) + runW(list.slice(split)) + COL_GAP;
+            for (const be of [true, false]) {
+              for (const a of kinds) {
+                const need = base + foot(a) + 2 * ACC_GAP + (be ? bookendW + BE_GAP : 0);
+                if (need <= len) { p.accent = a; p.split = split; p.bookend = be; break; }
+              }
+              if (p.accent) break;
+            }
+          }
+          if (!p.accent) {
+            const base = runW(list);
+            for (const be of [true, false]) {
+              for (const a of kinds) {
+                const need = base + foot(a) + ACC_GAP + (be ? bookendW + BE_GAP : 0.004);
+                if (need <= len) { p.accent = a; p.split = n; p.bookend = be; break; }
+              }
+              if (p.accent) break;
+            }
+          }
+        }
+        plans.push(...tp);
+      }
+
+      let accentCount = 0;
+      const accentKinds: string[] = [];
+      for (const p of plans) {
+        const c = cols[p.ci];
+        const row = p.row;
+        const list = p.items;
+        const placeRun = (run: FlowItem[], x: number) => {
+          const leads = leadsOf(run);
+          let cur = x;
+          run.forEach((it, j) => {
+            const s = it.slot;
+            const w = meshW(s);
+            const lead = j === 0 ? 0 : leads[j];
+            const l = cur + lead;
+            s.bw = w + 0.004;
+            s.x = l + w / 2;
+            s.row = row;
+            s.y = shelfTopOf(row) + s.bh / 2;
+            s.bay = Math.min(bays - 1, Math.max(0, Math.floor((s.x + totalW / 2) / bayW)));
+            cur = l + w;
+          });
+          return cur;
+        };
+        let x = c.a + COL_PAD;
+        if (!p.accent) {
+          placeRun(list, x);
+          continue;
+        }
+        const left = list.slice(0, p.split);
+        const right = list.slice(p.split);
+        x = placeRun(left, x);
+        if (p.bookend && left.length) {
+          addBookend(x + BE_GAP, row, left[left.length - 1].slot.bh);
+          x += BE_GAP + bookendW;
+        }
+        x += p.bookend ? ACC_GAP : ACC_GAP * 0.75;
+        const maxH = (row < shelfYs.length - 1 ? shelfYs[row + 1] - shelfYs[row] : totalH - shelfYs[row]) - 0.06;
+        const g = new THREE.Group();
+        g.name = `library-accent-${p.accent.name}`;
+        g.position.x = x + foot(p.accent) / 2;
+        p.accent.build(g, shelfTopOf(row), maxH);
+        accentRoot.add(g);
+        accentKinds.push(p.accent.name);
+        accentCount++;
+        x += foot(p.accent);
+        if (right.length) {
+          x += ACC_GAP;
+          placeRun(right, x);
+        }
+      }
       accentRoot.userData.accentCount = accentCount;
       accentRoot.userData.accentKinds = accentKinds;
     }
