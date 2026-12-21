@@ -187,11 +187,8 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
     min[2] + (k + ((c >> 2) & 1 ? 1 : 0)) * cell,
   ];
   const cornerVal = (i: number, j: number, k: number, c: number) => vals[vid(i + (c & 1 ? 1 : 0), j + ((c >> 1) & 1 ? 1 : 0), k + ((c >> 2) & 1 ? 1 : 0))];
-  const edges: Array<[number, number]> = [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[3,7],[2,6]];
-  const vertOnEdge = (i: number, j: number, k: number, e: number) => {
-    const [c0, c1] = edges[e];
-    const key = `${i},${j},${k},${e}`;
-    // canonical edge key by global coordinates
+  const vertOnEdge = (i: number, j: number, k: number, c0: number, c1: number) => {
+    // canonical edge key by global coordinates (works for all cube & tetrahedral diagonal edges)
     const p0 = corner(i, j, k, c0), p1 = corner(i, j, k, c1);
     const gk = [p0, p1].map((p) => p.map((v) => Math.round(v * 1e5)).join("_")).sort().join("|");
     const got = edgeVerts.get(gk);
@@ -201,14 +198,12 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
     const idx = positions.length / 3;
     positions.push(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t);
     edgeVerts.set(gk, idx);
-    void key;
     return idx;
   };
   // Tetrahedral decomposition (6 tets) keeps the surface manifold and simple
   const tets: number[][] = [
     [0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7],
   ];
-  const edgeIndex = (a: number, b: number) => edges.findIndex(([x, y]) => (x === a && y === b) || (x === b && y === a));
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     for (const tet of tets) {
       const inside = tet.filter((c) => cornerVal(i, j, k, c) < 0);
@@ -220,13 +215,13 @@ function buildReachingHand(): { group: THREE.Group; dispose: () => void } {
       if (inside.length === 1 || outside.length === 1) {
         const single = inside.length === 1 ? inside[0] : outside[0];
         const others = inside.length === 1 ? outside : inside;
-        polys.push(others.map((o) => vertOnEdge(i, j, k, edgeIndex(single, o))));
+        polys.push(others.map((o) => vertOnEdge(i, j, k, single, o)));
       } else {
         const [a, b] = inside, [c, d] = outside;
-        const ac = vertOnEdge(i, j, k, edgeIndex(a, c));
-        const ad = vertOnEdge(i, j, k, edgeIndex(a, d));
-        const bc = vertOnEdge(i, j, k, edgeIndex(b, c));
-        const bd = vertOnEdge(i, j, k, edgeIndex(b, d));
+        const ac = vertOnEdge(i, j, k, a, c);
+        const ad = vertOnEdge(i, j, k, a, d);
+        const bc = vertOnEdge(i, j, k, b, c);
+        const bd = vertOnEdge(i, j, k, b, d);
         polys.push([ac, ad, bd], [ac, bd, bc]);
       }
       for (const poly of polys) {
