@@ -51,6 +51,12 @@ function exhibitOpen(): boolean {
 const EYE = 1.62;
 const RADIUS = 0.32;
 const ENTRANCE_MARGIN = 0.5;
+const RING_STEP = 0.42;
+/** Main entrance glass doors set back 7 ring steps (~4.0 m / 13.1 ft) behind s = 0 to open up the intro foyer. */
+const ENTRANCE_RING_K = -7;
+const ENTRANCE_S = ENTRANCE_RING_K * RING_STEP; // -2.94
+/** Visitor spawn inside the expanded foyer, with an uncrowded sightline toward the Shop, Goalkeeper Wars doors, Host desk, and Foundations wall. */
+const SPAWN_S = -1.65;
 const WALK = 4.15;
 const TURN = 1.7;
 const CARD_H = 2.05;
@@ -264,16 +270,12 @@ async function boot(
   const foundationsSpot = placeFoundationsFeatureWall(scene, obstacles, pickables, garbage);
   {
     // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
-    const fb = frameAt(0.45);
-    // Ends at the left lobby wall line: the Museum Shop is recessed behind that wall
-    // and now reaches the entrance wall, so the barrier must not cross into it.
-    // (collision padding is RADIUS * 0.72 along local x, which runs toward the left wall)
-    const bL = 4.55 - RADIUS * 0.72;
-    const bR = 4.55;
+    const fb = frameAt(ENTRANCE_S + 0.45);
+    const bHalf = baseHalf(ENTRANCE_S);
     obstacles.push({
-      x: fb.x - fb.lx * ((bR - bL) / 2),
-      z: fb.z - fb.lz * ((bR - bL) / 2),
-      hx: (bR + bL) / 2,
+      x: fb.x,
+      z: fb.z,
+      hx: bHalf,
       hz: 0.1,
       yaw: Math.atan2(-fb.lz, fb.lx),
     });
@@ -488,7 +490,7 @@ async function boot(
   const controls = new PointerLockControls(camera, canvas);
   controls.minPolarAngle = 0.85;
   controls.maxPolarAngle = 2.25;
-  const spawn = frameAt(1.05);
+  const spawn = frameAt(SPAWN_S);
   // Camera forward after a Y rotation is (-sin yaw, -cos yaw), so yaw faces the path tangent.
   const spawnYaw = Math.atan2(-spawn.tx, -spawn.tz);
   let mobileYaw = spawnYaw;
@@ -1204,9 +1206,9 @@ function smoothstep(t: number): number {
 }
 
 function baseHalf(s: number): number {
-  if (s <= 4.5) return 4.55;
+  if (s <= 4.5) return 5.35;
   if (s >= 9.2) return 2.38;
-  return 4.55 + (2.38 - 4.55) * smoothstep((s - 4.5) / (9.2 - 4.5));
+  return 5.35 + (2.38 - 5.35) * smoothstep((s - 4.5) / (9.2 - 4.5));
 }
 
 function halfFor(s: number, side: 1 | -1): number {
@@ -1368,9 +1370,12 @@ function toCol(ring: Ring): ColPt {
 
 function sampleMain(endS: number): Ring[] {
   const rings: Ring[] = [];
-  for (let s = 0; s <= endS + 1e-6; s += 0.42) {
-    const frame = frameAt(Math.min(s, endS));
+  for (let k = ENTRANCE_RING_K; ; k++) {
+    const rawS = k * RING_STEP;
+    const s = Math.min(rawS, endS);
+    const frame = frameAt(s);
     rings.push({ ...frame, openL: mouthOpen(1, frame.s), openR: mouthOpen(-1, frame.s) });
+    if (rawS >= endS - 1e-6) break;
   }
   return rings;
 }
@@ -1961,8 +1966,9 @@ function placeFloorPath(
   const ds = 0.2;
   const U0 = 7; // lateral metres mapped across u in [0,1] over [-7, 7]
   let prevRow: { p: Pt; u: number; v: number }[] | null = null;
+  const FLOOR_S_SPAN = 60 - ENTRANCE_S;
   const rows: number[] = [];
-  for (let s = 0; s <= endS + 1e-6; s += ds) rows.push(Math.min(s, endS));
+  for (let s = ENTRANCE_S; s <= endS + 1e-6; s += ds) rows.push(Math.min(s, endS));
   if (rows[rows.length - 1] < endS) rows.push(endS);
   for (const s of rows) {
     const f = frameAt(s);
@@ -1975,7 +1981,7 @@ function placeFloorPath(
         // Pull inside points radially out to the rotunda disc edge (under its rim).
         p = { x: C.x + ((p.x - C.x) / d) * RC, z: C.z + ((p.z - C.z) / d) * RC };
       }
-      row.push({ p, u: (lat + U0) / (2 * U0), v: s / 60 });
+      row.push({ p, u: (lat + U0) / (2 * U0), v: (s - ENTRANCE_S) / FLOOR_S_SPAN });
     }
     if (prevRow) {
       for (let j = 0; j < NL; j++) {
@@ -2155,8 +2161,9 @@ function hallwayFloorTexture(
   const H = 4096;
   return canvasTexture((g) => {
     const rnd = rng(23);
+    const FLOOR_S_SPAN = 60 - ENTRANCE_S;
     const X = (lat: number) => ((lat + U0) / (2 * U0)) * W;
-    const Y = (s: number) => (s / 60) * H;
+    const Y = (s: number) => ((s - ENTRANCE_S) / FLOOR_S_SPAN) * H;
     g.fillStyle = "#dcc096";
     g.fillRect(0, 0, W, H);
     // Soft tonal clouds (honed stone variation).
@@ -2180,9 +2187,9 @@ function hallwayFloorTexture(
     }
     // Faint large-format slab joints (1.2 m courses, staggered).
     const pxPerM = W / (2 * U0);
-    const pyPerM = H / 60;
+    const pyPerM = H / FLOOR_S_SPAN;
     g.lineWidth = 1.4;
-    for (let s = 1.2, k = 0; s < 60; s += 1.2, k++) {
+    for (let s = Math.ceil(ENTRANCE_S / 1.2) * 1.2, k = 0; s < 60; s += 1.2, k++) {
       g.strokeStyle = "rgba(150,116,76,0.13)";
       g.beginPath();
       g.moveTo(0, Y(s));
@@ -2205,7 +2212,7 @@ function hallwayFloorTexture(
     void pyPerM;
     // Runner band and inlay lines, following the original runner layout.
     const ss: number[] = [];
-    for (let s = 0; s <= 58.4; s += 0.15) ss.push(s);
+    for (let s = ENTRANCE_S; s <= 58.4; s += 0.15) ss.push(s);
     const latOf = (s: number, k: -1 | 0 | 1, off = 0) => {
       const L = layout(s);
       return L.center + k * (L.half + off);
@@ -2792,9 +2799,9 @@ function placeEraLetters(
   });
 }
 
-/** Entrance wall at s = 0, with a doorway left open for the glass doors. */
-const DOOR_W = 3.3;
-const DOOR_H = 2.5;
+/** Entrance wall at s = ENTRANCE_S, with a doorway left open for the glass doors. */
+const DOOR_W = 3.8;
+const DOOR_H = 2.55;
 const TITLE_Y = 3.1;
 
 function entranceWall(
@@ -2830,7 +2837,7 @@ function placeDoors(
   trackMat: TrackMat,
   garbage: { maps: Set<THREE.Texture> },
 ): void {
-  const f = frameAt(0);
+  const f = frameAt(ENTRANCE_S);
   const group = new THREE.Group();
   // Local +z points out of the hall through the doorway; local +x runs along the wall.
   group.position.set(f.x, 0, f.z);
@@ -2848,7 +2855,7 @@ function placeDoors(
 
   const W = DOOR_W;
   const H = DOOR_H;
-  const side = 0.6; // fixed sidelight on each side
+  const side = 0.72; // fixed sidelight on each side
   const jamb = 0.07;
   const leafW = (W - side * 2) / 2;
 
@@ -3721,7 +3728,7 @@ function placeHost(
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   // Face back toward the entrance / the visitor's start.
-  const sp = frameAt(1.05);
+  const sp = frameAt(SPAWN_S);
   root.rotation.y = Math.atan2(sp.x - x, sp.z - z);
   scene.add(root);
 
@@ -3882,7 +3889,7 @@ function placeHostVariant(
   const z = f.z + f.lz * HOST_LAT;
   const root = new THREE.Group();
   root.position.set(x, 0, z);
-  const sp = frameAt(1.05);
+  const sp = frameAt(SPAWN_S);
   root.rotation.y = Math.atan2(sp.x - x, sp.z - z);
   scene.add(root);
   const body = new THREE.Group();
@@ -4375,7 +4382,7 @@ function placeDesk(
   const f = frameAt(HOST_S);
   const hx = f.x + f.lx * HOST_LAT;
   const hz = f.z + f.lz * HOST_LAT;
-  const sp = frameAt(1.05);
+  const sp = frameAt(SPAWN_S);
   const yaw = Math.atan2(sp.x - hx, sp.z - hz);
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
@@ -4645,8 +4652,10 @@ function placeGlassWall(
   garbage: { maps: Set<THREE.Texture> },
 ): { update: (t: number) => void; setTrainingVisible: (visible: boolean) => void; outFrame: OutdoorFrame } {
   const metal = trackMat(new THREE.MeshBasicMaterial({ color: 0x2c2825 }));
-  const S0 = 0.02;
+  const S0 = ENTRANCE_S + 0.02;
   const S1 = GLASS_END_S;
+  /** Keep the outdoor scene local frame anchored at its original midpoint so the pond, field, and pathway stay fixed. */
+  const OUT_MID_S = (0.02 + S1) / 2;
 
   // The solid right wall resumes on the first main ring segment whose midpoint is
   // past GLASS_END_S (rings every 0.42 m), i.e. at GS1 = 26.88. End the glass, rails
@@ -4741,7 +4750,7 @@ function placeGlassWall(
     scene.add(m);
   };
   mull(S0 + 0.03);
-  for (let s = 2.0; s < GS1 - 0.6; s += 1.9) {
+  for (let s = ENTRANCE_S + 1.9; s < GS1 - 0.6; s += 1.9) {
     if (s > DOOR_S0 - 0.15 && s < DOOR_S1 + 0.15) continue;
     mull(s);
   }
@@ -4749,7 +4758,7 @@ function placeGlassWall(
   void bar;
 
   // ---- Outside scene, built in a local frame at the middle of the glass. ----
-  const mid = frameAt((S0 + S1) / 2);
+  const mid = frameAt(OUT_MID_S);
   const out = new THREE.Group();
   out.position.set(mid.right.x, 0, mid.right.z);
   // local +z points outward (away from the hall), local +x along the wall.
@@ -6174,7 +6183,7 @@ function placeB4Host(
   const f = frameAt(HOST_S);
   const hx = f.x + f.lx * HOST_LAT;
   const hz = f.z + f.lz * HOST_LAT;
-  const sp = frameAt(1.05);
+  const sp = frameAt(SPAWN_S);
   const yaw = Math.atan2(sp.x - hx, sp.z - hz);
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
@@ -6292,7 +6301,7 @@ function hostPlacement(): { hx: number; hz: number; yaw: number } {
   const f = frameAt(HOST_S);
   const hx = f.x + f.lx * HOST_LAT;
   const hz = f.z + f.lz * HOST_LAT;
-  const sp = frameAt(1.05);
+  const sp = frameAt(SPAWN_S);
   return { hx, hz, yaw: Math.atan2(sp.x - hx, sp.z - hz) };
 }
 
@@ -6361,8 +6370,8 @@ function placeGiftShop(scene: THREE.Scene, obstacles: Obstacle[], pickables: THR
   const off = 0.015;
   a = { x: a.x + nx * off, z: a.z + nz * off };
   b = { x: b.x + nx * off, z: b.z + nz * off };
-  const f0 = frameAt(0);
-  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004, frontWall: { point: fa.left, normal: { x: f0.tx, z: f0.tz } } });
+  // With the entrance wall set back to ENTRANCE_S, the Museum Shop sits behind the solid left foyer wall (s = ENTRANCE_S..0) and uses its own square end walls.
+  const shop = buildEntranceGiftShop({ a, b, inward: { x: nx, z: nz }, ceiling: CEILING - 0.004 });
   scene.add(adopt(shop.group, garbage));
   obstacles.push(...shop.obstacles);
   shopWalkable = shop.walkable;
