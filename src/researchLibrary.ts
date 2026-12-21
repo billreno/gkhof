@@ -876,10 +876,12 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   let bookcaseInfo!: BookcaseInfo;
   {
     const shelfGroup = new THREE.Group();
-    const totalW = Math.max(5.4, shelfV1 - shelfV0);
+    // Billy: drop one vertical bookcase unit - four units instead of five, same unit width, centred on the wall.
+    const fullSpanW = Math.max(5.4, shelfV1 - shelfV0);
+    const totalW = (fullSpanW * 4) / 5;
     const totalH = 2.66;
     const shelfD = 0.44;
-    const bays = 5;
+    const bays = 4;
     const centerBay = Math.floor(bays / 2);
     const bayW = totalW / bays;
 
@@ -1490,7 +1492,13 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       {
         const seps: { x: number; half: number }[] = [];
         for (const px of casePostXs) seps.push({ x: px, half: POST_T / 2 + 0.006 });
-        for (let k = 1; k < 4; k++) seps.push({ x: quarterEdge(k), half: 0.014 });
+        // Quarter dividers that coincide with a full-height post (four units: every post sits on a quarter
+        // line) are not separate separators; the post itself divides the columns.
+        for (let k = 1; k < 4; k++) {
+          const qx = quarterEdge(k);
+          if (casePostXs.some((px) => Math.abs(px - qx) < POST_T / 2 + 0.014)) continue;
+          seps.push({ x: qx, half: 0.014 });
+        }
         seps.sort((p, q) => p.x - q.x);
         let a = innerL + 0.012;
         const push = (a0: number, b0: number) => {
@@ -1696,22 +1704,35 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         const slotIndex = new Map<RawSlot, number>();
         orderedSlots.forEach((sl, i) => slotIndex.set(sl, i));
         const topicOfSlot = (sl: RawSlot) => topicOf(catalog[slotIndex.get(sl)!]);
-        // Books per bay, keyed "column:row" (row 5 = top shelf).
-        const BAY_COUNTS: Record<string, number> = {
-          "0:5": 10, "0:4": 10, "0:3": 10, "0:2": 10, "0:1": 10, "0:0": 10,
-          "1:5": 10, "1:4": 10, "1:3": 11, "1:2": 11, "1:1": 11, "1:0": 11,
-          "2:5": 11, "2:4": 11, "2:3": 11, "2:1": 11, "2:0": 11,
-          "3:5": 11, "3:4": 11, "3:3": 11, "3:2": 11, "3:1": 11, "3:0": 11,
-          "4:5": 11, "4:4": 11, "4:3": 11, "4:2": 11, "4:1": 11, "4:0": 11,
-          "5:5": 11, "5:4": 11, "5:3": 11, "5:2": 11, "5:1": 11, "5:0": 11,
-          "6:5": 8, "6:4": 8, "6:3": 8, "6:2": 7, "6:1": 8, "6:0": 9,
-          "7:5": 10, "7:4": 10, "7:3": 10, "7:2": 10, "7:1": 10, "7:0": 10,
-        };
+        // Even visual fill: share the books out so every bay carries about the same total width of books
+        // (proportional to bay width), instead of a fixed book count per bay. Thin international volumes
+        // (~1.6 cm) otherwise left their bays looking nearly empty next to bays of ~4 cm college/school volumes.
+        const itemW = (it: FlowItem) => meshWOf(it.slot) + BOOK_GAP;
+        const totalItemW = allItems.reduce((t, it) => t + itemW(it), 0);
+        const cellW = allCells.map((c) => cols[c.ci].b - cols[c.ci].a);
+        const totalCellW = cellW.reduce((t, v) => t + v, 0);
         let bi = 0;
+        let cumTarget = 0;
+        let cumW = 0;
         allCells.forEach((c, j) => {
           const isLast = j === allCells.length - 1;
-          const want = BAY_COUNTS[`${c.ci}:${c.row}`] ?? 10;
-          const take = isLast ? allItems.length - bi : Math.min(want, allItems.length - bi);
+          cumTarget += (totalItemW * cellW[j]) / totalCellW;
+          let take = 0;
+          let w = 0;
+          if (isLast) {
+            take = allItems.length - bi;
+          } else {
+            while (bi + take < allItems.length) {
+              const iw = itemW(allItems[bi + take]);
+              // stop before crossing the cumulative target, unless that would leave the bay empty
+              if (take > 0 && cumW + w + iw > cumTarget + iw / 2) break;
+              w += iw;
+              take++;
+              // keep at least one book for every later bay
+              if (allItems.length - (bi + take) <= allCells.length - 1 - j) break;
+            }
+          }
+          cumW += w;
           const items = allItems.slice(bi, bi + take);
           bi += take;
           plans.push({ k: items.length ? topicOfSlot(items[0].slot) : 0, ci: c.ci, row: c.row, items, topic: items.length ? topicOfSlot(items[0].slot) : 0 });
@@ -2012,19 +2033,19 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         { ci: 0, row: 5, kind: "brass-desk-globe" },
         { ci: 0, row: 3, kind: "terracotta-rosette-succulent" },
         { ci: 0, row: 1, kind: "sepia-photo-walnut-frame" },
-        { ci: 2, row: 5, kind: "sage-vase-eucalyptus" },
-        { ci: 2, row: 3, kind: "folded-goalkeeper-jersey" },
-        { ci: 2, row: 0, kind: "brass-hourglass" },
-        { ci: 4, row: 3, kind: "brass-whistle-stone-plinth" },
-        { ci: 4, row: 1, kind: "brass-stopwatch-velvet-riser" },
-        { ci: 5, row: 4, kind: "leather-football-ring-stand" },
-        { ci: 5, row: 2, kind: "atlas-reading-easel" },
-        { ci: 5, row: 0, kind: "vintage-gloves-brass-block" },
-        { ci: 7, row: 5, kind: "travertine-amphora" },
-        { ci: 7, row: 4, kind: "linen-folio-stack-magnifier" },
-        { ci: 7, row: 2, kind: "brass-banker-lantern" },
-        { ci: 7, row: 1, kind: "bronze-glove-hand-bust" },
-        { ci: 7, row: 0, kind: "brass-bowl-trailing-ivy" },
+        { ci: 1, row: 5, kind: "sage-vase-eucalyptus" },
+        { ci: 1, row: 3, kind: "folded-goalkeeper-jersey" },
+        { ci: 1, row: 0, kind: "brass-hourglass" },
+        { ci: 2, row: 3, kind: "brass-whistle-stone-plinth" },
+        { ci: 2, row: 1, kind: "brass-stopwatch-velvet-riser" },
+        { ci: 2, row: 4, kind: "leather-football-ring-stand" },
+        { ci: 2, row: 2, kind: "atlas-reading-easel" },
+        { ci: 2, row: 0, kind: "vintage-gloves-brass-block" },
+        { ci: 3, row: 5, kind: "travertine-amphora" },
+        { ci: 3, row: 4, kind: "linen-folio-stack-magnifier" },
+        { ci: 3, row: 2, kind: "brass-banker-lantern" },
+        { ci: 3, row: 1, kind: "bronze-glove-hand-bust" },
+        { ci: 3, row: 0, kind: "brass-bowl-trailing-ivy" },
       ];
 
       let accentCount = 0;
@@ -2086,7 +2107,11 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           addShelfDivider(Math.min(first.x - first.bw / 2 - 0.011, innerL + 0.012), shelfTop, h);
           addShelfDivider(Math.max(last.x + last.bw / 2 + 0.011, innerR - 0.012), shelfTop, h);
         }
-        for (let k = 1; k < 4; k++) addShelfDivider(quarterEdge(k), shelfTop, h);
+        for (let k = 1; k < 4; k++) {
+          // No shelf divider buried inside a full-height post (four-unit case: posts stand on the quarter lines).
+          if (casePostXs.some((px) => Math.abs(px - quarterEdge(k)) < POST_T / 2 + 0.014)) continue;
+          addShelfDivider(quarterEdge(k), shelfTop, h);
+        }
       }
     }
 
