@@ -24,6 +24,7 @@ import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { buildScenicLandscape } from "./landscape";
+import { walnutMaterial } from "./woodFigure";
 import { buildSideVolleyField } from "./sideVolleyField";
 import { buildHost3D, type Host3D } from "./host3d";
 import { buildExteriorBurstBall } from "./burstBall";
@@ -5318,6 +5319,16 @@ function placeGlassWall(
   pitch.position.set(pitchX, 0, pitchZ);
   pitch.scale.setScalar(1.15);
   out.add(pitch);
+  // Soft daylight for the lit medium-walnut wooden training figures (Lambert),
+  // identical to the Goalkeeper Wars pitch lighting; basic-material scenery ignores it.
+  {
+    const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8f9a6a, 1.45);
+    const sun = new THREE.DirectionalLight(0xfff1dc, 1.35);
+    sun.position.set(pitchX - 6, 12, pitchZ - 8);
+    const fill = new THREE.DirectionalLight(0xe8f0ff, 0.55);
+    fill.position.set(pitchX + 7, 8, pitchZ + 9);
+    out.add(hemi, sun, fill);
+  }
   let fieldX = 0;
   let fieldZ = 0;
   // Grass runs past both goal lines so the full-depth regulation goals stand on turf.
@@ -5476,8 +5487,9 @@ function placeGlassWall(
     g.position.set(x, 0, z);
     g.scale.setScalar(PERSON_SCALE); // life-size: ~1.75 m tall in world units
     pitch.add(g);
-    // Ambiguous sculptural mannequin finish: uniform warm ivory stone, no skin tone, no hair.
-    const skin = flat(0xe9e1d2);
+    // Unified hairless medium-walnut turned-wood finish (shared woodFigure material),
+    // same as the Hall of Fame visitors, host and Goalkeeper Wars keepers.
+    const skin: THREE.Material = walnutMaterial();
     const shirtM = flat(shirt);
     const shorts = flat(shortsColor);
     const sockM = flat(0xe9e6dc);

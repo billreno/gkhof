@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildKeeperMesh } from "./gkWarsMatch3d";
 
 /**
  * Second outdoor training field, to the LEFT of the existing training pitch as
@@ -277,158 +278,75 @@ export function buildSideVolleyField(): THREE.Group {
   }
 
   // ---- Keepers ----
-  const skinTones = [0xf1c9a5, 0xc68c62, 0x8d5a3b, 0xe8b48c, 0xa8714e, 0xf3d2b5, 0x6f4630, 0xd9a077];
-  const hairTones = [0x3a2a22, 0x1f1a17, 0x6b4a2e, 0x2a2420, 0x4a3328, 0x8a6a3e, 0x1a1614, 0x5a3b24];
+  // Same figure as the Goalkeeper Wars match keepers: the shared buildKeeperMesh
+  // sculpt (hairless medium-walnut turned-wood head, neck and limbs, same
+  // proportions), at the same world size. The match keeper root is scaled
+  // KEEPER_SCALE 1.045 inside the pitch group (scaled 1.15), i.e. 1.20175 in world
+  // units; this field is unscaled, so each keeper gets that world scale directly.
   const jerseys = [0x9be22d, 0xff7a1a, 0x2fd0c4, 0xff5fa2, 0xffd23a, 0x7b5cff, 0xff4b3a, 0x3aa0ff];
+  const KEEPER_WORLD_SCALE = 1.045 * 1.15;
+  // Body-relative motion (crouch drop, ball arc, ball size) was tuned for the old
+  // 2.3-scale keepers; rescale it by how much smaller the life-size figures are.
+  const MOTION = KEEPER_WORLD_SCALE / 2.3;
   const shadowTex = softShadowTexture();
   const shadowM = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
 
-  const limb = (r0: number, r1: number, len: number) => new THREE.CapsuleGeometry(r1, Math.max(0.01, len - r1), 3, 10);
-  void limb;
+  // Soft daylight for the lit medium-walnut wooden figures (Lambert), identical to
+  // the Goalkeeper Wars pitch lighting. The field's MeshBasicMaterial scenery ignores it.
+  const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8f9a6a, 1.45);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 1.35);
+  sun.position.set(FCX - 6, 12, FCZ - 8);
+  const fill = new THREE.DirectionalLight(0xe8f0ff, 0.55);
+  fill.position.set(FCX + 7, 8, FCZ + 9);
+  root.add(hemi, sun, fill);
 
   const makeKeeper = (x: number, z: number, seed: number, foot: 1 | -1, faceDir: THREE.Vector3): Keeper => {
-    const S = 2.3;
     const r = new THREE.Group();
     r.position.set(x, 0, z);
-    r.scale.setScalar(S);
     r.rotation.y = Math.atan2(faceDir.x, faceDir.z);
     root.add(r);
-    const skin = flat(skinTones[seed % skinTones.length]);
-    const shirt = flat(jerseys[seed % jerseys.length]);
-    const shorts = flat(0x23283a);
-    const sock = flat(0xe9e6dc);
-    const shoe = flat(0x1c1a18);
-    const hair = flat(hairTones[seed % hairTones.length]);
-    const glove = flat(0xf7f4ea);
 
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), shadowM);
+    const km = buildKeeperMesh(jerseys[seed % jerseys.length], 0x23283a, (seed % 9) + 1, false);
+    km.root.scale.setScalar(KEEPER_WORLD_SCALE);
+    r.add(km.root);
+
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1 * KEEPER_WORLD_SCALE, 0.8 * KEEPER_WORLD_SCALE), shadowM);
     sh.rotation.x = -Math.PI / 2;
-    sh.position.y = 0.004 / S;
+    sh.position.y = 0.004;
     r.add(sh);
 
-    const hipY = 0.56;
-    const body = new THREE.Group();
-    body.position.y = hipY;
-    r.add(body);
+    // Hip-twist group: holds the legs and shorts so the hips can rotate independently.
     const hips = new THREE.Group();
-    body.add(hips);
-
-    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), shorts);
-    pelvis.scale.set(0.135, 0.08, 0.095);
-    pelvis.position.y = -0.01;
-    hips.add(pelvis);
-    const shortsM = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        [[0, -0.2], [0.15, -0.2], [0.152, -0.17], [0.145, -0.06], [0.138, 0.04], [0.1, 0.07], [0, 0.07]].map(
-          ([a, b]) => new THREE.Vector2(Math.max(0.0005, a), b),
-        ),
-        18,
-      ),
-      shorts,
-    );
-    shortsM.scale.z = 0.72;
-    hips.add(shortsM);
-
-    const mkLeg = (sx: number) => {
-      const thigh = new THREE.Group();
-      thigh.position.set(sx * 0.07, 0, 0);
-      hips.add(thigh);
-      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.2, 3, 10), shorts);
-      th.position.y = -0.14;
-      thigh.add(th);
-      const shin = new THREE.Group();
-      shin.position.y = -0.27;
-      thigh.add(shin);
-      const sn = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.17, 3, 10), sock);
-      sn.position.y = -0.12;
-      shin.add(sn);
-      const ft = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), shoe);
-      ft.scale.set(0.055, 0.035, 0.085);
-      ft.position.set(0, -0.25, 0.03);
-      shin.add(ft);
-      return { thigh, shin };
-    };
-    const L = mkLeg(-1);
-    const R = mkLeg(1);
-
-    const torso = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        [[0, -0.03], [0.13, -0.03], [0.135, 0.02], [0.138, 0.18], [0.145, 0.34], [0.14, 0.42], [0.1, 0.47], [0.05, 0.49], [0, 0.49]].map(
-          ([a, b]) => new THREE.Vector2(Math.max(0.0005, a), b),
-        ),
-        18,
-      ),
-      shirt,
-    );
-    torso.scale.z = 0.68;
-    body.add(torso);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 10), skin);
-    neck.position.y = 0.5;
-    body.add(neck);
-    const headY = 0.64;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
-    head.scale.set(0.95, 1.08, 1.0);
-    head.position.y = headY;
-    body.add(head);
-    const style = seed % 4;
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * (style === 0 ? 0.46 : 0.56)), hair);
-    hairCap.scale.set(0.13, 0.15, 0.136);
-    hairCap.position.set(0, headY + 0.01, -0.006);
-    body.add(hairCap);
-    if (style === 2) {
-      const tie = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), hair);
-      tie.scale.set(0.035, 0.06, 0.035);
-      tie.position.set(0, headY - 0.05, -0.125);
-      body.add(tie);
-    } else if (style === 3) {
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), hair);
-      bun.scale.set(0.05, 0.048, 0.05);
-      bun.position.set(0, headY + 0.06, -0.115);
-      body.add(bun);
+    km.body.add(hips);
+    for (const child of [...km.body.children]) {
+      if (child === hips) continue;
+      const m = child as THREE.Mesh;
+      // Shorts (shortsMat) and the shorts hem band (trimMat, y 0.512).
+      const isShorts = m.isMesh && (m.material === km.shortsMat || Math.abs(m.position.y - 0.512) < 1e-6);
+      if (child === km.legL || child === km.legR || isShorts) hips.add(child);
     }
 
-    const glovesOut: THREE.Object3D[] = [];
-    const mkArm = (sx: number) => {
-      const arm = new THREE.Group();
-      arm.position.set(sx * 0.15, 0.4, 0);
-      body.add(arm);
-      const up = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.12, 3, 10), shirt);
-      up.position.y = -0.09;
-      arm.add(up);
-      const fore = new THREE.Group();
-      fore.position.y = -0.18;
-      arm.add(fore);
-      const fo = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.11, 3, 10), shirt);
-      fo.position.y = -0.08;
-      fore.add(fo);
-      const gl = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), glove);
-      gl.scale.set(0.06, 0.085, 0.045);
-      gl.position.set(0, -0.2, 0.01);
-      fore.add(gl);
-      glovesOut.push(gl);
-      return { arm, fore };
-    };
-    const AL = mkArm(-1);
-    const AR = mkArm(1);
+    const gloveL = km.elbowL.getObjectByName("keeperGloveL")!;
+    const gloveR = km.elbowR.getObjectByName("keeperGloveR")!;
 
     const dir = faceDir.clone().normalize();
     // Keeper's right when facing dir: rotate dir by -90° about y.
     const side = new THREE.Vector3(-dir.z, 0, dir.x).negate();
     return {
       root: r,
-      body,
+      body: km.body,
       hips,
-      armL: AL.arm,
-      armR: AR.arm,
-      foreL: AL.fore,
-      foreR: AR.fore,
-      thighL: L.thigh,
-      thighR: R.thigh,
-      shinL: L.shin,
-      shinR: R.shin,
+      armL: km.armL,
+      armR: km.armR,
+      foreL: km.elbowL,
+      foreR: km.elbowR,
+      thighL: km.legL,
+      thighR: km.legR,
+      shinL: km.kneeL,
+      shinR: km.kneeR,
       foot,
-      gloveL: glovesOut[0],
-      gloveR: glovesOut[1],
+      gloveL,
+      gloveR,
       home: new THREE.Vector3(x, 0, z),
       dir,
       side,
@@ -457,7 +375,7 @@ export function buildSideVolleyField(): THREE.Group {
     const x = cols[i] + (i % 2 === 0 ? 0 : 0.4);
     const a = makeKeeper(x, zNear[i], i * 2, feet[i][0], new THREE.Vector3(0, 0, 1));
     const b = makeKeeper(x + (i === 2 ? -0.5 : 0.3), zFar[i], i * 2 + 1, feet[i][1], new THREE.Vector3(0, 0, -1));
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), ballM);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), ballM);
     root.add(ball);
     pairs.push({ a, b, ball, offset: offsets[i], period: periods[i], launch: null });
   }
@@ -466,7 +384,6 @@ export function buildSideVolleyField(): THREE.Group {
   // Each half-cycle (one delivery): the server holds the ball, takes two steps
   // forward, drops it to the kicking side, side-volleys, follows through and
   // walks back; the partner sets, catches into the chest and resets.
-  const S = 2.3;
   const handPoint = (k: Keeper, out: THREE.Vector3) => {
     // Ball held in both gloves in front of the chest.
     out.copy(k.home);
@@ -509,7 +426,7 @@ export function buildSideVolleyField(): THREE.Group {
     },
   ) => {
     k.root.position.copy(k.home).addScaledVector(k.dir, o.fwd).addScaledVector(k.side, o.lat);
-    k.root.position.y = -0.08 * o.set - 0.05 * o.crouch;
+    k.root.position.y = (-0.08 * o.set - 0.05 * o.crouch) * MOTION;
     const f = k.foot;
     const kickLegThigh = f > 0 ? k.thighR : k.thighL;
     const kickLegShin = f > 0 ? k.shinR : k.shinL;
@@ -668,11 +585,11 @@ export function buildSideVolleyField(): THREE.Group {
       // as the launch point for the flight so the ball leaves from the boot.
       const kShin = f > 0 ? server.shinR : server.shinL;
       kShin.updateWorldMatrix(true, false);
-      const footNow = tmpA.set(0, -0.25, 0.03 + 0.0);
+      const footNow = tmpA.set(0, -0.29, 0.035);
       kShin.localToWorld(footNow);
       root.worldToLocal(footNow);
       // nudge the ball centre just past the boot, away from the body
-      footNow.addScaledVector(server.side, f * 0.2);
+      footNow.addScaledVector(server.side, f * 0.2 * MOTION);
       if (u < contact || p.launch === null) p.launch = footNow.clone();
       const rel = u < contact ? footNow.clone() : p.launch.clone();
       // catch point: in front of receiver's chest
@@ -686,14 +603,14 @@ export function buildSideVolleyField(): THREE.Group {
         const m = (u - 0.3) / (contact - 0.3);
         heldBallPos(server, 0, ball.position);
         const start = ball.position.clone();
-        start.addScaledVector(server.side, f * 0.12);
+        start.addScaledVector(server.side, f * 0.12 * MOTION);
         ball.position.lerpVectors(start, rel, smooth(m * 1.2));
         ball.position.y = lerp(start.y, rel.y, m * m);
       } else if (u < 0.6) {
         const m = (u - contact) / (0.6 - contact);
         ball.position.lerpVectors(rel, cat, m);
         // driven low-medium arc
-        ball.position.y = lerp(rel.y, cat.y, m) + Math.sin(m * Math.PI) * 2.3;
+        ball.position.y = lerp(rel.y, cat.y, m) + Math.sin(m * Math.PI) * 2.3 * MOTION;
         ball.rotation.x -= server.dir.z * 0.35; // backspin
         ball.rotation.z += 0.05;
       } else if (u < 0.7) {

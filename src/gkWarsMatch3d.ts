@@ -183,7 +183,12 @@ function lum(hex: number): number {
  * (shoulder + elbow) with oversized white keeper gloves, and articulated wooden
  * legs (hip + knee) with tall team socks and dark cleats.
  */
-function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: number): KeeperMesh {
+export function buildKeeperMesh(
+  kitPrimary: number,
+  kitSecondary: number,
+  number: number,
+  showLabel = true,
+): KeeperMesh {
   const root = new THREE.Group();
   root.scale.setScalar(KEEPER_SCALE);
 
@@ -293,6 +298,7 @@ function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: numbe
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), gloveMat);
     glove.position.set(0, -0.27, 0.012);
     glove.scale.set(1.0, 1.25, 0.62);
+    glove.name = sx < 0 ? "keeperGloveL" : "keeperGloveR";
     const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), gloveMat);
     thumb.position.set(-sx * 0.06, -0.25, 0.02);
     thumb.scale.set(0.8, 1.4, 0.8);
@@ -318,6 +324,7 @@ function buildKeeperMesh(kitPrimary: number, kitSecondary: number, number: numbe
   sprite.position.set(0, 1.72, 0);
   sprite.scale.set(1.5, 0.34, 1);
   sprite.renderOrder = 10;
+  sprite.visible = showLabel;
   root.add(sprite);
 
   return {
