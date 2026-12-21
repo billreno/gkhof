@@ -1937,7 +1937,6 @@ const FLAG_DRAW: Record<string, FlagDraw> = {
   Sweden: nordic("#006aa7", "#fecc00"),
   Norway: nordic("#ba0c2f", "#ffffff", "#00205b"),
   Germany: hstripes("#000000", "#dd0000", "#ffce00"),
-  Russia: hstripes("#ffffff", "#0039a6", "#d52b1e"),
   Netherlands: hstripes("#ae1c28", "#ffffff", "#21468b"),
   France: vstripes("#0055a4", "#ffffff", "#ef4135"),
   Ireland: vstripes("#169b62", "#ffffff", "#ff883e"),
@@ -2012,6 +2011,97 @@ const FLAG_DRAW: Record<string, FlagDraw> = {
       }
     }
   },
+  Spain: (g, x, y, w, h) => {
+    g.fillStyle = "#c60b1e";
+    g.fillRect(x, y, w, h);
+    g.fillStyle = "#ffc400";
+    g.fillRect(x, y + h * 0.25, w, h * 0.5);
+  },
+  Japan: (g, x, y, w, h) => {
+    g.fillStyle = "#ffffff";
+    g.fillRect(x, y, w, h);
+    g.fillStyle = "#bc002d";
+    g.beginPath();
+    g.arc(x + w * 0.5, y + h * 0.5, h * 0.3, 0, Math.PI * 2);
+    g.fill();
+  },
+  Australia: (g, x, y, w, h) => {
+    g.fillStyle = "#012169";
+    g.fillRect(x, y, w, h);
+    unionJack(g, x, y, w * 0.5, h * 0.5);
+    g.fillStyle = "#ffffff";
+    star5(g, x + w * 0.25, y + h * 0.75, h * 0.17, -Math.PI / 2, 0.42);
+    for (const [sx, sy, sr] of [[0.75, 0.2, 0.09], [0.62, 0.47, 0.08], [0.86, 0.42, 0.08], [0.75, 0.78, 0.09], [0.7, 0.55, 0.05]] as [number, number, number][]) {
+      star5(g, x + w * sx, y + h * sy, h * sr);
+    }
+  },
+  Colombia: (g, x, y, w, h) => {
+    g.fillStyle = "#fcd116";
+    g.fillRect(x, y, w, h * 0.5 + 0.5);
+    g.fillStyle = "#003893";
+    g.fillRect(x, y + h * 0.5, w, h * 0.25 + 0.5);
+    g.fillStyle = "#ce1126";
+    g.fillRect(x, y + h * 0.75, w, h * 0.25);
+  },
+  "South Korea": (g, x, y, w, h) => {
+    g.fillStyle = "#ffffff";
+    g.fillRect(x, y, w, h);
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.5;
+    const r = h * 0.27;
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(-Math.PI * 0.28);
+    g.fillStyle = "#cd2e3a";
+    g.beginPath();
+    g.arc(0, 0, r, Math.PI, 0);
+    g.fill();
+    g.fillStyle = "#0047a0";
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI);
+    g.fill();
+    g.beginPath();
+    g.arc(-r / 2, 0, r / 2, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#cd2e3a";
+    g.beginPath();
+    g.arc(r / 2, 0, r / 2, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    // Four trigrams (simplified bars) in the corners.
+    g.fillStyle = "#1b1b1d";
+    for (const [sx, sy, a] of [[0.2, 0.2, 0.6], [0.8, 0.2, -0.6], [0.2, 0.8, -0.6], [0.8, 0.8, 0.6]] as [number, number, number][]) {
+      g.save();
+      g.translate(x + w * sx, y + h * sy);
+      g.rotate(a);
+      for (let k = -1; k <= 1; k++) g.fillRect(-w * 0.07, k * h * 0.045 - h * 0.012, w * 0.14, h * 0.024);
+      g.restore();
+    }
+  },
+  Switzerland: (g, x, y, w, h) => {
+    g.fillStyle = "#d52b1e";
+    g.fillRect(x, y, w, h);
+    g.fillStyle = "#ffffff";
+    g.fillRect(x + w * 0.5 - h * 0.1, y + h * 0.2, h * 0.2, h * 0.6);
+    g.fillRect(x + w * 0.5 - h * 0.3, y + h * 0.4, h * 0.6, h * 0.2);
+  },
+  Scotland: (g, x, y, w, h) => {
+    g.fillStyle = "#0065bd";
+    g.fillRect(x, y, w, h);
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = h * 0.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + w, y + h);
+    g.moveTo(x + w, y);
+    g.lineTo(x, y + h);
+    g.stroke();
+    g.restore();
+  },
   "New Zealand": (g, x, y, w, h) => {
     g.fillStyle = "#012169";
     g.fillRect(x, y, w, h);
@@ -2026,7 +2116,14 @@ const FLAG_DRAW: Record<string, FlagDraw> = {
   },
 };
 
-const COUNTRY_PENNANTS = ["England", "Italy", "Germany", "Sweden", "Denmark", "Brazil", "USA", "France", "Norway", "Netherlands", "China", "Canada", "Ireland", "Nigeria", "New Zealand", "Russia"];
+// One nation per pennant, no repeats anywhere in the shop. Order follows placement order:
+// entrance-end wall (2), back wall zig-zag (11), far side (tee-rail) wall zig-zag (4), facade inner face (5).
+const COUNTRY_PENNANTS = [
+  "England", "Italy",
+  "Germany", "Sweden", "Denmark", "Brazil", "USA", "France", "Norway", "Netherlands", "China", "Canada", "Ireland",
+  "Nigeria", "New Zealand", "Japan", "Australia",
+  "Spain", "South Korea", "Colombia", "Switzerland", "Scotland",
+];
 
 type PennantStyle = { bg: string; ink: string; spine: string; trim: string };
 const PENNANT_STYLE: Record<string, PennantStyle> = {
@@ -2045,7 +2142,13 @@ const PENNANT_STYLE: Record<string, PennantStyle> = {
   Ireland: { bg: "#157a4c", ink: "#f6f1e4", spine: "#e8913a", trim: "#f6f1e4" },
   Nigeria: { bg: "#0d7a4c", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
   "New Zealand": { bg: "#1b1b1d", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#c9c9c9" },
-  Russia: { bg: "#b3202a", ink: "#f6f1e4", spine: "#1f3f9a", trim: "#f6f1e4" },
+  Spain: { bg: "#c60b1e", ink: "#ffc400", spine: "#ffc400", trim: "#ffc400" },
+  Japan: { bg: "#f6f1e4", ink: "#bc002d", spine: "#bc002d", trim: "#bc002d" },
+  Australia: { bg: "#012169", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
+  "South Korea": { bg: "#f6f1e4", ink: "#1b1b1d", spine: "#1b1b1d", trim: "#cd2e3a" },
+  Colombia: { bg: "#fcd116", ink: "#003893", spine: "#003893", trim: "#ce1126" },
+  Switzerland: { bg: "#d52b1e", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
+  Scotland: { bg: "#0065bd", ink: "#f6f1e4", spine: "#f6f1e4", trim: "#f6f1e4" },
 };
 
 /** Classic sideways baseball/sports pennant: wide vertical hoist on the left tapering to a point on the right. */
@@ -3516,11 +3619,20 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   {
     const railY = 2.0; // slightly raised; hook reaches up from the larger hanger, clear of the pennant cord above
     const railX = L - 0.2; // rail stands off the wall so face-out shirts hang freely
-    for (const bz of [TEE_Z0 - 0.04, TEE_Z1 + 0.04]) {
+    // Trim the rail's back (left) end: the rail used to start at z = 0.06, ~0.47 m behind the first shirt's
+    // sleeve while its front end stopped only ~0.09 m past the last shirt. Start it so the brass rail and its
+    // end brackets frame the three shirts with the same ~0.09 m margin at both ends.
+    const TEE_VIS_Z0 = 0.5;
+    const teeZ = (i: number) => TEE_VIS_Z0 + 0.27 + (i * (TEE_Z1 - TEE_VIS_Z0 - 0.54)) / 2;
+    const TEE_HALF = 0.212 * 1.12;
+    const railEnd1 = TEE_Z1 + 0.06;
+    const railMargin = railEnd1 - (teeZ(2) + TEE_HALF);
+    const railEnd0 = teeZ(0) - TEE_HALF - railMargin;
+    for (const bz of [railEnd0 + 0.02, TEE_Z1 + 0.04]) {
       P.box(C.walnut, L - 0.2, railY - 0.012, bz - 0.012, 0.2, 0.024, 0.024);
       P.box(C.walnut, L - 0.045, railY - 0.12, bz - 0.014, 0.04, 0.13, 0.028);
     }
-    P.add(new THREE.CylinderGeometry(0.011, 0.011, TEE_Z1 - TEE_Z0 + 0.12, 12), C.brass, railX, railY, (TEE_Z0 + TEE_Z1) / 2, Math.PI / 2, 0, 0);
+    P.add(new THREE.CylinderGeometry(0.011, 0.011, railEnd1 - railEnd0, 12), C.brass, railX, railY, (railEnd0 + railEnd1) / 2, Math.PI / 2, 0, 0);
     const shirts: { id: HofTeeId; cloth: number; collar: number }[] = ([
       "crest",
       "goalframe",
@@ -3577,7 +3689,7 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       ];
       group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hookPts), 24, 0.0035, 6, false), new THREE.MeshStandardMaterial({ color: 0xc9a45a, roughness: 0.35, metalness: 0.6 })));
     });
-    obstaclesLocal.push([L - 0.3, L, TEE_Z0 - 0.06, TEE_Z1 + 0.06]);
+    obstaclesLocal.push([L - 0.3, L, railEnd0, TEE_Z1 + 0.06]);
     // One click target per Hall of Fame graphic tee: opens the full-size preview.
     const visZ0h = 0.5;
     shirts.forEach((sh, i) => {
@@ -3828,8 +3940,9 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
         for (const u of spread(r.len, 5, UW, 0.26)) put(r, u, UW, UH, yRow);
         continue;
       }
-      // Far side wall above the tee rail: one row.
-      for (const u of spread(r.len, 2, UW, 0.3)) put(r, u, UW, UH, yHigh);
+      // Far side wall above the tee rail: 4 pennants in the same up/down zig-zag as the back wall
+      // (high tops 2.895 m, low bottoms 2.035 m, just above the tee-rail hooks at ~2.02 m).
+      spread(r.len, 4, UW, 0.22).forEach((u, i) => put(r, u, UW, UH, i % 2 === 0 ? yHigh : yLow));
     }
     itemHit(
       "Country Pennants",
