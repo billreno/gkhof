@@ -163,34 +163,96 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     };
 
     g.save();
-    g.translate(W / 2, H / 2);
+    g.translate(W / 2, 0);
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
+    // Title block lifted to open the lower band for a prominent interactive call-to-action button.
     g.fillStyle = "rgba(201, 166, 107, 0.72)";
     g.font = '600 52px Montserrat, sans-serif';
-    spaced("RESEARCH LIBRARY", 0, -190, 18);
+    spaced("RESEARCH LIBRARY", 0, 220, 18);
     g.fillStyle = "#f4efe6";
     g.font = '600 250px Teko, sans-serif';
-    g.fillText("WOMEN'S INT'L SOCCER", 0, 50);
+    g.fillText("WOMEN'S INT'L SOCCER", 0, 520);
     g.strokeStyle = "#c9a66b";
     g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(-230, 120);
-    g.lineTo(230, 120);
+    g.moveTo(-230, 566);
+    g.lineTo(230, 566);
     g.stroke();
-    const cue = "CLICK HERE FOR INT'L MATCHES";
-    g.font = '600 48px Montserrat, sans-serif';
-    const cueW = [...cue].reduce((acc, ch) => acc + g.measureText(ch).width, 0) + 13 * (cue.length - 1);
-    const pw = cueW + 140;
-    const ph = 108;
-    const py = 190;
-    g.strokeStyle = "rgba(201, 166, 107, 0.55)";
-    g.lineWidth = 3.5;
+
+    // Billy (t704u): the default board must make it unmistakable that visitors can click it to explore all the
+    // old match data. A filled warm brushed-brass pill button with a magnifying-glass icon, the call to action
+    // and an arrow replaces the faint hairline "CLICK HERE FOR INT'L MATCHES" cue; a short subline names the
+    // archive's own tabs (Ratings, Games, Rankings by Date, Teams).
+    const ink = "#231a12";
+    const label = "CLICK TO EXPLORE FULL MATCH ARCHIVE";
+    const labelFont = '700 58px Montserrat, sans-serif';
+    const labelSpacing = 6;
+    g.font = labelFont;
+    const labelW = [...label].reduce((acc, ch) => acc + g.measureText(ch).width, 0) + labelSpacing * (label.length - 1);
+    const iconW = 70;
+    const gapIcon = 36;
+    const gapArrow = 40;
+    const arrowW = 58;
+    const padX = 84;
+    const btnW = iconW + gapIcon + labelW + gapArrow + arrowW + padX * 2;
+    const btnH = 160;
+    const btnTop = 770;
+    const btnBottom = btnTop + btnH;
+    const btnMid = (btnTop + btnBottom) / 2;
+    g.save();
+    g.shadowColor = "rgba(0, 0, 0, 0.35)";
+    g.shadowBlur = 18;
+    g.shadowOffsetY = 8;
+    g.fillStyle = "#c9a66b";
     g.beginPath();
-    g.roundRect(-pw / 2, py, pw, ph, ph / 2);
+    g.roundRect(-btnW / 2, btnTop, btnW, btnH, btnH / 2);
+    g.fill();
+    g.restore();
+    g.strokeStyle = "#e6cf9f";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(-btnW / 2, btnTop, btnW, btnH, btnH / 2);
     g.stroke();
+
+    let cursor = -btnW / 2 + padX;
+    // Magnifying glass: ring plus handle.
+    const lensR = 24;
+    const lensX = cursor + lensR + 3;
+    const lensY = btnMid - 7;
+    g.strokeStyle = ink;
+    g.lineWidth = 8;
+    g.beginPath();
+    g.arc(lensX, lensY, lensR, 0, Math.PI * 2);
+    g.stroke();
+    const hx = lensX + lensR * 0.72;
+    const hy = lensY + lensR * 0.72;
+    g.lineWidth = 11;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(hx, hy);
+    g.lineTo(hx + 27, hy + 27);
+    g.stroke();
+    cursor += iconW + gapIcon;
+    g.fillStyle = ink;
+    g.font = labelFont;
+    spaced(label, cursor + labelW / 2, btnMid + 20, labelSpacing);
+    cursor += labelW + gapArrow;
+    // Right arrow.
+    g.strokeStyle = ink;
+    g.lineWidth = 9;
+    g.lineJoin = "round";
+    g.beginPath();
+    g.moveTo(cursor, btnMid);
+    g.lineTo(cursor + arrowW - 6, btnMid);
+    g.moveTo(cursor + arrowW - 30, btnMid - 24);
+    g.lineTo(cursor + arrowW - 4, btnMid);
+    g.lineTo(cursor + arrowW - 30, btnMid + 24);
+    g.stroke();
+
     g.fillStyle = "#d8c39a";
-    spaced(cue, 0, py + ph / 2 + 17, 13);
+    g.font = '500 42px Montserrat, sans-serif';
+    g.fillText("Ratings  \u00b7  Games  \u00b7  Rankings by Date  \u00b7  Teams", 0, btnBottom + 72);
     g.restore();
   }, garbage);
   if (typeof document !== "undefined" && document.fonts) {
