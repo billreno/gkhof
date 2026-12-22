@@ -354,18 +354,22 @@ export interface MilestonePosters3DDeps {
   toWorld: (u: number, v: number) => Pt;
   roomYaw: number;
   leftWallU: (v: number) => number;
+  /** Wall positions (library-local v) of the two poster centres. */
+  titleIxV: number;
+  dallasStingV: number;
 }
 
 /**
  * Mount Title IX (1972) and Dallas Sting (1973–1984) as standalone walnut-and-brass
- * framed posters on the open plaster bay of the Research Library's Champions-back wall
- * (v = 0.25 .. 2.85, between the glass entrance and the computer workstation desk).
+ * framed posters on the Research Library's Champions-back wall: the Dallas Sting poster on the
+ * glass-entrance side of the computer workstation desk and the Title IX poster on its back-wall
+ * side (Billy: move the Title IX poster to the left of the computers), evenly spaced.
  */
 export function mountMilestonePosters3D(deps: MilestonePosters3DDeps): {
   titleIxSpot: Pt;
   dallasStingSpot: Pt;
 } {
-  const { group, pickables, garbage, trackGeo, trackMat, toWorld, roomYaw, leftWallU } = deps;
+  const { group, pickables, garbage, trackGeo, trackMat, toWorld, roomYaw, leftWallU, titleIxV, dallasStingV } = deps;
 
   const PW = 1.04;
   const PH = 1.45;
@@ -441,9 +445,8 @@ export function mountMilestonePosters3D(deps: MilestonePosters3DDeps): {
     return toWorld(mountU + 0.12, vCenter);
   };
 
-  // Spaced cleanly across the open v = 0.25..2.85 plaster bay (desk starts at v = 2.95)
-  const titleIxSpot = mountOne(0.92, drawTitleIxPosterTexture(garbage), "titleIx");
-  const dallasStingSpot = mountOne(2.22, drawDallasStingPosterTexture(garbage), "dallasSting");
+  const titleIxSpot = mountOne(titleIxV, drawTitleIxPosterTexture(garbage), "titleIx");
+  const dallasStingSpot = mountOne(dallasStingV, drawDallasStingPosterTexture(garbage), "dallasSting");
 
   return { titleIxSpot, dallasStingSpot };
 }

@@ -2625,12 +2625,52 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
 
   // ---- 6. STATION 3: Computer Workstations on the Right Wall (Champions-back wall) -> Today's Stars ----
   // "Right wall" as seen from the glass entrance looking into the library.
-  const COMP_V = 5.0;
+  // Along-wall arc length s of the Champions-back wall, measured from the glass-entrance corner
+  // (s = 0) to the back-wall corner, so the posters and the desk can be spaced evenly along it.
+  const wallArc: { v: number; s: number }[] = [{ v: 0, s: 0 }];
+  {
+    let prev = { u: leftWallU(0), v: 0 };
+    let acc = 0;
+    const N = 400;
+    for (let i = 1; i <= N; i++) {
+      const v = (depth * i) / N;
+      const u = leftWallU(v);
+      acc += Math.hypot(u - prev.u, v - prev.v);
+      wallArc.push({ v, s: acc });
+      prev = { u, v };
+    }
+  }
+  const wallLen = wallArc[wallArc.length - 1].s;
+  const vAtS = (s: number): number => {
+    for (let i = 0; i < wallArc.length - 1; i++) {
+      const a = wallArc[i];
+      const b = wallArc[i + 1];
+      if (s >= a.s && s <= b.s) return a.v + ((b.v - a.v) * (s - a.s)) / (b.s - a.s || 1);
+    }
+    return s <= 0 ? 0 : depth;
+  };
+  // Billy: move the Title IX poster to the left of the computers (the back-wall side when facing
+  // this wall from inside the library), add a fourth computer, and even out the spacing.
+  // Order from the entrance corner: Dallas Sting poster, four-computer desk, Title IX poster.
+  const DESK_D = 0.82;
+  const MON_PITCH = 1.3;
+  const MON_COUNT = 4;
+  const DESK_W = MON_PITCH * MON_COUNT + 0.2; // 5.40 m: same 0.75 m end margin past the outer monitors
+  const DALLAS_W = 1.13; // framed poster width along the wall
+  const TITLE_W = 1.12;
+  const wallGap = (wallLen - DALLAS_W - DESK_W - 0.047 - TITLE_W) / 4;
+  const dallasS = wallGap + DALLAS_W / 2;
+  const deskS0 = wallGap + DALLAS_W + wallGap;
+  const deskSc = deskS0 + (DESK_W + 0.047) / 2;
+  const titleS = deskS0 + DESK_W + 0.047 + wallGap + TITLE_W / 2;
+  const DALLAS_V = vAtS(dallasS);
+  const TITLE_V = vAtS(titleS);
+  // The desk centre sits ~0.47 m off the wall; along the slanted wall its foot lands ~0.148 m
+  // toward the entrance in arc length, so pre-compensate to centre the desk on deskSc.
+  const COMP_V = vAtS(deskSc + 0.148);
   const wallU0 = leftWallU(COMP_V - 1.5);
   const wallU1 = leftWallU(COMP_V + 1.5);
   const wallAngle = Math.atan2(wallU1 - wallU0, 3.0); // slope of the Champions-back wall in (u, v)
-  const DESK_D = 0.82;
-  const DESK_W = 4.1;
   const COMP_U = leftWallU(COMP_V) + 0.06 + DESK_D / 2;
   // Local +Z (user side, where chairs sit) faces into the room (+u), turned with the wall slope.
   const compYaw = Math.PI / 2 + wallAngle;
@@ -2662,8 +2702,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     longStretcher.position.set(0, 0.22, -deskD / 2 + 0.1);
     deskGroup.add(longStretcher);
 
-    // Three museum monitors; screens face the user (+Z), i.e. out into the room.
-    const monXs = [-1.3, 0, 1.3];
+    // Four museum monitors; screens face the user (+Z), i.e. out into the room.
+    const monXs = Array.from({ length: MON_COUNT }, (_, i) => (i - (MON_COUNT - 1) / 2) * MON_PITCH);
     monXs.forEach((mx, idx) => {
       const mon = new THREE.Group();
       mon.position.set(mx, deskH + 0.028, -0.16);
@@ -2700,8 +2740,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       deskGroup.add(mon);
     });
 
-    // Two brushed-brass reading lamps between the monitors, near the wall side
-    for (const lx of [-0.65, 0.65]) {
+    // Brushed-brass reading lamps between the monitors, near the wall side
+    for (const lx of monXs.slice(1).map((x) => x - MON_PITCH / 2)) {
       const lamp = new THREE.Group();
       lamp.position.set(lx, deskH + 0.028, -0.26);
       const lBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.085, 0.022, 16)), brassMat);
@@ -2755,7 +2795,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     placeLocal(hit, COMP_U + 0.2, 0.8, COMP_V, compYaw);
     pickables.push(hit);
 
-    // Collision hugs the workstation desk only: the three tucked chairs stay rendered but no
+    // Collision hugs the workstation desk only: the tucked chairs stay rendered but no
     // longer block the player, so visitors can walk straight through them up to the desk edge.
     // Oriented with the desk itself (the Champions-back wall slopes ~18 deg, so the old
     // axis-aligned library-frame box blocked wedges of open floor at the desk ends), and the
@@ -2911,6 +2951,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     toWorld,
     roomYaw,
     leftWallU,
+    titleIxV: TITLE_V,
+    dallasStingV: DALLAS_V,
   });
 
   // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
