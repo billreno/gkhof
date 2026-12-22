@@ -1,7 +1,7 @@
 // Stylized 3D museum visitors who walk the hall, pause to admire exhibits,
 // and walk on. Matte materials, smooth rounded shapes, articulated limbs.
 import * as THREE from "three";
-import { walnutMaterial } from "./woodFigure";
+import { gkWarsWoodMaterial } from "./woodFigure";
 
 type Pt = { x: number; z: number };
 type TrackGeo = <T extends THREE.BufferGeometry>(geo: T) => T;
@@ -157,8 +157,9 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
   const headC = neckTop + headR * 0.92;
   const wide = 1.0; // every person shares the same wooden architectural build
 
-  // Unified hairless medium-walnut turned-wood finish for head, neck, hands and bare legs.
-  const skinM: THREE.Material = walnutMaterial();
+  // Unified hairless turned-wood finish for head, neck, hands and bare legs, in the same
+  // 10%-darker Goalkeeper Wars player tone (Billy: guests were too light vs the players).
+  const skinM: THREE.Material = gkWarsWoodMaterial();
   const topM = mat(look.topColor);
   const innerM = mat(look.inner);
   const botM = mat(look.bottomColor);
