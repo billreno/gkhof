@@ -895,7 +895,6 @@ async function boot(
       eyeY += (target - eyeY) * (1 - Math.exp(-dt * 9));
       if (Math.abs(target - eyeY) < 0.002) eyeY = target;
     }
-    if (camera.position.y !== eyeY) camera.position.y = eyeY;
     return crouched || eyeY < EYE - 0.05 ? CROUCH_SPEED : 1;
   };
   let crouchSpeedScale = 1;
@@ -1271,6 +1270,11 @@ async function boot(
   const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
   const inWalkRegion = (x: number, z: number) => insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z);
   const slideMove = makeSlider(obstacles, inWalkRegion);
+  // One bleacher rise is 0.34 m. A frame of walking is ~0.2 m, so a legal step never skips a tread.
+  const STEP_RISE = 0.4;
+  const footY = (x: number, z: number) => gkOutdoor.floorY(x, z);
+  const canStepTo = (x0: number, z0: number, x1: number, z1: number) =>
+    canWalk(x1, z1) && Math.abs(footY(x1, z1) - footY(x0, z0)) <= STEP_RISE;
 
   const move = (dt: number) => {
     let turn = 0;
@@ -1295,27 +1299,35 @@ async function boot(
     const step = (WALK * crouchSpeedScale * dt * Math.min(1, mag)) / mag;
     const ox = camera.position.x;
     const oz = camera.position.z;
+    let wishX = ox;
+    let wishZ = oz;
     const attempt = (forward: boolean, strafe: boolean) => {
-      camera.position.set(ox, EYE, oz);
+      camera.position.set(ox, eyeY + footY(ox, oz), oz);
       camera.updateMatrixWorld();
       if (forward) controls.moveForward(-iz * step);
       if (strafe) controls.moveRight(ix * step);
-      camera.position.y = EYE;
-      return canWalk(camera.position.x, camera.position.z);
+      const nx = camera.position.x;
+      const nz = camera.position.z;
+      wishX = nx;
+      wishZ = nz;
+      if (!canStepTo(ox, oz, nx, nz)) {
+        camera.position.set(ox, eyeY + footY(ox, oz), oz);
+        return false;
+      }
+      camera.position.set(nx, eyeY + footY(nx, nz), nz);
+      return true;
     };
     if (attempt(true, true)) return;
     // Blocked: slide along whatever stopped us (oriented obstacles such as the rotated
-    // Research Library filing cabinets, or room boundaries) instead of freezing.
-    const tx = camera.position.x;
-    const tz = camera.position.z;
-    const slid = slideMove(ox, oz, tx, tz);
-    if (slid) {
-      camera.position.set(slid.x, EYE, slid.z);
+    // Research Library filing cabinets, room boundaries, or a bleacher riser) instead of freezing.
+    const slid = slideMove(ox, oz, wishX, wishZ);
+    if (slid && Math.abs(footY(slid.x, slid.z) - footY(ox, oz)) <= STEP_RISE) {
+      camera.position.set(slid.x, eyeY + footY(slid.x, slid.z), slid.z);
       return;
     }
     if (attempt(true, false)) return;
     if (attempt(false, true)) return;
-    camera.position.set(ox, EYE, oz);
+    camera.position.set(ox, eyeY + footY(ox, oz), oz);
   };
 
   let last = performance.now();
@@ -1364,7 +1376,7 @@ async function boot(
     } else bubble.hidden = true;
     crouchSpeedScale = updateCrouch(dt);
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
-    if (camera.position.y !== eyeY) camera.position.y = eyeY;
+    camera.position.y = eyeY + gkOutdoor.floorY(camera.position.x, camera.position.z);
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
     const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;
@@ -1481,7 +1493,7 @@ async function boot(
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
       crouch: () => ({ held: crouchCodes.size > 0, eyeY, standing: EYE, crouched: CROUCH_EYE }),
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot, gkOrganizer: gkOutdoor.organizerPos },
-      gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable, crowd: gkCrowd },
+      gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable, floorY: gkOutdoor.floorY, crowd: gkCrowd },
       click: () => openAt(0, 0),
       cove: layout.branches[0],
       library,

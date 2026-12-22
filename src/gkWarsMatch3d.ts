@@ -211,9 +211,6 @@ type GoalLog = { t: number; minYAfterNet: number; settledY: number; retrieverDis
 
 const yaw2 = (dx: number, dz: number) => Math.atan2(dx, dz);
 const PILE_START = 6;
-/** Pile centre |z| (pitch local): A on the far (+z) sideline, B on the near (-z) sideline. */
-const PILE_OUT_Z_A = 9.15;
-const PILE_OUT_Z_B = 9.0;
 /** Pile slots: 4 base balls, 3 above, 1 on top, then a second tier of extras (dx, y, dz). */
 const PILE_SLOTS: [number, number, number][] = (() => {
   const R = BALL_R;
@@ -240,6 +237,9 @@ type Fetch = {
   stage: "toPile" | "pickup" | "drop" | "back";
   dropT: number;
   spot: { x: number; z: number };
+  /** Wide point beside the post, so she reaches a pile behind the goal without cutting the net. */
+  via: { x: number; z: number } | null;
+  viaDone: boolean;
   ball: THREE.Mesh | null;
   fast?: boolean;
 };
@@ -266,6 +266,9 @@ type Retrieve = {
   /** true once the next attack has restarted with a fresh ball: the scored ball lives on the spare mesh. */
   background?: boolean;
   deposit?: { x: number; z: number };
+  /** Step wide of the post before walking behind the goal to the pile. */
+  via?: { x: number; z: number };
+  viaDone?: boolean;
 };
 
 /** Seconds from a goal crossing the line to the conceding team restarting with a fresh ball. */
@@ -1466,6 +1469,10 @@ export class GkWarsMatch3D {
       if (hh && hh.side === next.side && hh.mode === "HANDS" && !this.list(hh.side)[hh.idx].outOfPlay) {
         next.actorIdx = hh.idx as 0 | 1 | 2;
       }
+      if (this.instantPossession && hh && hh.side === next.side && !this.list(hh.side)[hh.idx].outOfPlay) {
+        next.actorIdx = hh.idx as 0 | 1 | 2;
+        this.instantPossession = false;
+      }
     }
     next.saverIdx = this.availableIdx(this.other(next.side), next.saverIdx) as 0 | 1 | 2;
     {
@@ -2326,9 +2333,9 @@ export class GkWarsMatch3D {
         (sev === 3 ? "WAY OFF! " : "WIDE! ") + actorName + "'s shot " + how +
         " and rolls out of play — she has to go around the sideline to retrieve it (" + sev + (sev === 1 ? " opposing attack" : " opposing attacks") + " out, 2v3)!";
       this.emitHud();
-      // The defending team grabs a fresh ball from its own pile beside its goal and puts it in play.
+      // The defending team takes a fresh ball from the pile behind its goal and plays it at once.
       this.phase = "PASS";
-      this.startFetch(defSide, true); // punishment window: the fresh ball comes in quickly
+      this.placeInstantFreshBall(defSide);
     } else {
       atkState.score += 1;
       const goalRow = this.statFor(act.side, act.actorIdx);
@@ -2387,7 +2394,11 @@ export class GkWarsMatch3D {
   private finishBackgroundRetrieve(r: Retrieve): void {
     const p = this.piles ? this.piles[r.side] : null;
     r.stage = "out";
-    if (p) r.deposit = { x: p.x - Math.sign(p.x) * 0.75, z: p.z - Math.sign(p.z) * 0.55 };
+    if (p) {
+      r.deposit = this.pileApproach(r.side);
+      r.via = this.wideOfGoal(r.side, Math.sign(r.deposit.z) || 1);
+      r.viaDone = false;
+    }
   }
 
   private spareRoll: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; done: () => void } | null = null;
@@ -2612,7 +2623,7 @@ export class GkWarsMatch3D {
       " grabs a fresh ball to attack again ASAP!";
     this.emitHud();
     this.phase = "PASS";
-    this.startFetch(atkSide, true);
+    this.placeInstantFreshBall(atkSide);
   }
 
   private startReboundCollect(defSide: Side, saverIdx: 0 | 1 | 2, pos: THREE.Vector3): void {
@@ -2722,9 +2733,7 @@ export class GkWarsMatch3D {
     const lane = ballPos.z >= 0 ? 1 : -1;
     const sz = lane * SIDE_Z;
     const ownGoalX = -this.dirOf(side) * (GOAL_LINE - 1.2);
-    const pile = this.pileSpot(side);
-    const pileSide = Math.sign(pile.z);
-    const pilePt = { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 };
+    const pilePt = this.pileApproach(side);
     const onOwnHalf = ballPos.x * -this.dirOf(side) > 0;
     const behindOwnGoal = ballPos.x * -this.dirOf(side) > GOAL_LINE - 0.05;
     const ballPt = { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) };
@@ -2738,6 +2747,8 @@ export class GkWarsMatch3D {
       for (const p of path) p.x = side === "A" ? Math.min(p.x, -HALF_MARGIN) : Math.max(p.x, HALF_MARGIN);
       return { path, ballSeg: out.length, behindGoal: true };
     }
+    const exit = { x: -this.dirOf(side) * (GOAL_LINE + M(0.35)), z: sz };
+    const back = this.routeAroundGoal(side, exit, pilePt);
     if (onOwnHalf) {
       return {
         path: [
@@ -2745,8 +2756,8 @@ export class GkWarsMatch3D {
           { x: ballPos.x, z: sz },
           ballPt,
           { x: ballPos.x, z: sz },
-          { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z },
-          pilePt,
+          exit,
+          ...back,
         ],
         ballSeg: 3,
         behindGoal: false,
@@ -2759,8 +2770,8 @@ export class GkWarsMatch3D {
         ballPt,
         { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz },
         { x: ownGoalX, z: lane * SIDE_Z },
-        { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z },
-        pilePt,
+        exit,
+        ...back,
       ],
       ballSeg: 3,
       behindGoal: false,
@@ -2963,10 +2974,64 @@ export class GkWarsMatch3D {
   // =========================================================================
 
   private pileSpot(side: Side): { x: number; z: number } {
-    // GKH-202 (Billy, t697u): each pile sits wholly off the playing field on the grass apron
-    // outside its goal's touchline (touchline outer chalk edge |z| = 8.26, turf edge |z| = 8.5),
-    // clear of the perimeter walkway paving. Fetch / chase targets derive from this spot.
-    return side === "A" ? { x: -12.55, z: PILE_OUT_Z_A } : { x: 12.55, z: -PILE_OUT_Z_B };
+    // Behind the goal: just past the back of the net (net back is GOAL_LINE + ~2 m) and
+    // outside the post, clear of the two substitutes who wait at |z| ≈ 1.35.
+    const depth = GOAL_LINE + M(2.55);
+    const wide = GOAL_HALF_W + M(0.95);
+    return side === "A" ? { x: -depth, z: wide } : { x: depth, z: -wide };
+  }
+
+  /** Where a keeper stands to take a ball, beside the pile and clear of the net. */
+  private pileApproach(side: Side): { x: number; z: number } {
+    const p = this.pileSpot(side);
+    const behind = -this.dirOf(side);
+    const zSide = Math.sign(p.z) || 1;
+    return { x: p.x + behind * 0.28, z: p.z + zSide * 0.62 };
+  }
+
+  /** On the field, wide of the post, so a straight line from here to the pile misses the net. */
+  private wideOfGoal(side: Side, zSign: number): { x: number; z: number } {
+    const own = -this.dirOf(side);
+    return { x: own * (GOAL_LINE - M(0.5)), z: (zSign || 1) * (GOAL_HALF_W + M(1.05)) };
+  }
+
+  /**
+   * A fresh ball from the pile behind `side`'s goal is in an on-field keeper's feet at once.
+   * Used when the other team shanks or the rebound dies, so play does not wait on a jog to the pile.
+   * Falls back to a fetch if nobody from `side` is on the pitch.
+   */
+  private placeInstantFreshBall(side: Side): void {
+    const list = this.list(side);
+    const next = this.rallyQueue[0];
+    const prefer = next && next.side === side ? next.actorIdx : 0;
+    let idx = -1;
+    if (!list[prefer]?.outOfPlay) idx = prefer;
+    else for (let i = 0; i < 3; i++) if (!list[i].outOfPlay) { idx = i; break; }
+    if (idx < 0) {
+      this.startFetch(side, true);
+      return;
+    }
+    this.fetch = null;
+    this.reboundCollect = null;
+    this.looseBall = null;
+    if (this.piles) {
+      const p = this.piles[side];
+      if (p.count > 0) {
+        p.count -= 1;
+        this.syncPile(p);
+        this.debug.piles.push({ t: this.simT, side, count: p.count, why: "instant" });
+      }
+    }
+    this.ballVisibleMain = true;
+    this.ball.position.copy(this.feetPoint(side, idx));
+    this.ballHolder = { side, idx, mode: "FEET" };
+    this.instantPossession = true;
+    this.phase = "PASS";
+    // Hold the call on the pill for a beat, then she plays the ball she already has.
+    this.after(0.7, () => {
+      if (this.finished || !this.active) return;
+      if (!this.currentAction) this.beginNextAction();
+    });
   }
 
   private buildPiles(): void {
@@ -3378,7 +3443,8 @@ export class GkWarsMatch3D {
         if (over <= 0) k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
         else k.curZ -= Math.sign(k.curZ) * Math.min(over, M(JOG_MPS) * dt);
       }
-      if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k)) {
+      const fetchingBehind = !!this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k;
+      if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k) && !fetchingBehind) {
         if (k.anim.dive && Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
         if (this.reentryOutside.has(k)) {
           // returning from a sideline chase behind the goal line: let her jog back in
@@ -4112,9 +4178,9 @@ export class GkWarsMatch3D {
       });
       return;
     }
-    // stand just inside the pile
-    const spot = { x: p.x - Math.sign(p.x) * 0.55, z: p.z - Math.sign(p.z) * 0.45 };
-    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null, fast };
+    const spot = this.pileApproach(side);
+    const via = this.wideOfGoal(side, Math.sign(spot.z) || 1);
+    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, via, viaDone: false, ball: null, fast };
     this.ballHolder = null;
   }
 
@@ -4182,7 +4248,12 @@ export class GkWarsMatch3D {
     const k = this.list(f.side)[f.idx];
     const p = this.piles[f.side];
     if (f.stage === "toPile") {
-      const d = this.stepToward(k, f.spot.x, f.spot.z, f.fast ? SPRINT_MPS : 6.0, dt);
+      const target = f.via && !f.viaDone ? f.via : f.spot;
+      const d = this.stepToward(k, target.x, target.z, f.fast ? SPRINT_MPS : 6.0, dt);
+      if (d < 0.22 && f.via && !f.viaDone) {
+        f.viaDone = true;
+        return;
+      }
       if (d < 0.12) {
         f.stage = "pickup";
         this.faceToward(k, p.x, p.z);
@@ -4348,6 +4419,8 @@ export class GkWarsMatch3D {
   /** Fresh-ball restart after a goal is pending (set at the goal, cleared when the restart begins). */
   private goalQuickRestart: { defSide: Side } | null = null;
   private freshGoalRestart = false;
+  /** The keeper who just took a fresh ball from the pile behind her goal is the one who plays it. */
+  private instantPossession = false;
 
   private startRetrieve(defSide: Side): void {
     const list = this.list(defSide);
@@ -4441,8 +4514,12 @@ export class GkWarsMatch3D {
     } else if (r.stage === "out") {
       const dir = this.dirOf(r.side);
       if (r.background) {
-        const dep = r.deposit ?? { x: -dir * 9.2, z: k.curZ * 0.5 };
+        const dep = r.via && !r.viaDone ? r.via : (r.deposit ?? { x: -dir * 9.2, z: k.curZ * 0.5 });
         const d = this.stepToward(k, dep.x, dep.z, 3.6, dt);
+        if (r.via && !r.viaDone && d < 0.28) {
+          r.viaDone = true;
+          return;
+        }
         const f = this.fwd(k);
         sb.position.lerp(new THREE.Vector3(k.curX + f.fx * M(0.42), BALL_R, k.curZ + f.fz * M(0.42)), Math.min(1, dt * 14));
         if (d < 0.25) {

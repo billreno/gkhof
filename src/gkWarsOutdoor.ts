@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildOutdoorPaving, inDoorWalkway } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { walnutMaterial } from "./woodFigure";
+import { addViewingStands, inStandCheek, standSurfaceY } from "./viewingStands";
 
 export const DOOR_S0 = 0.72;
 export const DOOR_S1 = 3.12;
@@ -18,6 +19,8 @@ export type GkWarsOutdoorResult = {
   organizerPos: { x: number; z: number };
   organizerHit: THREE.Mesh;
   walkable: (wx: number, wz: number) => boolean;
+  /** Metres the visitor's feet are above the lawn (0 on open ground, step height on a stand). */
+  floorY: (wx: number, wz: number) => number;
   update: (t: number, camPos: THREE.Vector3) => void;
   setScoreboard: (st: GkWarsScoreboardState) => void;
   scoreboardPos: { x: number; z: number };
@@ -358,6 +361,36 @@ function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: G
   g.fillStyle = "#9b8f7a";
   g.font = "600 30px Montserrat, sans-serif";
   g.fillText("FIRST TO 5", W / 2, 520);
+  drawCampShutoutLogo(g);
+}
+
+/** Loaded Camp Shutout mark. Null until the PNG arrives; the board redraws then. */
+let campShutoutLogo: HTMLImageElement | null = null;
+
+/**
+ * Paint the real Camp Shutout mark onto the slate face in the board's brass,
+ * at a size that stays readable from the pitch. No badge, box, or glow.
+ * Top-left, inside the brass rule, clear of the centered title.
+ */
+function drawCampShutoutLogo(g: CanvasRenderingContext2D): void {
+  const img = campShutoutLogo;
+  if (!img || !img.naturalWidth) return;
+  const size = 92;
+  const x = 34;
+  const y = 28;
+  const off = document.createElement("canvas");
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const og = off.getContext("2d");
+  if (!og) return;
+  og.drawImage(img, 0, 0);
+  og.globalCompositeOperation = "source-in";
+  og.fillStyle = "#d9bd7c";
+  og.fillRect(0, 0, off.width, off.height);
+  g.save();
+  g.globalAlpha = 0.92;
+  g.drawImage(off, x, y, size, size);
+  g.restore();
 }
 
 function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
@@ -443,14 +476,22 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
     tex.needsUpdate = true;
   };
   setState(null);
+  const repaint = () => {
+    drawScoreboard(g, W, H, stateFromKey(lastKey));
+    tex.needsUpdate = true;
+  };
   // Repaint once the web fonts finish loading so the first paint is not a fallback face.
   const fonts = (document as any).fonts;
   if (fonts && fonts.ready && fonts.ready.then) {
-    fonts.ready.then(() => {
-      drawScoreboard(g, W, H, stateFromKey(lastKey));
-      tex.needsUpdate = true;
-    });
+    fonts.ready.then(repaint);
   }
+  // The mark is a separate file: the first paint can land before it arrives.
+  const logo = new Image();
+  logo.onload = () => {
+    campShutoutLogo = logo;
+    repaint();
+  };
+  logo.src = (import.meta.env.BASE_URL || "./") + "camp-shutout-logo.png";
 
   return { group, setState };
 }
@@ -871,6 +912,9 @@ export function buildGkWarsOutdoor(
   const scoreboard = buildGkWarsScoreboard(outFrame);
   root.add(scoreboard.group);
 
+  // Three small limestone stands the visitor can walk up, above the touchline crowd.
+  addViewingStands(outGroup);
+
   // Subtle low wooden/stone viewing benches along the near sideline facing the field
   const benchWood = new THREE.MeshBasicMaterial({ color: 0x7b5b3e });
   const benchLeg = new THREE.MeshBasicMaterial({ color: 0x3b352f });
@@ -1130,6 +1174,9 @@ export function buildGkWarsOutdoor(
     // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgLive.x, wz - orgLive.z) < 0.58) return false;
 
+    // Cheek walls of the viewing stands are solid. The steps themselves stay walkable.
+    if (inStandCheek(x, z)) return false;
+
     // 2 + 3. Straight walkway from the doors to the field's near-side perimeter walkway,
     // centred on the doorway and square to it (matches the paved strip, 3.4 m wide).
     if (inDoorWalkway(doorLoc, x, z, 1.9, -0.8, 26.6)) {
@@ -1381,6 +1428,10 @@ export function buildGkWarsOutdoor(
     organizerPos: orgLive,
     organizerHit,
     walkable,
+    floorY: (wx, wz) => {
+      const loc = outFrame.toLocal(wx, wz);
+      return standSurfaceY(loc.x, loc.z);
+    },
     update,
     setScoreboard: scoreboard.setState,
     scoreboardPos: outFrame.toWorld(GK_WARS_SCOREBOARD.lx, GK_WARS_SCOREBOARD.lz),

@@ -12,6 +12,13 @@ import {
   type TournamentState,
 } from "./gkWarsEngine";
 import type { MatchHudSnapshot, TeamMatchStats } from "./gkWarsMatch3d";
+import {
+  isCommentatorOn,
+  primeCommentator,
+  speakActionPill,
+  stopCommentator,
+  toggleCommentator,
+} from "./gkWarsCommentator";
 
 const ratingPill = (r: number) =>
   SHOW_GK_RATINGS_PREVIEW ? '<span class="gkw-rating-pill" title="Rating">' + r + '</span>' : "";
@@ -56,6 +63,31 @@ let statsEl: HTMLDivElement | null = null;
 /** Set once the visitor dismisses the post-match stats for the current finished match. */
 let statsDismissed = false;
 let statsShownForFinish = false;
+/** Which pane of the post-match card is open: the match just watched, or Clean Sheet FC's tournament totals. */
+let statsTab: "match" | "tournament" = "match";
+
+type CsfcTally = { id: string; name: string; saves: number; goalsScored: number; shotsChased: number };
+type CsfcTotals = {
+  matches: number;
+  wins: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  keepers: Map<string, CsfcTally>;
+};
+let csfcTotals: CsfcTotals = emptyCsfc();
+/** Round index already added into csfcTotals, so a re-render does not double count. */
+let csfcCommittedRound: number | null = null;
+
+function emptyCsfc(): CsfcTotals {
+  return { matches: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, keepers: new Map() };
+}
+
+function resetCsfcTotals(): void {
+  csfcTotals = emptyCsfc();
+  csfcCommittedRound = null;
+  statsTab = "match";
+}
 
 
 // ── Keyboard navigation (WASD / arrows move a focus ring, Enter / Space select) ──
@@ -247,6 +279,7 @@ export function closeGkWars(): void {
   }
   if (mode === "live") {
     hooksRef?.onStopLiveMatch();
+    stopCommentator();
   }
   hidePostMatchStats();
   mode = "closed";
@@ -261,6 +294,8 @@ function startNewDraft(): void {
   tournament = null;
   lastSnap = null;
   newBatchUsed = false; // a brand new draft restores the 1 use
+  resetCsfcTotals();
+  stopCommentator();
   mode = "draft";
   render();
 }
@@ -270,6 +305,7 @@ function pickKeeper(player: GkPlayer): void {
   userPicks.push(player);
   if (userPicks.length >= 5) {
     tournament = createTournament(userPicks);
+    resetCsfcTotals();
     mode = "bracket";
   } else {
     draftStep = userPicks.length;
@@ -304,9 +340,11 @@ function launchNextUserMatch(): void {
   lastSnap = null;
   peekBracket = false;
   liveMatchRunning = true;
+  statsTab = "match";
   if (overlayEl) overlayEl.hidden = true;
   if (hudEl) hudEl.hidden = false;
 
+  primeCommentator();
   hooksRef?.onSetSpeed(matchSpeed);
   hooksRef?.onStartLiveMatch(m.teamA, m.teamB, (snap) => {
     lastSnap = snap;
@@ -335,6 +373,7 @@ function hidePostMatchStats(): void {
 
 function quitLiveMatch(): void {
   if (mode !== "live") return;
+  stopCommentator();
   hidePostMatchStats();
   statsDismissed = false;
   statsShownForFinish = false;
@@ -356,6 +395,7 @@ function quitLiveMatch(): void {
 
 function finishLiveMatch(): void {
   if (!tournament || !lastSnap || !lastSnap.finished) return;
+  stopCommentator();
   hidePostMatchStats();
   statsDismissed = false;
   statsShownForFinish = false;
@@ -585,6 +625,97 @@ function renderBracket(): void {
   if (!(mode === "live" && peekBracket)) overlayEl.querySelector("[data-watch-match]")?.addEventListener("click", launchNextUserMatch);
 }
 
+function commitCsfcTotals(snap: MatchHudSnapshot): void {
+  if (!tournament || !snap.finished || !snap.stats) return;
+  if (csfcCommittedRound === tournament.currentRound) return;
+  csfcCommittedRound = tournament.currentRound;
+  const aUser = snap.stats.teamA.team.isUser;
+  const bUser = snap.stats.teamB.team.isUser;
+  const us = aUser || !bUser ? snap.stats.teamA : snap.stats.teamB;
+  const them = us === snap.stats.teamA ? snap.stats.teamB : snap.stats.teamA;
+  csfcTotals.matches += 1;
+  if (us.score > them.score) csfcTotals.wins += 1;
+  else csfcTotals.losses += 1;
+  csfcTotals.goalsFor += us.score;
+  csfcTotals.goalsAgainst += them.score;
+  for (const k of us.keepers) {
+    const row = csfcTotals.keepers.get(k.id) ?? { id: k.id, name: k.name, saves: 0, goalsScored: 0, shotsChased: 0 };
+    row.name = k.name;
+    row.saves += k.saves;
+    row.goalsScored += k.goalsScored;
+    row.shotsChased += k.shotsChased;
+    csfcTotals.keepers.set(k.id, row);
+  }
+}
+
+function csfcKeeperRows(): CsfcTally[] {
+  const rows: CsfcTally[] = [];
+  const seen = new Set<string>();
+  const roster = tournament?.userTeam.roster ?? [];
+  for (const p of roster) {
+    const row = csfcTotals.keepers.get(p.id) ?? { id: p.id, name: p.name, saves: 0, goalsScored: 0, shotsChased: 0 };
+    rows.push(row);
+    seen.add(p.id);
+  }
+  for (const row of csfcTotals.keepers.values()) if (!seen.has(row.id)) rows.push(row);
+  return rows;
+}
+
+function tournamentTotalsHtml(): string {
+  const rows = csfcKeeperRows();
+  const body = rows
+    .map(
+      (k) => `<tr>
+          <td class="gkw-stats-name">${esc(k.name)}</td>
+          <td class="gkw-stats-num">${k.saves}</td>
+          <td class="gkw-stats-num">${k.goalsScored}</td>
+          <td class="gkw-stats-num">${k.shotsChased}</td>
+        </tr>`,
+    )
+    .join("");
+  const totals = rows.reduce(
+    (a, k) => {
+      a.saves += k.saves;
+      a.goalsScored += k.goalsScored;
+      a.shotsChased += k.shotsChased;
+      return a;
+    },
+    { saves: 0, goalsScored: 0, shotsChased: 0 },
+  );
+  const played = csfcTotals.matches;
+  const record = `${csfcTotals.wins}–${csfcTotals.losses}`;
+  return `
+    <section class="gkw-stats-team is-winner gkw-stats-tournament">
+      <header class="gkw-stats-team-head">
+        <span class="gkw-stats-team-name">Clean Sheet FC</span>
+        <span class="gkw-stats-winner-pill">${played} ${played === 1 ? "match" : "matches"} · ${record}</span>
+      </header>
+      <p class="gkw-stats-record">Goals ${csfcTotals.goalsFor}–${csfcTotals.goalsAgainst} across the tournament, including the match just watched.</p>
+      <table class="gkw-stats-table">
+        <thead><tr><th>Keeper</th><th>Saves</th><th>Goals Scored</th><th>Shots Chased</th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr>
+          <td>Tournament total</td>
+          <td class="gkw-stats-num">${totals.saves}</td>
+          <td class="gkw-stats-num">${totals.goalsScored}</td>
+          <td class="gkw-stats-num">${totals.shotsChased}</td>
+        </tr></tfoot>
+      </table>
+    </section>`;
+}
+
+function commentatorButtonHtml(): string {
+  const on = isCommentatorOn();
+  return `<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-voice-btn${on ? "" : " is-muted"}" data-commentator aria-pressed="${on ? "true" : "false"}" title="Commentator reads each action pill aloud">Commentator ${on ? "on" : "off"}</button>`;
+}
+
+function wireCommentatorButton(root: ParentNode): void {
+  root.querySelector("[data-commentator]")?.addEventListener("click", () => {
+    toggleCommentator();
+    if (lastSnap) renderLiveHud(lastSnap);
+  });
+}
+
 function postMatchTeamTable(ts: TeamMatchStats, won: boolean): string {
   const rows = ts.keepers
     .map(
@@ -632,19 +763,12 @@ function renderPostMatchStats(snap: MatchHudSnapshot): void {
     statsEl.hidden = true;
     return;
   }
+  commitCsfcTotals(snap);
   const st = snap.stats;
   const roundName = ROUND_NAMES[tournament.currentRound];
   const aWon = st.teamA.score > st.teamB.score;
   const winner = snap.winner ?? (aWon ? st.teamA.team : st.teamB.team);
-  statsEl.innerHTML = `
-    <div class="gkw-stats-card">
-      <p class="gkw-eyebrow">${esc(roundName)} · Full Time · Post-Match Stats</p>
-      <div class="gkw-stats-scoreline">
-        <span class="gkw-stats-side${aWon ? " is-winner" : ""}"><i class="gkw-dot" style="background:${st.teamA.team.cssColor}"></i>${esc(st.teamA.team.name)}</span>
-        <span class="gkw-stats-final">${st.teamA.score}<em>–</em>${st.teamB.score}</span>
-        <span class="gkw-stats-side${!aWon ? " is-winner" : ""}">${esc(st.teamB.team.name)}<i class="gkw-dot" style="background:${st.teamB.team.cssColor}"></i></span>
-      </div>
-      <p class="gkw-stats-winner">${esc(winner.name)} wins${winner.isUser ? " — your team advances!" : ""}</p>
+  const matchPane = `
       <div class="gkw-stats-grid">
         ${postMatchTeamTable(st.teamA, aWon)}
         ${postMatchTeamTable(st.teamB, !aWon)}
@@ -653,10 +777,27 @@ function renderPostMatchStats(snap: MatchHudSnapshot): void {
         st.skippedRemainder
           ? '<p class="gkw-stats-note">Part of this match was skipped to the final score, so the saves and chases above cover only the play you watched.</p>'
           : ""
-      }
+      }`;
+  statsEl.innerHTML = `
+    <div class="gkw-stats-card">
+      <p class="gkw-eyebrow">${esc(roundName)} · Full Time · Clean Sheet FC</p>
+      <div class="gkw-stats-scoreline">
+        <span class="gkw-stats-side${aWon ? " is-winner" : ""}"><i class="gkw-dot" style="background:${st.teamA.team.cssColor}"></i>${esc(st.teamA.team.name)}</span>
+        <span class="gkw-stats-final">${st.teamA.score}<em>–</em>${st.teamB.score}</span>
+        <span class="gkw-stats-side${!aWon ? " is-winner" : ""}">${esc(st.teamB.team.name)}<i class="gkw-dot" style="background:${st.teamB.team.cssColor}"></i></span>
+      </div>
+      <p class="gkw-stats-winner">${esc(winner.name)} wins${winner.isUser ? " — your team advances!" : ""}</p>
+      <div class="gkw-stats-tabs" role="tablist">
+        <button type="button" role="tab" class="gkw-stats-tab${statsTab === "match" ? " is-active" : ""}" data-stats-tab="match" aria-selected="${statsTab === "match" ? "true" : "false"}">This Match</button>
+        <button type="button" role="tab" class="gkw-stats-tab${statsTab === "tournament" ? " is-active" : ""}" data-stats-tab="tournament" aria-selected="${statsTab === "tournament" ? "true" : "false"}">Tournament Totals</button>
+      </div>
+      <div class="gkw-stats-pane" role="tabpanel">
+        ${statsTab === "match" ? matchPane : tournamentTotalsHtml()}
+      </div>
       <div class="gkw-actions gkw-stats-actions">
         <button type="button" class="gkw-btn gkw-btn-primary" data-stats-continue>Continue to Bracket</button>
         <button type="button" class="gkw-btn gkw-btn-ghost" data-stats-dismiss>Dismiss</button>
+        ${commentatorButtonHtml()}
       </div>
     </div>`;
   statsEl.hidden = false;
@@ -666,10 +807,18 @@ function renderPostMatchStats(snap: MatchHudSnapshot): void {
     hidePostMatchStats();
     if (lastSnap) renderLiveHud(lastSnap);
   });
+  statsEl.querySelectorAll<HTMLButtonElement>("[data-stats-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      statsTab = btn.dataset.statsTab === "tournament" ? "tournament" : "match";
+      if (lastSnap) renderPostMatchStats(lastSnap);
+    });
+  });
+  wireCommentatorButton(statsEl);
 }
 
 function renderLiveHud(snap: MatchHudSnapshot): void {
   if (!hudEl || !tournament) return;
+  if (snap.playByPlay) speakActionPill(snap.playByPlay);
   renderPostMatchStats(snap);
   const roundName = ROUND_NAMES[tournament.currentRound];
 
@@ -694,6 +843,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
         }
         ${snap.finished && statsDismissed ? '<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-show-stats>Match Stats</button>' : ""}
         <button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-stand-btn" data-stand-up>Open Bracket</button>
+        ${commentatorButtonHtml()}
         <button type="button" class="gkw-btn gkw-btn-sm gkw-quit-btn" data-quit-match title="Quit Goalkeeper Wars and return to walking the museum">Quit</button>
       </div>
     </div>
@@ -714,6 +864,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
   });
   hudEl.querySelector("[data-stand-up]")?.addEventListener("click", standUpFromMatch);
   hudEl.querySelector("[data-quit-match]")?.addEventListener("click", quitLiveMatch);
+  wireCommentatorButton(hudEl);
   hudEl.querySelector("[data-skip-final]")?.addEventListener("click", () => hooksRef?.onSkipToFinal?.());
 }
 
