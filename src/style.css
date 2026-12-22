@@ -1694,7 +1694,7 @@ html.is-fullscreen-game .keeper-list {
 .gkw-sb-teams { display: flex; align-items: center; gap: 16px; }
 .gkw-sb-name { display: inline-flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 700; }
 .gkw-sb-score { font-family: "Teko", sans-serif; font-size: 36px; line-height: 0.95; color: #f3d285; min-width: 68px; text-align: center; }
-.gkw-hud-controls { display: flex; align-items: center; gap: 8px; }
+.gkw-hud-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .gkw-speed-btn { padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(196, 156, 86, 0.65); background: rgba(24, 20, 16, 0.85); color: #f3ead7; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .gkw-speed-btn.is-active { background: #c49c56; color: #1c1712; }
 .gkw-hud-bottom { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(260px, 1.5fr) minmax(210px, 1fr); gap: 12px; align-items: end; }
@@ -1784,6 +1784,16 @@ html.is-fullscreen-game .keeper-list {
 .gkw-stats-table tfoot td { font-weight: 800; background: #f1e8d6; border-top: 1.5px solid rgba(181, 141, 70, 0.5); }
 .gkw-stats-note { margin: 12px 0 0; font-size: 11.5px; color: #6a5c4a; font-style: italic; }
 .gkw-stats-actions { justify-content: center; margin-top: 16px; }
+.gkw-stats-tabs { display: flex; justify-content: center; gap: 8px; margin: 0 0 14px; }
+.gkw-stats-tab {
+  border: 1.5px solid rgba(33, 28, 23, 0.22); background: transparent; color: #5a4e40;
+  font-family: "Montserrat", sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; border-radius: 999px; padding: 7px 16px; cursor: pointer;
+}
+.gkw-stats-tab.is-active { background: #233b54; color: #f8f2e6; border-color: #b58d46; }
+.gkw-stats-record { margin: 0 12px 8px; font-size: 12px; color: #5a4e40; text-align: left; }
+.gkw-stats-tournament { text-align: left; }
+.gkw-voice-btn.is-muted { opacity: 0.72; }
 @media (max-width: 720px) {
   .gkw-stats-grid { grid-template-columns: 1fr; }
   .gkw-stats-scoreline { gap: 10px; }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildOutdoorPaving, inDoorWalkway } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { walnutMaterial } from "./woodFigure";
+import { addViewingStands, inStandCheek, standSurfaceY } from "./viewingStands";
 
 export const DOOR_S0 = 0.72;
 export const DOOR_S1 = 3.12;
@@ -18,6 +19,8 @@ export type GkWarsOutdoorResult = {
   organizerPos: { x: number; z: number };
   organizerHit: THREE.Mesh;
   walkable: (wx: number, wz: number) => boolean;
+  /** Metres the visitor's feet are above the lawn (0 on open ground, step height on a stand). */
+  floorY: (wx: number, wz: number) => number;
   update: (t: number, camPos: THREE.Vector3) => void;
   setScoreboard: (st: GkWarsScoreboardState) => void;
   scoreboardPos: { x: number; z: number };
@@ -358,6 +361,27 @@ function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: G
   g.fillStyle = "#9b8f7a";
   g.font = "600 30px Montserrat, sans-serif";
   g.fillText("FIRST TO 5", W / 2, 520);
+  drawCampShutoutLockup(g, 44, 40);
+}
+
+/**
+ * Quiet corner lockup for the board's sponsor. An empty goal frame (a shutout)
+ * and small tracked caps — no badge, no gradient, no glow.
+ */
+function drawCampShutoutLockup(g: CanvasRenderingContext2D, x: number, y: number): void {
+  g.save();
+  g.translate(x, y);
+  g.strokeStyle = "#b7a78e";
+  g.lineWidth = 1.5;
+  g.strokeRect(0.75, -7.5, 16, 15);
+  g.fillStyle = "#b7a78e";
+  g.font = "600 14px Montserrat, sans-serif";
+  g.textAlign = "left";
+  g.textBaseline = "middle";
+  try { (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "1.5px"; } catch { /* older canvas */ }
+  g.fillText("CAMP SHUTOUT", 24, 0.5);
+  try { (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px"; } catch { /* older canvas */ }
+  g.restore();
 }
 
 function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
@@ -871,6 +895,9 @@ export function buildGkWarsOutdoor(
   const scoreboard = buildGkWarsScoreboard(outFrame);
   root.add(scoreboard.group);
 
+  // Three small limestone stands the visitor can walk up, above the touchline crowd.
+  addViewingStands(outGroup);
+
   // Subtle low wooden/stone viewing benches along the near sideline facing the field
   const benchWood = new THREE.MeshBasicMaterial({ color: 0x7b5b3e });
   const benchLeg = new THREE.MeshBasicMaterial({ color: 0x3b352f });
@@ -1130,6 +1157,9 @@ export function buildGkWarsOutdoor(
     // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgLive.x, wz - orgLive.z) < 0.58) return false;
 
+    // Cheek walls of the viewing stands are solid. The steps themselves stay walkable.
+    if (inStandCheek(x, z)) return false;
+
     // 2 + 3. Straight walkway from the doors to the field's near-side perimeter walkway,
     // centred on the doorway and square to it (matches the paved strip, 3.4 m wide).
     if (inDoorWalkway(doorLoc, x, z, 1.9, -0.8, 26.6)) {
@@ -1381,6 +1411,10 @@ export function buildGkWarsOutdoor(
     organizerPos: orgLive,
     organizerHit,
     walkable,
+    floorY: (wx, wz) => {
+      const loc = outFrame.toLocal(wx, wz);
+      return standSurfaceY(loc.x, loc.z);
+    },
     update,
     setScoreboard: scoreboard.setState,
     scoreboardPos: outFrame.toWorld(GK_WARS_SCOREBOARD.lx, GK_WARS_SCOREBOARD.lz),

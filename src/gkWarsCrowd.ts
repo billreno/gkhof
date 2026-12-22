@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
 import { GK_WARS_SCOREBOARD, type OutdoorFrame } from "./gkWarsOutdoor";
+import { standKeepOuts } from "./viewingStands";
 
 export type TournamentRound = 0 | 1 | 2 | 3; // 0=R16, 1=QF, 2=SF, 3=Final
 export type CrowdSide = "near" | "far" | "west" | "east";
@@ -28,7 +29,7 @@ export interface SpectatorSlot {
   id: number;
   minRound: TournamentRound;
   side: CrowdSide;
-  row: 1 | 2;
+  row: 1 | 2 | 3;
   /** Home standing spot in outdoor-local metres. */
   x: number;
   z: number;
@@ -76,11 +77,13 @@ const SCOREBOARD_BOX = {
   hz: 0.55,
 };
 
+// Final is 50% larger than the previous 98-person final. Earlier rounds keep the
+// same share of that final crowd (10/98, 26/98, 54/98), so every round scales by 1.5.
 const ROUND_TARGETS: Record<TournamentRound, number> = {
-  0: 10, // Round of 16: small casual cluster
-  1: 26, // Quarterfinal: growing presence along sidelines + behind goals
-  2: 54, // Semifinal: full 1st row all around + early 2nd row
-  3: 98, // Final: 1-2 staggered rows circling all four sides of the field
+  0: 15, // Round of 16: small casual cluster
+  1: 39, // Quarterfinal: growing presence along sidelines + behind goals
+  2: 81, // Semifinal: full 1st row all around + early 2nd row
+  3: 147, // Final: 1.5× the old final, with a third row on every side
 };
 
 // Evasion tuning (hard invariant: never impede a ball or chasing goalkeeper).
@@ -168,8 +171,26 @@ function clampClearOfProps(x: number, z: number, outX: number, outZ: number): { 
     }
   }
 
+  // Viewing stands and the ball piles behind each goal.
+  for (const b of [...standKeepOuts(), ...PILE_BOXES]) {
+    const dx = rx - b.cx;
+    const dz = rz - b.cz;
+    if (Math.abs(dx) < b.hx && Math.abs(dz) < b.hz) {
+      const penX = b.hx - Math.abs(dx);
+      const penZ = b.hz - Math.abs(dz);
+      if (penX <= penZ) rx = dx >= 0 ? b.cx + b.hx : b.cx - b.hx;
+      else rz = dz >= 0 ? b.cz + b.hz : b.cz - b.hz;
+    }
+  }
+
   return { x: rx, z: rz };
 }
+
+/** Ball piles sit just behind each goal (pitch local → outdoor local at scale 1.15, origin -15, 33). */
+const PILE_BOXES = [
+  { cx: -31.93, cz: 37.61, hx: 0.9, hz: 0.9 },
+  { cx: 1.93, cz: 28.39, hx: 0.9, hz: 0.9 },
+];
 
 /**
  * Deterministic 96-slot perimeter layout circling all four sides of the Goalkeeper Wars pitch
@@ -270,8 +291,43 @@ export function buildSpectatorSlots(): SpectatorSlot[] {
     raw.push({ side: "east", row: 2, x, z, outX: 1, outZ: 0, priority: 53 + distMid * 0.6 });
   }
 
-  // Verify we have at least 96 slots and trim/select deterministically to exactly 96.
-  // Sort by priority (with slight deterministic tie-break so rounds feel organic, not robotic).
+  // Third row, final-only priority, so the 1.5× crowd fills in behind the original two rows.
+  // Near: on the grass just south of the walkway, leaving the door-path arrival (x ~ -29..-23) open.
+  const nearR3Xs = [
+    -37.6, -36.2, -34.4, -32.6, -21.2, -19.4, -17.6, -15.6, -13.6,
+    -11.6, -4.6, -2.6, -0.6, 1.4, 3.2, 5.0, 6.6,
+  ];
+  for (let i = 0; i < nearR3Xs.length; i++) {
+    const x = nearR3Xs[i] + jitter(0.12);
+    const z = 18.42 + jitter(0.08);
+    raw.push({ side: "near", row: 3, x, z, outX: 0, outZ: -1, priority: 78 + Math.abs(x - PITCH_BOUNDS.centerX) * 0.15 });
+  }
+
+  const farR3Xs = [
+    -30.6, -29.2, -27.4, -25.6, -23.8, -22.0, -20.2, -18.4,
+    -11.6, -9.8, -8.0, -6.2, -4.4, -2.6, -0.8, 1.0, 2.6,
+  ];
+  for (let i = 0; i < farR3Xs.length; i++) {
+    const x = farR3Xs[i] + jitter(0.12);
+    const z = 46.72 + jitter(0.08);
+    raw.push({ side: "far", row: 3, x, z, outX: 0, outZ: 1, priority: 76 + Math.abs(x - PITCH_BOUNDS.centerX) * 0.15 });
+  }
+
+  const endR3Zs = [25.2, 27.6, 30.0, 32.4, 34.8, 37.2, 39.6, 41.6];
+  for (let i = 0; i < endR3Zs.length; i++) {
+    const z = endR3Zs[i] + jitter(0.12);
+    raw.push({ side: "west", row: 3, x: -36.85 + jitter(0.08), z, outX: -1, outZ: 0, priority: 80 + Math.abs(z - PITCH_BOUNDS.centerZ) * 0.2 });
+    raw.push({ side: "east", row: 3, x: 6.85 + jitter(0.08), z: endR3Zs[i] + jitter(0.12), outX: 1, outZ: 0, priority: 81 + Math.abs(z - PITCH_BOUNDS.centerZ) * 0.2 });
+  }
+
+  for (const s of raw) {
+    const cleared = clampClearOfProps(s.x, s.z, s.outX, s.outZ);
+    s.x = cleared.x;
+    s.z = cleared.z;
+  }
+
+  // Sort by priority (with slight deterministic tie-break so rounds feel organic, not robotic)
+  // and keep the lowest-priority ROUND_TARGETS[3] spots. Earlier rounds are a prefix of that list.
   const scored = raw.map((s, idx) => ({
     ...s,
     sortKey: s.priority + (idx % 3) * 0.15,
@@ -747,7 +803,7 @@ export class GkWarsCrowd {
     spectators: {
       id: number;
       side: CrowdSide;
-      row: 1 | 2;
+      row: 1 | 2 | 3;
       x: number;
       z: number;
       homeX: number;
