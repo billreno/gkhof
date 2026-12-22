@@ -361,26 +361,35 @@ function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: G
   g.fillStyle = "#9b8f7a";
   g.font = "600 30px Montserrat, sans-serif";
   g.fillText("FIRST TO 5", W / 2, 520);
-  drawCampShutoutLockup(g, 44, 40);
+  drawCampShutoutLogo(g);
 }
 
+/** Loaded Camp Shutout mark. Null until the PNG arrives; the board redraws then. */
+let campShutoutLogo: HTMLImageElement | null = null;
+
 /**
- * Quiet corner lockup for the board's sponsor. An empty goal frame (a shutout)
- * and small tracked caps — no badge, no gradient, no glow.
+ * Paint the real Camp Shutout mark onto the slate face in the board's brass,
+ * at a size that stays readable from the pitch. No badge, box, or glow.
+ * Top-left, inside the brass rule, clear of the centered title.
  */
-function drawCampShutoutLockup(g: CanvasRenderingContext2D, x: number, y: number): void {
+function drawCampShutoutLogo(g: CanvasRenderingContext2D): void {
+  const img = campShutoutLogo;
+  if (!img || !img.naturalWidth) return;
+  const size = 92;
+  const x = 34;
+  const y = 28;
+  const off = document.createElement("canvas");
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const og = off.getContext("2d");
+  if (!og) return;
+  og.drawImage(img, 0, 0);
+  og.globalCompositeOperation = "source-in";
+  og.fillStyle = "#d9bd7c";
+  og.fillRect(0, 0, off.width, off.height);
   g.save();
-  g.translate(x, y);
-  g.strokeStyle = "#b7a78e";
-  g.lineWidth = 1.5;
-  g.strokeRect(0.75, -7.5, 16, 15);
-  g.fillStyle = "#b7a78e";
-  g.font = "600 14px Montserrat, sans-serif";
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  try { (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "1.5px"; } catch { /* older canvas */ }
-  g.fillText("CAMP SHUTOUT", 24, 0.5);
-  try { (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px"; } catch { /* older canvas */ }
+  g.globalAlpha = 0.92;
+  g.drawImage(off, x, y, size, size);
   g.restore();
 }
 
@@ -467,14 +476,22 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
     tex.needsUpdate = true;
   };
   setState(null);
+  const repaint = () => {
+    drawScoreboard(g, W, H, stateFromKey(lastKey));
+    tex.needsUpdate = true;
+  };
   // Repaint once the web fonts finish loading so the first paint is not a fallback face.
   const fonts = (document as any).fonts;
   if (fonts && fonts.ready && fonts.ready.then) {
-    fonts.ready.then(() => {
-      drawScoreboard(g, W, H, stateFromKey(lastKey));
-      tex.needsUpdate = true;
-    });
+    fonts.ready.then(repaint);
   }
+  // The mark is a separate file: the first paint can land before it arrives.
+  const logo = new Image();
+  logo.onload = () => {
+    campShutoutLogo = logo;
+    repaint();
+  };
+  logo.src = (import.meta.env.BASE_URL || "./") + "camp-shutout-logo.png";
 
   return { group, setState };
 }
