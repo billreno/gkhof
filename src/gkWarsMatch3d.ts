@@ -248,16 +248,28 @@ type ReboundCollect = {
   t: number;
 };
 
+/** Ground-strike pacing (Billy t709u): brief settle with the ball at her feet, then a short dribble at a brisk pace. */
+const GROUND_SETTLE = 0.25;
+const GROUND_DRIBBLE_MAX = 3.0;
+const GROUND_DRIBBLE_MPS = 4.4;
+
 type Retrieve = {
   side: Side;
   idx: number;
   stage: "wait" | "go" | "pickup" | "drop" | "out";
   dropT: number;
   log: GoalLog;
+  /** true once the next attack has restarted with a fresh ball: the scored ball lives on the spare mesh. */
+  background?: boolean;
+  deposit?: { x: number; z: number };
 };
+
+/** Seconds from a goal crossing the line to the conceding team restarting with a fresh ball. */
+const GOAL_RESTART_DELAY = 0.75;
 
 /** Scripted put-down / dribble / pick-up sequence for a keeper in possession. */
 type Carry = {
+  pace?: number;
   stage: "drop" | "move" | "pickup";
   t: number;
   dur: number;
@@ -1030,6 +1042,9 @@ export class GkWarsMatch3D {
     this.retrieve = null;
     this.retrieveStarted = false;
     this.retrieveThenRestart = null;
+    this.goalQuickRestart = null;
+    this.freshGoalRestart = false;
+    this.scoredBallOnSpare = false;
     this.fetch = null;
     this.reboundCollect = null;
     this.lastSaveKind = null;
@@ -1148,6 +1163,9 @@ export class GkWarsMatch3D {
     this.fetch = null;
     this.retrieve = null;
     this.retrieveThenRestart = null;
+    this.goalQuickRestart = null;
+    this.freshGoalRestart = false;
+    this.scoredBallOnSpare = false;
     this.goalDrop = null;
     this.looseBall = null;
     this.shotPlan = null;
@@ -1374,6 +1392,17 @@ export class GkWarsMatch3D {
     this.currentAction = next;
     if (!next) return;
     next.actorIdx = this.availableIdx(next.side, next.actorIdx) as 0 | 1 | 2;
+    if (this.freshGoalRestart && this.retrieve && this.retrieve.background && this.retrieve.side === next.side && this.retrieve.idx === next.actorIdx) {
+      // the keeper collecting the scored ball from the net doesn't take the fresh-ball restart
+      const l = this.list(next.side);
+      for (let j = 1; j < 3; j++) {
+        const i = (next.actorIdx + j) % 3;
+        if (!l[i].outOfPlay && i !== this.retrieve.idx) {
+          next.actorIdx = i as 0 | 1 | 2;
+          break;
+        }
+      }
+    }
     {
       // The keeper who saved / caught the ball holds it in her hands: she takes the next
       // strike herself from her hands (a side volley, drop kick, low volley or throw) instead
@@ -1442,7 +1471,23 @@ export class GkWarsMatch3D {
 
     // Deliver the ball to the actor without teleporting.
     const h = this.ballHolder;
-    if (this.kickoffPending) {
+    if (this.freshGoalRestart) {
+      // After a goal: the restarting keeper already has the fresh ball at her feet and sets up
+      // straight away (the scored ball is being collected from the net in the background).
+      this.freshGoalRestart = false;
+      this.ball.position.copy(this.feetPoint(next.side, next.actorIdx));
+      this.ballVisibleMain = true;
+      this.ballHolder = { side: next.side, idx: next.actorIdx, mode: "FEET" };
+      if (this.piles) {
+        const p = this.piles[next.side];
+        if (p.count > 0) {
+          p.count -= 1;
+          this.syncPile(p);
+          this.debug.piles.push({ t: this.simT, side: next.side, count: p.count, why: "fetch" });
+        }
+      }
+      startPrep(true);
+    } else if (this.kickoffPending) {
       this.kickoffPending = false;
       // Kickoff: the centre ball rolls to the first attacker.
       this.phase = "PASS";
@@ -1732,7 +1777,7 @@ export class GkWarsMatch3D {
           return;
         }
         if (c.stage === "move") {
-          const d = this.stepToward(actor, c.tx, c.tz, JOG_MPS, dt);
+          const d = this.stepToward(actor, c.tx, c.tz, c.pace ?? JOG_MPS, dt);
           c.moveT += dt;
           if (d < 0.14 || c.moveT > 7) {
             this.debug.carries.dribbles++;
@@ -1746,15 +1791,28 @@ export class GkWarsMatch3D {
         }
       }
       const quick = this.opponentsShort(act.side);
-      const approach = quick ? 0.12 : isThrowStyle(style) ? 0.42 : 0.62;
+      const hFeet0 = !!h && h.side === act.side && h.idx === act.actorIdx && h.mode === "FEET";
+      // Ground strikes: short settle, then she goes (hand-held strikes incl. the side volley keep their pacing).
+      const approach = quick ? 0.12 : hFeet0 ? GROUND_SETTLE : isThrowStyle(style) ? 0.42 : 0.62;
       if (this.prepT < approach) return;
       const holderFeet = !!h && h.mode === "FEET";
       if (this.prepWantsAdvance && !this.prepDribbleDone && (inHands || holderFeet) && !this.opponentsShort(act.side)) {
         this.prepDribbleDone = true;
         const dir = this.dirOf(act.side);
         const standOff = isThrowStyle(style) ? 3.4 : 2.7;
-        const tx = this.clampHalf(act.side, -dir * standOff);
-        const tz = act.channel ?? 0;
+        let tx = this.clampHalf(act.side, -dir * standOff);
+        let tz = act.channel ?? 0;
+        {
+          // Ground strike: a short, purposeful dribble toward the shooting spot (at most
+          // GROUND_DRIBBLE_MAX) instead of a long jog all the way across her half.
+          const dx = tx - actor.curX;
+          const dz = tz - actor.curZ;
+          const dd = Math.hypot(dx, dz);
+          if (dd > GROUND_DRIBBLE_MAX) {
+            tx = actor.curX + (dx / dd) * GROUND_DRIBBLE_MAX;
+            tz = actor.curZ + (dz / dd) * GROUND_DRIBBLE_MAX;
+          }
+        }
         // After dribbling, a keeper who wants to throw / volley from her hands picks the ball
         // back up while standing still; a keeper with the ball at her feet from a pass shoots off the turf.
         // Volleys / drop kicks are struck from the hands: unless the ball came from a teammate's
@@ -1764,7 +1822,7 @@ export class GkWarsMatch3D {
         // with her feet; she never picks it back up into her hands.
         const then: Carry["then"] = "FEET";
         void fromPass;
-        this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: 0.5, tx, tz, moveT: 0, then };
+        this.prepCarry = { stage: inHands ? "drop" : "move", t: 0, dur: holderFeet ? 0.5 : 0.3, tx, tz, moveT: 0, then, pace: GROUND_DRIBBLE_MPS };
         return;
       }
       if (actor.anim.pickup) return;
@@ -2237,12 +2295,45 @@ export class GkWarsMatch3D {
         this.refreshKeeperLabels();
         this.playByPlay = "GOAL by " + actorName + "! (" + this.stateA.score + "–" + this.stateB.score + ") · Subs: " + lastNameOf(subA.in.name) + " in for " + lastNameOf(subA.out.name) + "; " + lastNameOf(subB.in.name) + " in for " + lastNameOf(subB.out.name) + ".";
         this.emitHud();
-        this.retrieveThenRestart = { defSide };
+        this.retrieveThenRestart = null;
+        // Quick restart: after a crisp goal moment the conceding team puts a fresh ball in play
+        // right away; the scored ball is collected from the net in the background meanwhile.
+        this.goalQuickRestart = { defSide };
+        this.after(GOAL_RESTART_DELAY, () => this.quickRestartAfterGoal());
       }
     }
   }
 
   private retrieveThenRestart: { defSide: Side } | null = null;
+
+  private quickRestartAfterGoal(): void {
+    const q = this.goalQuickRestart;
+    if (!q || this.finished || !this.active) return;
+    this.goalQuickRestart = null;
+    // Hand the scored ball (still in the net / being collected) over to the spare-ball mesh so it
+    // stays exactly where it is, and free the live ball for the fresh restart ball.
+    if (this.goalDrop || this.retrieve || this.retrieveStarted) {
+      if (this.spareBall.visible && !this.scoredBallOnSpare) this.tossOntoPile(q.defSide, this.spareBall.position.clone());
+      if (!this.scoredBallOnSpare) {
+        this.spareBall.position.copy(this.ball.position);
+        this.spareBall.rotation.copy(this.ball.rotation);
+        this.spareBall.visible = true;
+        this.scoredBallOnSpare = true;
+      }
+    }
+    if (this.retrieve) this.retrieve.background = true;
+    this.ballHolder = null;
+    this.scheduleNextPoint();
+    this.freshGoalRestart = true;
+    this.beginNextAction();
+  }
+
+  /** Background: the conceding keeper has collected the scored ball; dribble it to her pile. */
+  private finishBackgroundRetrieve(r: Retrieve): void {
+    const p = this.piles ? this.piles[r.side] : null;
+    r.stage = "out";
+    if (p) r.deposit = { x: p.x - Math.sign(p.x) * 0.75, z: p.z - Math.sign(p.z) * 0.55 };
+  }
 
   private spareRoll: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; done: () => void } | null = null;
   private startSpareRoll(to: THREE.Vector3, done: () => void): void {
@@ -3221,7 +3312,17 @@ export class GkWarsMatch3D {
     for (const { k, side } of all) {
       const diving = !!k.anim.dive;
       if (!diving) k.curX = this.clampHalf(side, k.curX);
-      k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
+      // A keeper fetching a fresh ball from her team's pile on the grass apron outside the
+      // touchline may step over the sideline to reach it (otherwise she stops at |z| 7.6 and
+      // never gets to the pile, stalling the match).
+      const fetching = !!this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k;
+      const bgRetrieve = !!this.retrieve && !!this.retrieve.background && this.list(this.retrieve.side)[this.retrieve.idx] === k;
+      if (!fetching && !bgRetrieve) {
+        const over = Math.abs(k.curZ) - 7.6;
+        // back inside already, or easing back in from the apron at a jog (never snapped back)
+        if (over <= 0) k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
+        else k.curZ -= Math.sign(k.curZ) * Math.min(over, M(JOG_MPS) * dt);
+      }
       if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k)) {
         if (k.anim.dive && Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
         if (this.reentryOutside.has(k)) {
@@ -3942,6 +4043,7 @@ export class GkWarsMatch3D {
     let bd = Infinity;
     for (let i = 0; i < 3; i++) {
       if (list[i].outOfPlay) continue;
+      if (this.retrieve && this.retrieve.background && this.retrieve.side === side && this.retrieve.idx === i) continue;
       const d = Math.hypot(list[i].curX - p.x, list[i].curZ - p.z);
       if (d < bd) {
         bd = d;
@@ -4096,6 +4198,20 @@ export class GkWarsMatch3D {
 
   // ---------------------------------------------------------------- scored ball drops into the goal
   private startGoalDrop(dir: number): void {
+    if (this.scoredBallOnSpare) {
+      // previous scored ball still out: it goes back onto the conceding pile
+      const prevR = this.retrieve;
+      if (prevR && prevR.background) {
+        this.tossOntoPile(prevR.side, this.spareBall.position.clone());
+        const pk = this.list(prevR.side)[prevR.idx];
+        pk.anim.pickup = null;
+        // she may be standing inside her goal: let her jog back in rather than being clamped back
+        if (Math.abs(pk.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(pk);
+      }
+      this.retrieve = null;
+      this.spareBall.visible = false;
+      this.scoredBallOnSpare = false;
+    }
     const b = this.ball.position;
     this.goalDrop = {
       t: 0,
@@ -4122,16 +4238,16 @@ export class GkWarsMatch3D {
     if (g.t < 0.16) {
       // net ripple / damping: the ball is checked by the net and rebounds slightly.
       const u = g.t / 0.16;
-      this.ball.position.x = g.x - g.dir * M(0.12) * Math.sin(u * Math.PI);
-      this.ball.position.y = g.y0;
+      this.scoredBall().position.x = g.x - g.dir * M(0.12) * Math.sin(u * Math.PI);
+      this.scoredBall().position.y = g.y0;
       return;
     }
     if (!g.settled) {
       g.vy -= G * dt;
-      let y = this.ball.position.y + g.vy * dt;
+      let y = this.scoredBall().position.y + g.vy * dt;
       // drift back off the net a touch
       const backX = g.dir * (GOAL_LINE + M(1.35));
-      this.ball.position.x += (backX - this.ball.position.x) * Math.min(1, dt * 3);
+      this.scoredBall().position.x += (backX - this.scoredBall().position.x) * Math.min(1, dt * 3);
       if (y <= BALL_R) {
         y = BALL_R;
         if (Math.abs(g.vy) > M(1.2)) {
@@ -4143,8 +4259,8 @@ export class GkWarsMatch3D {
           g.settleT = 0;
         }
       }
-      this.ball.position.y = y;
-      this.ball.rotation.x += dt * 4;
+      this.scoredBall().position.y = y;
+      this.scoredBall().rotation.x += dt * 4;
       if (this.currentGoalLog) {
         this.currentGoalLog.minYAfterNet = Math.min(this.currentGoalLog.minYAfterNet, y);
         if (y < g.y0 - M(0.15)) this.currentGoalLog.fell = true;
@@ -4153,27 +4269,47 @@ export class GkWarsMatch3D {
       // short roll inside the goal mouth, then settle
       g.settleT = (g.settleT ?? 0) + dt;
       const decay = Math.exp(-g.settleT * 3.2);
-      this.ball.position.z += g.rollVz * decay * dt;
-      this.ball.position.z = THREE.MathUtils.clamp(this.ball.position.z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2);
-      this.ball.position.y = BALL_R;
-      this.ball.rotation.z -= g.rollVz * decay * dt * 3;
+      this.scoredBall().position.z += g.rollVz * decay * dt;
+      this.scoredBall().position.z = THREE.MathUtils.clamp(this.scoredBall().position.z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2);
+      this.scoredBall().position.y = BALL_R;
+      this.scoredBall().rotation.z -= g.rollVz * decay * dt * 3;
       if (g.settleT > 0.7 && !this.retrieve && !this.retrieveStarted) {
         this.retrieveStarted = true;
-        if (this.currentGoalLog) this.currentGoalLog.settledY = this.ball.position.y;
+        if (this.currentGoalLog) this.currentGoalLog.settledY = this.scoredBall().position.y;
         this.startRetrieve(g.dir > 0 ? "B" : "A");
+        const rr = this.retrieve as Retrieve | null;
+        if (rr && this.scoredBallOnSpare) rr.background = true;
       }
     }
   }
 
   private retrieveStarted = false;
+  /** After a post-goal quick restart the scored ball stays visible on the spare-ball mesh while
+   *  the conceding keeper collects it in the background and the fresh live ball is already in play. */
+  private scoredBallOnSpare = false;
+  private scoredBall(): THREE.Mesh {
+    return this.scoredBallOnSpare ? this.spareBall : this.ball;
+  }
+  /** Fresh-ball restart after a goal is pending (set at the goal, cleared when the restart begins). */
+  private goalQuickRestart: { defSide: Side } | null = null;
+  private freshGoalRestart = false;
 
   private startRetrieve(defSide: Side): void {
     const list = this.list(defSide);
-    const bp = this.ball.position;
+    const bp = this.scoredBall().position;
+    // Don't pull away the keeper who is taking (or receiving) the fresh-ball restart.
+    const busy = new Set<number>();
+    if (this.scoredBallOnSpare) {
+      const ca = this.currentAction;
+      if (ca && ca.side === defSide) busy.add(ca.actorIdx);
+      const hh = this.ballHolder;
+      if (hh && hh.side === defSide) busy.add(hh.idx);
+    }
     let idx = -1;
     let bd = Infinity;
-    for (let i = 0; i < 3; i++) {
+    for (let pass = 0; pass < 2 && idx < 0; pass++) for (let i = 0; i < 3; i++) {
       if (list[i].outOfPlay) continue;
+      if (pass === 0 && busy.has(i)) continue;
       const d = Math.hypot(list[i].curX - bp.x, list[i].curZ - bp.z);
       if (d < bd) {
         bd = d;
@@ -4195,8 +4331,17 @@ export class GkWarsMatch3D {
     const r = this.retrieve;
     if (!r) return;
     const k = this.list(r.side)[r.idx];
-    const bp = this.ball.position;
+    const sb = this.scoredBall();
+    const bp = sb.position;
     if (k.anim.dive) return; // wait until she is back on her feet
+    if (r.background && r.stage === "go" && k.outOfPlay) {
+      // she went off chasing a ball: a teammate collects the scored ball instead
+      const list = this.list(r.side);
+      let alt = -1;
+      for (let i = 0; i < 3; i++) if (!list[i].outOfPlay && !list[i].anim.dive) alt = alt < 0 ? i : alt;
+      if (alt >= 0) r.idx = alt;
+      return;
+    }
     if (r.stage === "go") {
       // stand just on the field side of the ball, facing it
       const dir = this.dirOf(r.side); // defending side attacks toward dir; ball is behind in own goal at -dir
@@ -4212,14 +4357,15 @@ export class GkWarsMatch3D {
           onGrab: () => {
             this.goalDrop = null;
             this.retrieveStarted = false;
-            // picked up, then put down at her feet: she dribbles it out of the goal (no carrying in hand)
-            this.ballHolder = { side: r.side, idx: r.idx, mode: "HANDS" };
             r.log.pickedUp = true;
+            // picked up, then put down at her feet: she dribbles it out of the goal (no carrying in hand)
+            if (!r.background) this.ballHolder = { side: r.side, idx: r.idx, mode: "HANDS" };
           },
         };
       }
     } else if (r.stage === "pickup") {
       r.log.maxBend = Math.max(r.log.maxBend, k.body.rotation.x);
+      if (r.background && r.log.pickedUp) sb.position.lerp(this.heldPoint(r.side, r.idx), Math.min(1, dt * 18));
       if (!k.anim.pickup) {
         // No-carry rule: she puts the ball down at her feet before walking out of the goal.
         r.stage = "drop";
@@ -4227,17 +4373,33 @@ export class GkWarsMatch3D {
       }
     } else if (r.stage === "drop") {
       r.dropT += dt;
-      if (this.ballHolder && this.ballHolder.mode === "HANDS") {
+      if (r.background) sb.position.lerp(this.dropPoint(r.side, r.idx, r.dropT / 0.45), Math.min(1, dt * 18));
+      else if (this.ballHolder && this.ballHolder.mode === "HANDS") {
         this.ball.position.lerp(this.dropPoint(r.side, r.idx, r.dropT / 0.45), Math.min(1, dt * 18));
       }
       if (r.dropT >= 0.45) {
-        if (this.ballHolder) this.ballHolder.mode = "FEET";
-        r.stage = "out";
+        if (!r.background && this.ballHolder) this.ballHolder.mode = "FEET";
         this.debug.carries.drops++;
+        if (r.background) this.finishBackgroundRetrieve(r);
+        else r.stage = "out";
       }
     } else if (r.stage === "out") {
-      if (this.ballHolder && this.ballHolder.side === r.side && this.ballHolder.idx === r.idx) this.ballHolder.mode = "FEET";
       const dir = this.dirOf(r.side);
+      if (r.background) {
+        const dep = r.deposit ?? { x: -dir * 9.2, z: k.curZ * 0.5 };
+        const d = this.stepToward(k, dep.x, dep.z, 3.6, dt);
+        const f = this.fwd(k);
+        sb.position.lerp(new THREE.Vector3(k.curX + f.fx * M(0.42), BALL_R, k.curZ + f.fz * M(0.42)), Math.min(1, dt * 14));
+        if (d < 0.25) {
+          this.debug.carries.retrieveDribbles++;
+          this.retrieve = null;
+          this.tossOntoPile(r.side, sb.position.clone());
+          sb.visible = false;
+          this.scoredBallOnSpare = false;
+        }
+        return;
+      }
+      if (this.ballHolder && this.ballHolder.side === r.side && this.ballHolder.idx === r.idx) this.ballHolder.mode = "FEET";
       const d = this.stepToward(k, -dir * 9.2, k.curZ * 0.5, 3.6, dt);
       if (d < 0.12) {
         this.debug.carries.retrieveDribbles++;
