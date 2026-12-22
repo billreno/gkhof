@@ -227,11 +227,15 @@ export function buildKatieMemorial(audit: LandscapingAudit): { group: THREE.Grou
   const nrm = new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt)); // outward normal of the front faces
   const s0 = new THREE.Vector3(0, 0.66, -0.29).add(new THREE.Vector3(0, 0, 0.0175).applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt));
   const s1 = new THREE.Vector3(0, 0.81, -0.315).add(new THREE.Vector3(0, 0, 0.0175).applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt));
-  const midLocal = s0.clone().add(s1).multiplyScalar(0.5);
+  // Billy (t711u): the plaque used to be centred between the two backrest slats (1.04 x 0.27 m),
+  // spanning both pieces of wood and the gap. It is now a smaller plate centred on the upper
+  // slat (s1) only: 0.285 x 0.074 m (same aspect; height ~67% of the 0.11 m slat), leaving
+  // ~18 mm of wood above and below, and its back sits flush on the upper slat's front face.
+  void s0;
   const plateT = 0.007;
-  const plateW = 1.04;
-  const plateH = 0.27;
-  const plateLocal = midLocal.clone().add(nrm.clone().multiplyScalar(plateT / 2));
+  const plateW = 0.285;
+  const plateH = 0.074;
+  const plateLocal = s1.clone().add(nrm.clone().multiplyScalar(plateT / 2));
   const benchQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw);
   const toBench = (v: THREE.Vector3) => v.clone().applyQuaternion(benchQ).add(new THREE.Vector3(b.x, BENCH_BASE_Y, b.z));
   const platePos = toBench(plateLocal);
@@ -249,11 +253,15 @@ export function buildKatieMemorial(audit: LandscapingAudit): { group: THREE.Grou
   plateMesh.name = "katie-meyer-plaque-plate";
   plate.add(plateMesh);
   // subtle chamfered rim: a thin darker frame just behind the face edges
+  const PIN_R = 0.004;
+  const PIN_INSET = 0.011;
   const pinMat = new THREE.MeshBasicMaterial({ color: 0xe0c27a });
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.004, 10), pinMat);
     pin.rotation.x = Math.PI / 2;
-    pin.position.set(sx * (plateW / 2 - 0.03), sy * (plateH / 2 - 0.03), plateT / 2 + 0.0015);
+    // corner pins scaled with the smaller plate (radius 8.5 -> 4 mm, inset 30 -> 11 mm)
+    pin.scale.set(PIN_R / 0.0085, 1, PIN_R / 0.0085);
+    pin.position.set(sx * (plateW / 2 - PIN_INSET), sy * (plateH / 2 - PIN_INSET), plateT / 2 + 0.0015);
     plate.add(pin);
   }
   group.add(plate);
