@@ -1733,9 +1733,9 @@ html.is-fullscreen-game .keeper-list {
 .gkw-hud-team, .gkw-pbp { opacity: 0.94; }
 .gkw-stand-btn { background: rgba(24, 20, 16, 0.85) !important; color: #f3ead7 !important; border-color: rgba(196, 156, 86, 0.65) !important; }
 
-/* Live match: a single slim status line at the bottom; the pitch and sidelines stay clear for walking. */
-.gkw-hud-status { align-self: center; max-width: min(640px, 80vw); margin-bottom: 6px; padding: 6px 16px; border-radius: 999px; background: rgba(24, 20, 16, 0.72); color: #f5eee0; font-size: 12px; text-align: center; pointer-events: none; }
-.gkw-hud-status span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Live match: action pill at the bottom shows the full play-by-play, wrapping onto a second line when needed (never ellipsis, ever). */
+.gkw-hud-status { align-self: center; width: max-content; max-width: min(680px, 88vw); margin-bottom: 6px; padding: 6px 20px; border-radius: 18px; background: rgba(24, 20, 16, 0.72); color: #f5eee0; font-size: 12px; line-height: 1.35; text-align: center; pointer-events: none; }
+.gkw-hud-status span { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; word-break: normal; line-height: 1.35; text-align: center; text-wrap: balance; }
 
 /* New Batch of Goalkeepers (1 use) on the draft screen. */
 .gkw-new-batch { white-space: nowrap; }

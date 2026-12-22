@@ -713,7 +713,7 @@ export class GkWarsMatch3D {
   private active = false;
   private finished = false;
   private winner: GkTeam | null = null;
-  private playByPlay = "Teams taking the pitch in 1-1-1 formation...";
+  private playByPlay = "Teams taking the pitch in 1-1-1 formation.";
   private onHudUpdate: ((snap: MatchHudSnapshot) => void) | null = null;
   private onCrowdEvent: ((ev: CrowdEvent) => void) | null = null;
   private prevCrowdPos = new Map<string, { x: number; z: number }>();
@@ -1431,12 +1431,12 @@ export class GkWarsMatch3D {
       if (holdsHands && Math.random() < 0.9) this.prepWantsAdvance = false;
       const wants = this.prepWantsAdvance;
       this.playByPlay = atFeet
-        ? actorName + (wants ? " dribbles the pass forward at her feet and sets up her shot..." : " lines up her shot from the ground...")
+        ? actorName + (wants ? " dribbles the pass forward at her feet and sets up her shot." : " lines up her shot from the ground.")
         : wants
-          ? actorName + " puts the ball down at her feet and dribbles forward..."
+          ? actorName + " puts the ball down at her feet and dribbles forward."
           : next.kind === "HOLD_THROW"
             ? actorName + " holds the ball, plants her feet and winds up to throw!"
-            : actorName + " holds the ball, plants her feet and sets up her kick...";
+            : actorName + " holds the ball, plants her feet and sets up her kick.";
       this.emitHud();
     };
 
