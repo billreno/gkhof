@@ -131,6 +131,10 @@ type KeeperMesh = {
   shortsMat: THREE.Material;
   labelCanvas: HTMLCanvasElement;
   labelTex: THREE.CanvasTexture;
+  /** Floating role + surname nameplate sprite above the keeper. */
+  labelSprite: THREE.Sprite;
+  /** Whether this keeper was built with a nameplate at all (side-volley figures pass false). */
+  labelShown: boolean;
   homeX: number;
   homeZ: number;
   curX: number;
@@ -439,6 +443,36 @@ function lum(hex: number): number {
  * (shoulder + elbow) with oversized white keeper gloves, and articulated wooden
  * legs (hip + knee) with tall team socks and dark cleats.
  */
+/**
+ * GKH-214: Goalkeeper Wars player nameplates are only shown to a visitor who is outdoors
+ * near the pitch. Walking away from the pitch, or stepping back inside the Hall of Fame
+ * (lobby, hallway, rotunda, library), fades them out and hides them.
+ *
+ * Outdoor-local frame: the glass wall sits near lz = 0 (local +z points outdoors), the
+ * doorway passage reaches in to about lz = -3, and the pitch is centred at (-15, 33).
+ * Returns opacity 0..1.
+ */
+export const GK_WARS_NAMEPLATE_ZONE = {
+  pitchLX: -15,
+  pitchLZ: 33,
+  fullRadius: 24, // fully visible within this distance of the pitch centre (covers the perimeter walkway)
+  hideRadius: 29, // fully hidden beyond this distance
+  indoorLZ: 1.0, // at or behind this outdoor-local z the camera is at the doorway / inside the HOF: hidden
+  outdoorLZ: 4.0, // fully outdoors past this z
+} as const;
+
+export function gkWarsNameplateOpacity(camLX: number, camLZ: number): number {
+  const Z = GK_WARS_NAMEPLATE_ZONE;
+  const smooth = (t: number) => {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  };
+  const outdoor = smooth((camLZ - Z.indoorLZ) / (Z.outdoorLZ - Z.indoorLZ));
+  const d = Math.hypot(camLX - Z.pitchLX, camLZ - Z.pitchLZ);
+  const near = 1 - smooth((d - Z.fullRadius) / (Z.hideRadius - Z.fullRadius));
+  return outdoor * near;
+}
+
 export function buildKeeperMesh(
   kitPrimary: number,
   kitSecondary: number,
@@ -585,11 +619,13 @@ export function buildKeeperMesh(
   const labelTex = new THREE.CanvasTexture(labelCanvas);
   labelTex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: labelTex, transparent: true, depthTest: false }),
+    new THREE.SpriteMaterial({ map: labelTex, transparent: true, depthTest: true, depthWrite: false }),
   );
+  sprite.name = "gkWarsNameplate";
   sprite.position.set(0, 1.72, 0);
   sprite.scale.set(1.5, 0.34, 1);
-  sprite.renderOrder = 10;
+  // Normal depth testing: walls, glass frames and objects occlude the nameplate instead of
+  // it drawing over everything (it used to bleed through the HOF walls).
   sprite.visible = showLabel;
   root.add(sprite);
 
@@ -608,6 +644,8 @@ export function buildKeeperMesh(
     shortsMat,
     labelCanvas,
     labelTex,
+    labelSprite: sprite,
+    labelShown: showLabel,
     homeX: 0,
     homeZ: 0,
     curX: 0,
@@ -1242,6 +1280,23 @@ export class GkWarsMatch3D {
     this.active = false;
     this.group.visible = false;
     this.clearKeepers();
+  }
+
+  /**
+   * Per-frame nameplate visibility from the visitor camera's world position (GKH-214).
+   * Called every frame, including after full time while the players are still on the pitch.
+   */
+  updateNameplateVisibility(camX: number, camZ: number): void {
+    const l = this.outFrame.toLocal(camX, camZ);
+    const op = gkWarsNameplateOpacity(l.x, l.z);
+    const apply = (k: KeeperMesh) => {
+      const sp = k.labelSprite;
+      sp.visible = k.labelShown && op > 0.001;
+      (sp.material as THREE.SpriteMaterial).opacity = op;
+    };
+    for (const k of this.keepersA) apply(k);
+    for (const k of this.keepersB) apply(k);
+    for (const b of this.benchFigs) apply(b.k);
   }
 
   private clearKeepers(): void {

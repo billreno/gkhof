@@ -1442,6 +1442,8 @@ async function boot(
     // GKH-200: the pitch-side referee walks to midfield (off the touchline) while a match is in play.
     gkOutdoor.setMatch(gkMatch.isInPlay(), gkMatch.isInPlay() ? gkMatch.ballOutdoorLocal() : null);
     gkOutdoor.update(now / 1000, camera.position);
+    // GKH-214: player nameplates only show outdoors near the pitch; hidden inside the HOF / far away.
+    gkMatch.updateNameplateVisibility(camera.position.x, camera.position.z);
     const liveMatch = isGkWarsLiveMatch();
     const browsingBooks = bookcaseBrowser.isActive() || glassCaseFocus.isActive();
     glassCaseFocus.update(dt);
