@@ -2893,7 +2893,12 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     depth,
     // Billy: put the Pathway to '91 on the right side of the bookshelf (shelves wall, back-wall side),
     // mirroring the wall-mounted Int'l Matches screen on the left at the same eye-level centre height.
-    shelvesWall: { u: SCREEN_WALL_U + 0.004, v: POSTER_V_SHELF_WALL, y: SCREEN_CY },
+    // GKH-207: the shelves wall's interior plaster face is the wall plane u = width (SCREEN_WALL_U = width + 0.02
+    // is where the exterior sandstone shell begins, 20 mm behind the plaster). The frame's local z = 0 is the
+    // back of its backing board and the print sits at local z = 0.024, so hanging the frame at
+    // SCREEN_WALL_U + 0.004 put the print exactly on the plaster face (z-fighting). Pass the real plaster face;
+    // mountPre1991Poster3D sets the backing 8 mm proud of it.
+    shelvesWall: { u: width, v: POSTER_V_SHELF_WALL, y: SCREEN_CY },
   });
 
   // ---- 7b-iv. Standalone Title IX (1972) & Dallas Sting posters on the open right-wall plaster bay ----

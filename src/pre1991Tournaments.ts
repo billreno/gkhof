@@ -1237,7 +1237,7 @@ export interface Pre1991Poster3DDeps {
   roomYaw: number;
   leftWallU: (v: number) => number;
   depth: number;
-  /** GKH-191: mount on the shelves wall (interior face u, centre v, centre height y), facing into the room. */
+  /** GKH-191: mount on the shelves wall (interior plaster face u, centre v, centre height y), facing into the room. */
   shelvesWall?: { u: number; v: number; y: number };
 }
 
@@ -1323,16 +1323,25 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
     const sw = deps.shelvesWall;
     const brassLightMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb89254 }));
     const frameTop = POSTER_H / 2 + frameT;
+    // GKH-207: local +Z points into the room and z = 0 is the back of the backing board. Stand that back
+    // 8 mm proud of the plaster face so the backing (0-16 mm), print (24 mm), brass fillet and walnut rails
+    // are all cleanly separated from the wall and from each other (no coplanar faces).
+    const WALL_GAP = 0.008;
     const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 0.018, 0.018)), brassLightMat);
     bar.position.set(0, frameTop + 0.11, 0.05);
     bar.name = "pre1991-poster-light";
     frameGroup.add(bar);
+    // Support arms run from 6 mm inside the plaster (z = -(WALL_GAP + 0.006)) to the middle of the light bar,
+    // so the picture light is visibly mounted to the wall instead of hovering in front of it.
+    const armBack = -(WALL_GAP + 0.006);
+    const armFront = 0.05;
     for (const sx of [-0.24, 0.24]) {
-      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.012, 0.012, 0.05)), brassLightMat);
-      arm.position.set(sx, frameTop + 0.11, 0.025);
+      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.012, 0.012, armFront - armBack)), brassLightMat);
+      arm.position.set(sx, frameTop + 0.11, (armFront + armBack) / 2);
+      arm.name = "pre1991-poster-light-arm";
       frameGroup.add(arm);
     }
-    const wPos = toWorld(sw.u, sw.v);
+    const wPos = toWorld(sw.u - WALL_GAP, sw.v);
     frameGroup.position.set(wPos.x, sw.y, wPos.z);
     frameGroup.rotation.y = roomYaw - Math.PI / 2; // local +Z (poster front) faces -u, into the room
     group.add(frameGroup);
