@@ -183,7 +183,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     significance:
       "Nicknamed the 'Little World Cup,' Mundialito was the premier global national-team showcase of the 1980s. Its 1985 edition in Italy also hosted the first-ever international matches of the United States women's national team.",
     goalkeeperNote:
-      "Verified winning goalkeepers include Daniela Sogliani (Italy, 1981), Eva Russo (Italy, 1984 & 1986), and Theresa Wiseman (England, 1988, 2–1 a.e.t. vs Italy). Russo started all four of Italy's 1986 matches, including the 1–0 final vs the USA, while USA's Janine Szpara and Japan's Masae Suzuki also started every match. England's keeper in the 1985 final is unrecorded, though Theresa \"Terry\" Wiseman is listed first in England's opening squad; Italy's Eva Russo appeared in all four line-ups, the USA started Kim Wyant, and Denmark used Gitte Hansen and Marianne Riis.",
+      "Verified winning goalkeepers include Daniela Sogliani (Italy, 1981), Eva Russo (Italy, 1984 & 1986), and Theresa Wiseman (England, 1988, 2–1 a.e.t. vs Italy). Russo started all four of Italy's 1986 matches, including the 1–0 final vs the USA, while USA's Janine Szpara and Japan's Masae Suzuki also started every match. Theresa \"Terry\" Wiseman kept goal for England in 1985; Italy's Eva Russo appeared in all four line-ups, the USA started Kim Wyant, and Denmark used Gitte Hansen and Marianne Riis.",
   },
   {
     id: "1982-asean",

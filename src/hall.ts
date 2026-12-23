@@ -2135,7 +2135,23 @@ function sealBranchCorners(
     // fin jutting out beside the slate-blue wall, and its ceiling patch (0.8 mm below the
     // ceiling) showed as a stray line breaking the ceiling going into the cove.
     if (bestInside) continue;
-    band(wall, wallIdx, base, baseIdx, best, corner);
+    // Billy (t723u): "I don't like the corner of the library and the champions wall. That green vertical
+    // strip shouldn't be there." The nearest outside ring endpoint belongs to the main-wall segment that
+    // straddles this jamb, and that segment is already trimmed exactly at the jamb (outsideMouth), so the
+    // main wall already runs from this endpoint to the corner. Sealing it again laid a second, coincident
+    // cove sage-olive (0x8a937b) quad over the champions-taupe wall from the s 37.80 ring to the jamb
+    // (s 37.95) - a ~0.15 m green vertical strip z-fighting at the corner (and the same duplicate on the
+    // far jamb beside Today's Stars). Skip the duplicate band; the floor/ceiling wedges below stay.
+    let coveredByTrim = false;
+    for (let i = 0; i < main.length - 1 && !coveredByTrim; i++) {
+      for (const side of [1, -1] as const) {
+        const part = outsideMouth(side, main[i], main[i + 1]);
+        if (!part) continue;
+        const near = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z) < 0.01;
+        if ((near(part[0], best) && near(part[1], corner)) || (near(part[1], best) && near(part[0], corner))) coveredByTrim = true;
+      }
+    }
+    if (!coveredByTrim) band(wall, wallIdx, base, baseIdx, best, corner);
     // Floor and ceiling wedges: the gap between the wall ends, closed back into
     // the hall and out into the cove so the patch overlaps both surfaces.
     const dx = corner.x - best.x;

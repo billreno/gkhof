@@ -180,6 +180,14 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     g.lineTo(230, 566);
     g.stroke();
 
+    // Billy (t723u): "Put 'International Match Archives' on the blackboard of the match archives so users know
+    // to click it to interact with it." A clear cream spaced-caps museum title sits in the open band between
+    // the brass rule under "WOMEN'S INT'L SOCCER" and the brass call-to-action button, with breathing room
+    // above and below.
+    g.fillStyle = "#f4efe6";
+    g.font = '600 84px Montserrat, sans-serif';
+    spaced("INTERNATIONAL MATCH ARCHIVES", 0, 690, 12);
+
     // Billy (t704u): the default board must make it unmistakable that visitors can click it to explore all the
     // old match data. A filled warm brushed-brass pill button with a magnifying-glass icon, the call to action
     // and an arrow replaces the faint hairline "CLICK HERE FOR INT'L MATCHES" cue; a short subline names the
@@ -1302,7 +1310,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         }
 
         const BW = 0.0195; // uniform series thickness (slot width; mesh is 4 mm slimmer)
-        const GAP = 0.0015; // hairline gap between neighbouring volumes of one series
+        const GAP = 0.0008; // hairline gap between neighbouring volumes of one series
         const SERIES_GAP = 0.01; // breathing gap between two different series on the same stretch
         const placements: { run: Run; left: number }[] = [];
         let vi = 0;
@@ -2324,6 +2332,180 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       accentRoot.userData.bayBookCounts = Object.fromEntries(plans.map((p) => [p.ci + ":" + p.row, p.items.length]));
     }
 
+    }
+
+    // ---- GKH-217: library sides reorganised by shelf (Billy t720u + t723u) ----
+    // Left unit (International matches/history + College Seasons & Awards): "the countries on the left side of
+    // the book shelf (just for international matches/history) should be all in the bottom three shelves. It
+    // looks weird how it's broken up." The continuous flow had carried the nation volumes up the right-hand
+    // column of the left unit (Mali-Russia on the top shelf, Rwanda-Tonga on the second) while the early/late
+    // nations sat in the left column of the bottom three shelves. Now:
+    //   * upper three shelves of the left unit: the international tournament / league series (museum order,
+    //     oldest -> newest) followed by the College Seasons & Awards volumes (awards, then seasons
+    //     1980 -> 2026), shelf by shelf from the top, left to right;
+    //   * bottom three shelves of the left unit: every nation volume, A -> Z, one continuous run across the
+    //     whole left unit (both columns), left to right, top to bottom.
+    // Right unit: "The library bookshelf should have only conference book on its top shelf. Second shelf (on
+    // the right) should then start with universities with A." The ACC and Big Ten conference records had
+    // spilled onto the left unit and the column flow split the schools so the top shelf mixed conferences with
+    // Miami (OH)... and the second shelf started with the tail-end conferences. Now:
+    //   * top shelf of the right unit: all 33 conference records only (catalog order ACC, Big Ten, SEC ...);
+    //   * second shelf down to the bottom: all 230 school yearbooks A -> Z, shelf by shelf left to right.
+    // Each run is shared out between its shelves in proportion to the free shelf width; within a shelf the
+    // volumes are packed from the left at the natural library gap inside each column (never across a divider
+    // or post), and a series / topic change gets the small breathing gap.
+    {
+      type GItem = { slot: RawSlot; vol: BookVolume; w: number; key: string };
+      const items: GItem[] = orderedSlots.map((slot, i) => ({
+        slot,
+        vol: catalog[i],
+        w: (natBwById.get(catalog[i].id) ?? slot.bw) - 0.004,
+        key: "",
+      }));
+      const isNation = (it: GItem) => it.vol.kind === "nation";
+      const topic = (it: GItem) => topicOf(it.vol);
+      const intlSeries = items.filter((it) => topic(it) === 0 && !isNation(it));
+      intlSeries.forEach((it) => (it.key = "s:" + seriesKeyOf(it.vol)));
+      const intlRankG = new Map<string, number>();
+      for (const it of intlSeries) if (!intlRankG.has(seriesKeyOf(it.vol))) intlRankG.set(seriesKeyOf(it.vol), intlRankG.size);
+      intlSeries.sort((a, b) => intlRankG.get(seriesKeyOf(a.vol))! - intlRankG.get(seriesKeyOf(b.vol))! || (a.vol.seasonYear ?? 0) - (b.vol.seasonYear ?? 0));
+      const college = items.filter((it) => topic(it) === 1);
+      const collegeKeyG = (v: BookVolume) => (v.kind === "award" ? "awards" : "ncaa-d1");
+      college.forEach((it) => (it.key = "c:" + collegeKeyG(it.vol)));
+      college.sort((a, b) => (a.vol.kind === "award" ? 0 : 1) - (b.vol.kind === "award" ? 0 : 1) || (a.vol.seasonYear ?? 0) - (b.vol.seasonYear ?? 0));
+      const nations = items.filter(isNation);
+      const natOrder = new Map(INTL_MATCH_NATIONS.map((n, j) => [n, j]));
+      nations.sort((a, b) => (natOrder.get(a.vol.nation ?? a.vol.title) ?? 0) - (natOrder.get(b.vol.nation ?? b.vol.title) ?? 0));
+      nations.forEach((it) => (it.key = "nation"));
+      const confs = items.filter((it) => it.vol.kind === "conference");
+      confs.forEach((it) => (it.key = "conf"));
+      const schools = items.filter((it) => it.vol.kind === "school");
+      schools.sort((a, b) => a.vol.title.localeCompare(b.vol.title, "en", { sensitivity: "base" }) || a.vol.title.localeCompare(b.vol.title, "en"));
+      schools.forEach((it) => (it.key = "school"));
+
+      const DIV_CLEAR = 0.014;
+      const POST_CLEAR_G = POST_T / 2 + 0.006;
+      const END_CLEAR = 0.012;
+      const q1 = quarterEdge(1);
+      const q3 = quarterEdge(3);
+      // Columns of the left unit and of the right unit (between posts / quarter dividers).
+      const leftCols: [number, number][] = [
+        [innerL + END_CLEAR, q1 - DIV_CLEAR],
+        [q1 + DIV_CLEAR, -POST_CLEAR_G],
+      ];
+      const rightCols: [number, number][] = [
+        [POST_CLEAR_G, q3 - DIV_CLEAR],
+        [q3 + DIV_CLEAR, innerR - END_CLEAR],
+      ];
+      const nicheL = nicheX - NICHE_HALF;
+      const nicheR = nicheX + NICHE_HALF;
+      const cutNiche = (cols: [number, number][], row: number): [number, number][] => {
+        if (row !== NICHE_ROW) return cols;
+        const out: [number, number][] = [];
+        for (const [a, b] of cols) {
+          if (nicheR <= a || nicheL >= b) { out.push([a, b]); continue; }
+          if (nicheL > a) out.push([a, nicheL]);
+          if (nicheR < b) out.push([nicheR, b]);
+        }
+        return out.filter(([a, b]) => b - a > 0.03);
+      };
+      const GAP = 0.0008;
+      const KEY_GAP = 0.004;
+      const PAD = 0.002;
+      const leadOf = (list: GItem[], j: number) => (j === 0 ? 0 : list[j].key !== list[j - 1].key ? KEY_GAP : GAP);
+      const runWidth = (list: GItem[]) => list.reduce((t, it, j) => t + it.w + leadOf(list, j), 0);
+      const colLen = (cols: [number, number][]) => cols.reduce((t, [a, b]) => t + (b - a - 2 * PAD), 0);
+      const placeRow = (row: number, cols: [number, number][], list: GItem[]) => {
+        let ci = 0;
+        let cursor = cols.length ? cols[0][0] + PAD : 0;
+        list.forEach((it, j) => {
+          let lead = leadOf(list, j);
+          while (ci < cols.length && cursor + lead + it.w > cols[ci][1] - PAD + 1e-9) {
+            ci++;
+            if (ci < cols.length) cursor = cols[ci][0] + PAD;
+            lead = 0;
+          }
+          if (ci >= cols.length) {
+            // Should not happen (runs are sized to fit); park at the end of the last column rather than overlap.
+            ci = cols.length - 1;
+            cursor = cols[ci][1] - PAD - it.w;
+            lead = 0;
+          }
+          const sl = it.slot;
+          sl.bw = it.w + 0.004;
+          sl.x = cursor + lead + it.w / 2;
+          sl.row = row;
+          sl.y = shelfYs[row] + 0.016 + sl.bh / 2;
+          sl.bay = Math.min(bays - 1, Math.max(0, Math.floor((sl.x + totalW / 2) / bayW)));
+          cursor += lead + it.w;
+        });
+      };
+      // Split an ordered run into contiguous per-shelf runs: each shelf takes books up to its balanced share
+      // of the total width, but never more than physically fits in its columns (a volume never crosses a
+      // divider / post, so the tail of a column that is narrower than the next volume stays unused).
+      const fitsIn = (list: GItem[], cols: [number, number][]) => {
+        let ci = 0;
+        let cursor = cols.length ? cols[0][0] + PAD : 0;
+        for (let j = 0; j < list.length; j++) {
+          let lead = leadOf(list, j);
+          while (ci < cols.length && cursor + lead + list[j].w > cols[ci][1] - PAD + 1e-9) {
+            ci++;
+            if (ci < cols.length) cursor = cols[ci][0] + PAD;
+            lead = 0;
+          }
+          if (ci >= cols.length) return false;
+          cursor += lead + list[j].w;
+        }
+        return true;
+      };
+      const splitRows = (list: GItem[], colsPerRow: [number, number][][]): GItem[][] => {
+        const lens = colsPerRow.map(colLen);
+        const total = lens.reduce((t, v) => t + v, 0);
+        const out: GItem[][] = lens.map(() => []);
+        let bi = 0;
+        let cum = 0;
+        for (let ri = 0; ri < lens.length; ri++) {
+          const target = (runWidth(list) * lens.slice(0, ri + 1).reduce((t, v) => t + v, 0)) / total;
+          while (bi < list.length) {
+            const add = list[bi].w + GAP;
+            if (ri < lens.length - 1 && cum + add > target + add / 2 && out[ri].length > 0) break;
+            if (!fitsIn([...out[ri], list[bi]], colsPerRow[ri])) break;
+            out[ri].push(list[bi]);
+            cum += add;
+            bi++;
+          }
+        }
+        // Anything left over: pull books back up the shelves (the first book of a shelf moves to the end of the
+        // shelf above whenever that shelf still has room) until the remaining tail fits on the last shelf.
+        while (bi < list.length) {
+          let moved = false;
+          for (let ri = 0; ri < lens.length - 1 && !moved; ri++) {
+            if (!out[ri + 1].length) continue;
+            const cand = out[ri + 1][0];
+            if (fitsIn([...out[ri], cand], colsPerRow[ri])) {
+              out[ri].push(cand);
+              out[ri + 1].shift();
+              moved = true;
+            }
+          }
+          if (fitsIn([...out[out.length - 1], list[bi]], colsPerRow[colsPerRow.length - 1])) {
+            out[out.length - 1].push(list[bi++]);
+          } else if (!moved) {
+            console.warn("GKH-217 shelf overflow", list[bi].vol.id);
+            out[out.length - 1].push(list[bi++]);
+          }
+        }
+        return out;
+      };
+      const layout = (list: GItem[], rows: number[], colsOf: (row: number) => [number, number][]) => {
+        const cols = rows.map(colsOf);
+        const parts = splitRows(list, cols);
+        rows.forEach((row, ri) => placeRow(row, cols[ri], parts[ri]));
+      };
+      layout([...intlSeries, ...college], [5, 4, 3], (row) => cutNiche(leftCols, row));
+      layout(nations, [2, 1, 0], (row) => cutNiche(leftCols, row));
+      layout(confs, [5], () => rightCols);
+      layout(schools, [4, 3, 2, 1, 0], (row) => cutNiche(rightCols, row));
     }
 
     // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
