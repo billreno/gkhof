@@ -15,7 +15,7 @@ import { pickField2ShankTarget, type Field2GuestHandle } from "./field2ShankBrid
  * placeGlassWall().
  */
 
-export const SIDE_VOLLEY_SHANK_CHANCE = 0.01; // 1% live chance per side-volley strike
+export const SIDE_VOLLEY_SHANK_CHANCE = 0.02; // 2% live chance per side-volley strike (Billy t749u; was 1%)
 
 const GLASS_END_S = 26.9;
 function centerPath(s: number): { x: number; z: number } {
@@ -154,6 +154,12 @@ function softShadowTexture(): THREE.CanvasTexture {
 }
 
 // Shoe bottom corners in knee-local space (shoe box 0.09 x 0.06 x 0.19 at (0, -0.28, 0.035))
+// Big forward stride into the side-volley strike (Billy t746u): the plant thigh swings well
+// forward and the plant knee stays bent, so the lead foot lands far out in front of the hips
+// before contact. The old outward splay of the plant thigh during the sideways lean swung the
+// lead foot back behind the hips, so it is removed to keep the stride pointing forward.
+const PLANT_THIGH_X = -1.5;
+const PLANT_KNEE_BEND = 0.55;
 const SHOE_BOTTOM_PTS = [
   new THREE.Vector3(-0.045, -0.31, -0.06),
   new THREE.Vector3(0.045, -0.31, -0.06),
@@ -264,20 +270,10 @@ export function createSideVolleySystem(opts?: {
   ground(new THREE.PlaneGeometry(LW, FZ1 - FZ0 - 2), lineM, FCX, -0.004, FCZ);
   ground(new THREE.RingGeometry(3.0, 3.14, 48), lineM, FCX, -0.003, FCZ);
   ground(new THREE.CircleGeometry(0.18, 12), lineM, FCX, -0.003, FCZ);
-  for (const s of [-1, 1] as const) {
-    const gx = s < 0 ? FX0 + 5.0 : FX1 - 5.0;
-    const pd = 5.2;
-    const px = gx + s * -pd;
-    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ - 8.6);
-    ground(new THREE.PlaneGeometry(pd, LW), lineM, (gx + px) / 2, -0.004, FCZ + 8.6);
-    ground(new THREE.PlaneGeometry(LW, 17.2), lineM, px, -0.004, FCZ);
-    const gd = 2.0;
-    const qx = gx - s * gd;
-    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ - 8.0);
-    ground(new THREE.PlaneGeometry(gd, LW), lineM, (gx + qx) / 2, -0.004, FCZ + 8.0);
-    ground(new THREE.PlaneGeometry(LW, 16.0), lineM, qx, -0.004, FCZ);
-    ground(new THREE.CircleGeometry(0.14, 10), lineM, gx - s * 3.6, -0.003, FCZ);
-  }
+  // Billy (t745u): the converted (scaled) 6-yard goal-area and 18-yard penalty-area box
+  // lines and their penalty spots were removed from Field 2; outer lines, halfway line,
+  // centre circle/spot, goals remain.
+
 
   // ---- Regulation goals ----
   const postM = flat(0xfbfaf5);
@@ -551,9 +547,9 @@ export function createSideVolleySystem(opts?: {
     // Strong forward step onto bent planting knee (before and through the side-volley strike)
     if (o.plantAmt > 0) {
       // Negative rotation.x swings the thigh FORWARD (+z); positive shin.rotation.x bends the knee!
-      plantThigh.rotation.x = lerp(plantThigh.rotation.x, -0.46, o.plantAmt);
-      plantShin.rotation.x = lerp(plantShin.rotation.x, 0.58, o.plantAmt);
-      plantThigh.rotation.z = lerp(plantThigh.rotation.z, -f * (0.78 * o.lean), o.plantAmt);
+      plantThigh.rotation.x = lerp(plantThigh.rotation.x, PLANT_THIGH_X, o.plantAmt);
+      plantShin.rotation.x = lerp(plantShin.rotation.x, PLANT_KNEE_BEND, o.plantAmt);
+      plantThigh.rotation.z = lerp(plantThigh.rotation.z, 0, o.plantAmt);
       // Slight cocking of the kicking knee as the keeper plants onto her lead foot
       kickLegShin.rotation.x = Math.max(kickLegShin.rotation.x, 0.48 * o.plantAmt);
     }
@@ -570,8 +566,8 @@ export function createSideVolleySystem(opts?: {
       kickLegThigh.rotation.y = f * 0.55 * o.kickAmt;
       kickLegShin.rotation.x = lerp(kickLegShin.rotation.x, 0.88 * Math.max(0, -kk) + 0.12, o.kickAmt);
       kickLegShin.rotation.z = 0;
-      // Reinforce bent forward plant leg through strike
-      plantThigh.rotation.z = lerp(plantThigh.rotation.z, -f * (0.78 * o.lean), o.kickAmt);
+      // Reinforce bent forward plant leg through strike (kept pointing forward, no outward splay)
+      plantThigh.rotation.z = lerp(plantThigh.rotation.z, 0, o.kickAmt);
     }
 
     // Body: forward lean when setting/stepping; lateral lean away from kicking side during strike.
