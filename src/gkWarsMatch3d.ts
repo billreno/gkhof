@@ -88,6 +88,10 @@ const GOAL_LINE = 12.5;
 const KEEPER_SCALE = 1.045;
 /** Brisk but realistic sprint pace for a keeper chasing a shanked ball (metres / second). */
 const SPRINT_MPS = 6.6;
+/** GKH-231: loose-ball chaser stoop pickup / hand carry timings. */
+const CHASE_PICKUP_DUR = 0.56;
+const CHASE_SETDOWN_DUR = 0.62;
+const CHASE_CARRY_MPS = 4.3;
 /** Easy jog pace when dribbling the ball at the feet (metres / second). */
 const JOG_MPS = 3.2;
 /** Share of eligible hand-held shots / distributions struck as a side volley. */
@@ -114,6 +118,19 @@ type Chase = {
    *  shanked ball is still in flight; the ball is handed to the chase mesh when it settles. */
   awaitingBall: boolean;
   behindGoal: boolean;
+  /** GKH-231 (Billy, t736u): she stoops to scoop the loose ball up with her hands, carries it
+   *  in her hands back to her pile, and bends to set it down there. */
+  scoop: "none" | "pickup" | "carry" | "setdown";
+  scoopT: number;
+  setFrom: THREE.Vector3 | null;
+  setTo: THREE.Vector3 | null;
+  released: boolean;
+  /** A teammate is using the single loose-ball mesh, so this chase keeps the old turf dribble. */
+  dribbleOnly: boolean;
+  /** Route was extended out to the resting ball (once per chase). */
+  extended: boolean;
+  /** This chase's own loose-ball mesh. */
+  mesh: THREE.Mesh;
 };
 
 type KeeperMesh = {
@@ -280,6 +297,7 @@ type Retrieve = {
   deposit?: { x: number; z: number };
   /** Billy (t731u): approach gate in front of her own goal mouth (entered once, from the field side). */
   mouth?: { x: number; z: number } | null;
+  via?: { x: number; z: number };
 };
 
 /** Seconds from a goal crossing the line to the conceding team restarting with a fresh ball. */
@@ -674,6 +692,42 @@ export function buildKeeperMesh(
   };
 }
 
+
+/** GKH-231: arms cradling a ball at the chest / upper waist while jogging back with it. */
+function applyChaseCarryArms(k: KeeperMesh, jog: number): void {
+  const sway = Math.sin(k.gait) * 0.05 * jog;
+  k.armL.rotation.x = -0.92 + sway;
+  k.armR.rotation.x = -0.92 - sway;
+  k.elbowL.rotation.x = -1.28;
+  k.elbowR.rotation.x = -1.28;
+  k.armL.rotation.z = -0.2;
+  k.armR.rotation.z = 0.2;
+}
+
+/** GKH-231: bend down to set the carried ball onto the pile (u 0..1: down, release at ~0.5, back up). */
+function applyChaseSetDown(k: KeeperMesh, u: number): void {
+  u = Math.max(0, Math.min(1, u));
+  const bend = u < 0.42 ? smooth(u / 0.42) : u < 0.56 ? 1 : 1 - smooth((u - 0.56) / 0.44);
+  const held = 1 - smooth((u - 0.3) / 0.2); // arms lower the ball as she bends
+  const pitch = 0.61 * bend;
+  const flex = 1.6 * bend;
+  k.body.rotation.x = pitch;
+  k.legL.rotation.x = -flex - pitch;
+  k.legR.rotation.x = -flex - pitch;
+  k.kneeL.rotation.x = flex;
+  k.kneeR.rotation.x = flex;
+  const HIP_Y = 0.56, THIGH = 0.25, SOLE = 0.31;
+  k.body.position.y = bend > 0 ? Math.min(0, SOLE + THIGH * Math.cos(flex) - HIP_Y * Math.cos(pitch)) : 0;
+  const down = -0.3 * bend;
+  k.armL.rotation.x = down * (1 - held) + -0.95 * held * (1 - bend) + (-0.55) * held * bend;
+  k.armL.rotation.x = held > 0.5 ? -0.95 + 0.4 * bend : down;
+  k.armR.rotation.x = k.armL.rotation.x;
+  k.elbowL.rotation.x = held > 0.5 ? -1.2 + 0.9 * bend : -0.05 * bend;
+  k.elbowR.rotation.x = k.elbowL.rotation.x;
+  k.armL.rotation.z = -0.08 - 0.1 * held;
+  k.armR.rotation.z = 0.08 + 0.1 * held;
+}
+
 const damp = (cur: number, target: number, rate: number, dt: number) =>
   cur + (target - cur) * (1 - Math.exp(-rate * dt));
 
@@ -765,6 +819,7 @@ export class GkWarsMatch3D {
   private readonly outFrame: OutdoorFrame;
   private readonly ball: THREE.Mesh;
   private readonly chaseBall: THREE.Mesh;
+  private readonly extraChaseBalls: THREE.Mesh[] = [];
   private readonly spareBall: THREE.Mesh;
   private keepersA: KeeperMesh[] = [];
   private keepersB: KeeperMesh[] = [];
@@ -878,6 +933,7 @@ export class GkWarsMatch3D {
     // The shanked ball, left lying where it went out while its shooter retrieves it.
     this.chaseBall = createSoccerBall(BALL_R, "gkWarsChaseBall");
     this.chaseBall.visible = false;
+    for (const xb of this.extraChaseBalls) xb.visible = false;
     this.pitchGroup.add(this.chaseBall);
 
     // Spare ball from the ball supply behind the defending goal, rolled in after a miss.
@@ -1108,6 +1164,7 @@ export class GkWarsMatch3D {
     this.ballAnchor = null;
     this.looseBall = null;
     this.chaseBall.visible = false;
+    for (const xb of this.extraChaseBalls) xb.visible = false;
     this.spareBall.visible = false;
     this.ball.visible = true;
     this.group.visible = true;
@@ -1228,6 +1285,7 @@ export class GkWarsMatch3D {
     }
     this.chases = [];
     this.chaseBall.visible = false;
+    for (const xb of this.extraChaseBalls) xb.visible = false;
     this.spareBall.visible = false;
     this.ballVisibleMain = true;
     this.ball.visible = true;
@@ -1323,6 +1381,7 @@ export class GkWarsMatch3D {
     this.keepersB = [];
     this.clearPiles();
     this.chaseBall.visible = false;
+    for (const xb of this.extraChaseBalls) xb.visible = false;
     this.spareBall.visible = false;
   }
 
@@ -1727,6 +1786,7 @@ export class GkWarsMatch3D {
         this.poseKeeper(k, side, dt, t);
       }
     }
+    this.snapChaseCarryBall();
     this.anchorHands();
     this.snapHeldBallToGloves();
 
@@ -2773,6 +2833,21 @@ export class GkWarsMatch3D {
     return { path: [...pre, ...back], ballSeg: 3, behindGoal: false };
   }
 
+  /** GKH-231: give a loose-ball chase its own ball mesh. The shared retrieval mesh is used when
+   *  no other active chase holds it; otherwise a spare mesh, so two simultaneous chases (one per
+   *  team) never fight over one ball. */
+  private acquireChaseMesh(): THREE.Mesh {
+    const used = (mesh: THREE.Mesh) => this.chases.some((o) => o.active && o.mesh === mesh);
+    if (!used(this.chaseBall)) return this.chaseBall;
+    let m = this.extraChaseBalls.find((x) => !used(x));
+    if (!m) {
+      m = createSoccerBall(BALL_R, "gkWarsChaseBallExtra");
+      this.pitchGroup.add(m);
+      this.extraChaseBalls.push(m);
+    }
+    return m;
+  }
+
   private startChase(side: Side, idx: number, ballPos: THREE.Vector3, sev: 1 | 2 | 3, name: string, early = false): void {
     const existing = this.chases.find((c) => c.active && c.side === side && c.idx === idx && c.awaitingBall);
     if (existing && !early) {
@@ -2781,8 +2856,9 @@ export class GkWarsMatch3D {
       existing.awaitingBall = false;
       existing.attacksLeft = sev;
       existing.ballPos = ballPos.clone();
-      this.chaseBall.visible = true;
-      this.chaseBall.position.copy(ballPos);
+      const cb = existing.mesh;
+      cb.visible = true;
+      cb.position.copy(ballPos);
       this.ballVisibleMain = false;
       this.ballHolder = null;
       this.updateDeficitHud();
@@ -2794,12 +2870,15 @@ export class GkWarsMatch3D {
     k.anim.support = null;
     k.divePhase = 0;
     const built = this.buildChasePath(side, k, ballPos);
+    const cb = this.acquireChaseMesh();
+    cb.visible = false;
     if (!early) {
       // Move the loose out-of-bounds ball to the retrieval mesh so the live ball can be replaced by a fresh one.
-      this.chaseBall.visible = true;
-      this.chaseBall.position.copy(ballPos);
+      cb.visible = true;
+      cb.position.copy(ballPos);
     }
     this.chases.push({
+      mesh: cb,
       active: true,
       side,
       idx,
@@ -2817,6 +2896,13 @@ export class GkWarsMatch3D {
       ballSeg: built.ballSeg,
       awaitingBall: early,
       behindGoal: built.behindGoal,
+      scoop: "none",
+      scoopT: 0,
+      setFrom: null,
+      setTo: null,
+      released: false,
+      dribbleOnly: false,
+      extended: false,
     });
     if (!early) {
       this.ballVisibleMain = false; // live ball is now the fresh pile ball; loose OOB ball shown by chaseBall
@@ -2854,6 +2940,176 @@ export class GkWarsMatch3D {
     void k;
   }
 
+  /** True if `q` is inside the net of the goal the chased ball lies behind. */
+  private chaseSpotInsideNet(c: Chase, q: { x: number; z: number }): boolean {
+    const gs: Side = c.ballPos.x * -this.dirOf(c.side) > 0 ? c.side : this.other(c.side);
+    const go = -this.dirOf(gs);
+    return q.x * go > GOAL_LINE - M(0.1) && q.x * go < GOAL_LINE + M(2.0) + M(0.1) && Math.abs(q.z) < GOAL_HALF_W + M(0.1);
+  }
+
+  /** GKH-231: stoop / hand-carry / set-down state machine for a loose-ball chaser. */
+  private updateChaseScoop(c: Chase, k: KeeperMesh, dt: number): void {
+    if (!c.active) return;
+    const cb = c.mesh;
+    if (
+      c.scoop === "none" && !c.pickedUp && !c.deposited && !c.awaitingBall && !c.extended && !k.anim.dive &&
+      c.seg === c.ballSeg - 1 && c.seg < c.path.length && this.chaseSpotInsideNet(c, c.path[c.seg])
+    ) {
+      // The nominal pick-up waypoint sits inside the attacked goal's net (reached through the side
+      // netting) while the ball lies further out behind it: divert from here, still outside, straight
+      // round the outside of the goal to the ball instead of entering the net.
+      c.extended = true;
+      const here = { x: k.curX, z: k.curZ };
+      const inside = c.path[c.seg];
+      const gs: Side = c.ballPos.x * -this.dirOf(c.side) > 0 ? c.side : this.other(c.side);
+      const dx = here.x - c.ballPos.x;
+      const dz = here.z - c.ballPos.z;
+      const dl = Math.hypot(dx, dz) || 1;
+      const stand = { x: c.ballPos.x + (dx / dl) * M(0.32), z: c.ballPos.z + (dz / dl) * M(0.32) };
+      const out = this.routeAroundGoal(gs, here, stand);
+      let j = c.seg + 1;
+      while (j < c.path.length - 1 && this.chaseSpotInsideNet(c, c.path[j])) j++;
+      const back = this.routeAroundGoal(gs, stand, c.path[j] ?? inside);
+      const skip = j - (c.seg + 1);
+      c.path = [...c.path.slice(0, c.seg), ...out, ...back, ...c.path.slice(j)];
+      c.ballSeg = c.seg + out.length;
+      c.depositIdx += out.length + back.length - 1 - skip;
+      c.segT = 0;
+      c.segStart = here;
+      return;
+    }
+    if (c.scoop === "none" && !c.pickedUp && !c.deposited && !c.awaitingBall && c.seg >= c.ballSeg && !k.anim.dive) {
+      const ballD = Math.hypot(c.ballPos.x - k.curX, c.ballPos.z - k.curZ);
+      if (ballD > M(1.1) && !c.extended) {
+        // The chase route stops short of where the loose ball actually lies (e.g. a shank that
+        // carried well past the goal line): keep running out to the ball, then come back to this
+        // spot and follow the usual route home. Previously the ball jumped to her feet from here.
+        c.extended = true;
+        const here = { x: k.curX, z: k.curZ };
+        const dx = here.x - c.ballPos.x;
+        const dz = here.z - c.ballPos.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        const stand = { x: c.ballPos.x + (dx / dl) * M(0.32), z: c.ballPos.z + (dz / dl) * M(0.32) };
+        // Route around whichever goal the ball lies behind (the attacked goal for a shank), and if
+        // the nominal pick-up spot is inside that goal's net, step out through the open mouth first
+        // so she never crosses the side or back netting.
+        const gs: Side = c.ballPos.x * -this.dirOf(c.side) > 0 ? c.side : this.other(c.side);
+        const go = -this.dirOf(gs);
+        const insideNet = (q: { x: number; z: number }) => q.x * go > GOAL_LINE - M(0.1) && q.x * go < GOAL_LINE + M(2.0) + M(0.1) && Math.abs(q.z) < GOAL_HALF_W + M(0.1);
+        const mouth = (q: { x: number; z: number }) => ({ x: go * (GOAL_LINE - M(0.9)), z: THREE.MathUtils.clamp(q.z, -(GOAL_HALF_W - M(0.6)), GOAL_HALF_W - M(0.6)) });
+        const out: { x: number; z: number }[] = [];
+        let from = here;
+        if (insideNet(here)) {
+          from = mouth(here);
+          out.push(from);
+        }
+        out.push(...this.routeAroundGoal(gs, from, stand));
+        const back: { x: number; z: number }[] = [];
+        const idx0 = Math.min(c.seg, c.path.length);
+        let skip = 0;
+        if (insideNet(here)) {
+          // Don't go back into the net: carry on from the ball to the next return waypoint that is
+          // outside the netting, routed around the outside of the goal.
+          let j = idx0;
+          while (j < c.path.length - 1 && insideNet(c.path[j])) j++;
+          skip = j - idx0;
+          back.push(...this.routeAroundGoal(gs, stand, c.path[j] ?? here));
+        } else back.push(...this.routeAroundGoal(gs, stand, here));
+        const idx = idx0;
+        c.path = [...c.path.slice(0, idx), ...out, ...back, ...c.path.slice(idx + skip)];
+        c.ballSeg = idx + out.length;
+        c.depositIdx += out.length + back.length - skip;
+        c.seg = idx;
+        c.segT = 0;
+        c.segStart = here;
+        return;
+      }
+      // reached the loose ball: bend down and pick it up with both hands
+      if (cb.visible && Math.hypot(cb.position.x - c.ballPos.x, cb.position.z - c.ballPos.z) < M(0.5)) {
+        c.ballPos = new THREE.Vector3(cb.position.x, BALL_R, cb.position.z);
+      }
+      c.scoop = "pickup";
+      c.scoopT = 0;
+      cb.visible = true;
+      k.anim.pickup = {
+        t: 0,
+        dur: CHASE_PICKUP_DUR,
+        grabbed: false,
+        onGrab: () => {
+          c.pickedUp = true;
+        },
+      };
+      return;
+    }
+    if (c.scoop === "pickup") {
+      c.scoopT += dt;
+      const p = k.anim.pickup;
+      if (c.pickedUp) {
+        // ball rises from the turf into her hands as she straightens up
+        const hp = this.gloveMidpoint(k);
+        const u = p ? smooth((p.t / p.dur - 0.5) / 0.42) : 1;
+        cb.position.lerpVectors(c.ballPos, hp, u);
+        cb.position.y = Math.max(BALL_R, cb.position.y);
+      }
+      if (!p || c.scoopT >= CHASE_PICKUP_DUR + 0.05) {
+        c.pickedUp = true;
+        c.scoop = "carry";
+        k.anim.pickup = null;
+      }
+      return;
+    }
+    if (c.scoop === "carry") {
+      cb.position.copy(this.gloveMidpoint(k));
+      if (c.seg >= c.depositIdx) {
+        // at her pile: bend down and set the ball onto the stack
+        c.scoop = "setdown";
+        c.scoopT = 0;
+        c.released = false;
+        c.setFrom = cb.position.clone();
+        const p = this.piles ? this.piles[c.side] : null;
+        c.setTo = p ? this.pileTop(p, Math.min(PILE_SLOTS.length - 1, p.count)) : cb.position.clone();
+      }
+      return;
+    }
+    if (c.scoop === "setdown") {
+      c.scoopT += dt;
+      const u = Math.min(1, c.scoopT / CHASE_SETDOWN_DUR);
+      if (!c.released) {
+        // lower the ball from her hands onto the pile while she bends down (deepest ~u 0.5)
+        const e = smooth(u / 0.5);
+        const from = c.setFrom ?? cb.position;
+        const to = c.setTo ?? from;
+        cb.position.lerpVectors(from, to, e);
+        if (u >= 0.5) {
+          c.released = true;
+          cb.position.copy(to);
+          if (this.piles) {
+            const p = this.piles[c.side];
+            p.count = Math.min(PILE_SLOTS.length, p.count + 1);
+            this.syncPile(p);
+            this.debug.piles.push({ t: this.simT, side: c.side, count: p.count, why: "deposit" });
+          }
+          cb.visible = false;
+          c.pickedUp = false;
+        }
+      }
+      if (u >= 1) {
+        c.scoop = "none";
+        c.deposited = true;
+        const o = -this.dirOf(c.side);
+        if (k.curX * o > GOAL_LINE + M(2.0) - M(0.05) && Math.abs(k.curZ) < GOAL_HALF_W + M(0.3)) {
+          // GKH-231: she is standing behind the back of her net at the pile; walk out sideways past
+          // the side netting before rejoining, so she never leaves through the back net.
+          const zs = (k.curZ >= 0 ? 1 : -1) * (GOAL_HALF_W + M(0.9));
+          c.path = [...c.path.slice(0, c.seg), { x: k.curX, z: zs }];
+          c.segStart = { x: k.curX, z: k.curZ };
+          c.segT = 0;
+          c.arrivedHome = false;
+        } else c.arrivedHome = true;
+      }
+    }
+  }
+
   private updateChases(dt: number, t: number): void {
     // Spare-ball roll-in
     if (this.spareRoll) {
@@ -2875,7 +3131,24 @@ export class GkWarsMatch3D {
     for (const c of this.chases) {
       if (!c.active) continue;
       const k = this.list(c.side)[c.idx];
-      if (c.awaitingBall && c.seg >= c.ballSeg) {
+      const cb = c.mesh;
+      const stooping = c.scoop === "pickup" || c.scoop === "setdown";
+      if (stooping) {
+        // GKH-231: stand still while she bends down to the ball / sets it onto the pile
+        k.runAmt = damp(k.runAmt, 0, 9, dt);
+        k.jogAmt = damp(k.jogAmt, 0, 9, dt);
+        const face = c.scoop === "pickup" ? c.ballPos : this.piles ? this.piles[c.side] : null;
+        if (face && Math.hypot(face.x - k.curX, face.z - k.curZ) > 0.05) {
+          // turn promptly (but continuously) so she faces the ball before her hands reach it
+          const want = Math.atan2(face.x - k.curX, face.z - k.curZ);
+          let dy = want - k.root.rotation.y;
+          while (dy > Math.PI) dy -= Math.PI * 2;
+          while (dy < -Math.PI) dy += Math.PI * 2;
+          const maxStep = 10 * dt;
+          k.root.rotation.y += Math.max(-maxStep, Math.min(maxStep, dy * Math.min(1, dt * 14)));
+          k.anim.yawVel = 0;
+        }
+      } else if ((c.awaitingBall && c.seg >= c.ballSeg) || (c.seg >= c.ballSeg && !c.pickedUp && !c.deposited)) {
         // reached the landing spot before the ball settled: wait there for it
         k.runAmt = damp(k.runAmt, 0, 8, dt);
       } else if (c.seg < c.path.length) {
@@ -2884,7 +3157,7 @@ export class GkWarsMatch3D {
         const len = Math.hypot(b.x - a.x, b.z - a.z) || 1e-6;
         // Ease down over the last stretch of the final leg back to her pile, so she arrives
         // at a jog rather than stopping dead from a sprint if she re-enters straight away.
-        let spd = speed;
+        let spd = c.scoop === "carry" ? M(CHASE_CARRY_MPS) : speed;
         if (c.seg === c.path.length - 1) {
           const remain = len * (1 - Math.min(1, c.segT));
           const ease = smooth(remain / 2.2);
@@ -2895,42 +3168,51 @@ export class GkWarsMatch3D {
         k.curX = THREE.MathUtils.lerp(a.x, b.x, u);
         k.curZ = THREE.MathUtils.lerp(a.z, b.z, u);
         this.smoothTurn(k, Math.atan2(b.x - a.x, b.z - a.z), dt);
-        k.runAmt = Math.min(1, k.runAmt + dt * 7);
-        k.jogAmt = 0;
-        // Stride phase locked to distance covered: ~3.3 m per full stride cycle.
-        k.gait += (dt * spd * Math.PI * 2) / M(3.3);
-        applyGait(k, k.runAmt, 0);
-        if (c.pickedUp && !c.deposited && !c.awaitingBall) {
-          // No-carry rule: the shanked ball is dribbled back along the turf at her feet.
+        if (c.scoop === "carry") {
+          // GKH-231: jog back with the ball cradled in her hands.
+          k.runAmt = damp(k.runAmt, 0, 8, dt);
+          k.jogAmt = Math.min(1, k.jogAmt + dt * 6);
+          k.gait += (dt * spd * Math.PI * 2) / M(2.6);
+          applyGait(k, 0, k.jogAmt);
+        } else {
+          k.runAmt = Math.min(1, k.runAmt + dt * 7);
+          k.jogAmt = 0;
+          // Stride phase locked to distance covered: ~3.3 m per full stride cycle.
+          k.gait += (dt * spd * Math.PI * 2) / M(3.3);
+          applyGait(k, k.runAmt, 0);
+        }
+        if (c.pickedUp && !c.deposited && !c.awaitingBall && c.scoop !== "carry" && c.scoop !== "setdown") {
+          // Fallback only (loose-ball mesh shared with a teammate): dribbled back at her feet.
           const fx = Math.sin(k.root.rotation.y);
           const fz = Math.cos(k.root.rotation.y);
-          this.chaseBall.position.set(k.curX + fx * M(0.42), BALL_R, k.curZ + fz * M(0.42));
-          this.chaseBall.rotation.x += dt * 8;
+          cb.position.set(k.curX + fx * M(0.42), BALL_R, k.curZ + fz * M(0.42));
+          cb.rotation.x += dt * 8;
         }
         if (u >= 1) {
           c.seg++;
           c.segT = 0;
           c.segStart = { x: k.curX, z: k.curZ };
           if (c.seg === c.ballSeg && !c.pickedUp) {
-            c.pickedUp = true; // reached the ball (kept on the turf at her feet)
             this.debug.carries.chaseDribbles++;
           }
-          if (c.seg === c.depositIdx && !c.deposited) {
-            // puts the retrieved ball onto her own team's pile beside the goal she defends
+          if (c.seg === c.depositIdx && !c.deposited && c.scoop !== "carry") {
+            // fallback dribble: puts the retrieved ball onto her own team's pile beside the goal she defends
             c.deposited = true;
             c.pickedUp = false;
-            this.tossOntoPile(c.side, this.chaseBall.position.clone());
-            this.chaseBall.visible = false;
+            this.tossOntoPile(c.side, cb.position.clone());
+            cb.visible = false;
           }
           if (c.seg >= c.path.length) c.arrivedHome = true;
         }
       } else {
-        if (c.pickedUp && !c.deposited) this.chaseBall.position.set(k.curX, BALL_R, k.curZ + M(0.42));
+        if (c.pickedUp && !c.deposited && c.scoop !== "carry") cb.position.set(k.curX, BALL_R, k.curZ + M(0.42));
         // Back on her own side, waiting for the opposing attacks to finish: stand relaxed.
         k.runAmt = damp(k.runAmt, 0, 8, dt);
         if (k.runAmt < 0.05) resetPose(k);
         else applyGait(k, k.runAmt, 0);
       }
+
+      this.updateChaseScoop(c, k, dt);
 
       // Re-enter only once the required opposing attacks have happened and the ball is back on her pile.
       // Once she has brought the ball back to her pile she rejoins play straight away
@@ -2947,7 +3229,7 @@ export class GkWarsMatch3D {
         k.anim.vz = cv.z;
         k.anim.prevX = k.curX;
         k.anim.prevZ = k.curZ;
-        this.chaseBall.visible = false;
+        cb.visible = false;
         this.updateDeficitHud();
         this.emitHud();
       }
@@ -3528,12 +3810,42 @@ export class GkWarsMatch3D {
     this.after(0.15, () => this.waitForPasser(side, idx, begin, waited + 0.15));
   }
 
+  /** After posing: the carried loose ball sits exactly between the chaser's gloves this frame. */
+  private snapChaseCarryBall(): void {
+    for (const c of this.chases) {
+      const cb = c.mesh;
+      if (!c.active || !cb.visible) continue;
+      const k = this.list(c.side)[c.idx];
+      if (c.scoop === "carry") cb.position.copy(this.gloveMidpoint(k));
+      else if (c.scoop === "pickup" && c.pickedUp) {
+        const p = k.anim.pickup;
+        const hp = this.gloveMidpoint(k);
+        const u = p ? smooth((p.t / p.dur - 0.5) / 0.42) : 1;
+        cb.position.lerpVectors(c.ballPos, hp, u);
+        cb.position.y = Math.max(BALL_R, cb.position.y);
+      } else if (c.scoop === "setdown" && !c.released) {
+        const u = Math.min(1, (c.scoopT + 0) / CHASE_SETDOWN_DUR);
+        const e = smooth(u / 0.5);
+        const hp = this.gloveMidpoint(k);
+        const to = c.setTo ?? hp;
+        cb.position.lerpVectors(hp, to, e);
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- poses
   private poseKeeper(k: KeeperMesh, side: Side, dt: number, t: number): void {
     const a = k.anim;
     neutralPose(k);
     if (k.outOfPlay && !a.pickup && !a.release && !a.dive) {
-      if (k.runAmt > 0.05) applyGait(k, k.runAmt, 0);
+      const ch = this.chases.find((c) => c.active && c.side === side && this.list(side)[c.idx] === k);
+      if (ch && ch.scoop === "setdown") {
+        applyChaseSetDown(k, ch.scoopT / CHASE_SETDOWN_DUR);
+      } else if (ch && ch.scoop === "carry") {
+        if (k.jogAmt > 0.05) applyGait(k, 0, k.jogAmt);
+        else applyIdle(k, t);
+        applyChaseCarryArms(k, Math.max(k.jogAmt, 0.0));
+      } else if (k.runAmt > 0.05) applyGait(k, k.runAmt, 0);
       else applyIdle(k, t);
       k.root.position.set(k.curX, 0, k.curZ);
       this.clampToGround(k);
@@ -4436,11 +4748,27 @@ export class GkWarsMatch3D {
           const behindLine = k.curX * -dir > GOAL_LINE - 0.3;
           const outsidePosts = Math.abs(k.curZ) > GOAL_HALF_W - 0.35;
           r.mouth = behindLine && outsidePosts ? { x: -dir * (GOAL_LINE - 0.9), z: THREE.MathUtils.clamp(k.curZ, -(GOAL_HALF_W - 0.8), GOAL_HALF_W - 0.8) } : null;
+          if (k.curX * -dir > GOAL_LINE + M(2.0) - M(0.05) && Math.abs(k.curZ) < GOAL_HALF_W + M(0.3)) {
+            r.mouth = null;
+            // GKH-231: a keeper who has just put a chased ball on her pile behind the back of the net
+            // and is then sent to collect a scored ball goes round the outside of the side netting
+            // and in through the mouth, never straight through the back net.
+            const zs = (k.curZ >= 0 ? 1 : -1) * (GOAL_HALF_W + M(0.9));
+            r.via = { x: k.curX, z: zs };
+            r.mouth = { x: -dir * (GOAL_LINE - 0.9), z: zs };
+          }
           if (!behindLine && Math.abs(k.curZ) > GOAL_HALF_W - 0.3 && Math.abs(bp.z) > GOAL_HALF_W - 1.2) {
             r.mouth = { x: -dir * (GOAL_LINE - 0.9), z: THREE.MathUtils.clamp(bp.z, -(GOAL_HALF_W - 0.9), GOAL_HALF_W - 0.9) };
           }
         }
-        if (r.mouth) {
+        if (r.via) {
+          if (Math.hypot(r.via.x - k.curX, r.via.z - k.curZ) < 0.3) r.via = undefined;
+          else {
+            tx = r.via.x;
+            tz = r.via.z;
+          }
+        }
+        if (!r.via && r.mouth) {
           if (Math.hypot(r.mouth.x - k.curX, r.mouth.z - k.curZ) < 0.3) r.mouth = null;
           else {
             tx = r.mouth.x;
