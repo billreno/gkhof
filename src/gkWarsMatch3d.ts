@@ -211,9 +211,13 @@ type GoalLog = { t: number; minYAfterNet: number; settledY: number; retrieverDis
 
 const yaw2 = (dx: number, dz: number) => Math.atan2(dx, dz);
 const PILE_START = 6;
-/** Pile centre |z| (pitch local): A on the far (+z) sideline, B on the near (-z) sideline. */
-const PILE_OUT_Z_A = 9.15;
-const PILE_OUT_Z_B = 9.0;
+/**
+ * GKH-213 (Billy, t712u): both extra-ball stacks sit behind their own team's goal, just outside
+ * the back of the net (back bar |x| = 12.5 + 2.0 m = 14.239 local), slightly off-centre toward
+ * the +z (A) / -z (B) post so the duck-around-the-post route reaches them cleanly.
+ */
+const PILE_BACK_X = 15.1;
+const PILE_BACK_Z = 2.5;
 /** Pile slots: 4 base balls, 3 above, 1 on top, then a second tier of extras (dx, y, dz). */
 const PILE_SLOTS: [number, number, number][] = (() => {
   const R = BALL_R;
@@ -242,6 +246,14 @@ type Fetch = {
   spot: { x: number; z: number };
   ball: THREE.Mesh | null;
   fast?: boolean;
+  /** Waypoints around the outside of her own goal to the pile stand spot. */
+  path: { x: number; z: number }[];
+  wp: number;
+  /** Waypoints back around the goal into her attacking half. */
+  backPath: { x: number; z: number }[];
+  backWp: number;
+  /** Where she brings the fresh ball back into play. */
+  home: { x: number; z: number };
 };
 
 type ReboundCollect = {
@@ -1881,6 +1893,22 @@ export class GkWarsMatch3D {
         return;
       }
       if (actor.anim.pickup) return;
+      {
+        // Billy (t723u): after fetching a fresh ball from the pile behind her own net (and in
+        // general before any shot) she must be facing the goal she is shooting at BEFORE the
+        // wind-up / striking motion begins. Hold the wind-up while she turns (smooth,
+        // rate-limited turn in updateLocomotion) until she is within 15 deg of the target goal.
+        const gx = this.dirOf(act.side) * GOAL_LINE;
+        const gz = act.targetZ * 0.5;
+        const want = yaw2(gx - actor.curX, gz - actor.curZ);
+        let err = want - actor.root.rotation.y;
+        while (err > Math.PI) err -= Math.PI * 2;
+        while (err < -Math.PI) err += Math.PI * 2;
+        if (Math.abs(err) > (15 * Math.PI) / 180) {
+          this.faceToward(actor, gx, gz);
+          return;
+        }
+      }
       this.faceToward(actor, this.dirOf(act.side) * GOAL_LINE, act.targetZ * 0.5);
       // A keeper with the ball at her feet (own dribble / drop, or a pass played to her feet)
       // strikes it off the turf with a driven ground kick: no throws, volleys or pick-ups.
@@ -2387,7 +2415,7 @@ export class GkWarsMatch3D {
   private finishBackgroundRetrieve(r: Retrieve): void {
     const p = this.piles ? this.piles[r.side] : null;
     r.stage = "out";
-    if (p) r.deposit = { x: p.x - Math.sign(p.x) * 0.75, z: p.z - Math.sign(p.z) * 0.55 };
+    if (p) r.deposit = this.pileStand(r.side);
   }
 
   private spareRoll: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; done: () => void } | null = null;
@@ -2722,9 +2750,10 @@ export class GkWarsMatch3D {
     const lane = ballPos.z >= 0 ? 1 : -1;
     const sz = lane * SIDE_Z;
     const ownGoalX = -this.dirOf(side) * (GOAL_LINE - 1.2);
-    const pile = this.pileSpot(side);
-    const pileSide = Math.sign(pile.z);
-    const pilePt = { x: pile.x - Math.sign(pile.x) * 0.75, z: pile.z - pileSide * 0.55 };
+    // GKH-213: her pile is behind her own goal; the last leg routes around the outside of the
+    // goal (never through the net) to the stand spot beside the stack.
+    const pilePt = this.pileStand(side);
+    const o = -this.dirOf(side);
     const onOwnHalf = ballPos.x * -this.dirOf(side) > 0;
     const behindOwnGoal = ballPos.x * -this.dirOf(side) > GOAL_LINE - 0.05;
     const ballPt = { x: ballPos.x, z: ballPos.z + (ballPos.z >= 0 ? M(0.3) : -M(0.3)) };
@@ -2738,33 +2767,20 @@ export class GkWarsMatch3D {
       for (const p of path) p.x = side === "A" ? Math.min(p.x, -HALF_MARGIN) : Math.max(p.x, HALF_MARGIN);
       return { path, ballSeg: out.length, behindGoal: true };
     }
-    if (onOwnHalf) {
-      return {
-        path: [
+    // Approach point on the sideline level with her own goal line, then round the post to the pile.
+    const corner = { x: o * (GOAL_LINE - 0.2), z: lane * SIDE_Z };
+    const pre = onOwnHalf
+      ? [{ x: k.curX, z: sz }, { x: ballPos.x, z: sz }, ballPt, { x: ballPos.x, z: sz }]
+      : [
           { x: k.curX, z: sz },
-          { x: ballPos.x, z: sz },
+          { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz },
           ballPt,
-          { x: ballPos.x, z: sz },
-          { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z },
-          pilePt,
-        ],
-        ballSeg: 3,
-        behindGoal: false,
-      };
-    }
-    return {
-      path: [
-        { x: k.curX, z: sz },
-        { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz },
-        ballPt,
-        { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz },
-        { x: ownGoalX, z: lane * SIDE_Z },
-        { x: pile.x + (side === "A" ? -0.9 : 0.9), z: pileSide * SIDE_Z },
-        pilePt,
-      ],
-      ballSeg: 3,
-      behindGoal: false,
-    };
+          { x: ballPos.x - this.dirOf(side) * M(0.6), z: sz },
+          { x: ownGoalX, z: lane * SIDE_Z },
+        ];
+    pre.push(corner);
+    const back = this.routeAroundGoal(side, corner, pilePt);
+    return { path: [...pre, ...back], ballSeg: 3, behindGoal: false };
   }
 
   private startChase(side: Side, idx: number, ballPos: THREE.Vector3, sev: 1 | 2 | 3, name: string, early = false): void {
@@ -2963,10 +2979,23 @@ export class GkWarsMatch3D {
   // =========================================================================
 
   private pileSpot(side: Side): { x: number; z: number } {
-    // GKH-202 (Billy, t697u): each pile sits wholly off the playing field on the grass apron
-    // outside its goal's touchline (touchline outer chalk edge |z| = 8.26, turf edge |z| = 8.5),
-    // clear of the perimeter walkway paving. Fetch / chase targets derive from this spot.
-    return side === "A" ? { x: -12.55, z: PILE_OUT_Z_A } : { x: 12.55, z: -PILE_OUT_Z_B };
+    // GKH-213 (Billy, t712u): each team's stack of extra balls sits behind its own goal,
+    // outside the endline and just behind the back of the net, slightly off-centre.
+    // Fetch / chase targets derive from this spot.
+    return side === "A" ? { x: -PILE_BACK_X, z: PILE_BACK_Z } : { x: PILE_BACK_X, z: -PILE_BACK_Z };
+  }
+
+  /** Where a keeper stands to take a ball from / put a ball onto her pile: on the post side
+   *  of the stack, outside the goal's side netting line extended, behind the back of the net. */
+  private pileStand(side: Side): { x: number; z: number } {
+    const p = this.pileSpot(side);
+    const o = -this.dirOf(side); // outward axis of own goal
+    return { x: p.x + o * 0.05, z: p.z + Math.sign(p.z) * 0.62 };
+  }
+
+  /** True while `k` is the fresh-ball fetcher (allowed behind her own goal line). */
+  private isFetcher(k: KeeperMesh): boolean {
+    return !!this.fetch && this.list(this.fetch.side)[this.fetch.idx] === k;
   }
 
   private buildPiles(): void {
@@ -3378,7 +3407,7 @@ export class GkWarsMatch3D {
         if (over <= 0) k.curZ = THREE.MathUtils.clamp(k.curZ, -7.6, 7.6);
         else k.curZ -= Math.sign(k.curZ) * Math.min(over, M(JOG_MPS) * dt);
       }
-      if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k)) {
+      if (!diving && Math.abs(k.curX) > GOAL_LINE - 0.3 && !(this.retrieve && this.list(this.retrieve.side)[this.retrieve.idx] === k) && !this.isFetcher(k)) {
         if (k.anim.dive && Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
         if (this.reentryOutside.has(k)) {
           // returning from a sideline chase behind the goal line: let her jog back in
@@ -4112,10 +4141,31 @@ export class GkWarsMatch3D {
       });
       return;
     }
-    // stand just inside the pile
-    const spot = { x: p.x - Math.sign(p.x) * 0.55, z: p.z - Math.sign(p.z) * 0.45 };
-    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null, fast };
+    // stand beside the pile behind her own net, reached by ducking round the near post
+    const k = list[idx];
+    const spot = this.pileStand(side);
+    const path = this.routeAroundGoal(side, { x: k.curX, z: k.curZ }, spot);
+    const dir = this.dirOf(side);
+    // Bring the fresh ball back just inside her own goal area (clear of the goal line) and attack from there.
+    const home = { x: -dir * (GOAL_LINE - 2.4), z: THREE.MathUtils.clamp(spot.z * 0.4, -3, 3) };
+    const backPath = this.routeAroundGoal(side, spot, home);
+    this.fetch = { side, idx, stage: "toPile", dropT: 0, spot, ball: null, fast, path, wp: 0, backPath, backWp: 0, home };
     this.ballHolder = null;
+  }
+
+  /** Follow a waypoint route with stepToward; returns distance to the final point. */
+  private followRoute(
+    k: KeeperMesh,
+    route: { x: number; z: number }[],
+    st: { wp: number },
+    pace: number,
+    dt: number,
+  ): number {
+    while (st.wp < route.length - 1 && Math.hypot(route[st.wp].x - k.curX, route[st.wp].z - k.curZ) < 0.3) st.wp++;
+    const tgt = route[Math.min(st.wp, route.length - 1)];
+    this.stepToward(k, tgt.x, tgt.z, pace, dt);
+    const last = route[route.length - 1];
+    return st.wp >= route.length - 1 ? Math.hypot(last.x - k.curX, last.z - k.curZ) : Infinity;
   }
 
   private stepToward(k: KeeperMesh, tx: number, tz: number, paceMps: number, dt: number): number {
@@ -4182,7 +4232,7 @@ export class GkWarsMatch3D {
     const k = this.list(f.side)[f.idx];
     const p = this.piles[f.side];
     if (f.stage === "toPile") {
-      const d = this.stepToward(k, f.spot.x, f.spot.z, f.fast ? SPRINT_MPS : 6.0, dt);
+      const d = this.followRoute(k, f.path, f, f.fast ? SPRINT_MPS : 6.0, dt);
       if (d < 0.12) {
         f.stage = "pickup";
         this.faceToward(k, p.x, p.z);
@@ -4214,27 +4264,14 @@ export class GkWarsMatch3D {
       if (f.ball) f.ball.position.lerp(this.feetPoint(f.side, f.idx, true), Math.min(1, dt * 8));
       if (f.dropT >= (f.fast ? 0.28 : 0.45)) {
         this.debug.carries.drops++;
-        if (f.fast) {
-          // Punishment window: put the fresh ball into play right here at her feet beside the
-          // pile and shoot from there, instead of dribbling it back to the middle first.
-          if (f.ball) {
-            this.ball.position.copy(f.ball.position);
-            this.pitchGroup.remove(f.ball);
-          }
-          this.ballVisibleMain = true;
-          this.ballHolder = { side: f.side, idx: f.idx, mode: "FEET" };
-          this.debug.carries.fetchDribbles++;
-          this.fetch = null;
-          this.after(0.05, () => this.beginNextAction());
-          return;
-        }
+        // GKH-213: the pile is behind her own net, so the fresh ball goes down at her feet beside
+        // the pile and she dribbles it back round the post into her attacking half, where she
+        // turns to face the goal she is attacking before launching the shot.
         f.stage = "back";
       }
     } else if (f.stage === "back") {
-      const dir = this.dirOf(f.side);
-      const hx = -dir * 8.6;
-      const hz = 0;
-      const d = this.stepToward(k, hx, hz, f.fast ? 5.4 : 4.2, dt);
+      const bw = { get wp() { return f.backWp; }, set wp(v: number) { f.backWp = v; } };
+      const d = this.followRoute(k, f.backPath, bw, f.fast ? SPRINT_MPS : 4.2, dt);
       if (d < 0.15) {
         // put the fresh ball into play
         if (f.ball) {
@@ -4448,6 +4485,8 @@ export class GkWarsMatch3D {
         if (d < 0.25) {
           this.debug.carries.retrieveDribbles++;
           this.retrieve = null;
+          // GKH-213: she deposited the scored ball on her pile behind her own net; jog back in (no snap).
+          if (Math.abs(k.curX) > GOAL_LINE - 0.3) this.reentryOutside.add(k);
           this.tossOntoPile(r.side, sb.position.clone());
           sb.visible = false;
           this.scoredBallOnSpare = false;

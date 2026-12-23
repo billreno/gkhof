@@ -185,7 +185,7 @@ export function buildSpectatorSlots(): SpectatorSlot[] {
 
   // 1. NEAR SIDELINE (south, z < 23.57, out = (0, -1))
   // Row 1 at z ~ 21.55 (2.0 m off touchline, clear of referee midfield (-15, 22.5) and idle (-22.8, 22.55)
-  // and Team B ball pile (-0.57, 22.65)).
+  // (the Team B ball pile used to sit here; both stacks now sit behind the goals)).
   const nearR1Xs = [
     -28.4, -26.8, -25.2, -23.6, -21.9, -20.3, -18.7, -17.1,
     // gap around x in [-16.3, -13.7] for referee & default spectator camera sightline
@@ -212,7 +212,7 @@ export function buildSpectatorSlots(): SpectatorSlot[] {
   }
 
   // 2. FAR SIDELINE (north, z > 42.43, out = (0, +1))
-  // Row 1 at z ~ 44.35 (1.92 m off far touchline, clear of Team A ball pile (-29.43, 43.52)).
+  // Row 1 at z ~ 44.35 (1.92 m off far touchline; the Team A ball pile now sits behind its goal).
   const farR1Xs = [
     -27.5, -25.9, -24.3, -22.7, -21.1, -19.5, -17.9, -16.3, -14.7,
     -13.1, -11.5, -9.9, -8.3, -6.7, -5.1, -3.5, -1.9,

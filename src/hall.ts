@@ -1364,7 +1364,9 @@ async function boot(
     } else bubble.hidden = true;
     crouchSpeedScale = updateCrouch(dt);
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
-    if (camera.position.y !== eyeY) camera.position.y = eyeY;
+    // GKH-213: stand on the far-side GK Wars bleacher rows / stairs / rear deck.
+    const standY = eyeY + gkOutdoor.floorHeight(camera.position.x, camera.position.z);
+    if (camera.position.y !== standY) camera.position.y = standY;
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
     const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;

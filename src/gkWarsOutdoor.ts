@@ -18,6 +18,8 @@ export type GkWarsOutdoorResult = {
   organizerPos: { x: number; z: number };
   organizerHit: THREE.Mesh;
   walkable: (wx: number, wz: number) => boolean;
+  /** GKH-213: floor height (m above ground) under a world point; > 0 on the far-side bleacher. */
+  floorHeight: (wx: number, wz: number) => number;
   update: (t: number, camPos: THREE.Vector3) => void;
   setScoreboard: (st: GkWarsScoreboardState) => void;
   scoreboardPos: { x: number; z: number };
@@ -463,16 +465,19 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
  * u = 0.5 is the centre front (the torso mesh is turned so the cylinder's UV seam sits at the
  * centre back); canvas y = 0 is the top (neck) edge of the shirt.
  */
+/** GKH-213 (Billy, t723u): charcoal referee shirt, clearly distinct from Clean Sheet FC gold and every team kit. */
+export const REFEREE_SHIRT = "#2b2f34";
+
 function makeRefereeJerseyTexture(): THREE.CanvasTexture {
   const S = 1024;
   const cv = document.createElement("canvas");
   cv.width = S;
   cv.height = S;
   const g = cv.getContext("2d")!;
-  const YELLOW = "#f5cf1c";
-  const YELLOW_DK = "#e2b90f";
-  const BLACK = "#171614";
-  const STITCH = "rgba(120, 92, 4, 0.55)";
+  const YELLOW = REFEREE_SHIRT; // GKH-213: charcoal shirt (was referee yellow #f5cf1c)
+  const YELLOW_DK = "#c9cdd2"; // light piping on the charcoal shirt
+  const BLACK = "#eceae4"; // collar, side panels and crest: off-white on charcoal
+  const STITCH = "rgba(200, 204, 210, 0.5)";
   // Body-space mapping: torso spans y 0.84..1.46 (0.62 m); around the body u runs over the
   // perimeter. xFrontM converts a body-frame x (m) on the chest to canvas px.
   const yPx = (y: number) => ((1.46 - y) / 0.62) * S;
@@ -494,15 +499,15 @@ function makeRefereeJerseyTexture(): THREE.CanvasTexture {
   g.fillStyle = YELLOW;
   g.fillRect(0, 0, S, S);
   for (let x = 0; x < S; x += 4) {
-    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 236, 120, 0.16)" : "rgba(190, 150, 8, 0.07)";
+    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.08)";
     g.fillRect(x, 0, 2, S);
   }
   // Soft shading toward the sides / under the arms for a little roundness.
   for (const uc of [0.25, 0.75]) {
     const grd = g.createLinearGradient((uc - 0.12) * S, 0, (uc + 0.12) * S, 0);
-    grd.addColorStop(0, "rgba(120, 90, 0, 0)");
-    grd.addColorStop(0.5, "rgba(120, 90, 0, 0.10)");
-    grd.addColorStop(1, "rgba(120, 90, 0, 0)");
+    grd.addColorStop(0, "rgba(0, 0, 0, 0)");
+    grd.addColorStop(0.5, "rgba(0, 0, 0, 0.14)");
+    grd.addColorStop(1, "rgba(0, 0, 0, 0)");
     g.fillStyle = grd;
     g.fillRect((uc - 0.12) * S, 0, 0.24 * S, S);
   }
@@ -526,7 +531,7 @@ function makeRefereeJerseyTexture(): THREE.CanvasTexture {
     const R = xPx(cx + w / 2, top);
     const T = yPx(top);
     const B = yPx(bot);
-    g.fillStyle = "rgba(214, 172, 10, 0.55)";
+    g.fillStyle = "rgba(20, 22, 25, 0.55)";
     g.fillRect(L, T, R - L, B - T);
     // pointed pocket bottom
     g.beginPath();
@@ -536,7 +541,7 @@ function makeRefereeJerseyTexture(): THREE.CanvasTexture {
     g.closePath();
     g.fill();
     // flap
-    g.fillStyle = "rgba(226, 185, 15, 0.95)";
+    g.fillStyle = "rgba(52, 57, 63, 0.95)";
     g.beginPath();
     g.moveTo(L - 2, T);
     g.lineTo(R + 2, T);
@@ -586,15 +591,15 @@ function makeRefereeJerseyTexture(): THREE.CanvasTexture {
     g.quadraticCurveTo(cx - w / 2, cy + h / 2, cx - w / 2, cy + h * 0.1);
     g.closePath();
     g.fill();
-    g.strokeStyle = "#f8e27a";
+    g.strokeStyle = "#c9cdd2";
     g.lineWidth = 2.5;
     g.stroke();
-    g.fillStyle = "#f5cf1c";
+    g.fillStyle = "#1f2226";
     g.font = "bold 15px Arial, Helvetica, sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("REF", cx, cy - 3);
-    g.fillStyle = "#f8e27a";
+    g.fillStyle = "#c9cdd2";
     g.fillRect(cx - 9, cy + 8, 18, 2);
   }
 
@@ -639,7 +644,7 @@ function makeRefereeJerseyTexture(): THREE.CanvasTexture {
   }
 
   // Hem: thin darker band with a stitch line at the bottom edge.
-  g.fillStyle = "rgba(190, 150, 8, 0.35)";
+  g.fillStyle = "rgba(0, 0, 0, 0.35)";
   g.fillRect(0, S - 16, S, 16);
   g.strokeStyle = STITCH;
   g.lineWidth = 2;
@@ -665,16 +670,16 @@ function makeRefereeSleeveTexture(): THREE.CanvasTexture {
   cv.width = W;
   cv.height = H;
   const g = cv.getContext("2d")!;
-  g.fillStyle = "#f5cf1c";
+  g.fillStyle = REFEREE_SHIRT;
   g.fillRect(0, 0, W, H);
   for (let x = 0; x < W; x += 4) {
-    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 236, 120, 0.16)" : "rgba(190, 150, 8, 0.07)";
+    g.fillStyle = (x / 4) % 2 === 0 ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.08)";
     g.fillRect(x, 0, 2, H);
   }
-  // black cuff: canvas bottom = sleeve hem (uv v = 0)
-  g.fillStyle = "#171614";
+  // white cuff: canvas bottom = sleeve hem (uv v = 0)
+  g.fillStyle = "#eceae4";
   g.fillRect(0, H - 70, W, 70);
-  g.fillStyle = "#e2b90f";
+  g.fillStyle = "#c9cdd2";
   g.fillRect(0, H - 78, W, 6);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -693,6 +698,185 @@ function makeRefereeSleeveTexture(): THREE.CanvasTexture {
  *     beside the main field's near (visitor-side) touchline, right where the straight
  *     walkway from the Hall doors reaches the sideline.
  */
+// ---------------------------------------------------------------------------
+// GKH-213 (Billy, t723u): "Add a simple bleacher (5 rows going up) on the backside of the
+// main field that the user can go up to watch. It should wrap around the scoreboard."
+// Outdoor-local frame: pitch centre (-15, 33), far perimeter walkway outer edge z = 47.75,
+// scoreboard at (-15, 48.75) facing -z (cabinet 4.05 m wide, posts at x = -16.5 / -13.5,
+// cabinet bottom 1.9 m). The bleacher stands just behind the far walkway and wraps the
+// scoreboard in a U: two 5-row wings flanking it, joined by a rear deck behind it at the
+// top-row height. The centre channel in front of the scoreboard stays open from the ground,
+// so the scoreboard face is never obstructed from the pitch and the posts are clear.
+// Access: a stepped stair at each outer end climbs the five 0.30 m rows.
+// ---------------------------------------------------------------------------
+export const GK_WARS_BLEACHER = {
+  xMin: -27.0,
+  xMax: -3.0,
+  zFront: 47.75,
+  tread: 0.72,
+  rows: 5,
+  rise: 0.3,
+  rearDeckDepth: 0.8,
+  /** Centre channel (open, ground level) around the scoreboard. */
+  gapHalf: 2.6,
+  cx: -15,
+  /** Stair width at each outer end. */
+  stairW: 1.3,
+  stairStepsPerRow: 2,
+  railH: 1.0,
+  get zRowsBack() {
+    return this.zFront + this.rows * this.tread; // 51.55
+  },
+  get zBack() {
+    return this.zRowsBack + this.rearDeckDepth; // 52.35
+  },
+  get topY() {
+    return this.rows * this.rise; // 1.50
+  },
+};
+
+type BL = typeof GK_WARS_BLEACHER;
+
+/** Footprint of the bleacher structure incl. end stairs (outdoor local). */
+export function inGkWarsBleacherFootprint(x: number, z: number): boolean {
+  const B = GK_WARS_BLEACHER;
+  return x >= B.xMin - B.stairW && x <= B.xMax + B.stairW && z >= B.zFront && z <= B.zBack;
+}
+
+/**
+ * Walkable floor height (m) of the bleacher at outdoor-local (x, z), or null when the point is
+ * not on a walkable bleacher surface (outside, centre channel, rails, scoreboard gap sides).
+ */
+export function gkWarsBleacherFloorLocal(x: number, z: number): number | null {
+  const B: BL = GK_WARS_BLEACHER;
+  if (z < B.zFront || z > B.zBack) return null;
+  const railT = 0.12;
+  // back rail strip
+  if (z > B.zBack - railT) return null;
+  const inRearDeck = z >= B.zRowsBack;
+  const rowIdx = Math.min(B.rows - 1, Math.floor((z - B.zFront) / B.tread)); // 0..4
+  const rowY = (rowIdx + 1) * B.rise;
+  const gL = B.cx - B.gapHalf;
+  const gR = B.cx + B.gapHalf;
+  // end stairs
+  const stair = (x0: number, x1: number) => {
+    if (x < x0 || x > x1) return false;
+    return true;
+  };
+  if (stair(B.xMin - B.stairW, B.xMin) || stair(B.xMax, B.xMax + B.stairW)) {
+    if (inRearDeck) return B.topY;
+    // two steps per row: half-rise steps
+    const u = (z - B.zFront) / B.tread;
+    const half = Math.min(B.rows * B.stairStepsPerRow - 1, Math.floor(u * B.stairStepsPerRow));
+    return (half + 1) * (B.rise / B.stairStepsPerRow);
+  }
+  if (x < B.xMin || x > B.xMax) return null;
+  // outer side rails of the wings
+  if (x < B.xMin + railT || x > B.xMax - railT) return null;
+  const inGap = x > gL && x < gR;
+  if (inGap) {
+    // only the rear deck behind the scoreboard is walkable inside the centre channel
+    return inRearDeck ? B.topY : null;
+  }
+  // inner rails along the centre channel edges (wings only)
+  if ((x >= gL - railT && x <= gL) || (x >= gR && x <= gR + railT)) return inRearDeck ? B.topY : null;
+  return inRearDeck ? B.topY : rowY;
+}
+
+export function buildGkWarsBleacher(): THREE.Group {
+  const B = GK_WARS_BLEACHER;
+  const g = new THREE.Group();
+  g.name = "gk-wars-bleacher";
+  const steel = new THREE.MeshBasicMaterial({ color: 0x4a4038 }); // warm brushed steel / dark bronze
+  const steelDark = new THREE.MeshBasicMaterial({ color: 0x2e2823 });
+  const plank = new THREE.MeshBasicMaterial({ color: 0x8a6440 }); // warm walnut / cedar bench planks
+  const plankEdge = new THREE.MeshBasicMaterial({ color: 0x6f4f31 });
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, name: string) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    mesh.name = name;
+    g.add(mesh);
+    return mesh;
+  };
+  const gL = B.cx - B.gapHalf;
+  const gR = B.cx + B.gapHalf;
+  const wings: [number, number][] = [
+    [B.xMin, gL],
+    [gR, B.xMax],
+  ];
+  // 5 stepped rows per wing: closed riser + seat/tread plank on top, side stringers.
+  for (const [x0, x1] of wings) {
+    const w = x1 - x0;
+    const cx = (x0 + x1) / 2;
+    for (let i = 0; i < B.rows; i++) {
+      const y = (i + 1) * B.rise;
+      const z0 = B.zFront + i * B.tread;
+      const zc = z0 + B.tread / 2;
+      box(w, y - 0.06, B.tread - 0.02, steel, cx, (y - 0.06) / 2, zc, "bleacher-riser");
+      box(w, 0.06, B.tread, plank, cx, y - 0.03, zc, "bleacher-tread");
+      box(w, 0.012, 0.03, plankEdge, cx, y + 0.004, z0 + 0.015, "bleacher-tread-nose");
+    }
+  }
+  // Rear deck behind the scoreboard, full width at top height, joining both wings.
+  {
+    const d = B.rearDeckDepth;
+    const zc = B.zRowsBack + d / 2;
+    const w = B.xMax - B.xMin;
+    box(w, B.topY - 0.06, d - 0.02, steel, B.cx, (B.topY - 0.06) / 2, zc, "bleacher-rear-deck-riser");
+    box(w, 0.06, d, plank, B.cx, B.topY - 0.03, zc, "bleacher-rear-deck");
+  }
+  // End stairs: half-rise steps, two per row.
+  for (const [x0, x1] of [
+    [B.xMin - B.stairW, B.xMin],
+    [B.xMax, B.xMax + B.stairW],
+  ] as [number, number][]) {
+    const w = x1 - x0;
+    const cx = (x0 + x1) / 2;
+    const n = B.rows * B.stairStepsPerRow;
+    const sd = B.tread / B.stairStepsPerRow;
+    for (let j = 0; j < n; j++) {
+      const y = (j + 1) * (B.rise / B.stairStepsPerRow);
+      const zc = B.zFront + (j + 0.5) * sd;
+      box(w, y - 0.04, sd - 0.01, steelDark, cx, (y - 0.04) / 2, zc, "bleacher-stair-riser");
+      box(w, 0.04, sd, plank, cx, y - 0.02, zc, "bleacher-stair-tread");
+    }
+    box(w, B.topY - 0.06, B.rearDeckDepth - 0.02, steel, cx, (B.topY - 0.06) / 2, B.zRowsBack + B.rearDeckDepth / 2, "bleacher-stair-landing");
+    box(w, 0.06, B.rearDeckDepth, plank, cx, B.topY - 0.03, B.zRowsBack + B.rearDeckDepth / 2, "bleacher-stair-landing-tread");
+  }
+  // Rails: low dark-bronze rails with posts on the outer sides, along the centre channel edges,
+  // and along the back of the rear deck.
+  const rail = (x0: number, z0: number, x1: number, z1: number, baseY: number, name: string) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const horiz = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+    const top = box(horiz ? len : 0.05, 0.05, horiz ? 0.05 : len, steel, (x0 + x1) / 2, baseY + B.railH, (z0 + z1) / 2, name);
+    void top;
+    const mid = box(horiz ? len : 0.03, 0.03, horiz ? 0.03 : len, steel, (x0 + x1) / 2, baseY + B.railH * 0.52, (z0 + z1) / 2, name + "-mid");
+    void mid;
+    const posts = Math.max(1, Math.round(len / 1.6));
+    for (let i = 0; i <= posts; i++) {
+      const t = i / posts;
+      box(0.06, B.railH, 0.06, steelDark, x0 + (x1 - x0) * t, baseY + B.railH / 2, z0 + (z1 - z0) * t, name + "-post");
+    }
+  };
+  const zB = B.zBack - 0.06;
+  // back rail across the whole rear (incl. end stair landings)
+  rail(B.xMin - B.stairW, zB, B.xMax + B.stairW, zB, B.topY, "bleacher-back-rail");
+  // outer side rails of the end stairs (stepped base approximated by per-row segments)
+  for (const sx of [B.xMin - B.stairW + 0.04, B.xMax + B.stairW - 0.04]) {
+    for (let i = 0; i < B.rows; i++) {
+      rail(sx, B.zFront + i * B.tread, sx, B.zFront + (i + 1) * B.tread, (i + 1) * B.rise, "bleacher-side-rail");
+    }
+    rail(sx, B.zRowsBack, sx, zB, B.topY, "bleacher-side-rail");
+  }
+  // centre-channel rails on the inner edges of both wings
+  for (const gx of [gL - 0.05, gR + 0.05]) {
+    for (let i = 0; i < B.rows; i++) {
+      rail(gx, B.zFront + i * B.tread, gx, B.zFront + (i + 1) * B.tread, (i + 1) * B.rise, "bleacher-gap-rail");
+    }
+  }
+  return g;
+}
+
 export function buildGkWarsOutdoor(
   frameAt: FrameFn,
   ceiling: number,
@@ -870,6 +1054,9 @@ export function buildGkWarsOutdoor(
 
   const scoreboard = buildGkWarsScoreboard(outFrame);
   root.add(scoreboard.group);
+
+  // GKH-213: 5-row walkable bleacher on the backside of the main field, wrapping the scoreboard.
+  outGroup.add(buildGkWarsBleacher());
 
   // Subtle low wooden/stone viewing benches along the near sideline facing the field
   const benchWood = new THREE.MeshBasicMaterial({ color: 0x7b5b3e });
@@ -1127,6 +1314,10 @@ export function buildGkWarsOutdoor(
     // Keep out of the scoreboard posts / cabinet footprint (behind the far walkway).
     if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;
 
+    // GKH-213: the far-side bleacher (rows, end stairs, rear deck) is walkable; its rails,
+    // the open centre channel in front of the scoreboard and the scoreboard itself are not.
+    if (inGkWarsBleacherFootprint(x, z)) return gkWarsBleacherFloorLocal(x, z) !== null;
+
     // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgLive.x, wz - orgLive.z) < 0.58) return false;
 
@@ -1381,6 +1572,10 @@ export function buildGkWarsOutdoor(
     organizerPos: orgLive,
     organizerHit,
     walkable,
+    floorHeight: (wx: number, wz: number) => {
+      const loc = outFrame.toLocal(wx, wz);
+      return gkWarsBleacherFloorLocal(loc.x, loc.z) ?? 0;
+    },
     update,
     setScoreboard: scoreboard.setState,
     scoreboardPos: outFrame.toWorld(GK_WARS_SCOREBOARD.lx, GK_WARS_SCOREBOARD.lz),

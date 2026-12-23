@@ -369,24 +369,37 @@ export function applyRelease(k: PoseTarget, r: Release): void {
       k.elbowL.rotation.x = -0.3;
       k.elbowR.rotation.x = -0.3;
     }
-  } else if (r.style === "OVERHEAD_THROW") {
-    // Overarm javelin / sling throw: torso coils and the shoulder rotates back with the ball
-    // taken high behind the head, the non-throwing arm points forward as a counterbalance,
-    // then a high over-the-top whip with the throwing arm extending fully; release at peak
-    // forward extension, followed by a forward-leaning follow-through.
-    const load = smooth(t / Math.max(0.05, c - 0.26));
-    const whip = smooth((t - (c - 0.26)) / 0.26);
+  } else {
+    // GKH-213 (Billy, t723u): "The throws in the gk wars should be like when a goalkeeper stretches
+    // back and then kind of catapults it over their shoulder with an elbow locked at 135 degrees
+    // (not quite 180)." Both overarm throws (OVERHEAD_THROW and SIDEARM_THROW) share this motion:
+    // the trunk opens and leans back while the throwing arm stretches well back behind the
+    // shoulder with the ball locked in the glove, the elbow held at a fixed ~45 deg bend
+    // (135 deg interior angle, never straightened to 180), then the arm catapults forward over
+    // the shoulder to a high release point and follows through forward and down.
+    const side = r.style === "SIDEARM_THROW";
+    const wind = c - (side ? 0.24 : 0.26);
+    const load = smooth(t / Math.max(0.05, wind));
+    const whip = smooth((t - wind) / (c - wind));
     const ft = 1 - post * 0.55;
-    k.armR.rotation.x = -2.35 * load * (1 - whip) - 2.95 * whip * ft - 0.9 * post;
-    k.elbowR.rotation.x = -1.75 * load * (1 - whip) - 0.05 * whip;
-    k.armR.rotation.z = 0.08 + 0.32 * load * (1 - whip) + 0.05 * whip;
+    const ELBOW_135 = -Math.PI / 4; // 45 deg flexion => 135 deg interior elbow angle
+    // throwing arm: back-and-up behind the shoulder (+x swings the hanging arm backward),
+    // over the top (+x past PI) to forward-and-up at release, then forward-down follow-through.
+    const ARM_BACK = 2.3;
+    const ARM_RELEASE = Math.PI * 2 - 2.05; // = -2.05 (forward / up)
+    const ARM_FOLLOW = Math.PI * 2 - 1.15;
+    const armThrow = ARM_BACK * load * (1 - whip) + ARM_RELEASE * whip * (1 - post) + ARM_FOLLOW * post * whip;
+    k.armR.rotation.x = armThrow;
+    k.armR.rotation.z = 0.08 + (side ? 0.42 : 0.22) * load * (1 - post * 0.6);
+    // elbow locked at ~135 deg from the loaded wind-up through the catapult and release
+    k.elbowR.rotation.x = ELBOW_135 * Math.max(load, whip) * (1 - post * 0.35);
     // non-throwing arm: forward, slightly up, pointing at the target
     k.armL.rotation.x = -1.62 * load * (1 - post * 0.6) + 0.5 * whip * ft;
     k.elbowL.rotation.x = -0.12 - 0.25 * whip * ft;
     k.armL.rotation.z = -0.08 - 0.28 * load;
-    // coil back (lean back, shoulders turned), then uncoil forward over the front leg
-    k.body.rotation.x = -0.36 * load * (1 - whip) + 0.52 * whip * (1 - post * 0.5);
-    k.body.rotation.y = 0.62 * load * (1 - whip) - 0.38 * whip * (1 - post * 0.5);
+    // trunk opens / rotates back and leans back while stretching, then uncoils forward over the front leg
+    k.body.rotation.x = -0.4 * load * (1 - whip) + 0.5 * whip * (1 - post * 0.5);
+    k.body.rotation.y = 0.66 * load * (1 - whip) - 0.38 * whip * (1 - post * 0.5);
     k.body.rotation.z = -0.1 * load * (1 - whip) + 0.12 * whip * ft;
     // back (throwing-side) leg loaded, front leg strides and braces
     k.legR.rotation.x = 0.38 * load * (1 - whip) - 0.25 * whip * ft;
@@ -394,24 +407,6 @@ export function applyRelease(k: PoseTarget, r: Release): void {
     k.legL.rotation.x = -0.25 * load * (1 - whip) - 0.62 * whip * (1 - post * 0.5);
     k.kneeL.rotation.x = 0.2 * load + 0.32 * whip * ft;
     k.body.position.y = -0.04 * load * (1 - whip) - 0.05 * whip * ft;
-  } else {
-    // Sidearm sling throw (shots): crouched coil, arm sweeps round from beside the hip.
-    const load = smooth(t / Math.max(0.05, c - 0.22));
-    const whip = smooth((t - (c - 0.22)) / 0.26);
-    const stay = 1 - post * 0.8;
-    k.body.position.y = -0.12 * load * stay;
-    k.body.rotation.x = 0.32 * load * (1 - post * 0.6) + 0.12 * whip * (1 - post);
-    k.body.rotation.y = 0.55 * load * (1 - whip) - 0.35 * whip * (1 - post * 0.5);
-    k.kneeL.rotation.x = 0.8 * load * stay;
-    k.kneeR.rotation.x = 0.95 * load * stay;
-    k.legL.rotation.x = -0.35 * load - 0.3 * whip * (1 - post);
-    k.legR.rotation.x = 0.25 * load * (1 - whip);
-    k.armR.rotation.x = 0.95 * load * (1 - whip) - 2.35 * whip * (1 - post * 0.6);
-    k.armR.rotation.z = 0.08 + 0.75 * load * (1 - whip * 0.6) * (1 - post * 0.5);
-    k.elbowR.rotation.x = -0.25 * (1 - whip);
-    k.armL.rotation.x = -1.35 * load * (1 - whip * 0.6) * (1 - post * 0.5);
-    k.armL.rotation.z = -0.08 - 0.45 * load * (1 - post * 0.5);
-    k.elbowL.rotation.x = -0.1;
   }
 }
 
