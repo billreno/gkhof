@@ -40,22 +40,22 @@ const DEG = Math.PI / 180;
  *  wide gaps on the four approach axes: Goalkeeper Wars doors (~-16 deg),
  *  fountain -> field connector (~60 deg), fountain -> west perimeter walkway (~124 deg)
  *  and the spine path from the west (~180 deg). */
-export const COURTYARD_BENCH_ARCS: { name: string; a0: number; a1: number }[] = [
-  { name: "NE (doors / field-connector)", a0: 12 * DEG, a1: 42 * DEG },
-  { name: "SE (field-connector / west perimeter walkway)", a0: 80 * DEG, a1: 108 * DEG },
-  { name: "SW (west perimeter walkway / spine path)", a0: 140 * DEG, a1: 166 * DEG },
-  { name: "NW (spine path / doors, glass-wall side)", a0: -68 * DEG, a1: -36 * DEG },
+export const COURTYARD_BENCH_ARCS: { name: string; a0: number; a1: number; dx: number; dz: number }[] = [
+  { name: "NE (doors / field-connector)", a0: 12 * DEG, a1: 42 * DEG, dx: 5.5, dz: 4.0 },
+  { name: "SE (field-connector / west perimeter walkway)", a0: 80 * DEG, a1: 108 * DEG, dx: 0.0, dz: 3.0 },
+  { name: "SW (west perimeter walkway / spine path)", a0: 140 * DEG, a1: 166 * DEG, dx: -2.0, dz: 5.0 },
+  { name: "NW (spine path / doors, glass-wall side)", a0: -68 * DEG, a1: -36 * DEG, dx: 3.0, dz: -2.5 },
 ];
 
 /** Walker keep-out test in the outdoor local frame (planter footprint + margin). */
 export function inCourtyardBenchPlanter(x: number, z: number, margin = 0.3): boolean {
-  const dx = x - COURTYARD_CX;
-  const dz = z - COURTYARD_CZ;
-  const r = Math.hypot(dx, dz);
-  if (r < CBP.rInner - margin || r > CBP.rOuter + margin) return false;
-  const a = Math.atan2(dz, dx);
-  const pad = margin / Math.max(r, 1);
   for (const arc of COURTYARD_BENCH_ARCS) {
+    const dx = x - (COURTYARD_CX + arc.dx);
+    const dz = z - (COURTYARD_CZ + arc.dz);
+    const r = Math.hypot(dx, dz);
+    if (r < CBP.rInner - margin || r > CBP.rOuter + margin) continue;
+    const a = Math.atan2(dz, dx);
+    const pad = margin / Math.max(r, 1);
     let d = a - arc.a0;
     while (d < -Math.PI) d += Math.PI * 2;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -122,7 +122,11 @@ class Batch {
   }
 }
 
-const P = (r: number, a: number, y: number) => new THREE.Vector3(COURTYARD_CX + Math.cos(a) * r, y, COURTYARD_CZ + Math.sin(a) * r);
+/** GKH-228 (Billy t737u/t739u): each curved bench-planter is translated off the fountain plaza
+ *  paving onto the lawn pockets around it (dx, dz per arc), keeping its curve facing the fountain. */
+let CCX = COURTYARD_CX;
+let CCZ = COURTYARD_CZ;
+const P = (r: number, a: number, y: number) => new THREE.Vector3(CCX + Math.cos(a) * r, y, CCZ + Math.sin(a) * r);
 
 /** Solid annular sector between radii r0..r1, angles a0..a1, heights y0..y1. */
 function annularSector(r0: number, r1: number, a0: number, a1: number, y0: number, y1: number): THREE.BufferGeometry {
@@ -185,6 +189,8 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
 
   COURTYARD_BENCH_ARCS.forEach((arc, ai) => {
     const { a0, a1 } = arc;
+    CCX = COURTYARD_CX + arc.dx;
+    CCZ = COURTYARD_CZ + arc.dz;
     const rnd = mulberry32(7717 + ai * 131);
     // inner seat wall (plaza-facing curve) and outer kerb wall
     batch.add("stone", annularSector(rInner, rSeatOuter, a0, a1, baseY, innerWallTop), TRAVERTINE_SIDE);
@@ -211,13 +217,17 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
     for (let k = 0; k < n; k++) {
       const a = a0 + ((a1 - a0) * (k + 0.5)) / n;
       const w = ((a1 - a0) / n) * rMid - 0.016; // tangential slat width, leaving a ~1.6 cm shadow gap
-      const cx = COURTYARD_CX + Math.cos(a) * rMid;
-      const cz = COURTYARD_CZ + Math.sin(a) * rMid;
+      const cx = CCX + Math.cos(a) * rMid;
+      const cz = CCZ + Math.sin(a) * rMid;
       // local +x radial
       batch.add("wood", UNIT_BOX, k % 2 ? WALNUT : 0x74512f, M(cx, seatTop - 0.016, cz, -a, seatDepth, 0.032, Math.max(0.05, w)));
     }
     // recessed bark mulch bed
-    batch.add("soil", annularSector(rSeatOuter, rBedOuter, a0, a1, mulchTop - 0.02, mulchTop), MULCH);
+    // GKH-228 (Billy t737u): the mulch slab ran flush to the outer kerb's inner face and out to
+    // both radial end faces, so its brown edges showed / z-fought on the stone. Keep it 30 mm
+    // inside the outer kerb and 30 mm inside each end wall.
+    const soilInsetA = 0.03 / ((rSeatOuter + rBedOuter) / 2);
+    batch.add("soil", annularSector(rSeatOuter + 0.005, rBedOuter - 0.03, a0 + soilInsetA, a1 - soilInsetA, mulchTop - 0.02, mulchTop), MULCH);
 
     // ---------------- contemporary museum planting (Billy t723u) ----------------
     // Layered curved border: clipped boxwood domes and sculptural agave rosettes as the
@@ -232,7 +242,7 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
     const FLOWERS = [0xd9b45c, 0xf1e8d2, 0xc8704a, 0xe6b9b4, 0x9a9fd0, 0xe8cf8a];
     const GRASS = [0x9aa86a, 0xa8b276, 0x8c9d62, 0xb9b27a];
     const AGAVE_C = [0x8fa89a, 0x7f9a8c, 0x9db3a4];
-    const at = (a: number, rr: number) => [COURTYARD_CX + Math.cos(a) * rr, COURTYARD_CZ + Math.sin(a) * rr] as const;
+    const at = (a: number, rr: number) => [CCX + Math.cos(a) * rr, CCZ + Math.sin(a) * rr] as const;
     const y = mulchTop - 0.01;
     for (let k = 0; k < count; k++) {
       const a = a0 + endPad + (span * (k + 0.5)) / count + (rnd() - 0.5) * 0.015;

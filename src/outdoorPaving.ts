@@ -77,10 +77,13 @@ export const PATH_HALF_W = PW / 2;
  *  the scoreboard (lz 48.75) between the field and the pathway with room to spare. */
 export const MAIN_LOOP = { x0: FX_MIN, x1: FX_MAX, z0: 16.4, z1: 56.2 } as const;
 /** Second (side-volley) field on the left, turf x 23..55, z 3..24. Loop centre-lines. */
-export const FIELD2_LOOP = { x0: 16.6, x1: 60.0, z0: 2.05, z1: 29.0 } as const;
+// GKH-228 (Billy t746u): south side pulled back from z0 2.05 (inner edge z 2.80, only 0.20 m
+// of grass to the Field 2 turf at z 3.0). Outer edge stays at z 1.30, clear of the Research
+// Library exterior (z ~1.15); inner edge now z 2.50 -> 0.50 m grass margin.
+export const FIELD2_LOOP = { x0: 16.6, x1: 60.0, z0: 1.9, z1: 29.0 } as const;
 /** South side of the Field 2 loop squeezed between the Research Library / bursting-ball
  *  exterior (which reaches z ~ 1.1) and the Field 2 turf edge (z 3.0): narrower, 1.7 m. */
-export const FIELD2_SOUTH_HALF_W = 0.75;
+export const FIELD2_SOUTH_HALF_W = 0.6;
 /** Connector from the main field's right-side walkway to the Field 2 loop's west side. */
 export const FIELD2_CONNECTOR = { x0: FX_MAX, x1: 16.6, z: 24.0 } as const;
 export const FIELD2_TURF = { x0: 23.0, x1: 55.0, z0: 3.0, z1: 24.0 } as const;
@@ -243,58 +246,54 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
     .filter((l) => Math.abs(signedArea(l)) > 1.0)
     .map((l) => chaikin(l, 2));
 
-  // ---- surface: grid clipped to the union, paver UVs in metres ----
+  // ---- surface: triangulate the traced union outline itself ----
+  // GKH-228 (Billy t738u): the former 0.25 m grid (0.05 m sub-cells on boundary cells, kept when
+  // the sub-cell centre was inside) left a stair-stepped paving edge up to ~0.05 m inside the
+  // smooth curb outline, so jagged lawn triangles showed between pavers and the curved curb.
+  // Triangulating the outline loops makes the paver edge follow the curb curve exactly.
   const TILE = 4;
   const pos: number[] = [];
   const uv: number[] = [];
   const Y = PAVE_Y;
-  const step = 0.25;
-  const inside = (x: number, z: number) => pointInLoops(x, z, loops) ;
-  const dEdge = (x: number, z: number) => distToLoops(x, z, loops);
-  for (let z = PAVE_BOUNDS.z0; z < PAVE_BOUNDS.z1; z += step) {
-    for (let x = PAVE_BOUNDS.x0; x < PAVE_BOUNDS.x1; x += step) {
-      const cx = x + step / 2;
-      const cz = z + step / 2;
-      const corners: [number, number][] = [
-        [x, z],
-        [x + step, z],
-        [x + step, z + step],
-        [x, z + step],
-      ];
-      const cin = corners.map(([a, b]) => inside(a, b));
-      const anyIn = cin.some(Boolean) || inside(cx, cz);
-      if (!anyIn) continue;
-      const allIn = cin.every(Boolean);
-      if (allIn) {
-        const q = [corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]];
-        for (const [a, b] of q) {
-          pos.push(a, Y, b);
-          uv.push(a / TILE, b / TILE);
+  {
+    const outers: { loop: P2[]; holes: P2[][] }[] = [];
+    const holes: P2[][] = [];
+    for (const l of loops) {
+      // even-odd nesting: a loop inside an odd number of other loops is a hole
+      let depth = 0;
+      for (const o of loops) if (o !== l && pointInLoops(l[0].x, l[0].z, [o])) depth++;
+      if (depth % 2 === 0) outers.push({ loop: l, holes: [] });
+      else holes.push(l);
+    }
+    for (const h of holes) {
+      let best: { loop: P2[]; holes: P2[][] } | null = null;
+      let bestArea = Infinity;
+      for (const o of outers) {
+        if (pointInLoops(h[0].x, h[0].z, [o.loop]) && Math.abs(signedArea(o.loop)) < bestArea) {
+          best = o;
+          bestArea = Math.abs(signedArea(o.loop));
         }
-        continue;
       }
-      // boundary cell: clip finely
-      const sub = 5;
-      const ss = step / sub;
-      for (let j = 0; j < sub; j++)
-        for (let i = 0; i < sub; i++) {
-          const sx = x + i * ss;
-          const sz = z + j * ss;
-          if (!inside(sx + ss / 2, sz + ss / 2)) continue;
-          const c2: [number, number][] = [
-            [sx, sz],
-            [sx + ss, sz],
-            [sx + ss, sz + ss],
-            [sx, sz + ss],
-          ];
-          const q = [c2[0], c2[1], c2[2], c2[0], c2[2], c2[3]];
-          for (const [a, b] of q) {
-            pos.push(a, Y, b);
-            uv.push(a / TILE, b / TILE);
-          }
+      (best ?? outers[0]).holes.push(h);
+    }
+    const V2 = (p: P2) => new THREE.Vector2(p.x, p.z);
+    for (const o of outers) {
+      const contour = o.loop.map(V2);
+      const hs = o.holes.map((h) => h.map(V2));
+      const tris = THREE.ShapeUtils.triangulateShape(contour, hs);
+      const all = [...contour, ...hs.flat()];
+      for (const t of tris) {
+        for (const k of t) {
+          const q = all[k];
+          pos.push(q.x, Y, q.y);
+          uv.push(q.x / TILE, q.y / TILE);
         }
+      }
     }
   }
+  const inside = (x: number, z: number) => pointInLoops(x, z, loops);
+  const dEdge = (x: number, z: number) => distToLoops(x, z, loops);
+  void inside;
   void dEdge;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

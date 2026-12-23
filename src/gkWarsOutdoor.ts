@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildOutdoorPaving, inDoorWalkway, pavingContains } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
+import { getOutdoorLandscapingSolids } from "./exteriorLandscaping";
 import { walnutMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
@@ -1296,13 +1297,212 @@ export function buildGkWarsOutdoor(
     return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
   };
 
+  // GKH-228 (Billy t740u/t744u): "i don't want to be constrained to just the path anymore when
+  // i'm outside... the only place i shouldn't be able to walk on outside is the field. but i like
+  // being able to stand in the goal". The outdoor grounds are now free-roam: lawn, paving and
+  // plaza corners are all walkable. Blocked: outside the grounds perimeter, inside the museum
+  // building (except the doorway passage), the fountain basin, solid landscaping (tree curbs,
+  // benches, planters, beds), the curved bench-planters, sideline benches, scoreboard, bleacher
+  // rails / centre channel, the organizer, the playing pitches, and goal posts / nets (goal
+  // interiors stay walkable through the open goal mouth).
+  type LP = { x: number; z: number };
+  const pipL = (x: number, z: number, poly: LP[]) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i];
+      const b = poly[j];
+      if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
+    }
+    return c;
+  };
+  const dsegL = (px: number, pz: number, a: LP, b: LP) => {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const l2 = dx * dx + dz * dz || 1e-12;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / l2));
+    return Math.hypot(px - (a.x + dx * t), pz - (a.z + dz * t));
+  };
+  // Left wall point (hall frameAt exposes only `right` here): mirror of hall.ts halfFor(s, 1).
+  const leftWall = (s: number): LP => {
+    const f = frameAt(s);
+    const ss = (t: number) => {
+      const q = Math.min(1, Math.max(0, t));
+      return q * q * (3 - 2 * q);
+    };
+    let h = s <= 4.5 ? 5.35 : s >= 9.2 ? 2.38 : 5.35 + (2.38 - 5.35) * ss((s - 4.5) / 4.7);
+    const bump = (q: number) => {
+      if (!(q > 5.46 && q < 9.5)) return 0;
+      const c = Math.cos((((q - 7.48) / 2.02) * Math.PI) / 2);
+      return 2.55 * c * c;
+    };
+    if (s <= 8.6) h += bump(s);
+    else if (s < 10.5) {
+      const e0 = bump(8.6);
+      const lin = e0 * (1 - (s - 8.6) / 1.9);
+      const w1 = ss((s - 8.6) / 0.3);
+      h += bump(s) * (1 - w1) + lin * w1;
+    }
+    if (s > 27.4 && s < 36.2) {
+      const c = Math.cos((((s - 31.8) / 4.4) * Math.PI) / 2);
+      h += 2.85 * c * c;
+    }
+    return outFrame.toLocal(f.x + f.lx * h, f.z + f.lz * h);
+  };
+  // Museum building footprint (outdoor local), same construction as exteriorLandscaping.
+  const buildingPolysL: LP[][] = [];
+  {
+    
+    const R = (f: ReturnType<FrameFn>) => outFrame.toLocal(f.right.x, f.right.z);
+    const Ls: LP[] = [];
+    const Rs: LP[] = [];
+    for (let s = -5.88; s <= 57.6 + 1e-6; s += 0.21) {
+      const f = frameAt(Math.min(s, 57.6));
+      Ls.push(leftWall(Math.min(s, 57.6)));
+      Rs.push(R(f));
+    }
+    buildingPolysL.push([...Ls, ...Rs.reverse()]);
+    {
+      const a: LP[] = [];
+      const b: LP[] = [];
+      for (let s = -5.88; s <= -0.42 + 1e-6; s += 0.21) {
+        const f = frameAt(Math.min(s, -0.42));
+        a.push(leftWall(Math.min(s, -0.42)));
+        const l = leftWall(Math.min(s, -0.42));
+        const lw = outFrame.toWorld(l.x, l.z);
+        const w = outFrame.toLocal(lw.x + f.lx * 3.6, lw.z + f.lz * 3.6);
+        b.push(w);
+      }
+      buildingPolysL.push([...a, ...b.reverse()]);
+    }
+    {
+      const br = { s: 40.5, turn: -1.08, length: 7.6, mouth: 2.55 };
+      const door = frameAt(br.s);
+      let tx = door.tx * Math.cos(br.turn) + door.lx * Math.sin(br.turn);
+      let tz = door.tz * Math.cos(br.turn) + door.lz * Math.sin(br.turn);
+      const len = Math.hypot(tx, tz) || 1;
+      tx /= len;
+      tz /= len;
+      const lx = tz;
+      const lz = -tx;
+      const jA = frameAt(br.s - br.mouth).right;
+      const jB = frameAt(br.s + br.mouth).right;
+      const mid = { x: (jA.x + jB.x) / 2, z: (jA.z + jB.z) / 2 };
+      const score = (p: LP) => (p.x - mid.x) * lx + (p.z - mid.z) * lz;
+      const left0 = score(jA) >= score(jB) ? jA : jB;
+      const right0 = left0 === jA ? jB : jA;
+      const half = Math.hypot(left0.x - right0.x, left0.z - right0.z) / 2;
+      const end = { x: mid.x + tx * (br.length + 0.6), z: mid.z + tz * (br.length + 0.6) };
+      const back = { x: mid.x - tx * 1.25, z: mid.z - tz * 1.25 };
+      const tl = (p: LP) => outFrame.toLocal(p.x, p.z);
+      buildingPolysL.push(
+        [
+          { x: back.x + lx * half, z: back.z + lz * half },
+          { x: end.x + lx * half, z: end.z + lz * half },
+          { x: end.x - lx * half, z: end.z - lz * half },
+          { x: back.x - lx * half, z: back.z - lz * half },
+        ].map(tl),
+      );
+      const R0 = left0;
+      const R1 = { x: mid.x + tx * br.length - lx * half, z: mid.z + tz * br.length - lz * half };
+      let ux = R1.x - R0.x;
+      let uz = R1.z - R0.z;
+      const width = Math.hypot(ux, uz) || 1;
+      ux /= width;
+      uz /= width;
+      let vx = -uz;
+      let vz = ux;
+      if (vx * lx + vz * lz > 0) {
+        vx = -vx;
+        vz = -vz;
+      }
+      const TW = (u: number, v: number): LP => tl({ x: R0.x + ux * u + vx * v, z: R0.z + uz * u + vz * v });
+      let depth = 0;
+      let uBL = 0;
+      for (let i = 0; i <= 22; i++) {
+        const s = 37.95 + ((27.75 - 37.95) * i) / 22;
+        const f = frameAt(s);
+        const wx = f.right.x - f.lx * 0.2;
+        const wz = f.right.z - f.lz * 0.2;
+        const v = (wx - R0.x) * vx + (wz - R0.z) * vz;
+        if (i === 22) {
+          depth = v;
+          uBL = (wx - R0.x) * ux + (wz - R0.z) * uz;
+        }
+      }
+      buildingPolysL.push([TW(-0.6, -0.6), TW(width + 0.6, -0.6), TW(width + 0.6, depth + 0.6), TW(uBL - 0.6, depth + 0.6)]);
+    }
+  }
+  const rotF = frameAt(57.6);
+  const rotCL = outFrame.toLocal(rotF.x + rotF.tx * 8.4, rotF.z + rotF.tz * 8.4);
+  const WALL_CLEAR = 0.3; // keep the walker's body off the glass / exterior walls
+  const insideBuilding = (x: number, z: number) => {
+    if (Math.hypot(x - rotCL.x, z - rotCL.z) < 8.6 + WALL_CLEAR) return true;
+    for (const p of buildingPolysL) {
+      if (pipL(x, z, p)) return true;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (dsegL(x, z, p[j], p[i]) < WALL_CLEAR) return true;
+    }
+    return false;
+  };
+  const GROUND_C = outFrame.toLocal(0, 0);
+  const inSolid = (x: number, z: number) => {
+    for (const o of getOutdoorLandscapingSolids()) {
+      if (o.kind === "circle") {
+        if (Math.hypot(x - o.x, z - o.z) < o.r + 0.2) return true;
+      } else {
+        if (pipL(x, z, o.pts)) return true;
+        for (let i = 0, j = o.pts.length - 1; i < o.pts.length; j = i++) if (dsegL(x, z, o.pts[j], o.pts[i]) < 0.2) return true;
+      }
+    }
+    return false;
+  };
+  // Katie Meyer memorial trees (built after the landscaping, fixed spots beside the east bench pocket).
+  const KATIE_TREES: [number, number][] = [
+    [11.59, 50.07],
+    [11.6, 43.27],
+  ];
+  // Near-sideline viewing benches.
+  const SIDE_BENCHES: [number, number][] = [
+    [-22, FZ_MIN - 1.55],
+    [-8, FZ_MIN - 1.55],
+  ];
+  // Goals. Main GK Wars goals stand on the goal lines x = -29.375 / -0.625, mouth |z-33| <= 3.66,
+  // 2.0 m deep behind the line. Field 2 goals stand on x = 28 / 50, mouth |z-13.5| <= 3.66, 2.0 m deep.
+  const GOAL_HW = 3.66;
+  const GOAL_D = 2.0;
+  const inGoalShell = (x: number, z: number, lineX: number, dir: 1 | -1, cz: number) => {
+    // dir: +1 if the net is on the +x side of the goal line
+    const u = (x - lineX) * dir; // depth behind the goal line
+    const w = Math.abs(z - cz);
+    const m = 0.22;
+    for (const sz of [-1, 1]) if (Math.hypot(x - lineX, z - (cz + sz * GOAL_HW)) < 0.1 + 0.12) return true; // posts
+    // Side nets block behind the goal line, but stop 0.5 m short of it so a walker can step
+    // around the outside of either post (from beside the goal, off the pitch) into the goal mouth.
+    if (u > 0.5 && u < GOAL_D + m && w > GOAL_HW - m && w < GOAL_HW + m + 0.1) return true; // side nets
+    if (Math.abs(u - GOAL_D) < m && w < GOAL_HW + m) return true; // back net
+    return false;
+  };
+  const inGoalInterior = (x: number, z: number, lineX: number, dir: 1 | -1, cz: number) => {
+    const u = (x - lineX) * dir;
+    return u >= 0 && u <= GOAL_D && Math.abs(z - cz) <= GOAL_HW;
+  };
+  const goalBlocked = (x: number, z: number) =>
+    inGoalShell(x, z, -29.375, -1, 33) ||
+    inGoalShell(x, z, -0.625, 1, 33) ||
+    inGoalShell(x, z, 28.0, -1, 13.5) ||
+    inGoalShell(x, z, 50.0, 1, 13.5);
+  const onMainPitch = (x: number, z: number) => x > -29.375 && x < -0.625 && z > 23.57 && z < 42.43;
+  const onField2 = (x: number, z: number) => {
+    if (!(x > 23.0 && x < 55.0 && z > 3.0 && z < 24.0)) return false;
+    if (inGoalInterior(x, z, 28.0, -1, 13.5) || inGoalInterior(x, z, 50.0, 1, 13.5)) return false;
+    return true;
+  };
+
   const walkable = (wx: number, wz: number): boolean => {
     const loc = outFrame.toLocal(wx, wz);
     const x = loc.x;
     const z = loc.z;
 
     // 1. Doorway passage & terrace (bridges interior lobby corridor right through open double doors)
-    // Check world distance to doorway center along wall and normal
     const relX = wx - doorMid.x;
     const relZ = wz - doorMid.z;
     const along = relX * wallDir.x + relZ * wallDir.z;
@@ -1311,68 +1511,33 @@ export function buildGkWarsOutdoor(
       return true;
     }
 
-    // Keep out of the scoreboard posts / cabinet footprint (behind the far walkway).
+    // Grounds perimeter (the lawn disc has radius 150 about the world origin).
+    if (Math.hypot(wx, wz) > 140) return false;
+    void GROUND_C;
+
+    if (insideBuilding(x, z)) return false;
+
+    // Scoreboard posts / cabinet footprint (behind the far walkway).
     if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;
 
-    // GKH-213: the far-side bleacher (rows, end stairs, rear deck) is walkable; its rails,
-    // the open centre channel in front of the scoreboard and the scoreboard itself are not.
+    // Far-side bleacher: rows, end stairs and rear deck walkable; rails, centre channel and scoreboard not.
     if (inGkWarsBleacherFootprint(x, z)) return gkWarsBleacherFloorLocal(x, z) !== null;
 
-    // Keep out of the organizer's physical body radius
     if (Math.hypot(wx - orgLive.x, wz - orgLive.z) < 0.58) return false;
 
-    // 2 + 3. Straight walkway from the doors to the field's near-side perimeter walkway,
-    // centred on the doorway and square to it (matches the paved strip, 3.4 m wide).
-    if (inDoorWalkway(doorLoc, x, z, 1.9, -0.8, 26.6)) {
-      return true;
-    }
+    // Fountain basin.
+    if (Math.hypot(x - 1.5, z - 12.5) < 2.85) return false;
 
-    // 4. Organizer plaza pad
-    if (Math.hypot(x - ORG_LX, z - ORG_LZ) <= 3.0) {
-      return true;
-    }
+    if (inCourtyardBenchPlanter(x, z)) return false;
+    if (inSolid(x, z)) return false;
+    for (const [tx, tz] of KATIE_TREES) if (Math.hypot(x - tx, z - tz) < 1.05 + 0.2) return false;
+    for (const [bx, bz] of SIDE_BENCHES) if (Math.abs(x - bx) < 1.1 + 0.2 && Math.abs(z - bz) < 0.24 + 0.2) return false;
 
-    // 5. Connector from spine to fountain plaza
-    if (distToSeg(x, z, -13.4, 13.5, -4.4, 12.5) <= 1.9) {
-      return true;
-    }
+    if (goalBlocked(x, z)) return false;
+    if (onMainPitch(x, z)) return false;
+    if (onField2(x, z)) return false;
 
-    // 6. Fountain/pond circular plaza & ring (stay outside stone basin r = 2.85)
-    const dPond = Math.hypot(x - 1.5, z - 12.5);
-    if (dPond >= 2.85 && dPond <= 8.7) {
-      // Curved travertine bench-planters on the fountain plaza: solid to walkers.
-      return !inCourtyardBenchPlanter(x, z);
-    }
-
-    // 7. Connector from fountain loop to main field near-left corner
-    if (distToSeg(x, z, 4.8, 17.8, 7.2, 21.0) <= 1.9) {
-      return true;
-    }
-
-    // 8a. Grass apron between the perimeter walkway and the touchlines / endlines, so
-    // visitors can stroll right along either sideline and behind both goals. The playing
-    // area inside the lines stays off-limits so nobody walks through the live match.
-    {
-      const OUT = 1.95;
-      const inApron = x >= FX_MIN - OUT && x <= FX_MAX + OUT && z >= FZ_MIN - OUT && z <= FZ_MAX + OUT;
-      const onPitch = x > -29.375 + 0.05 && x < -0.625 - 0.05 && z > 23.57 + 0.05 && z < 42.43 - 0.05;
-      if (inApron && !onPitch) return true;
-    }
-
-    // 8. Complete 4-sided perimeter walkway circling the main field on the right
-    if (
-      distToSeg(x, z, FX_MIN, FZ_MIN, FX_MAX, FZ_MIN) <= 1.95 ||
-      distToSeg(x, z, FX_MIN, FZ_MAX, FX_MAX, FZ_MAX) <= 1.95 ||
-      distToSeg(x, z, FX_MIN, FZ_MIN, FX_MIN, FZ_MAX) <= 1.95 ||
-      distToSeg(x, z, FX_MAX, FZ_MIN, FX_MAX, FZ_MAX) <= 1.95
-    ) {
-      return true;
-    }
-
-    // 9. The whole stone-paved network: widened main-field loop, Field 2 loop and connector.
-    if (pavingContains(doorLoc, x, z)) return !inCourtyardBenchPlanter(x, z);
-
-    return false;
+    return true;
   };
 
   // ------------------------------------------------------------------------------------------

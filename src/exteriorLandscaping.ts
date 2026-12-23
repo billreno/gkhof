@@ -911,11 +911,15 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const fx = x + (rnd() - 0.5) * 0.4;
     const fz = z + (rnd() - 0.5) * 0.4;
     const fs = s * (0.94 + rnd() * 0.12);
+    // GKH-228 (Billy t733u): the cypress flanking the courtyard-door approach at (-12.08, 1.94)
+    // had canopy reaching within 0.08 m of the glass wall (through the roof eave line).
+    // Shift it 2.0 m straight out (+z) so the canopy clears the eave by >= 1.5 m.
+    const doorCypressShift = x === -12.2 && z === 1.9 ? 2.0 : 0;
     // Billy (t699u): the olive behind the left flank of the Katie Meyer bench is left out so the
     // second pink memorial tree can stand there. Its random draws are still consumed above, so
     // every other tree keeps exactly its previous position.
     if (x === 13.4 && z === 43.5) continue;
-    addTree(fx, fz, kind, fs);
+    addTree(fx, fz + doorCypressShift, kind, fs);
   }
 
   for (const t of treeSpots) {
@@ -1156,6 +1160,9 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     ];
     for (const [u, v, kind, sc] of frontTrees) {
       const p = F(u, v);
+      // GKH-228 (Billy t733u): front-forecourt cypress at (-26.94, -3.83) stood 1.45 m from the
+      // glass wall corner (0.92 m from the roof eave). Move it 1.0 m out (+z).
+      if (u === -8.3 && v === 1.7) p.z += 1.0;
       const curb = kind === "cypress" ? 0.62 : 0.95;
       if (site.buildingDist(p.x, p.z) < curb + 1.2) continue;
       const local = new Batch();
@@ -1180,7 +1187,46 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   // Fountain courtyard: four curved travertine bench-planters (Option 1).
   root.add(buildCourtyardBenchPlanters().group);
   root.userData.audit = audit;
+  publishOutdoorSolids(audit);
   return { group: root, audit };
+}
+
+/**
+ * GKH-228: solid outdoor landscaping footprints (outdoor local frame) for the free-roam
+ * walkability check in gkWarsOutdoor.ts: tree curbs, bench seats, terracotta planters and
+ * framed planting beds. Published when the landscaping is built.
+ */
+export type OutdoorSolid =
+  | { kind: "circle"; x: number; z: number; r: number }
+  | { kind: "poly"; pts: P2[] };
+let outdoorSolids: OutdoorSolid[] = [];
+function publishOutdoorSolids(audit: LandscapingAudit) {
+  const out: OutdoorSolid[] = [];
+  for (const t of audit.trees) out.push({ kind: "circle", x: t.x, z: t.z, r: t.curb + 0.08 });
+  for (const p of audit.planters) out.push({ kind: "circle", x: p.x, z: p.z, r: p.r + 0.05 });
+  for (const b of audit.benches) {
+    // bench seat ~1.8 x 0.55 m, local +z = front
+    const fx = Math.sin(b.yaw);
+    const fz = Math.cos(b.yaw);
+    const rx = fz;
+    const rz = -fx;
+    const hw = 0.95;
+    const hd = 0.32;
+    out.push({
+      kind: "poly",
+      pts: [
+        { x: b.x - rx * hw - fx * hd, z: b.z - rz * hw - fz * hd },
+        { x: b.x + rx * hw - fx * hd, z: b.z + rz * hw - fz * hd },
+        { x: b.x + rx * hw + fx * hd, z: b.z + rz * hw + fz * hd },
+        { x: b.x - rx * hw + fx * hd, z: b.z - rz * hw + fz * hd },
+      ],
+    });
+  }
+  for (const b of audit.beds) out.push({ kind: "poly", pts: b.corners.map((c) => ({ x: c.x, z: c.z })) });
+  outdoorSolids = out;
+}
+export function getOutdoorLandscapingSolids(): OutdoorSolid[] {
+  return outdoorSolids;
 }
 
 export type { PavingSpec };
