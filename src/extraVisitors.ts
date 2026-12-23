@@ -11,6 +11,7 @@
 // walkable region that excludes the live pitch, fountain basin and bench-planters).
 import * as THREE from "three";
 import { Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
+import { clearField2Guests, registerField2Guest } from "./field2ShankBridge";
 
 type Pt = { x: number; z: number };
 type TrackGeo = <T extends THREE.BufferGeometry>(geo: T) => T;
@@ -179,6 +180,14 @@ interface Agent {
   sepZ: number;
   lane: number; // signed lateral lane offset actually applied
   follow: number;
+  isField2Loop: boolean;
+  shank: {
+    phase: "none" | "incoming" | "fall" | "down" | "getup" | "angry" | "walkoff";
+    t: number;
+    strikerX: number;
+    strikerZ: number;
+    walkoffDist: number;
+  };
 }
 
 export interface ExtraVisitorInfo {
@@ -191,6 +200,7 @@ export interface ExtraVisitorInfo {
 }
 
 export function placeExtraVisitors(d: ExtraVisitorDeps) {
+  clearField2Guests();
   const density = measureDensity(d);
   const geo = new Geo(d.trackGeo);
   const mats = new Map<number, THREE.Material>();
@@ -444,6 +454,8 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       sepZ: 0,
       lane: 0,
       follow: 1,
+      isField2Loop: false,
+      shank: { phase: "none", t: 0, strikerX: 0, strikerZ: 0, walkoffDist: 0 },
     };
     agents.push(a);
     return a;
@@ -468,12 +480,55 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
   let assigned = perRoute.reduce((a, b) => a + b, 0);
   for (let k = 0; assigned < outCount; k++, assigned++) perRoute[k % perRoute.length]++;
   let oi = 0;
+  let f2GuestId = 0;
   outRoutes.forEach((stops, ri) => {
     const n = perRoute[ri];
     for (let k = 0; k < n; k++) {
       const child = oi % 7 === 3;
       const a = buildAgent("outdoor", stops, 0, k % 2 === 0 ? 1 : -1, (child ? 0.78 : 0.85) + rnd() * 0.3, child);
       a.s = Math.min(a.total, (a.total * (k + 0.5)) / n + (rnd() - 0.5) * 0.6);
+      if (ri === 7) {
+        a.isField2Loop = true;
+        const gid = f2GuestId++;
+        const tmpW = new THREE.Vector3();
+        registerField2Guest({
+          id: gid,
+          isAvailable: () => {
+            if (a.shank.phase !== "none") return false;
+            const loc = d.outFrame.toLocal(a.x, a.z);
+            return loc.x >= 14.5 && loc.x <= 62.0 && loc.z >= 0.5 && loc.z <= 31.0;
+          },
+          getHeadLocalPos: (out) => {
+            a.rig.root.updateMatrixWorld(true);
+            a.rig.head.getWorldPosition(tmpW);
+            const loc = d.outFrame.toLocal(tmpW.x, tmpW.z);
+            return out.set(loc.x, tmpW.y, loc.z);
+          },
+          getFootLocalPos: (out) => {
+            const loc = d.outFrame.toLocal(a.x, a.z);
+            return out.set(loc.x, a.y, loc.z);
+          },
+          onShankIncoming: (fromLocal) => {
+            const w = d.outFrame.toWorld(fromLocal.x, fromLocal.z);
+            a.shank.phase = "incoming";
+            a.shank.t = 0;
+            a.shank.strikerX = w.x;
+            a.shank.strikerZ = w.z;
+          },
+          onHeadHit: (strikerLocal) => {
+            const w = d.outFrame.toWorld(strikerLocal.x, strikerLocal.z);
+            a.shank.phase = "fall";
+            a.shank.t = 0;
+            a.shank.strikerX = w.x;
+            a.shank.strikerZ = w.z;
+            a.shank.walkoffDist = 0;
+            a.state = "pause";
+            a.walkAmt = 0;
+            // Face roughly toward the incoming ball so pitching backward falls away from the strike
+            a.yaw = Math.atan2(w.x - a.x, w.z - a.z);
+          },
+        });
+      }
       oi++;
     }
   });
@@ -546,6 +601,42 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
     // 1. Advance along routes.
     for (const a of agents) {
       let moved = 0;
+      const sh = a.shank;
+      if (sh.phase !== "none") {
+        sh.t += dt;
+        if (sh.phase === "incoming" && sh.t > 4.0) {
+          sh.phase = "none";
+          sh.t = 0;
+        } else if (sh.phase === "fall") {
+          if (sh.t >= 0.65) { sh.phase = "down"; sh.t = 0; }
+          continue;
+        } else if (sh.phase === "down") {
+          if (sh.t >= 1.40) { sh.phase = "getup"; sh.t = 0; }
+          continue;
+        } else if (sh.phase === "getup") {
+          if (sh.t >= 1.20) { sh.phase = "angry"; sh.t = 0; }
+          continue;
+        } else if (sh.phase === "angry") {
+          // Turn to glare at the striking goalkeeper
+          const targetYaw = Math.atan2(sh.strikerX - a.x, sh.strikerZ - a.z);
+          const dy = angDiff(targetYaw, a.yaw) * Math.min(1, dt * 6.0);
+          a.yaw += dy;
+          if (sh.t >= 2.40) {
+            sh.phase = "walkoff";
+            sh.t = 0;
+            sh.walkoffDist = 0;
+            a.state = "walk";
+            a.pauseAt = null;
+            a.lookTarget = null;
+            // Choose the pathway direction that leads away from the striker
+            const tg = tangent(a, a.s);
+            const awayX = a.x - sh.strikerX;
+            const awayZ = a.z - sh.strikerZ;
+            a.dir = tg.x * awayX + tg.z * awayZ >= 0 ? 1 : -1;
+          }
+          continue;
+        }
+      }
       if (a.state === "pause") {
         a.walkAmt += (0 - a.walkAmt) * Math.min(1, dt * 4);
         a.timer += dt;
@@ -557,15 +648,16 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
         a.walkAmt += (1 - a.walkAmt) * Math.min(1, dt * 3);
       }
       // Along-route speed eases with walkAmt; separation offset decays back to the route.
-      const v = a.speed * a.walkAmt * a.follow;
+      const brisk = a.shank.phase === "walkoff" ? 1.55 : 1.0;
+      const v = a.speed * brisk * a.walkAmt * a.follow;
       let step = v * dt;
-      // Find next stop with dwell in travel direction.
+      // Find next stop with dwell in travel direction (skip dwell pauses during angry walkoff).
       if (step > 0) {
         let nextStopS: number | null = null;
         let nextIdx = -1;
         if (a.dir === 1) {
           for (let i = 0; i < a.nodes.length; i++) {
-            if (a.cum[i] > a.s + 1e-6 && a.nodes[i].dwell > 0 && a.pauseAt !== a.cum[i]) {
+            if (a.shank.phase !== "walkoff" && a.cum[i] > a.s + 1e-6 && a.nodes[i].dwell > 0 && a.pauseAt !== a.cum[i]) {
               nextStopS = a.cum[i];
               nextIdx = i;
               break;
@@ -573,7 +665,7 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
           }
         } else {
           for (let i = a.nodes.length - 1; i >= 0; i--) {
-            if (a.cum[i] < a.s - 1e-6 && a.nodes[i].dwell > 0 && a.pauseAt !== a.cum[i]) {
+            if (a.shank.phase !== "walkoff" && a.cum[i] < a.s - 1e-6 && a.nodes[i].dwell > 0 && a.pauseAt !== a.cum[i]) {
               nextStopS = a.cum[i];
               nextIdx = i;
               break;
@@ -671,6 +763,13 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       }
       const stride = a.rig.legLen * 1.35;
       a.phase += (moved / stride) * Math.PI * 2;
+      if (a.shank.phase === "walkoff") {
+        a.shank.walkoffDist += moved;
+        if (a.shank.walkoffDist >= 14.0 || a.shank.t >= 9.5) {
+          a.shank.phase = "none";
+          a.shank.t = 0;
+        }
+      }
     }
 
     // 2. Gentle separation (validated against walkability).
@@ -706,10 +805,100 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
     }
 
     // 3. Pose (same walk / idle animation as the indoor visitors).
+    const sm = (v: number) => {
+      const t = Math.max(0, Math.min(1, v));
+      return t * t * (3 - 2 * t);
+    };
     agents.forEach((a, idx) => {
       const r = a.rig;
       r.root.position.set(a.x, a.y, a.z);
       r.root.rotation.y = a.yaw;
+      r.body.rotation.x = 0;
+      r.shoulders[0].rotation.z = 0;
+      r.shoulders[1].rotation.z = 0;
+      const sh = a.shank;
+      if (sh.phase === "fall" || sh.phase === "down" || sh.phase === "getup" || sh.phase === "angry") {
+        r.torso.rotation.y = 0;
+        r.body.rotation.z = 0;
+        if (sh.phase === "fall") {
+          const p = sm(sh.t / 0.65);
+          r.body.rotation.x = -p * (Math.PI * 0.5 - 0.08);
+          r.body.position.y = p * 0.16;
+          r.hips[0].rotation.x = -0.25 * p;
+          r.hips[1].rotation.x = 0.15 * p;
+          r.knees[0].rotation.x = 0.35 * p;
+          r.knees[1].rotation.x = 0.18 * p;
+          r.shoulders[0].rotation.x = -1.6 * p;
+          r.shoulders[1].rotation.x = -1.3 * p;
+          r.shoulders[0].rotation.z = -0.55 * p;
+          r.shoulders[1].rotation.z = 0.55 * p;
+          r.elbows[0].rotation.x = -0.4 * p;
+          r.elbows[1].rotation.x = -0.3 * p;
+          r.head.rotation.set(0.35 * p, 0.2 * p, 0);
+        } else if (sh.phase === "down") {
+          const wince = Math.sin(sh.t * 4.5) * 0.08;
+          r.body.rotation.x = -(Math.PI * 0.5 - 0.08);
+          r.body.position.y = 0.16;
+          r.hips[0].rotation.x = -0.22;
+          r.hips[1].rotation.x = 0.12;
+          r.knees[0].rotation.x = 0.42;
+          r.knees[1].rotation.x = 0.22;
+          // One hand clutching head, other on ground
+          r.shoulders[0].rotation.x = -2.35;
+          r.shoulders[0].rotation.z = 0.25;
+          r.elbows[0].rotation.x = -1.1;
+          r.shoulders[1].rotation.x = -0.8;
+          r.shoulders[1].rotation.z = 0.65;
+          r.elbows[1].rotation.x = -0.2;
+          r.head.rotation.set(0.25, wince, 0);
+        } else if (sh.phase === "getup") {
+          const p = sm(sh.t / 1.2);
+          const inv = 1 - p;
+          r.body.rotation.x = -inv * (Math.PI * 0.5 - 0.08) + Math.sin(p * Math.PI) * 0.22;
+          r.body.position.y = inv * 0.16;
+          const kneeBend = Math.sin(p * Math.PI) * 0.65;
+          r.hips[0].rotation.x = -kneeBend * 0.6;
+          r.hips[1].rotation.x = -kneeBend * 0.5;
+          r.knees[0].rotation.x = kneeBend;
+          r.knees[1].rotation.x = kneeBend * 0.85;
+          r.shoulders[0].rotation.x = -0.8 * Math.sin(p * Math.PI);
+          r.shoulders[1].rotation.x = -0.8 * Math.sin(p * Math.PI);
+          r.elbows[0].rotation.x = -0.3 * Math.sin(p * Math.PI);
+          r.elbows[1].rotation.x = -0.3 * Math.sin(p * Math.PI);
+          r.head.rotation.set(0, 0, 0);
+        } else {
+          // Angry phase: throw arms up, then point/wave sharply at the striker while shaking head + angry stomp
+          const u = sh.t / 2.4;
+          const stomp = u < 0.35 ? Math.abs(Math.sin(sh.t * 10)) * 0.045 : 0;
+          r.body.position.y = stomp;
+          r.body.rotation.x = 0.10;
+          r.hips[0].rotation.x = 0;
+          r.hips[1].rotation.x = 0;
+          r.knees[0].rotation.x = 0.06;
+          r.knees[1].rotation.x = 0.06;
+          if (u < 0.42) {
+            // Both arms thrown up wide in exasperation
+            const wave = Math.sin(sh.t * 16) * 0.18;
+            r.shoulders[0].rotation.x = -2.35 + wave;
+            r.shoulders[1].rotation.x = -2.35 - wave;
+            r.shoulders[0].rotation.z = -0.55;
+            r.shoulders[1].rotation.z = 0.55;
+            r.elbows[0].rotation.x = -0.25;
+            r.elbows[1].rotation.x = -0.25;
+          } else {
+            // Left hand on hip, right arm pointing/shaking toward the goalkeeper
+            const jab = Math.sin(sh.t * 18) * 0.25;
+            r.shoulders[0].rotation.x = -0.45;
+            r.shoulders[0].rotation.z = -0.55;
+            r.elbows[0].rotation.x = -1.25;
+            r.shoulders[1].rotation.x = -1.55 + jab;
+            r.shoulders[1].rotation.z = 0.12;
+            r.elbows[1].rotation.x = -0.15;
+          }
+          r.head.rotation.set(-0.06, Math.sin(sh.t * 15) * 0.42, 0);
+        }
+        return;
+      }
       const w = Math.max(0, Math.min(1, a.walkAmt));
       const ph = a.phase;
       const swing = 0.4 * w;
@@ -738,6 +927,12 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       const headLook = Math.sin(time * 0.45 + a.idle) * 0.22 * (1 - w);
       r.head.rotation.y = headLook + s0 * 0.03 * w;
       r.head.rotation.x = (a.state === "pause" ? -0.06 : 0) + Math.sin(time * 0.6 + a.idle) * 0.03 * (1 - w);
+      if (sh.phase === "walkoff") {
+        r.body.rotation.x = 0.09;
+        r.shoulders[0].rotation.x *= 1.35;
+        r.shoulders[1].rotation.x *= 1.35;
+        r.head.rotation.y = Math.sin(time * 8 + a.idle) * 0.18;
+      }
       const inside = inLibraryRoom(a.x, a.z);
       if (a.zone === "library") {
         if (inside) stats.libraryInsideFrames++;
