@@ -1,0 +1,400 @@
+/**
+ * Startup loading bar with real progress (Billy t729u).
+ *
+ * Signals, none of which require touching the hall code:
+ *  - module/script download: the bar is painted by index.html before any JS runs;
+ *  - JS parsed + app started: this module is imported first by main.ts;
+ *  - assets: every <img> load (portrait cards, murals, host art, gift-shop cards, Three.js
+ *    TextureLoader images...) via the HTMLImageElement "src" setter, and every fetch/XHR
+ *    (GLTFLoader models, JSON data, fonts fetched by CSS) via wrappers — counted as started/settled;
+ *  - hall canvas mounted: MutationObserver on the DOM;
+ *  - first rendered frame: the first WebGL draw call, followed by two animation frames.
+ * Displayed progress is strictly monotonic (clamped to the previous value) and each phase is
+ * capped, so a growing asset total can never move the bar backwards. A safety timeout always
+ * finishes the bar so it can never block the museum.
+ */
+
+export type Phase = "boot" | "js" | "build" | "assets" | "opening" | "done";
+
+export interface ProgressSnapshot {
+  jsStarted: boolean;
+  hallMounted: boolean;
+  firstFrame: boolean;
+  assetsStarted: number;
+  assetsSettled: number;
+  assetsFailed: number;
+  /** All startup work finished (first frame + assets settled, hall never mounted, or timeout). */
+  finished: boolean;
+  timedOut: boolean;
+}
+
+export interface ProgressView {
+  percent: number;
+  status: string;
+  phase: Phase;
+}
+
+/** Phase ceilings (percent). */
+export const CEIL = { boot: 4, js: 14, build: 42, assetsStart: 42, assetsEnd: 92, opening: 97 } as const;
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+/**
+ * Pure progress math. `prev` is the previously displayed percent; the result never goes below it
+ * (unless already done, which is pinned at 100).
+ */
+export function computeProgress(prev: number, s: ProgressSnapshot): ProgressView {
+  let pct: number;
+  let status: string;
+  let phase: Phase;
+  if (s.finished) {
+    pct = 100;
+    status = "Welcome to the Hall of Fame";
+    phase = "done";
+  } else if (!s.jsStarted) {
+    pct = CEIL.boot;
+    status = "Loading museum…";
+    phase = "boot";
+  } else if (!s.hallMounted) {
+    pct = 8;
+    status = "Starting the museum";
+    phase = "js";
+  } else if (!s.firstFrame) {
+    pct = 16;
+    status = "Building the hall";
+    phase = "build";
+  } else {
+    const total = s.assetsStarted;
+    const done = Math.min(s.assetsSettled, total);
+    const pending = total - done;
+    if (pending > 0) {
+      const ratio = total > 0 ? clamp01(done / total) : 0;
+      pct = CEIL.assetsStart + (CEIL.assetsEnd - CEIL.assetsStart) * ratio;
+      status = `Loading exhibits (${done} / ${total})`;
+      phase = "assets";
+    } else {
+      pct = CEIL.opening;
+      status = "Opening doors…";
+      phase = "opening";
+    }
+  }
+  const monotonic = Math.max(prev, pct);
+  return { percent: s.finished ? 100 : Math.min(monotonic, 99), status, phase };
+}
+
+export interface TrackerOptions {
+  now?: () => number;
+  /** Quiet time (ms) with no pending assets after the first frame before finishing. */
+  settleMs?: number;
+  /** Absolute safety timeout (ms) from tracker creation. */
+  timeoutMs?: number;
+  /** If the hall canvas never mounts (e.g. Cards view or an error), finish after this long (ms). */
+  noHallMs?: number;
+}
+
+/** Tracks real startup events and decides when loading is finished. Clock injectable for tests. */
+export class LoadTracker {
+  readonly snap: ProgressSnapshot = {
+    jsStarted: true,
+    hallMounted: false,
+    firstFrame: false,
+    assetsStarted: 0,
+    assetsSettled: 0,
+    assetsFailed: 0,
+    finished: false,
+    timedOut: false,
+  };
+  private readonly now: () => number;
+  private readonly settleMs: number;
+  private readonly timeoutMs: number;
+  private readonly noHallMs: number;
+  private readonly t0: number;
+  private idleSince: number | null = null;
+  private displayed = 0;
+  private readonly pending = new Set<object | string>();
+  finishReason: string | null = null;
+
+  constructor(opts: TrackerOptions = {}) {
+    this.now = opts.now ?? (() => Date.now());
+    this.settleMs = opts.settleMs ?? 450;
+    this.timeoutMs = opts.timeoutMs ?? 45000;
+    this.noHallMs = opts.noHallMs ?? 8000;
+    this.t0 = this.now();
+  }
+
+  hallMounted(): void {
+    this.snap.hallMounted = true;
+  }
+
+  firstFrame(): void {
+    this.snap.firstFrame = true;
+  }
+
+  assetStart(key: object | string): void {
+    if (this.pending.has(key)) return;
+    this.pending.add(key);
+    this.snap.assetsStarted += 1;
+    this.idleSince = null;
+  }
+
+  assetEnd(key: object | string, failed = false): void {
+    if (!this.pending.has(key)) return;
+    this.pending.delete(key);
+    this.snap.assetsSettled += 1;
+    if (failed) this.snap.assetsFailed += 1;
+  }
+
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  private finish(reason: string): void {
+    this.snap.finished = true;
+    this.finishReason = reason;
+  }
+
+  /** Evaluate completion rules; call periodically. */
+  tick(): ProgressView {
+    const s = this.snap;
+    const t = this.now();
+    if (!s.finished) {
+      const idle = this.pending.size === 0;
+      if (idle) {
+        if (this.idleSince === null) this.idleSince = t;
+      } else this.idleSince = null;
+      const quiet = idle && this.idleSince !== null && t - this.idleSince >= this.settleMs;
+      if (s.firstFrame && quiet) this.finish("first-frame+settled");
+      else if (!s.hallMounted && quiet && t - this.t0 >= this.noHallMs) this.finish("no-hall");
+      else if (t - this.t0 >= this.timeoutMs) {
+        s.timedOut = true;
+        this.finish("timeout");
+      }
+    }
+    const view = computeProgress(this.displayed, s);
+    this.displayed = view.percent;
+    return view;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Browser wiring
+// ---------------------------------------------------------------------------------------------
+
+let tracker: LoadTracker | null = null;
+let started = false;
+
+function isTrackableUrl(u: string): boolean {
+  if (!u) return false;
+  return !/^(data|blob):/i.test(u);
+}
+
+function installAssetHooks(tr: LoadTracker): void {
+  try {
+    const proto = HTMLImageElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, "src");
+    if (desc?.set && desc.get) {
+      Object.defineProperty(proto, "src", {
+        configurable: true,
+        enumerable: desc.enumerable,
+        get() {
+          return desc.get!.call(this);
+        },
+        set(this: HTMLImageElement, v: string) {
+          const url = String(v ?? "");
+          if (isTrackableUrl(url)) watchImage(tr, this);
+          desc.set!.call(this, v);
+        },
+      });
+    }
+  } catch {
+    /* hook unavailable: the bar still tracks milestones */
+  }
+
+  try {
+    const origFetch = window.fetch;
+    if (typeof origFetch === "function") {
+      window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+        let url = "";
+        try {
+          url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        } catch {
+          url = "";
+        }
+        const p = origFetch.call(window, input as RequestInfo, init);
+        if (isTrackableUrl(url) && !isApiCall(url)) {
+          const key = {};
+          tr.assetStart(key);
+          p.then(
+            () => tr.assetEnd(key),
+            () => tr.assetEnd(key, true),
+          );
+        }
+        return p;
+      } as typeof window.fetch;
+    }
+  } catch {
+    /* ignore */
+  }
+
+  try {
+    const XHR = window.XMLHttpRequest;
+    if (XHR) {
+      const origOpen = XHR.prototype.open;
+      XHR.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]) {
+        const url = String(args[1] ?? "");
+        if (isTrackableUrl(url) && !isApiCall(url)) {
+          const key = {};
+          tr.assetStart(key);
+          let ended = false;
+          this.addEventListener("loadend", () => {
+            if (ended) return;
+            ended = true;
+            tr.assetEnd(key, this.status === 0 || this.status >= 400);
+          });
+        }
+        return (origOpen as (...a: unknown[]) => void).apply(this, args);
+      } as typeof XHR.prototype.open;
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Live guestbook/API calls can be slow and are not startup assets. */
+function isApiCall(url: string): boolean {
+  return /script\.google\.com|\/_=|googleapis\.com\/macros/i.test(url);
+}
+
+function watchImage(tr: LoadTracker, img: HTMLImageElement): void {
+  const key = {};
+  tr.assetStart(key);
+  let ended = false;
+  const done = (failed: boolean) => {
+    if (ended) return;
+    ended = true;
+    img.removeEventListener("load", onLoad);
+    img.removeEventListener("error", onError);
+    tr.assetEnd(key, failed);
+  };
+  const onLoad = () => done(false);
+  const onError = () => done(true);
+  img.addEventListener("load", onLoad);
+  img.addEventListener("error", onError);
+  // Safety: if neither event arrives (aborted decode etc.), release after a while.
+  window.setTimeout(() => {
+    if (!ended && img.complete) done(img.naturalWidth === 0);
+  }, 20000);
+}
+
+function installFirstFrameHook(tr: LoadTracker): void {
+  const protos: unknown[] = [];
+  if (typeof WebGLRenderingContext !== "undefined") protos.push(WebGLRenderingContext.prototype);
+  if (typeof WebGL2RenderingContext !== "undefined") protos.push(WebGL2RenderingContext.prototype);
+  let seen = false;
+  for (const p of protos) {
+    const proto = p as Record<string, unknown>;
+    for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+      const orig = proto[name];
+      if (typeof orig !== "function") continue;
+      proto[name] = function (this: unknown, ...args: unknown[]) {
+        const r = (orig as (...a: unknown[]) => unknown).apply(this, args);
+        if (!seen) {
+          seen = true;
+          // Two frames later the first rendered image has been presented.
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              tr.firstFrame();
+            }),
+          );
+        }
+        return r;
+      };
+    }
+  }
+}
+
+function watchHallCanvas(tr: LoadTracker): void {
+  const check = () => {
+    if (document.querySelector(".hall canvas, #view canvas")) {
+      tr.hallMounted();
+      return true;
+    }
+    return false;
+  };
+  if (check()) return;
+  const mo = new MutationObserver(() => {
+    if (check()) mo.disconnect();
+  });
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+/** Install hooks as early as possible (called at module load from main.ts). */
+export function startLoadingProgress(): void {
+  if (started || typeof window === "undefined" || typeof document === "undefined") return;
+  started = true;
+  const tr = new LoadTracker();
+  tracker = tr;
+  installAssetHooks(tr);
+  installFirstFrameHook(tr);
+  const begin = () => {
+    watchHallCanvas(tr);
+    runLoop(tr);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin, { once: true });
+  else begin();
+}
+
+function runLoop(tr: LoadTracker): void {
+  const overlay = document.getElementById("boot-loader");
+  const bar = document.getElementById("boot-loader-bar");
+  const fill = document.getElementById("boot-loader-fill");
+  const status = document.getElementById("boot-loader-status");
+  const pctEl = document.getElementById("boot-loader-pct");
+  if (!overlay) return;
+  overlay.classList.add("is-live");
+  let shown = -1;
+  let lastStatus = "";
+  let closing = false;
+
+  const paint = (v: ProgressView) => {
+    const pct = Math.floor(v.percent);
+    if (pct !== shown) {
+      shown = pct;
+      if (fill) fill.style.width = v.percent.toFixed(1) + "%";
+      if (pctEl) pctEl.textContent = pct + "%";
+      bar?.setAttribute("aria-valuenow", String(pct));
+    }
+    if (v.status !== lastStatus) {
+      lastStatus = v.status;
+      if (status) status.textContent = v.status;
+      bar?.setAttribute("aria-valuetext", pct + "% — " + v.status);
+    }
+  };
+
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    paint({ percent: 100, status: "Welcome to the Hall of Fame", phase: "done" });
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    window.setTimeout(() => {
+      overlay.classList.add("is-done");
+      overlay.setAttribute("aria-hidden", "true");
+      window.setTimeout(() => overlay.remove(), reduced ? 60 : 700);
+    }, reduced ? 80 : 420);
+  };
+
+  const step = () => {
+    const v = tr.tick();
+    paint(v);
+    if (v.phase === "done") {
+      close();
+      return;
+    }
+    window.setTimeout(step, 100);
+  };
+  step();
+}
+
+export function getLoadingTracker(): LoadTracker | null {
+  return tracker;
+}

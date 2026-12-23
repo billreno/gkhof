@@ -1,3 +1,5 @@
+import { startLoadingProgress } from "./loadingProgress";
+startLoadingProgress();
 import "./backOut";
 import "@fontsource/teko/600.css";
 import "@fontsource/teko/700.css";

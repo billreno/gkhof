@@ -16,8 +16,73 @@
       content="Walk the hall and cards of the Women's Goalkeeper Hall of Fame."
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!-- Startup loading screen: painted immediately from inline CSS, before the JS bundle arrives. -->
+    <style>
+      #boot-loader {
+        position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+        padding: 24px; box-sizing: border-box; text-align: center;
+        background: radial-gradient(ellipse at 50% 38%, #f7f2e9 0%, #f3eee5 45%, #e8e0d2 100%);
+        color: #4a3728; opacity: 1; transition: opacity 0.6s ease;
+        font-family: Montserrat, "Helvetica Neue", Arial, sans-serif;
+      }
+      #boot-loader.is-done { opacity: 0; pointer-events: none; }
+      #boot-loader .bl-card { width: min(420px, 86vw); }
+      #boot-loader .bl-kicker {
+        margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.26em; text-transform: uppercase; color: #b08a4e;
+      }
+      #boot-loader .bl-title {
+        margin: 0; font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif; font-weight: 500;
+        font-size: clamp(30px, 6.4vw, 44px); line-height: 1.08; letter-spacing: 0.01em; color: #4a3728;
+      }
+      #boot-loader .bl-rule { width: 72px; height: 1px; margin: 18px auto 22px; background: #b08a4e; opacity: 0.8; }
+      #boot-loader .bl-track {
+        position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(74, 55, 40, 0.14);
+      }
+      #boot-loader .bl-fill {
+        position: absolute; left: 0; top: 0; bottom: 0; width: 4%; border-radius: 2px;
+        background: linear-gradient(90deg, #8f6d38, #b08a4e 60%, #c9a466); transition: width 0.35s ease;
+      }
+      #boot-loader:not(.is-live) .bl-fill::after {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+        animation: bl-shimmer 1.6s ease-in-out infinite;
+      }
+      @keyframes bl-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+      #boot-loader .bl-meta {
+        display: flex; justify-content: space-between; gap: 12px; margin-top: 12px;
+        font-size: 12.5px; letter-spacing: 0.04em; color: #6d5c4e;
+      }
+      #boot-loader .bl-pct { font-variant-numeric: tabular-nums; color: #4a3728; }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-loader, #boot-loader .bl-fill { transition: none; }
+        #boot-loader:not(.is-live) .bl-fill::after { animation: none; display: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" role="status" aria-live="polite">
+      <div class="bl-card">
+        <p class="bl-kicker">Women's International Soccer</p>
+        <h1 class="bl-title">Goalkeeper<br />Hall of Fame</h1>
+        <div class="bl-rule" aria-hidden="true"></div>
+        <div
+          id="boot-loader-bar"
+          class="bl-track"
+          role="progressbar"
+          aria-label="Loading the Hall of Fame"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="4"
+          aria-valuetext="4% — Loading museum…"
+        >
+          <div id="boot-loader-fill" class="bl-fill"></div>
+        </div>
+        <div class="bl-meta">
+          <span id="boot-loader-status">Loading museum…</span>
+          <span id="boot-loader-pct" class="bl-pct">4%</span>
+        </div>
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
