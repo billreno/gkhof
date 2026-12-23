@@ -2508,6 +2508,123 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       layout(schools, [4, 3, 2, 1, 0], (row) => cutNiche(rightCols, row));
     }
 
+    // ---- GKH-230: staggered space fillers for the open ends of the left bookcase (Billy t733u) ----
+    // "how about some space fillers for the left bookshelf in the library. but i don't want them all in a
+    // vertical line." After the GKH-217 reorganisation the left unit's bottom three shelves (nation volumes
+    // A-Z) end well short of the centre post, leaving ~0.30 m of open shelf at the right end of each; shelf
+    // row 3 has two narrow pockets beside the open-yearbook niche. Warm, unlabeled museum-library objects
+    // (no names, dates, titles or logos) dress those gaps. Each filler sits at a different horizontal offset
+    // inside its gap, so no two neighbouring shelves line up vertically. Books are not moved.
+    {
+      const fillRoot = new THREE.Group();
+      fillRoot.name = "library-left-shelf-fillers";
+      shelfGroup.add(fillRoot);
+      const brassFill = trackMat(new THREE.MeshStandardMaterial({ color: BRASS, roughness: 0.34, metalness: 0.65 }));
+      const linenFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6dcc6, roughness: 0.88 }));
+      const linenLidFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9cdb3, roughness: 0.88 }));
+      const ceramicFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xd8cbb4, roughness: 0.45 }));
+      const ceramicDarkFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xb9a98e, roughness: 0.5 }));
+      const leatherFill = trackMat(new THREE.MeshStandardMaterial({ color: 0x7a4b2c, roughness: 0.55 }));
+      const stitchFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xeadfc6, roughness: 0.7 }));
+      const clothFills = [
+        trackMat(new THREE.MeshStandardMaterial({ color: 0x8a9a84, roughness: 0.82 })), // muted sage
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.82 })), // ochre
+        trackMat(new THREE.MeshStandardMaterial({ color: 0x4d5b66, roughness: 0.82 })), // slate
+      ];
+      const pageFill = trackMat(new THREE.MeshStandardMaterial({ color: 0xefe6d2, roughness: 0.9 }));
+      const ZC = 0.005; // depth centre of the shelved volumes
+      const addF = (g: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(trackGeo(geo), mat);
+        m.position.set(x, y, z);
+        m.raycast = () => {};
+        g.add(m);
+        return m;
+      };
+      type LeftFiller = { kind: string; row: number; x: number; build: (g: THREE.Group, top: number) => void };
+      const leftFillers: LeftFiller[] = [
+        // Row 3, pocket between the last season volume before the niche and the open-yearbook cradle.
+        {
+          kind: "matte-ceramic-urn", row: 3, x: -0.873,
+          build: (g, top) => {
+            addF(g, new THREE.CylinderGeometry(0.03, 0.036, 0.012, 24), ceramicDarkFill, 0, top + 0.006, ZC);
+            const body = addF(g, new THREE.SphereGeometry(0.046, 24, 16), ceramicFill, 0, top + 0.056, ZC);
+            body.scale.set(1, 0.95, 1);
+            addF(g, new THREE.CylinderGeometry(0.019, 0.026, 0.04, 20), ceramicFill, 0, top + 0.112, ZC);
+            addF(g, new THREE.TorusGeometry(0.02, 0.004, 8, 22), ceramicDarkFill, 0, top + 0.131, ZC).rotation.x = Math.PI / 2;
+          },
+        },
+        // Row 3, pocket between the open-yearbook cradle and the single season volume before the centre post.
+        {
+          kind: "rolled-archival-tubes", row: 3, x: -0.196,
+          build: (g, top) => {
+            const R = 0.017;
+            const spots: [number, number][] = [[-R * 1.05, R], [R * 1.05, R], [0, R + R * 1.74]];
+            for (const [dx, cy] of spots) {
+              const tube = addF(g, new THREE.CylinderGeometry(R, R, 0.24, 18), linenFill, dx, top + cy, ZC - 0.01);
+              tube.rotation.x = Math.PI / 2;
+            }
+            // leather strap around the bundle
+            // (loop lies in the x-y plane, around the bundle's depth axis; stays above the shelf board)
+            const strap = addF(g, new THREE.TorusGeometry(R * 2.0, 0.0035, 8, 28), leatherFill, 0, top + R * 1.72, ZC + 0.05);
+            strap.scale.set(1.0, 0.74, 1);
+          },
+        },
+        // Row 2 (nations): warm linen archival storage box with a small blank brass card pull, set toward the
+        // book run at the left of the open end.
+        {
+          kind: "linen-archival-box", row: 2, x: -0.262,
+          build: (g, top) => {
+            addF(g, new THREE.BoxGeometry(0.15, 0.17, 0.27), linenFill, 0, top + 0.085, ZC);
+            addF(g, new THREE.BoxGeometry(0.156, 0.026, 0.276), linenLidFill, 0, top + 0.183, ZC);
+            addF(g, new THREE.BoxGeometry(0.05, 0.03, 0.004), brassFill, 0, top + 0.125, ZC + 0.136);
+            addF(g, new THREE.BoxGeometry(0.034, 0.012, 0.003), linenLidFill, 0, top + 0.125, ZC + 0.139);
+          },
+        },
+        // Row 1 (nations): low stack of three cloth-bound unlabeled volumes, centred in the open end.
+        {
+          kind: "cloth-volume-stack", row: 1, x: -0.185,
+          build: (g, top) => {
+            const hs = [0.04, 0.034, 0.03];
+            const ws = [0.2, 0.19, 0.175];
+            let y = top;
+            hs.forEach((h, i) => {
+              addF(g, new THREE.BoxGeometry(ws[i], h, 0.25 - i * 0.012), clothFills[i], (i - 1) * 0.004, y + h / 2, ZC);
+              addF(g, new THREE.BoxGeometry(ws[i] - 0.012, h * 0.55, 0.004), pageFill, (i - 1) * 0.004, y + h / 2, ZC + (0.25 - i * 0.012) / 2 + 0.001);
+              y += h;
+            });
+          },
+        },
+        // Row 0 (nations): small stitched leather ball resting in a brass display ring, toward the centre post
+        // at the right of the open end.
+        {
+          kind: "brass-ring-leather-ball", row: 0, x: -0.1,
+          build: (g, top) => {
+            addF(g, new THREE.CylinderGeometry(0.052, 0.056, 0.01, 28), brassFill, 0, top + 0.005, ZC);
+            addF(g, new THREE.TorusGeometry(0.04, 0.005, 10, 32), brassFill, 0, top + 0.024, ZC).rotation.x = Math.PI / 2;
+            const R = 0.052;
+            addF(g, new THREE.SphereGeometry(R, 28, 20), leatherFill, 0, top + 0.024 + Math.sqrt(R * R - 0.04 * 0.04), ZC);
+            const cy = top + 0.024 + Math.sqrt(R * R - 0.04 * 0.04);
+            for (let k = 0; k < 3; k++) {
+              const seam = addF(g, new THREE.TorusGeometry(R + 0.0006, 0.0012, 6, 40), stitchFill, 0, cy, ZC);
+              if (k === 0) seam.rotation.x = Math.PI / 2;
+              else if (k === 1) seam.rotation.y = Math.PI / 2;
+              else seam.rotation.y = Math.PI / 6;
+            }
+          },
+        },
+      ];
+      for (const f of leftFillers) {
+        const g = new THREE.Group();
+        g.name = "library-left-filler-" + f.kind;
+        g.userData.leftFillerKind = f.kind;
+        g.userData.leftFillerRow = f.row;
+        g.position.x = f.x;
+        f.build(g, shelfYs[f.row] + 0.016);
+        fillRoot.add(g);
+      }
+      fillRoot.userData.fillerCount = leftFillers.length;
+    }
+
     // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
     // plus bookends at both ends of every shelf row.
     {
@@ -3045,7 +3162,13 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       trackMat(new THREE.MeshBasicMaterial({ map: wallScreenTex, toneMapped: false })),
     );
     glass.name = "library-wall-screen-glass";
-    glass.position.z = bezFront - 0.003;
+    // Billy (t734u/t735u): "i want international match archives on this thing" / "the title i mean". The board
+    // between the Mary Earps quote wall and the left bookcase looked completely blank because the dark-bronze
+    // "bezel" is a solid slab (bW x bH), not a frame with an opening: its front face (bezFront) stood 3 mm in
+    // front of the display glass, hiding the whole screen texture (title block, "INTERNATIONAL MATCH ARCHIVES"
+    // and the brass call-to-action button) behind plain bronze. Seat the glass 2 mm proud of the bronze front
+    // instead, so the textured display shows inside a 22 mm bronze border with no coplanar faces.
+    glass.position.z = bezFront + 0.002;
     g.add(glass);
     // Slim brass picture light bar above the frame.
     addBox(0.62, 0.018, 0.018, 0, FH / 2 + 0.11, 0.05, brassMat, "library-wall-screen-light");
