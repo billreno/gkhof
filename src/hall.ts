@@ -5305,7 +5305,19 @@ function placeDesk(
   const a0 = frameAt(HOST_ALC_S0);
   const a1 = frameAt(HOST_ALC_S1);
   const width = Math.hypot(a1.left.x - a0.left.x, a1.left.z - a0.left.z);
-  const W2 = width / 2;
+  // The alcove is no longer centred on the host point: it keeps its shop-side cheek and extends toward
+  // the Foundations wall, so work with the two cheek planes in the desk frame (local +x toward +s).
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const deskX = (q: Pt) => (q.x - hx) * cosY - (q.z - hz) * sinY;
+  const xL = Math.min(deskX(a0.left), deskX(a1.left));
+  const xR = Math.max(deskX(a0.left), deskX(a1.left));
+  const xM = (xL + xR) / 2;
+  // Original (pre-extension) alcove width: the directory board and the counter keep their original size.
+  const origA1 = frameAt(SHOP_S1 + 5 * RING_STEP).left;
+  const origWidth = Math.hypot(origA1.x - a0.left.x, origA1.z - a0.left.z);
+  const origL = Math.min(deskX(a0.left), deskX(origA1));
+  const origR = Math.max(deskX(a0.left), deskX(origA1));
   const recessH = CEILING;
   const wallQuad = (pts: [number, number, number][], mat: THREE.Material) => {
     const g = new THREE.BufferGeometry();
@@ -5318,26 +5330,26 @@ function placeDesk(
   const zA = backZ - 0.02;
   const zB = frontZ + 0.01;
   // Back wall of the recess.
-  add(new THREE.BoxGeometry(width + 0.12, recessH, 0.1), plaster, 0, recessH / 2, zA - 0.05);
+  add(new THREE.BoxGeometry(width + 0.12, recessH, 0.1), plaster, xM, recessH / 2, zA - 0.05);
   // Side walls.
   for (const sx of [-1, 1]) {
-    const x = sx * (W2 - 0.005);
-    add(new THREE.BoxGeometry(0.1, recessH, zB - zA + 0.1), plaster, sx * (W2 + 0.05), recessH / 2, (zA + zB) / 2);
+    const x = sx < 0 ? xL : xR;
+    add(new THREE.BoxGeometry(0.1, recessH, zB - zA + 0.1), plaster, x + sx * 0.055, recessH / 2, (zA + zB) / 2);
   }
   // Recess ceiling and floor.
   const ceilMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf3ead9, side: THREE.DoubleSide }));
-  wallQuad([[-W2, recessH - 0.004, zA], [W2, recessH - 0.004, zA], [W2, recessH - 0.004, zB], [-W2, recessH - 0.004, zA], [W2, recessH - 0.004, zB], [-W2, recessH - 0.004, zB]], ceilMat);
+  wallQuad([[xL, recessH - 0.004, zA], [xR, recessH - 0.004, zA], [xR, recessH - 0.004, zB], [xL, recessH - 0.004, zA], [xR, recessH - 0.004, zB], [xL, recessH - 0.004, zB]], ceilMat);
   const flMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xdcc096, side: THREE.DoubleSide }));
-  wallQuad([[-W2, 0.004, zA], [W2, 0.004, zA], [W2, 0.004, zB], [-W2, 0.004, zA], [W2, 0.004, zB], [-W2, 0.004, zB]], flMat);
+  wallQuad([[xL, 0.004, zA], [xR, 0.004, zA], [xR, 0.004, zB], [xL, 0.004, zA], [xR, 0.004, zB], [xL, 0.004, zB]], flMat);
   // Walnut baseboard along the recess back and sides.
-  add(new THREE.BoxGeometry(width, 0.16, 0.02), walnut, 0, 0.08, zA + 0.012);
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.16, zB - zA), walnut, sx * (W2 - 0.012), 0.08, (zA + zB) / 2);
+  add(new THREE.BoxGeometry(width, 0.16, 0.02), walnut, xM, 0.08, zA + 0.012);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.16, zB - zA), walnut, (sx < 0 ? xL : xR) - sx * 0.012, 0.08, (zA + zB) / 2);
   // Directory board behind the host on the recess back wall: walnut frame with a brass fillet,
   // listing the six topics visitors can ask the host about. Tall enough that the header and all
   // six titles sit above the host's head.
   // Modestly enlarged: ~0.14 m clear of each alcove cheek, bottom kept at 1.55 m (above the host's head),
   // top raised to 3.42 m (0.26 m below the 3.68 m recess ceiling).
-  const boardW = width - 0.28;
+  const boardW = origWidth - 0.28;
   const boardH = 1.87;
   const boardCY = 2.485; // 1.55 .. 3.42
   add(new THREE.BoxGeometry(boardW, boardH, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, boardCY, zA + 0.012);
@@ -5361,8 +5373,9 @@ function placeDesk(
   const counterBackZ = counterFrontZ - CD;
   const cz0 = (counterFrontZ + counterBackZ) / 2;
   // Staff exit: the counter stops HOST_EXIT_W short of the drum-side end of the alcove.
-  const CW = width - 0.04 - HOST_EXIT_W;
-  const counterShiftX = -HOST_EXIT_W / 2; // counter stays flush with the shop-side cheek
+  const CW = origWidth - 0.04 - HOST_EXIT_W;
+  // Counter stays flush with the shop-side cheek; the staff exit gap grows into the extended alcove.
+  const counterShiftX = xL + 0.02 + CW / 2;
   const H = 1.0;
   add(new RoundedBoxGeometry(CW - 0.1, 0.08, CD - 0.1, 2, 0.01), dark, counterShiftX, 0.04, cz0 + 0.02);
   add(new RoundedBoxGeometry(CW, H - 0.12, CD, 3, 0.02), stone, counterShiftX, 0.08 + (H - 0.12) / 2, cz0);
@@ -7434,7 +7447,7 @@ const SHOP_S0 = ENTRANCE_S; // -5.88
 const SHOP_S1 = 5.46 + ENTRANCE_S; // -0.42
 /** Recessed reception alcove built into the left foyer wall right beside the Museum Shop doorway. */
 const HOST_ALC_S0 = SHOP_S1; // -0.42
-const HOST_ALC_S1 = SHOP_S1 + 5 * RING_STEP; // 1.68
+const HOST_ALC_S1 = SHOP_S1 + 7 * RING_STEP; // 2.52 (extended toward the wavy Foundations wall, was 1.68)
 const HOST_ALC_DEPTH = 1.45;
 /** Left lobby wall segments removed for the Museum Shop doorway/storefront. */
 function shopOpen(side: 1 | -1, mid: number): boolean {
