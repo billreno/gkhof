@@ -334,7 +334,11 @@ async function boot(
     {
       const pos: number[] = [];
       const idx: number[] = [];
-      const s0 = 40.5 + 2.55 / 2 + 0.02;
+      // Billy (t733u): "the corner of the six saves and the map has a weird wall sticking
+      // out of it." The cladding used to start at 40.5 + 2.55 / 2 + 0.02 = s 41.795, the cove's
+      // mid-mouth, so 1.24 m of sandstone cladding ran along the open mouth inside the map cove
+      // and ended at the Six Saves / map jamb. Start it just past the cove's far jamb (s 43.05).
+      const s0 = 40.5 + 2.55 + 0.02;
       const s1 = ROT_S + 0.3;
       const N = 48;
       const off = 0.035;
