@@ -3074,10 +3074,19 @@ function placeRotunda(
   const step = span / n;
   const cut = cutoutSize(CARD_W, CARD_H);
   const cardGeo = trackGeo(new THREE.PlaneGeometry(cut.w, cut.h));
+  // Rotunda plaques hang ROTUNDA_CARD_STANDOFF further into the room than the corridor ones
+  // (card 75 mm in front of the wall radius instead of 60 mm). On the curved wall the flat
+  // plaque's outer chamfer edge swings back toward the wall by ~19 mm (sagitta), which put the
+  // left/right chamfer feet of the outer walnut slab ~4-5 mm BEHIND the wall surface, so the
+  // wall cut through the plaque's side edges (flicker / shimmer, worst from down the hallway).
+  // The extra 15 mm keeps those edges ~10 mm in front of the wall; the plaque back is extended
+  // by the same 15 mm (backExtend) so it stays buried in the wall and no gap opens behind it.
+  const ROTUNDA_CARD_STANDOFF = 0.015;
+  const rotundaCurve = { cardR: ROT_R - 0.06 - ROTUNDA_CARD_STANDOFF, wallR: ROT_R };
   years.forEach((year, i) => {
     // negative theta direction = clockwise as seen from above? checked visually.
     const th = -(start + step * (i + 0.5));
-    const p = at(th, ROT_R - 0.06, 1.8);
+    const p = at(th, ROT_R - 0.06 - ROTUNDA_CARD_STANDOFF, 1.8);
     const mat = trackMat(cutoutCardMaterial());
     const mesh = new THREE.Mesh(cardGeo, mat);
     mesh.position.set(p.x, p.y, p.z);
@@ -3085,7 +3094,7 @@ function placeRotunda(
     // Curve the card slightly? Flat is fine at this radius.
     mesh.userData.year = year;
     scene.add(mesh);
-    mountPlaque(mesh, cut.w, cut.h, year, trackGeo, trackMat);
+    mountPlaque(mesh, cut.w, cut.h, year, trackGeo, trackMat, { curvedWall: rotundaCurve, backExtend: ROTUNDA_CARD_STANDOFF });
     pickables.push(mesh);
     // Normal points from the curved wall toward the rotunda centre.
     const rl = Math.hypot(C.x - p.x, C.z - p.z) || 1;
@@ -3093,7 +3102,7 @@ function placeRotunda(
   });
   {
     const th = -(start + step * (years.length + 0.5));
-    const p = at(th, ROT_R - 0.06, 1.8);
+    const p = at(th, ROT_R - 0.06 - ROTUNDA_CARD_STANDOFF, 1.8);
     const yaw = Math.atan2(C.x - p.x, C.z - p.z);
     // The same 4A two-step walnut plaque as every inductee, with a blank recessed slot awaiting 2026 (no plate).
     const frame = new THREE.Mesh(cardGeo, emptySlotMaterial(trackMat));
@@ -3101,7 +3110,11 @@ function placeRotunda(
     frame.rotation.y = yaw;
     frame.name = "emptyInducteeFrame2026";
     scene.add(frame);
-    mountPlaque(frame, cut.w, cut.h, 2026, trackGeo, trackMat, { cardShadow: false });
+    mountPlaque(frame, cut.w, cut.h, 2026, trackGeo, trackMat, {
+      cardShadow: false,
+      curvedWall: rotundaCurve,
+      backExtend: ROTUNDA_CARD_STANDOFF,
+    });
   }
 
   // Vertical decade numerals on the curved wall above the first card of each decade.

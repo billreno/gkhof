@@ -320,12 +320,53 @@ function cutoutShadowTexture(): Promise<THREE.CanvasTexture> {
 }
 
 /**
+ * Curved rotunda wall: the wall drop shadow is a flat plane behind the plaque, but on the
+ * curved wall a flat plane tangent at its centre swings back toward the wall at its left and
+ * right edges (by the sagitta x^2 / 2R). For the wide shadow plane (plaque + 0.16 m pad each
+ * side) that swing is ~49 mm, more than its 31 mm standoff behind the card, so the outer
+ * ~0.16 m strips of every shadow plane passed through the curved wall (and through the
+ * charcoal portrait band 19 mm in front of it). Where the shadow crosses those surfaces it is
+ * nearly coplanar with them, which reads as shimmering / flickering, worst from far down the
+ * hallway where depth precision is lowest.
+ *
+ * Fix: keep the shadow's centre where it was and bend the plane so it follows the wall,
+ * staying the same distance in front of the curved wall at every
+ * lateral offset (the shadow texture is unchanged; UVs are kept).
+ */
+function curveShadowToWall(
+  shadow: THREE.Mesh,
+  w: number,
+  h: number,
+  curve: { cardR: number; wallR: number },
+  trackGeo: TrackGeo,
+): void {
+  const SEG = 32;
+  const geo = trackGeo(new THREE.PlaneGeometry(w, h, SEG, 1));
+  const pos = geo.getAttribute("position");
+  const { cardR, wallR } = curve;
+  // Shadow plane standoff in front of the wall, measured at the plaque centre.
+  const standoff = wallR - (cardR - Z_WALL_SHADOW);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    // Wall surface, measured along the plaque normal from the rotunda centre: sqrt(R^2 - x^2).
+    const wallOut = Math.sqrt(Math.max(wallR * wallR - x * x, 0));
+    // Flat plane would sit at outward offset cardR + Z_WALL_SHADOW; follow the wall instead.
+    const want = wallOut - standoff;
+    pos.setZ(i, cardR - want);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  shadow.geometry = geo;
+  shadow.position.set(0, 0, 0);
+}
+
+/**
  * Hang a 4A two-step walnut plaque behind a card mesh. The card mesh must be a plane
  * of the cutout size (see cutoutSize), facing the room along its local +z, with the wall
  * WALL_GAP behind it. Everything is added as children of the card, so it follows the
  * card's position and yaw; none of it is pickable (the card stays the click target).
  */
-export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: number, trackGeo: TrackGeo, trackMat: TrackMat, opts: { cardShadow?: boolean } = {}): THREE.Group {
+export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: number, trackGeo: TrackGeo, trackMat: TrackMat, opts: { cardShadow?: boolean; curvedWall?: { cardR: number; wallR: number }; backExtend?: number } = {}): THREE.Group {
   const group = new THREE.Group();
   group.name = "plaque4A";
   const { w: pw, h: ph } = plaqueSize(cw, ch);
@@ -347,9 +388,10 @@ export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: numb
   );
   wallShadow.position.set(0, 0, Z_WALL_SHADOW);
   wallShadow.renderOrder = 1;
+  if (opts.curvedWall) curveShadowToWall(wallShadow, pw + pad * 2, ph + pad * 2, opts.curvedWall, trackGeo);
   group.add(wallShadow);
 
-  const outer = new THREE.Mesh(trackGeo(chamferSlab(pw, ph, ob, OUTER_BEVEL_D, Z_OUTER, Z_BACK, uOff, vOff, 0.05)), wood);
+  const outer = new THREE.Mesh(trackGeo(chamferSlab(pw, ph, ob, OUTER_BEVEL_D, Z_OUTER, Z_BACK - (opts.backExtend ?? 0), uOff, vOff, 0.05)), wood);
   outer.name = "plaqueOuter";
   group.add(outer);
 
