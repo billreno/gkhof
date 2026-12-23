@@ -24,6 +24,9 @@ const FX_MAX = 8.4;
 const FZ_MIN = 20.6;
 const FZ_MAX = 45.8;
 const PW = 2.8;
+/** Paving deck height: clearly proud of the lawn plane (y -0.02) and of the fountain plaza discs (y -0.005 / -0.002). */
+export const PAVE_Y = 0.024;
+export const PAVE_BOUNDS = { x0: -46, z0: -8, x1: 66, z1: 62 } as const;
 
 /**
  * The Hall's glass wall at the Goalkeeper Wars doors is NOT aligned with the outdoor
@@ -36,7 +39,7 @@ export const DOOR_OUT_DIR: P2 = { x: -0.4459324230540772, z: 0.8950666310778869 
 /** Straight walkway from the doors to the field's near-side perimeter walkway. */
 export const DOOR_PATH_HALF_W = 1.7; // 3.4 m wide, centred on the 3.31 m doorway
 export const DOOR_PATH_V0 = -0.3; // tucked just under the threshold sill
-export const DOOR_PATH_V1 = 26.4; // overlaps the near-side perimeter walkway (centreline at v ~ 24.84)
+export const DOOR_PATH_V1 = 20.15; // ends on the near-side perimeter walkway centre-line (z 16.4)
 
 export function doorFrameUV(doorLoc: P2, x: number, z: number): P2 {
   const dx = x - doorLoc.x;
@@ -66,20 +69,68 @@ function inSeg(x: number, z: number, x0: number, z0: number, x1: number, z1: num
   return inOrientedRect(x, z, (x0 + x1) / 2, (z0 + z1) / 2, w, len + w * 0.4, angle);
 }
 
+/** Layout constants of the outdoor stone walkway network (outdoor local frame). */
+export const PATH_W = PW; // 2.8 m walkway width
+export const PATH_HALF_W = PW / 2;
+/** Main Goalkeeper Wars field loop centre-lines. Near side pulled back to z 16.4 (>= 5.7 m
+ *  clear of the near touchline); far side pushed out to z 56.2 so a 5-row bleacher can wrap
+ *  the scoreboard (lz 48.75) between the field and the pathway with room to spare. */
+export const MAIN_LOOP = { x0: FX_MIN, x1: FX_MAX, z0: 16.4, z1: 56.2 } as const;
+/** Second (side-volley) field on the left, turf x 23..55, z 3..24. Loop centre-lines. */
+export const FIELD2_LOOP = { x0: 16.6, x1: 60.0, z0: 2.05, z1: 29.0 } as const;
+/** South side of the Field 2 loop squeezed between the Research Library / bursting-ball
+ *  exterior (which reaches z ~ 1.1) and the Field 2 turf edge (z 3.0): narrower, 1.7 m. */
+export const FIELD2_SOUTH_HALF_W = 0.75;
+/** Connector from the main field's right-side walkway to the Field 2 loop's west side. */
+export const FIELD2_CONNECTOR = { x0: FX_MAX, x1: 16.6, z: 24.0 } as const;
+export const FIELD2_TURF = { x0: 23.0, x1: 55.0, z0: 3.0, z1: 24.0 } as const;
+/** Where the straight door walkway ends: on the near-side loop centre-line (no overshoot into the apron). */
+export function doorPathVEnd(doorLoc: P2): number {
+  return (MAIN_LOOP.z0 - doorLoc.z) / DOOR_OUT_DIR.z;
+}
+
+function distToSegP(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+/** Distance to the boundary rectangle outline (rounded-corner band when thresholded). */
+function distToRectOutline(x: number, z: number, r: { x0: number; x1: number; z0: number; z1: number }) {
+  return Math.min(
+    distToSegP(x, z, r.x0, r.z0, r.x1, r.z0),
+    distToSegP(x, z, r.x0, r.z1, r.x1, r.z1),
+    distToSegP(x, z, r.x0, r.z0, r.x0, r.z1),
+    distToSegP(x, z, r.x1, r.z0, r.x1, r.z1),
+  );
+}
+export function inRectLoop(x: number, z: number, r: { x0: number; x1: number; z0: number; z1: number }, halfW = PATH_HALF_W) {
+  return distToRectOutline(x, z, r) <= halfW;
+}
+
 export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
   // Straight stone walkway leaving the doors dead-centre and square to the doorway,
-  // running out to the field's near-side perimeter walkway.
-  if (inDoorWalkway(doorLoc, x, z)) return true;
-  if (Math.hypot(x - ORG_LX, z - ORG_LZ) <= 2.6) return true;
-  if (inSeg(x, z, -13.4, 13.5, -4.4, 12.5, 2.8)) return true;
+  // ending on the centre-line of the field's near-side perimeter walkway.
+  const q = doorFrameUV(doorLoc, x, z);
+  if (Math.abs(q.x) <= DOOR_PATH_HALF_W && q.z >= DOOR_PATH_V0 && q.z <= doorPathVEnd(doorLoc)) return true;
+  // Fountain plaza ring (fountain basin covers the middle).
   const dp = Math.hypot(x - 1.5, z - 12.5);
-  if (dp >= 2.3 && dp <= 8.2) return true; // fountain plaza + ring (fountain basin covers the middle)
-  if (inSeg(x, z, 4.8, 17.8, 7.2, 21.0, 2.8)) return true;
-  const hw = PW / 2 + PW * 0.0;
-  const ext = PW * 0.2;
-  const nearH = (ax: number, bx: number, zz: number) => Math.abs(z - zz) <= hw && x >= Math.min(ax, bx) - ext - hw * 0.0 && x <= Math.max(ax, bx) + ext;
-  const nearV = (az: number, bz: number, xx: number) => Math.abs(x - xx) <= hw && z >= Math.min(az, bz) - ext && z <= Math.max(az, bz) + ext;
-  if (nearH(FX_MIN, FX_MAX, FZ_MIN) || nearH(FX_MIN, FX_MAX, FZ_MAX) || nearV(FZ_MIN, FZ_MAX, FX_MIN) || nearV(FZ_MIN, FZ_MAX, FX_MAX)) return true;
+  if (dp >= 2.3 && dp <= 8.2) return true;
+  // Main field loop, set well back from the touchlines / endlines.
+  if (inRectLoop(x, z, MAIN_LOOP)) return true;
+  // Full loop around the second field on the left.
+  {
+    const r = FIELD2_LOOP;
+    const hw = PATH_HALF_W;
+    // west, north, east sides at full width; south side narrower (library clearance)
+    if (distToSegP(x, z, r.x0, r.z0, r.x0, r.z1) <= hw) return true;
+    if (distToSegP(x, z, r.x1, r.z0, r.x1, r.z1) <= hw) return true;
+    if (distToSegP(x, z, r.x0, r.z1, r.x1, r.z1) <= hw) return true;
+    if (distToSegP(x, z, r.x0, r.z0, r.x1, r.z0) <= FIELD2_SOUTH_HALF_W) return true;
+    const c = FIELD2_CONNECTOR;
+    if (distToSegP(x, z, c.x0, c.z, c.x1, c.z) <= hw) return true;
+  }
   return false;
 }
 
@@ -184,7 +235,7 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   const group = new THREE.Group();
   group.name = "outdoor-stone-paving";
   const cell = 0.1;
-  const mask = new Mask(-44, -8, 13, 50, cell);
+  const mask = new Mask(PAVE_BOUNDS.x0, PAVE_BOUNDS.z0, PAVE_BOUNDS.x1, PAVE_BOUNDS.z1, cell);
   mask.fill((x, z) => pavingContains(doorLoc, x, z));
   const loops = mask
     .loops()
@@ -196,12 +247,12 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   const TILE = 4;
   const pos: number[] = [];
   const uv: number[] = [];
-  const Y = 0.012;
+  const Y = PAVE_Y;
   const step = 0.25;
   const inside = (x: number, z: number) => pointInLoops(x, z, loops) ;
   const dEdge = (x: number, z: number) => distToLoops(x, z, loops);
-  for (let z = -8; z < 50; z += step) {
-    for (let x = -44; x < 13; x += step) {
+  for (let z = PAVE_BOUNDS.z0; z < PAVE_BOUNDS.z1; z += step) {
+    for (let x = PAVE_BOUNDS.x0; x < PAVE_BOUNDS.x1; x += step) {
       const cx = x + step / 2;
       const cz = z + step / 2;
       const corners: [number, number][] = [
@@ -260,7 +311,7 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   const top = new THREE.Color(0xd8ccb3);
   const side = new THREE.Color(0xb6a687);
   const cw = 0.16;
-  const ch = 0.055;
+  const ch = 0.064;
   const pushQuad = (a: number[], b: number[], c: number[], d: number[], col: THREE.Color) => {
     for (const p of [a, b, c, a, c, d]) {
       curbPos.push(p[0], p[1], p[2]);

@@ -425,7 +425,9 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
 
   const shadow = new THREE.Mesh(geo.get("shadow", () => new THREE.PlaneGeometry(1, 1)), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.012;
+  // Billy (t723u): above the raised outdoor stone paving (y 0.024) so contact shadows never
+  // sit coplanar with the pavers and z-fight / flicker while walking outside.
+  shadow.position.y = 0.03;
   shadow.scale.set(H * 0.42, H * 0.3, 1);
   root.add(shadow);
 
@@ -476,7 +478,7 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   };
   const shadowTex = d.contactShadow();
   d.garbage.maps.add(shadowTex);
-  const shadowMat = d.trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  const shadowMat = d.trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 
   // Soft warm fill so the matte figures read as rounded forms. Lambert-only: the
   // hall's basic materials ignore lights, and the bronze keeps its own look.

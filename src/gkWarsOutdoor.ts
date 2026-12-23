@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildOutdoorPaving, inDoorWalkway } from "./outdoorPaving";
+import { buildOutdoorPaving, inDoorWalkway, pavingContains } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { walnutMaterial } from "./woodFigure";
 
@@ -1024,8 +1024,8 @@ export function buildGkWarsOutdoor(
       frameMat,
       frameMat,
       frameMat,
-      new THREE.MeshBasicMaterial({ map: lintelTex }),
-      new THREE.MeshBasicMaterial({ map: lintelTex }),
+      new THREE.MeshBasicMaterial({ map: lintelTex }), // +z local = indoor face (kept)
+      frameMat, // -z local = outdoor face: Billy (t723u) asked to remove the outdoor sign
     ],
   );
   lintelMesh.position.set(doorMid.x, DOOR_H + 0.24, doorMid.z);
@@ -1368,6 +1368,9 @@ export function buildGkWarsOutdoor(
     ) {
       return true;
     }
+
+    // 9. The whole stone-paved network: widened main-field loop, Field 2 loop and connector.
+    if (pavingContains(doorLoc, x, z)) return !inCourtyardBenchPlanter(x, z);
 
     return false;
   };

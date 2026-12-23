@@ -201,59 +201,76 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
     // dark recessed shadow reveal under the seat rim (front face)
     batch.add("wood", annularSector(rInner - 0.004, rInner + 0.002, a0 + 0.01, a1 - 0.01, innerWallTop - 0.035, innerWallTop - 0.012), WALNUT_DARK);
     // walnut slatted seat rim: dark substrate + radial slats with fine gaps
-    batch.add("wood", annularSector(rInner - 0.03, rSeatOuter + 0.01, a0 - 0.004, a1 + 0.004, innerWallTop, seatTop - 0.028), WALNUT_DARK);
+    // seat substrate kept flush with the seat wall faces (no overhang past the inner wall or into the bed)
+    batch.add("wood", annularSector(rInner, rSeatOuter, a0, a1, innerWallTop, seatTop - 0.028), WALNUT_DARK);
     const rMid = (rInner + rSeatOuter) / 2;
     const arcLen = (a1 - a0) * (rMid - 0.0);
     const pitch = 0.125;
     const n = Math.max(2, Math.round(arcLen / pitch));
-    const seatDepth = rSeatOuter - rInner + 0.05;
+    const seatDepth = rSeatOuter - rInner - 0.02; // slats sit 1 cm inside both seat edges (no overhang / clipping)
     for (let k = 0; k < n; k++) {
       const a = a0 + ((a1 - a0) * (k + 0.5)) / n;
       const w = ((a1 - a0) / n) * rMid - 0.016; // tangential slat width, leaving a ~1.6 cm shadow gap
-      const cx = COURTYARD_CX + Math.cos(a) * (rMid - 0.01);
-      const cz = COURTYARD_CZ + Math.sin(a) * (rMid - 0.01);
+      const cx = COURTYARD_CX + Math.cos(a) * rMid;
+      const cz = COURTYARD_CZ + Math.sin(a) * rMid;
       // local +x radial
       batch.add("wood", UNIT_BOX, k % 2 ? WALNUT : 0x74512f, M(cx, seatTop - 0.016, cz, -a, seatDepth, 0.032, Math.max(0.05, w)));
     }
     // recessed bark mulch bed
     batch.add("soil", annularSector(rSeatOuter, rBedOuter, a0, a1, mulchTop - 0.02, mulchTop), MULCH);
 
-    // ---------------- low Mediterranean planting ----------------
+    // ---------------- contemporary museum planting (Billy t723u) ----------------
+    // Layered curved border: clipped boxwood domes and sculptural agave rosettes as the
+    // structural rhythm, drifts of ornamental fountain grass, lavender mounds and
+    // naturalistic flower clusters in warm ochre, ivory, terracotta, soft blush and periwinkle.
     const bedMid = (rSeatOuter + rBedOuter) / 2;
     const endPad = 0.42 / bedMid;
     const span = a1 - a0 - endPad * 2;
-    const count = Math.max(3, Math.round((span * bedMid) / 0.62));
-    const kinds: ("boxwood" | "rosemary" | "lavender")[] = ["boxwood", "lavender", "rosemary", "lavender", "boxwood", "rosemary"];
+    const count = Math.max(3, Math.round((span * bedMid) / 0.56));
+    type K = "boxwood" | "agave" | "grass" | "lavender" | "flowers";
+    const kinds: K[] = ["boxwood", "grass", "flowers", "lavender", "agave", "flowers", "grass", "boxwood", "lavender", "flowers"];
+    const FLOWERS = [0xd9b45c, 0xf1e8d2, 0xc8704a, 0xe6b9b4, 0x9a9fd0, 0xe8cf8a];
+    const GRASS = [0x9aa86a, 0xa8b276, 0x8c9d62, 0xb9b27a];
+    const AGAVE_C = [0x8fa89a, 0x7f9a8c, 0x9db3a4];
+    const at = (a: number, rr: number) => [COURTYARD_CX + Math.cos(a) * rr, COURTYARD_CZ + Math.sin(a) * rr] as const;
+    const y = mulchTop - 0.01;
     for (let k = 0; k < count; k++) {
-      const a = a0 + endPad + (span * (k + 0.5)) / count + (rnd() - 0.5) * 0.02;
-      const rr = bedMid + (rnd() - 0.5) * 0.12;
-      const x = COURTYARD_CX + Math.cos(a) * rr;
-      const z = COURTYARD_CZ + Math.sin(a) * rr;
-      const kind = kinds[(k + ai) % kinds.length];
-      const y = mulchTop - 0.01;
+      const a = a0 + endPad + (span * (k + 0.5)) / count + (rnd() - 0.5) * 0.015;
+      const kind = kinds[(k + ai * 3) % kinds.length];
+      const rr = kind === "grass" ? bedMid + 0.1 : kind === "flowers" ? bedMid - 0.12 : bedMid + (rnd() - 0.5) * 0.06;
+      const [x, z] = at(a, rr);
       if (kind === "boxwood") {
-        const r = 0.33 + rnd() * 0.04;
-        batch.add("foliage", BLOB, BOXWOOD[(k + ai) % 3], M(x, y + r * 0.78, z, rnd() * 6.28, r, r * 0.86, r));
-        batch.add("foliage", BLOB, BOXWOOD[(k + ai + 1) % 3], M(x + 0.08, y + r * 0.62, z - 0.06, rnd() * 6.28, r * 0.7, r * 0.62, r * 0.7), 0.94);
-      } else if (kind === "rosemary") {
-        const s = 0.95 + rnd() * 0.1;
-        for (let j = 0; j < 3; j++) {
-          const b = rnd() * 6.28;
-          const d = j === 0 ? 0 : 0.14;
-          batch.add("foliage", BLOB, (j === 2 ? SAGE : ROSEMARY)[(j + ai) % (j === 2 ? 2 : 3)], M(x + Math.sin(b) * d, y + 0.17 * s, z + Math.cos(b) * d, b, 0.3 * s, 0.2 * s, 0.28 * s));
+        const r = 0.31 + rnd() * 0.04;
+        batch.add("foliage", BLOB, BOXWOOD[(k + ai) % 3], M(x, y + r * 0.8, z, rnd() * 6.28, r, r * 0.9, r));
+        batch.add("foliage", BLOB, BOXWOOD[(k + ai + 1) % 3], M(x + 0.1, y + r * 0.55, z + 0.05, rnd() * 6.28, r * 0.62, r * 0.55, r * 0.62), 0.94);
+      } else if (kind === "agave") {
+        const leaves = 11;
+        for (let j = 0; j < leaves; j++) {
+          const b = (j / leaves) * 6.28 + rnd() * 0.3;
+          const tilt = 0.55 + rnd() * 0.45;
+          batch.add("foliage", SPIKE, AGAVE_C[j % 3], M(x, y + 0.04, z, b, 0.9, 0.42 + rnd() * 0.12, 0.55, tilt));
         }
-        for (let j = 0; j < 7; j++) {
+        batch.add("foliage", BLOB_LOW, AGAVE_C[1], M(x, y + 0.08, z, 0, 0.13, 0.1, 0.13));
+      } else if (kind === "grass") {
+        const blades = 26;
+        for (let j = 0; j < blades; j++) {
           const b = rnd() * 6.28;
-          const d = rnd() * 0.2;
-          batch.add("foliage", BLADE, SAGE[j % 2], M(x + Math.sin(b) * d, y + 0.2, z + Math.cos(b) * d, b, 1, 0.22 + rnd() * 0.1, 1, 0.5 + rnd() * 0.5));
+          const d = rnd() * 0.1;
+          const h = 0.42 + rnd() * 0.26;
+          const lean = 0.25 + rnd() * 0.45;
+          batch.add("foliage", BLADE, GRASS[j % 4], M(x + Math.sin(b) * d, y, z + Math.cos(b) * d, b, 1.3, h, 1, lean));
         }
-      } else {
-        const s = 1.0;
-        batch.add("foliage", BLOB, LAVENDER_LEAF, M(x, y + 0.14, z, rnd() * 6.28, 0.33 * s, 0.17 * s, 0.31 * s));
-        const spikes = 9;
+        // a few warm seed plumes
+        for (let j = 0; j < 4; j++) {
+          const b = rnd() * 6.28;
+          batch.add("bloom", SPIKE, 0xd8c79a, M(x + Math.sin(b) * 0.08, y + 0.5, z + Math.cos(b) * 0.08, b, 0.45, 0.14, 0.45, 0.3));
+        }
+      } else if (kind === "lavender") {
+        batch.add("foliage", BLOB, LAVENDER_LEAF, M(x, y + 0.14, z, rnd() * 6.28, 0.31, 0.17, 0.29));
+        const spikes = 11;
         for (let j = 0; j < spikes; j++) {
           const b = (j / spikes) * 6.28 + rnd() * 0.5;
-          const d = 0.05 + rnd() * 0.2;
+          const d = 0.04 + rnd() * 0.18;
           const h = 0.34 + rnd() * 0.12;
           const tilt = 0.08 + rnd() * 0.2;
           const bx = x + Math.sin(b) * d;
@@ -261,16 +278,26 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
           batch.add("foliage", BLADE, LAVENDER_LEAF, M(bx, y + 0.12, bz, b, 1, h, 1, tilt));
           batch.add("bloom", SPIKE, LAVENDER_BLOOM[(j + ai) % 3], M(bx + Math.sin(b) * tilt * h, y + 0.12 + h * 0.78, bz + Math.cos(b) * tilt * h, b, 1, 0.22, 1, tilt));
         }
+      } else {
+        // flower cluster: low leafy mound with a drift of small blooms
+        batch.add("foliage", BLOB, BOXWOOD[(k + 1) % 3], M(x, y + 0.1, z, rnd() * 6.28, 0.27, 0.13, 0.25), 1.05);
+        const blooms = 9;
+        const c0 = Math.floor(rnd() * FLOWERS.length);
+        for (let j = 0; j < blooms; j++) {
+          const b = rnd() * 6.28;
+          const d = rnd() * 0.2;
+          const col = FLOWERS[(c0 + (j % 3 === 0 ? 1 : 0)) % FLOWERS.length];
+          batch.add("bloom", BLOB_LOW, col, M(x + Math.sin(b) * d, y + 0.2 + rnd() * 0.06, z + Math.cos(b) * d, b, 0.055, 0.04, 0.055));
+        }
       }
-      audit.plants.push({ kind, x, z });
+      audit.plants.push({ kind: kind === "agave" || kind === "grass" || kind === "flowers" ? "rosemary" : kind, x, z });
     }
-    // low filler sprigs of rosemary between the main plants, close to the outer kerb
+    // low trailing groundcover sprigs along the outer kerb between the main plants
     for (let k = 0; k < count - 1; k++) {
       const a = a0 + endPad + (span * (k + 1)) / count;
-      const rr = rBedOuter - 0.2;
-      const x = COURTYARD_CX + Math.cos(a) * rr;
-      const z = COURTYARD_CZ + Math.sin(a) * rr;
-      batch.add("foliage", BLOB_LOW, ROSEMARY[k % 3], M(x, mulchTop + 0.08, z, rnd() * 6.28, 0.17, 0.1, 0.16));
+      const [x, z] = at(a, rBedOuter - 0.16);
+      batch.add("foliage", BLOB_LOW, ROSEMARY[k % 3], M(x, mulchTop + 0.07, z, rnd() * 6.28, 0.16, 0.09, 0.15));
+      if (k % 2 === 0) batch.add("bloom", BLOB_LOW, FLOWERS[(k + ai) % FLOWERS.length], M(x + 0.05, mulchTop + 0.13, z - 0.03, 0, 0.045, 0.035, 0.045));
     }
     audit.arcs.push({ name: arc.name, a0Deg: a0 / DEG, a1Deg: a1 / DEG, rInner, rOuter, seatTop, slats: n });
   });

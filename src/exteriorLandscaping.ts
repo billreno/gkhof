@@ -258,7 +258,7 @@ class Site {
   constructor(o: ExteriorLandscapingOptions) {
     this.doorLoc = o.doorLoc;
     this.toWorld = o.toWorld;
-    const mask = new Mask(-44, -8, 13, 50, 0.1);
+    const mask = new Mask(-46, -8, 66, 62, 0.1);
     mask.fill((x, z) => pavingContains(o.doorLoc, x, z));
     this.loops = mask
       .loops()
@@ -371,14 +371,21 @@ function canopyCluster(batch: Batch, rnd: () => number, cx: number, cy: number, 
     (_x, y) => 0.86 + 0.2 * clamp01((y - (cy - r)) / (2 * r)));
 }
 
+/** Debug/audit record of branch tips and foliage clusters in tree-local space. */
+export const TREE_AUDIT: { tips: THREE.Vector3[]; clusters: { c: THREE.Vector3; r: THREE.Vector3; inv: THREE.Matrix4 }[] }[] = [];
+let curTree: (typeof TREE_AUDIT)[number] | null = null;
+
 function limb(batch: Batch, a: THREE.Vector3, b: THREE.Vector3, r0: number, color = BARK) {
   const { m, len } = between(a, b);
   const sm = m.clone().multiply(M4().makeScale(r0, len, r0));
   batch.add("bark", GEO.branch, color, sm);
+  void a;
 }
 
 /** Sculpted Mediterranean canopy tree: olive (silvery, spreading) or holm oak (deeper, domed). */
 function canopyTree(batch: Batch, kind: "olive" | "oak", rnd: () => number, s: number) {
+  curTree = { tips: [], clusters: [] };
+  TREE_AUDIT.push(curTree);
   const olive = kind === "olive";
   const pal = olive ? OLIVE : OAK;
   const trunkH = (olive ? 1.55 : 1.9) * s;
@@ -393,9 +400,11 @@ function canopyTree(batch: Batch, kind: "olive" | "oak", rnd: () => number, s: n
     batch.add("bark", GEO.trunk, olive ? BARK : BARK_DARK, m.clone().multiply(M4().makeScale(r, len, r)));
     batch.add("bark", GEO.trunk, olive ? BARK : BARK_DARK, trs(0, 0.08 * s, 0, 0, 0, 0, r * 1.45, 0.2 * s, r * 1.45));
   }
-  // forked primary branches
+  // forked primary branches; every terminal tip is recorded so a foliage cluster
+  // can be centred exactly on it (no bare branch tips, no floating canopy puffs).
   const forks = olive ? 3 : 4;
   const tips: THREE.Vector3[] = [];
+  const primaryTips: THREE.Vector3[] = [];
   const yaw0 = rnd() * 6.28;
   for (let i = 0; i < forks; i++) {
     const a = yaw0 + (i / forks) * 6.28 + (rnd() - 0.5) * 0.6;
@@ -404,54 +413,99 @@ function canopyTree(batch: Batch, kind: "olive" | "oak", rnd: () => number, s: n
     const rise = (olive ? 1.05 : 1.2) * s * (0.85 + rnd() * 0.3);
     const tip = new THREE.Vector3(start.x + Math.sin(a) * reach, start.y + rise, start.z + Math.cos(a) * reach);
     limb(batch, start, tip, (olive ? 0.075 : 0.09) * s, olive ? BARK : BARK_DARK);
-    tips.push(tip);
+    primaryTips.push(tip);
     if (olive && rnd() < 0.7) {
       const a2 = a + (rnd() - 0.5) * 1.2;
       const t2 = new THREE.Vector3(tip.x + Math.sin(a2) * 0.5 * s, tip.y + 0.45 * s, tip.z + Math.cos(a2) * 0.5 * s);
       limb(batch, tip.clone().lerp(start, 0.3), t2, 0.045 * s);
+      tips.push(t2);
     }
+    tips.push(tip);
   }
-  // crown: overlapping irregular clusters
+  tips.push(top.clone());
+  // crown: overlapping irregular clusters filling the middle of the canopy
   const crownY = trunkH + (olive ? 1.35 : 1.55) * s;
   const crownR = (olive ? 1.75 : 2.05) * s;
   const n = 7 + Math.floor(rnd() * 3);
-  canopyCluster(batch, rnd, top.x * 0.5, crownY + 0.25 * s, top.z * 0.5, (olive ? 1.25 : 1.45) * s, pal, olive ? 0.72 : 0.82);
+  tipCluster(batch, rnd, top.x * 0.5, crownY + 0.25 * s, top.z * 0.5, (olive ? 1.25 : 1.45) * s, pal, olive ? 0.72 : 0.82);
   for (let i = 0; i < n - 1; i++) {
     const a = yaw0 + (i / (n - 1)) * 6.28 + (rnd() - 0.5) * 0.5;
     const rr = crownR * (0.55 + rnd() * 0.35);
     const yy = crownY + (rnd() - 0.45) * (olive ? 0.75 : 0.9) * s;
-    const t = tips[i % tips.length];
+    const t = primaryTips[i % primaryTips.length];
     const cx = lerp(Math.sin(a) * rr, t.x, 0.35);
     const cz = lerp(Math.cos(a) * rr, t.z, 0.35);
-    canopyCluster(batch, rnd, cx, yy, cz, (olive ? 0.78 : 0.92) * s * (0.85 + rnd() * 0.3), pal, olive ? 0.7 : 0.8);
+    tipCluster(batch, rnd, cx, yy, cz, (olive ? 0.78 : 0.92) * s * (0.85 + rnd() * 0.3), pal, olive ? 0.7 : 0.8);
   }
   // a couple of high accent clusters catch the light
   for (let i = 0; i < 2; i++) {
     const a = rnd() * 6.28;
-    canopyCluster(batch, rnd, Math.sin(a) * crownR * 0.4, crownY + (olive ? 0.75 : 0.95) * s, Math.cos(a) * crownR * 0.4, (olive ? 0.7 : 0.85) * s, pal, 0.75);
+    tipCluster(batch, rnd, Math.sin(a) * crownR * 0.4, crownY + (olive ? 0.75 : 0.95) * s, Math.cos(a) * crownR * 0.4, (olive ? 0.7 : 0.85) * s, pal, 0.75);
+  }
+  if (curTree) curTree.tips.push(...tips.map((t) => t.clone()));
+  // foliage firmly seated on every branch tip
+  for (const t of tips) {
+    tipCluster(batch, rnd, t.x, t.y + 0.08 * s, t.z, (olive ? 0.95 : 1.05) * s * (0.95 + rnd() * 0.16), pal, olive ? 0.74 : 0.82);
   }
 }
 
-/** Slender layered Italian cypress: stacked, slightly offset tapered tiers. */
+/** Foliage cluster without random scaling below the nominal size, so a cluster centred on a
+ *  branch tip always encloses that tip (blob geometries stay within ~1.0 of unit radius). */
+function tipCluster(batch: Batch, rnd: () => number, cx: number, cy: number, cz: number, r: number, palette: number[], flat = 0.78) {
+  const g = rnd() < 0.5 ? GEO.blobA : GEO.blobB;
+  const col = palette[Math.floor(rnd() * palette.length)];
+  const m = trs(cx, cy, cz, 0, rnd() * 6.28, 0, r * (1.0 + rnd() * 0.2), r * Math.max(flat, 0.8) * (1.0 + rnd() * 0.15), r * (1.0 + rnd() * 0.2));
+  if (curTree) curTree.clusters.push({ c: new THREE.Vector3(cx, cy, cz), r: new THREE.Vector3(), inv: m.clone().invert() });
+  batch.add("foliage", g, col, m,
+    (_x, y) => 0.86 + 0.2 * clamp01((y - (cy - r)) / (2 * r)));
+}
+
+/** Understated naturalistic broad-canopy ornamental tree (replaces the former stacked,
+ *  multi-tier "cypress" columns that read as stacked ice-cream scoops). A short trunk
+ *  forks into spreading limbs, and every limb ends inside its own foliage cluster. */
 function cypressTree(batch: Batch, rnd: () => number, s: number) {
-  batch.add("bark", GEO.trunk, BARK_DARK, trs(0, 0.3 * s, 0, 0, 0, 0, 0.11 * s, 0.65 * s, 0.11 * s));
-  const H = 5.6 * s;
-  const tiers = 7;
-  const twist = rnd() * 6.28;
-  const h0 = (H / tiers) * 1.55;
-  for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1);
-    const y = 0.5 * s + h0 * 0.42 + t * (H - 0.5 * s - h0 * 0.42);
-    const prof = Math.sin(Math.PI * (0.18 + 0.8 * t));
-    const r = (0.62 * (1 - t * 0.78) + 0.08) * s * (0.9 + 0.2 * prof);
-    const h = h0;
-    const off = 0.05 * s;
-    const a = twist + i * 2.4;
-    const col = CYPRESS[Math.floor(rnd() * CYPRESS.length)];
-    batch.add("foliage", GEO.cyBlob, col, trs(Math.sin(a) * off, y, Math.cos(a) * off, 0, a, 0, r, h * 0.5, r * (0.92 + rnd() * 0.16)),
-      (_x, yy) => 0.88 + 0.18 * clamp01((yy - (y - h * 0.5)) / h));
+  curTree = { tips: [], clusters: [] };
+  TREE_AUDIT.push(curTree);
+  const pal = rnd() < 0.5 ? OAK : OLIVE;
+  const trunkH = 1.7 * s;
+  const lean = (rnd() - 0.5) * 0.1;
+  const leanDir = rnd() * 6.28;
+  const top = new THREE.Vector3(Math.sin(leanDir) * lean * trunkH, trunkH, Math.cos(leanDir) * lean * trunkH);
+  {
+    const base = new THREE.Vector3(0, -0.03, 0);
+    const { m, len } = between(base, top);
+    const r = 0.15 * s;
+    batch.add("bark", GEO.trunk, BARK, m.clone().multiply(M4().makeScale(r, len, r)));
+    batch.add("bark", GEO.trunk, BARK, trs(0, 0.08 * s, 0, 0, 0, 0, r * 1.4, 0.2 * s, r * 1.4));
   }
-  batch.add("foliage", GEO.cyBlob, CYPRESS[1], trs(0, H + 0.05 * s, 0, 0, 0, 0, 0.12 * s, 0.42 * s, 0.12 * s));
+  const limbs = 5;
+  const yaw0 = rnd() * 6.28;
+  const tips: THREE.Vector3[] = [];
+  for (let i = 0; i < limbs; i++) {
+    const a = yaw0 + (i / limbs) * 6.28 + (rnd() - 0.5) * 0.5;
+    const start = top.clone().lerp(new THREE.Vector3(0, 0, 0), 0.08 + rnd() * 0.18);
+    const reach = 1.05 * s * (0.85 + rnd() * 0.3);
+    const rise = 1.0 * s * (0.85 + rnd() * 0.3);
+    const elbow = new THREE.Vector3(start.x + Math.sin(a) * reach * 0.5, start.y + rise * 0.45, start.z + Math.cos(a) * reach * 0.5);
+    const tip = new THREE.Vector3(start.x + Math.sin(a) * reach, start.y + rise, start.z + Math.cos(a) * reach);
+    limb(batch, start, elbow, 0.07 * s);
+    limb(batch, elbow, tip, 0.045 * s);
+    tips.push(tip);
+    // a secondary twig off the elbow, also ending in foliage
+    if (rnd() < 0.6) {
+      const a2 = a + (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.5);
+      const t2 = new THREE.Vector3(elbow.x + Math.sin(a2) * 0.6 * s, elbow.y + 0.55 * s, elbow.z + Math.cos(a2) * 0.6 * s);
+      limb(batch, elbow, t2, 0.03 * s);
+      tips.push(t2);
+    }
+  }
+  const leader = new THREE.Vector3(top.x, top.y + 1.25 * s, top.z);
+  limb(batch, top, leader, 0.05 * s);
+  tips.push(leader);
+  if (curTree) curTree.tips.push(...tips.map((t) => t.clone()));
+  // central crown mass tying the clusters together
+  tipCluster(batch, rnd, top.x, top.y + 0.95 * s, top.z, 1.2 * s, pal, 0.8);
+  for (const t of tips) tipCluster(batch, rnd, t.x, t.y + 0.06 * s, t.z, 0.95 * s * (0.95 + rnd() * 0.15), pal, 0.78);
 }
 
 /** Low sandstone tree curb with a mulch ring inside; base sits on the lawn. */

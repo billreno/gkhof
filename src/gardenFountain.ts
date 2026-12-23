@@ -980,14 +980,10 @@ export function buildGardenFountain(
     ballPivot.position.set(js.x, by, js.z);
     sphere.rotation.set(js.spinX + js.tiltX, js.spinY, js.spinZ + js.tiltZ);
 
-    // central jet (and the balancing jets) stretch up so the water always meets the ball's underside
-    const underside = by - BALL_R + 0.012;
-    for (const j of jugglingJets) {
-      const target = underside - (BALL_CONTACT_Y - BALL_R + 0.012 - j.topY);
-      const sc = Math.max(0.2, (target - JET_BASE_Y) / (j.topY - JET_BASE_Y));
-      j.mesh.scale.y = sc;
-      j.mesh.position.y = JET_BASE_Y * (1 - sc);
-    }
+    // Billy (t723u): the top water must not stretch up and down. The central jet and the
+    // balancing jets keep a fixed height; only the ball bounces above them, with a subtle
+    // shimmer (thickness / sideways sway) on each kick.
+    void jugglingJets;
     if (centralJet) {
       // swell thicker and surge sideways with the ball at each kick
       const thick = 1 + 0.28 * js.impulse + 0.12 * Math.min(1, js.height / 0.5);

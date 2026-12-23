@@ -204,7 +204,7 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
   };
   const shadowTex = d.contactShadow();
   d.garbage.maps.add(shadowTex);
-  const shadowMat = d.trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  const shadowMat = d.trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const group = new THREE.Group();
   group.name = "extra-visitors";
   d.scene.add(group);
@@ -348,14 +348,31 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       [6.9, 40.0, 6, 0, 38],
       [6.6, 44.4, 6, 10.8, 49.0],
     ],
-    // 7. Spine path from the west to the fountain courtyard.
+    // 7. West side of the near walkway -> fountain courtyard (the old spine path is gone).
     [
-      [-13.6, 13.6, 5, FC[0], FC[1]],
-      [-9.0, 13.0],
-      [-5.4, 12.6, 5, FC[0], FC[1]],
+      [-13.6, 16.4, 5, FC[0], FC[1]],
+      [-9.0, 16.4],
+      [-6.0, 15.6, 5, FC[0], FC[1]],
       [-3.3, 11.0],
       [-1.8, 7.9, 6, FC[0], FC[1]],
       [1.5, 7.5],
+    ],
+    // 8. Side-volley field loop: connector from the main field's east walkway, then all the way
+    // around Field 2 on the stone loop.
+    [
+      [8.4, 24.0],
+      [12.5, 24.0, 5, 30, 14],
+      [16.6, 24.0],
+      [16.6, 28.9],
+      [30.0, 29.0, 6, 36, 14],
+      [46.0, 29.0, 5, 40, 14],
+      [60.0, 28.6],
+      [60.0, 14.0, 6, 50, 14],
+      [60.0, 2.1],
+      [44.0, 2.05, 5, 40, 12],
+      [30.0, 2.05],
+      [16.6, 2.2],
+      [16.6, 14.0, 5, 28, 14],
     ],
   ];
 

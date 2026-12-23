@@ -328,6 +328,43 @@ async function boot(
     landscaping.group.add(katie.group);
     pickables.push(katie.hit);
   }
+    // Billy (t723u): the outside of the right wall past the map cove (Iconic Moments section,
+    // beside the side-volley field) showed its interior muted slate-stone tone. Clad that
+    // exterior face with the same warm travertine/limestone sandstone as the rotunda exterior.
+    {
+      const pos: number[] = [];
+      const idx: number[] = [];
+      const s0 = 40.5 + 2.55 / 2 + 0.02;
+      const s1 = ROT_S + 0.3;
+      const N = 48;
+      const off = 0.035;
+      const yTop = CEILING + 0.72;
+      const pt = (sv: number, y: number) => {
+        const f = frameAt(sv);
+        const dx = f.right.x - f.x;
+        const dz = f.right.z - f.z;
+        const l = Math.hypot(dx, dz) || 1;
+        return { x: f.right.x + (dx / l) * off, y, z: f.right.z + (dz / l) * off };
+      };
+      for (let i = 0; i <= N; i++) {
+        const sv = s0 + ((s1 - s0) * i) / N;
+        const a = pt(sv, -0.05);
+        const b = pt(sv, yTop);
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        if (i < N) {
+          const k = i * 2;
+          idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        }
+      }
+      const g = trackGeo(new THREE.BufferGeometry());
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ color: 0xdccfb8, side: THREE.DoubleSide })));
+      m.name = "moments-wall-exterior-cladding";
+      m.raycast = () => {};
+      scene.add(m);
+    }
   scene.add(adopt(gkOutdoor.group, garbage));
   pickables.push(gkOutdoor.organizerHit);
   const gkMatch = new GkWarsMatch3D(outside.outFrame);
