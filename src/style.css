@@ -1790,3 +1790,8 @@ html.is-fullscreen-game .keeper-list {
   .gkw-stats-side { font-size: 13px; }
   .gkw-stats-final { font-size: 44px; }
 }
+
+/* Goalkeeper Wars stadium PA announcer toggle (HUD top bar) */
+.gkw-pa-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gkw-pa-btn.is-on { background: #c49c56 !important; color: #1c1712 !important; border-color: #e2c389 !important; }
+.gkw-pa-icon { font-size: 12px; line-height: 1; }

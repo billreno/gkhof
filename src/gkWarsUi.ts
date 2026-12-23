@@ -12,6 +12,7 @@ import {
   type TournamentState,
 } from "./gkWarsEngine";
 import type { MatchHudSnapshot, TeamMatchStats } from "./gkWarsMatch3d";
+import { getGkWarsAnnouncer } from "./gkWarsAnnouncer";
 
 const ratingPill = (r: number) =>
   SHOW_GK_RATINGS_PREVIEW ? '<span class="gkw-rating-pill" title="Rating">' + r + '</span>' : "";
@@ -247,6 +248,7 @@ export function closeGkWars(): void {
   }
   if (mode === "live") {
     hooksRef?.onStopLiveMatch();
+    getGkWarsAnnouncer().endMatch();
   }
   hidePostMatchStats();
   mode = "closed";
@@ -307,6 +309,7 @@ function launchNextUserMatch(): void {
   if (overlayEl) overlayEl.hidden = true;
   if (hudEl) hudEl.hidden = false;
 
+  getGkWarsAnnouncer().beginMatch();
   hooksRef?.onSetSpeed(matchSpeed);
   hooksRef?.onStartLiveMatch(m.teamA, m.teamB, (snap) => {
     lastSnap = snap;
@@ -341,6 +344,7 @@ function quitLiveMatch(): void {
   liveMatchRunning = false;
   peekBracket = false;
   hooksRef?.onStopLiveMatch();
+  getGkWarsAnnouncer().endMatch();
   tournament = null;
   lastSnap = null;
   userPicks = [];
@@ -362,6 +366,7 @@ function finishLiveMatch(): void {
   liveMatchRunning = false;
   peekBracket = false;
   hooksRef?.onStopLiveMatch();
+  getGkWarsAnnouncer().endMatch();
   completeCurrentRound(tournament, lastSnap.stateA.score, lastSnap.stateB.score);
   mode = tournament.finished ? "reveal" : "bracket";
   render();
@@ -671,6 +676,10 @@ function renderPostMatchStats(snap: MatchHudSnapshot): void {
 function renderLiveHud(snap: MatchHudSnapshot): void {
   if (!hudEl || !tournament) return;
   renderPostMatchStats(snap);
+  const pa = getGkWarsAnnouncer();
+  pa.setSpeed(matchSpeed);
+  pa.onPlayByPlay(snap.playByPlay);
+  const paOn = pa.isEnabled;
   const roundName = ROUND_NAMES[tournament.currentRound];
 
   hudEl.innerHTML = `
@@ -684,6 +693,7 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
         </div>
       </div>
       <div class="gkw-hud-controls">
+        ${pa.isSupported ? `<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-pa-btn ${paOn ? "is-on" : ""}" data-pa-toggle aria-pressed="${paOn}" title="${paOn ? "Mute the stadium PA announcer" : "Listen to a stadium PA announcer read the action"}"><span class="gkw-pa-icon" aria-hidden="true">${paOn ? "🔊" : "🔇"}</span>PA Audio: ${paOn ? "On" : "Off"}</button>` : ""}
         ${snap.finished ? "" : '<button type="button" class="gkw-btn gkw-btn-ghost gkw-btn-sm gkw-skip-btn" data-skip-final>Skip to Final Score</button>'}
         <button type="button" class="gkw-speed-btn ${matchSpeed === 1 ? "is-active" : ""}" data-speed="1">1×</button>
         <button type="button" class="gkw-speed-btn ${matchSpeed === 2 ? "is-active" : ""}" data-speed="2">2×</button>
@@ -715,6 +725,16 @@ function renderLiveHud(snap: MatchHudSnapshot): void {
   hudEl.querySelector("[data-stand-up]")?.addEventListener("click", standUpFromMatch);
   hudEl.querySelector("[data-quit-match]")?.addEventListener("click", quitLiveMatch);
   hudEl.querySelector("[data-skip-final]")?.addEventListener("click", () => hooksRef?.onSkipToFinal?.());
+  hudEl.querySelector<HTMLButtonElement>("[data-pa-toggle]")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    pa.toggle();
+    const on = pa.isEnabled;
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? "Mute the stadium PA announcer" : "Listen to a stadium PA announcer read the action";
+    btn.innerHTML = `<span class="gkw-pa-icon" aria-hidden="true">${on ? "🔊" : "🔇"}</span>PA Audio: ${on ? "On" : "Off"}`;
+    btn.blur();
+  });
 }
 
 function renderReveal(): void {
