@@ -30,6 +30,17 @@ const smooth = (v: number) => {
   return t * t * (3 - 2 * t);
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Explosive ease-out: leaves the ready stance at full speed and settles crisply into the save. */
+const snapOut = (v: number) => {
+  const t = clamp01(v);
+  return 1 - Math.pow(1 - t, 2.6);
+};
+
+// GK spread-save timing as fractions of each station's cycle (ball arrives at u = 0.50).
+const DROP_START = 0.415;
+const DROP_DUR = 0.075; // ends at 0.49, just before the ball reaches the seated spread
+const RECOVER_START = 0.65;
+const RECOVER_DUR = 0.25;
 
 export const SPREAD_DRILL_STATIONS = [
   {
@@ -405,28 +416,32 @@ const POSE_SQUATTING: PoseVec = {
 
 /**
  * FIG. 1 — THE SPREAD SAVE (from public/art/hof-spread-alpha.png):
- *  - leadSide = +1: right leg (+x) straight out parallel to ground with toe up;
- *                   left leg (-x) back knee tucked in covering 5-hole, back foot fanned wide.
+ * Seated finish (Billy t748u reference photo): the keeper ends sitting flat on the turf.
+ *  - leadSide = +1: right leg (+x) extended nearly straight out wide along the ground, toe up;
+ *                   left leg (-x) bent sharply with the knee low on the turf and the shin
+ *                   swept back beside the hip.
  *  - leadSide = -1: mirror image.
- *  - Shoulders forward, arms spread wide with palms open to shooter.
+ *  - Seat flush on the grass, torso upright with a slight forward lean, both arms flung wide.
  */
 function spreadSavePose(leadSide: 1 | -1): PoseVec {
-  const leadThigh: [number, number, number] = [-0.14, 0, leadSide * 1.40];
-  const leadShin: [number, number, number] = [0.04, 0, 0];
-  const backThigh: [number, number, number] = [-0.30, -leadSide * 0.32, -leadSide * 0.56];
-  const backShin: [number, number, number] = [0.28, 0, -leadSide * 1.18];
+  // Straight lead leg out wide along the turf, foot rolled so the toe points up.
+  const leadThigh: [number, number, number] = [-0.10, 0, leadSide * 1.52];
+  const leadShin: [number, number, number] = [0, leadSide * 1.57, 0];
+  // Back leg folded sharply: knee out to the opposite side low on the turf, shin swept back beside the hip.
+  const backThigh: [number, number, number] = [0.20, -leadSide * 0.30, -leadSide * 1.35];
+  const backShin: [number, number, number] = [2.00, 0, 0];
   return {
-    bodyRx: 0.16,
+    bodyRx: 0.10,
     bodyRy: 0,
     bodyRz: 0,
     thighL: leadSide < 0 ? leadThigh : backThigh,
     shinL: leadSide < 0 ? leadShin : backShin,
     thighR: leadSide > 0 ? leadThigh : backThigh,
     shinR: leadSide > 0 ? leadShin : backShin,
-    armL: [-0.18, 0, -1.30],
-    foreL: [-0.16, 0, 0],
-    armR: [-0.18, 0, 1.30],
-    foreR: [-0.16, 0, 0],
+    armL: [-0.12, 0, -1.42],
+    foreL: [-0.08, 0, 0],
+    armR: [-0.12, 0, 1.42],
+    foreR: [-0.08, 0, 0],
   };
 }
 
@@ -506,13 +521,14 @@ export function buildSpreadSaveDrills(parent: THREE.Object3D): SpreadDrillHandle
       const targetSpread = leadSide > 0 ? POSE_SPREAD_R : POSE_SPREAD_L;
 
       // ---- GK timeline ----
-      // u 0.00..0.28: ready in starting pose (kneeling or squatting), slight attentive breathing
-      // u 0.28..0.48: explode forward (~0.55 m toward coach) and break out into full spread save
-      // u 0.48..0.68: hold spread save as ball hits barrier & deflects
-      // u 0.68..0.90: recover smoothly back to starting spot & starting stance
-      // u 0.90..1.00: settled back in starting stance
-      const spreadOut = smooth((u - 0.28) / 0.19);
-      const recover = smooth((u - 0.68) / 0.22);
+      // u 0.00..DROP_START: ready in starting pose (kneeling or squatting), slight attentive breathing
+      // DROP_START..+DROP_DUR: quick explosive drop (~0.55 m toward coach) into the seated spread save
+      // ...RECOVER_START: hold the seated spread as ball hits barrier & deflects
+      // RECOVER_START..+RECOVER_DUR: recover smoothly back to starting spot & starting stance
+      // ..1.00: settled back in starting stance
+      // Quick, snappy drop: fast reaction out of the ready stance, decelerating crisply into the seat.
+      const spreadOut = snapOut((u - DROP_START) / DROP_DUR);
+      const recover = smooth((u - RECOVER_START) / RECOVER_DUR);
       const spreadAmt = spreadOut * (1 - recover);
 
       // Slight lateral shift toward the ball side + forward attack angle (0.55 m toward coach = -x)
