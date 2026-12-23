@@ -2,7 +2,7 @@
  * Goalkeeper Wars stadium PA announcer.
  *
  * Reads the live action pill (snap.playByPlay) out loud with ONE fixed, pre-rendered
- * neural voice (young English female, Microsoft Edge neural "Ava", rate +10%), shipped
+ * neural voice (young English female, Microsoft Edge neural "Emma", a cheerful voice with a wide, lively pitch range, rate +10%, with a gentle presence lift), shipped
  * as compact mono MP3 clips under public/audio/pa/ and played through a real Web Audio layer of stadium-PA mic cues (mic-key click/thump,
  * speaker tail, crowd swell on goals) that runs through a bandpass "horn speaker"
  * chain with presence boost and slapback echo.
@@ -442,7 +442,7 @@ export class GkWarsAnnouncer {
   }
   get isEnabled(): boolean { return this.enabled; }
   get isActive(): boolean { return this.active; }
-  get selectedVoiceName(): string | null { return "en-US-AvaNeural (pre-rendered)"; }
+  get selectedVoiceName(): string | null { return "en-US-EmmaNeural (pre-rendered)"; }
 
   onChange(fn: (on: boolean) => void): void { this.listeners.add(fn); }
 
