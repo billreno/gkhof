@@ -894,8 +894,11 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     // beyond the far walkway, flanking the scoreboard
     [-27.5, 51.8, "olive", 1.15],
     [-3.0, 51.6, "oak", 1.2],
-    [-21.0, 53.2, "cypress", 1.15],
-    [-9.4, 53.4, "cypress", 1.2],
+    // Billy (t732u): the two cypresses behind the GK Wars bleacher clipped into its back rows
+    // (only ~2.6 m of lawn between the bleacher back and the rear walkway). They now stand as a
+    // balanced pair on the lawn flanking the bleacher's outer ends, clear of the end stairs.
+    [-32.454, 51.515, "cypress", 1.15],
+    [2.483, 51.696, "cypress", 1.2],
     // lawn between the glass wall and the near walkway, west side
     [-33.5, 9.5, "olive", 1.0],
     // grove behind the side-volley field

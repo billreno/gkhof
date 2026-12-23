@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
-import { GK_WARS_SCOREBOARD, type OutdoorFrame } from "./gkWarsOutdoor";
+import { GK_WARS_BLEACHER, GK_WARS_SCOREBOARD, type OutdoorFrame } from "./gkWarsOutdoor";
 
 export type TournamentRound = 0 | 1 | 2 | 3; // 0=R16, 1=QF, 2=SF, 3=Final
 export type CrowdSide = "near" | "far" | "west" | "east";
@@ -75,6 +75,74 @@ const SCOREBOARD_BOX = {
   hx: GK_WARS_SCOREBOARD.cabinetW / 2 + 0.35,
   hz: 0.55,
 };
+
+// Billy (t732u): once Goalkeeper Wars starts, spectators also fill the 5-row far-side bleacher,
+// more each round, packed in the Final, while the perimeter fans stay around the field.
+export const BLEACHER_SEATS_PER_ROW_PER_WING = 11;
+export const BLEACHER_CAPACITY = BLEACHER_SEATS_PER_ROW_PER_WING * 2 * GK_WARS_BLEACHER.rows; // 110
+export const BLEACHER_ROUND_TARGETS: Record<TournamentRound, number> = {
+  0: 18, // Round of 16: a light scattering
+  1: 44, // Quarterfinal
+  2: 76, // Semifinal
+  3: BLEACHER_CAPACITY, // Final: bleachers packed
+};
+
+export interface BleacherSeat {
+  id: number;
+  minRound: TournamentRound;
+  wing: "left" | "right";
+  /** Row index 0..4 (front lowest row .. back top row). */
+  row: number;
+  /** Outdoor-local seat position; y is the row tread surface height. */
+  x: number;
+  y: number;
+  z: number;
+  /** Facing yaw (outdoor-local), toward the pitch. */
+  yaw: number;
+}
+
+/**
+ * Deterministic standing-spectator seats on the two 5-row bleacher wings either side of the
+ * scoreboard centre channel (never in the channel, on the end stairs or on the rear deck).
+ */
+export function buildBleacherSeats(): BleacherSeat[] {
+  const B = GK_WARS_BLEACHER;
+  const rnd = mulberry(20261226);
+  const gL = B.cx - B.gapHalf;
+  const gR = B.cx + B.gapHalf;
+  // Keep bodies clear of the wing ends / end stairs and of the centre-channel rails.
+  const wings: { wing: "left" | "right"; x0: number; x1: number }[] = [
+    { wing: "left", x0: B.xMin + 0.5, x1: gL - 0.5 },
+    { wing: "right", x0: gR + 0.5, x1: B.xMax - 0.5 },
+  ];
+  type Raw = Omit<BleacherSeat, "id" | "minRound"> & { key: number };
+  const raw: Raw[] = [];
+  for (let row = 0; row < B.rows; row++) {
+    const y = (row + 1) * B.rise;
+    const zc = B.zFront + (row + 0.5) * B.tread;
+    for (const w of wings) {
+      const n = BLEACHER_SEATS_PER_ROW_PER_WING;
+      const span = w.x1 - w.x0;
+      for (let i = 0; i < n; i++) {
+        const x = w.x0 + ((i + 0.5) / n) * span + (rnd() - 0.5) * 0.08;
+        const z = zc + (rnd() - 0.5) * 0.08;
+        // Fill order: lower rows first, spread over both wings, with a little organic shuffle.
+        const key = row * 10 + (i % 3) * 0.9 + rnd() * 1.6;
+        const yaw = Math.atan2(PITCH_BOUNDS.centerX - x, PITCH_BOUNDS.centerZ - z);
+        raw.push({ wing: w.wing, row, x, y, z, yaw, key });
+      }
+    }
+  }
+  raw.sort((a, b) => a.key - b.key);
+  return raw.map((r, idx) => {
+    let minRound: TournamentRound = 3;
+    if (idx < BLEACHER_ROUND_TARGETS[0]) minRound = 0;
+    else if (idx < BLEACHER_ROUND_TARGETS[1]) minRound = 1;
+    else if (idx < BLEACHER_ROUND_TARGETS[2]) minRound = 2;
+    const { key: _k, ...rest } = r;
+    return { id: idx, minRound, ...rest };
+  });
+}
 
 const ROUND_TARGETS: Record<TournamentRound, number> = {
   0: 10, // Round of 16: small casual cluster
@@ -308,6 +376,18 @@ export function buildSpectatorSlots(): SpectatorSlot[] {
   });
 }
 
+interface BleacherAgent {
+  seat: BleacherSeat;
+  rig: Rig;
+  cheerKind: CrowdCheerKind | null;
+  cheerT: number;
+  cheerDur: number;
+  cheerDelay: number;
+  phase: number;
+  idlePose: number;
+  cheerCount: number;
+}
+
 interface SpectatorAgent {
   slot: SpectatorSlot;
   rig: Rig;
@@ -341,6 +421,8 @@ export class GkWarsCrowd {
   readonly group: THREE.Group;
   readonly slots: SpectatorSlot[];
   private readonly agents: SpectatorAgent[] = [];
+  readonly bleacherSeats: BleacherSeat[];
+  private readonly bleacherAgents: BleacherAgent[] = [];
   private currentRound: TournamentRound | null = null;
 
   constructor(deps: GkWarsCrowdDeps) {
@@ -397,6 +479,28 @@ export class GkWarsCrowd {
       };
     };
 
+    // Bleacher spectators (Billy t732u): standing on the row treads, facing the pitch.
+    this.bleacherSeats = buildBleacherSeats();
+    for (const seat of this.bleacherSeats) {
+      const look = makeLook(seat.row <= 1 && rnd() < 0.12);
+      const rig = buildFigure(look, geo, mat, deps.shadowMat);
+      rig.root.position.set(seat.x, seat.y, seat.z);
+      rig.root.rotation.y = seat.yaw;
+      rig.root.visible = false;
+      this.group.add(rig.root);
+      this.bleacherAgents.push({
+        seat,
+        rig,
+        cheerKind: null,
+        cheerT: 0,
+        cheerDur: 0,
+        cheerDelay: 0,
+        phase: rnd() * Math.PI * 2,
+        idlePose: Math.floor(rnd() * 3),
+        cheerCount: 0,
+      });
+    }
+
     for (const slot of this.slots) {
       // Roughly 1 in 9 spectators is a kid (placed mostly in Row 1 so they can see the match!).
       const isChild = slot.row === 1 && rnd() < 0.14;
@@ -444,6 +548,10 @@ export class GkWarsCrowd {
         a.evading = false;
         a.hopT = -1;
       }
+      for (const b of this.bleacherAgents) {
+        b.rig.root.visible = false;
+        b.cheerKind = null;
+      }
       return;
     }
 
@@ -467,6 +575,17 @@ export class GkWarsCrowd {
         a.rig.shadow.scale.setScalar(1);
       }
     }
+    for (const b of this.bleacherAgents) {
+      const show = b.seat.minRound <= round;
+      b.rig.root.visible = show;
+      b.cheerKind = null;
+      if (show) {
+        b.rig.root.position.set(b.seat.x, b.seat.y, b.seat.z);
+        b.rig.root.rotation.y = b.seat.yaw;
+        b.rig.body.position.y = 0;
+        b.rig.shadow.scale.setScalar(1);
+      }
+    }
   }
 
   getRound(): TournamentRound | null {
@@ -478,6 +597,23 @@ export class GkWarsCrowd {
   }
 
   activeCount(): number {
+    if (this.currentRound === null) return 0;
+    let n = 0;
+    for (const a of this.agents) if (a.slot.minRound <= this.currentRound) n++;
+    for (const b of this.bleacherAgents) if (b.seat.minRound <= this.currentRound) n++;
+    return n;
+  }
+
+  /** Visible spectators standing on the bleacher rows for the current round. */
+  bleacherCount(): number {
+    if (this.currentRound === null) return 0;
+    let n = 0;
+    for (const b of this.bleacherAgents) if (b.seat.minRound <= this.currentRound) n++;
+    return n;
+  }
+
+  /** Visible spectators standing around the field perimeter for the current round. */
+  perimeterCount(): number {
     if (this.currentRound === null) return 0;
     let n = 0;
     for (const a of this.agents) if (a.slot.minRound <= this.currentRound) n++;
@@ -510,6 +646,21 @@ export class GkWarsCrowd {
         a.cheerDur = (isFinal ? 5.2 : 3.8) + ((a.slot.id * 5) % 5) * 0.25;
       }
       a.cheerCount++;
+    }
+    for (const b of this.bleacherAgents) {
+      if (b.seat.minRound > this.currentRound) continue;
+      const d = Math.hypot(b.seat.x - pos.x, b.seat.z - pos.z);
+      if (kind === "save") {
+        if (d > 19 && ((b.seat.id * 7) % 10) >= 5) continue;
+      }
+      if (b.cheerKind === "win" && kind !== "win") continue;
+      b.cheerDelay = Math.min(0.28, d * 0.008) + ((b.seat.id * 13) % 7) * 0.025;
+      b.cheerKind = kind;
+      b.cheerT = 0;
+      if (kind === "save") b.cheerDur = 1.15 + ((b.seat.id * 5) % 4) * 0.12;
+      else if (kind === "goal") b.cheerDur = (isFinal ? 2.6 : 2.1) + ((b.seat.id * 5) % 5) * 0.15;
+      else b.cheerDur = (isFinal ? 5.2 : 3.8) + ((b.seat.id * 5) % 5) * 0.25;
+      b.cheerCount++;
     }
   }
 
@@ -736,6 +887,58 @@ export class GkWarsCrowd {
         rig.shoulders[0].rotation.z = -0.07;
         rig.shoulders[1].rotation.z = 0.07;
         rig.shadow.scale.setScalar(1);
+      }
+    }
+
+    // Bleacher spectators stay on their seats: sway / cheer in place only (never hop off the row
+    // or jump, so feet stay flush on the tread and nobody clips a neighbour).
+    for (const b of this.bleacherAgents) {
+      if (b.seat.minRound > round) continue;
+      const rig = b.rig;
+      let cheering = false;
+      let cheerEnv = 0;
+      if (b.cheerKind !== null) {
+        if (b.cheerDelay > 0) {
+          b.cheerDelay -= stepDt;
+        } else {
+          b.cheerT += stepDt;
+          if (b.cheerT >= b.cheerDur) b.cheerKind = null;
+          else {
+            cheering = true;
+            const p = b.cheerT / b.cheerDur;
+            cheerEnv = Math.min(1, b.cheerT / 0.14) * Math.min(1, (1 - p) / 0.22);
+          }
+        }
+      }
+      rig.root.position.set(b.seat.x, b.seat.y, b.seat.z);
+      rig.body.position.y = 0;
+      if (cheering) {
+        const intensity = b.cheerKind === "win" ? 1.0 : b.cheerKind === "goal" ? 0.88 : 0.52;
+        const pump = Math.sin(b.cheerT * 9.0 + b.phase) * 0.22 * intensity * cheerEnv;
+        const armRaise = -(1.45 + 1.25 * intensity) * cheerEnv;
+        rig.torso.rotation.x = -0.05 * intensity * cheerEnv;
+        rig.torso.rotation.z = Math.sin(b.cheerT * 6.5 + b.phase) * 0.05 * intensity * cheerEnv;
+        rig.shoulders[0].rotation.x = armRaise + pump;
+        rig.shoulders[1].rotation.x = armRaise - pump * 0.7;
+        rig.shoulders[0].rotation.z = -0.07 - 0.32 * intensity * cheerEnv;
+        rig.shoulders[1].rotation.z = 0.07 + 0.32 * intensity * cheerEnv;
+      } else {
+        const sway = Math.sin(t * 1.15 + b.phase);
+        rig.torso.rotation.x = b.idlePose === 1 ? 0.04 : 0.01;
+        rig.torso.rotation.z = sway * 0.022;
+        rig.shoulders[0].rotation.x = -(b.idlePose === 1 ? 0.14 : 0.04);
+        rig.shoulders[1].rotation.x = -(b.idlePose === 2 ? 0.12 : 0.04);
+        rig.shoulders[0].rotation.z = -0.07;
+        rig.shoulders[1].rotation.z = 0.07;
+      }
+      rig.hips[0].rotation.x = 0;
+      rig.hips[1].rotation.x = 0;
+      rig.shadow.scale.setScalar(1);
+      if (focus) {
+        const delta = angDiff(Math.atan2(focus.x - b.seat.x, focus.z - b.seat.z), b.seat.yaw);
+        rig.head.rotation.y = Math.max(-0.5, Math.min(0.5, delta));
+      } else {
+        rig.head.rotation.y = 0;
       }
     }
   }
