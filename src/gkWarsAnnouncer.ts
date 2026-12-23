@@ -1,18 +1,20 @@
 /**
  * Goalkeeper Wars stadium PA announcer.
  *
- * Reads the live action pill (snap.playByPlay) out loud with the browser's built-in
- * speech synthesis, using a young / energetic English female voice where the system
- * has one, plus a real Web Audio layer of stadium-PA mic cues (mic-key click/thump,
+ * Reads the live action pill (snap.playByPlay) out loud with ONE fixed, pre-rendered
+ * neural voice (young English female, Microsoft Edge neural "Ava", rate +10%), shipped
+ * as compact mono MP3 clips under public/audio/pa/ and played through a real Web Audio layer of stadium-PA mic cues (mic-key click/thump,
  * speaker tail, crowd swell on goals) that runs through a bandpass "horn speaker"
  * chain with presence boost and slapback echo.
  *
- * Honest browser constraint: speechSynthesis output goes straight to the OS audio
- * output and cannot be routed into a Web Audio graph, so the spoken voice itself is
- * NOT bandpass-filtered. The PA character of the voice is approximated with cadence
- * (rate / pitch) and the PA mic cues that open and close each call. Pre-rendered
- * clips CAN be filtered: playPaClip() / playPaBuffer() route any AudioBuffer through
- * the exact same paFilterChain, so future neural-TTS clips drop in plug-and-play.
+ * Because the voice is decoded into an AudioBuffer, the spoken voice itself now runs
+ * through the stadium horn-speaker chain (bandpass, presence, compression, slapback,
+ * reverb) together with the PA mic cues that open and close each call.
+ *
+ * Clips are lazy-loaded (fetched only once the visitor turns PA Audio on) and cached
+ * as decoded AudioBuffers. The browser's speechSynthesis is never used for calls, so
+ * the announcer always sounds like the same human voice. Dynamic keeper / team names
+ * are not pre-rendered; each pill maps to the matching neural call plus score clip.
  *
  * Default is muted; the visitor's choice is persisted in localStorage.
  */
@@ -32,6 +34,8 @@ export const PA_STORAGE_KEY = "gkhof.gkwars.paAudio";
 export const PA_RATE = 1.1;
 export const PA_PITCH = 1.12;
 export const PA_VOLUME = 0.72;
+/** Level of the neural voice clips into the stadium PA chain. */
+export const PA_CLIP_LEVEL = 1.0;
 /** Minimum gap between the start of consecutive spoken filler lines. */
 export const FILLER_MIN_GAP_MS = 2600;
 /** A lower-priority line that had to wait longer than this is dropped as stale. */
@@ -167,6 +171,147 @@ export function decideCall(st: PacingState, text: string, now: number): Decision
   return "queue";
 }
 
+// ───────────────────────── Pre-rendered neural PA clip library ─────────────────────────
+
+/** Folder (relative to the site base) holding the mono neural-TTS announcer clips. */
+export const PA_CLIP_DIR = "audio/pa/";
+/** Highest score rendered as a "A to B" clip. */
+export const PA_MAX_SCORE = 7;
+/** Short gap inserted between stitched clips of one call. */
+export const PA_STITCH_GAP_S = 0.07;
+
+export function paClipUrl(id: string, base?: string): string {
+  const b = base ?? (typeof import.meta !== "undefined" && import.meta.env ? import.meta.env.BASE_URL : "./") ?? "./";
+  return b + PA_CLIP_DIR + id + ".mp3";
+}
+
+function scoreClip(a: string, b: string): string | null {
+  const x = Number(a), y = Number(b);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > PA_MAX_SCORE || y > PA_MAX_SCORE) return null;
+  return `score-${x}-${y}`;
+}
+
+const SAVE_PHRASES: [RegExp, string][] = [
+  [/collapses onto one leg and scoops/i, "save-collapse"],
+  [/drops a knee and scoops/i, "save-knee-drop"],
+  [/kicks her legs out and smothers/i, "save-legs-out"],
+  [/blocks .*low strike with her boot/i, "kick-save-clean"],
+  [/basket catch/i, "save-basket"],
+  [/plucks .*high shot out of the air/i, "save-high-catch"],
+  [/full stretch to deny/i, "save-stretch-dive"],
+  [/sticks out a boot and deflects/i, "kick-save-rebound"],
+  [/snaps her hands down low and rebounds/i, "parry-legs-out"],
+  [/springs up and parries/i, "tip-high"],
+  [/stretches out and palms/i, "parry-stretch"],
+  [/blocks .*shot back out/i, "rebound-block"],
+];
+
+const PREP_PHRASES: [RegExp, string][] = [
+  [/dribbles the pass forward at her feet and sets up her shot/i, "prep-dribble-shot"],
+  [/lines up her shot from the ground/i, "prep-lines-up"],
+  [/puts the ball down at her feet and dribbles forward/i, "prep-puts-down"],
+  [/winds up to throw/i, "prep-throw"],
+  [/plants her feet and sets up her kick/i, "prep-kick"],
+];
+
+/**
+ * Map a live play-by-play pill to the sequence of pre-rendered neural clips that reads it.
+ * Keeper / team names are dynamic (1,000+ pool names) so they are not spoken; the call keeps
+ * the action, the score and the consequences. Returns [] for an unrecognised pill (silent —
+ * the robotic browser voice is never used).
+ */
+export function clipsForCall(text: string): string[] {
+  const t = (text || "").trim();
+  if (!t) return [];
+  let m: RegExpMatchArray | null;
+
+  if (/^Teams taking the pitch/i.test(t)) return ["taking-pitch"];
+  if (/^Kickoff!/i.test(t)) return ["kickoff"];
+
+  if (/^Final score/i.test(t)) {
+    m = t.match(/(\d+)\s*[–-]\s*(\d+)/);
+    const s = m ? scoreClip(m[1], m[2]) : null;
+    return s ? ["final-score", s] : ["final-score"];
+  }
+
+  if (/^GOAL by /i.test(t)) {
+    m = t.match(/\((\d+)\s*[–-]\s*(\d+)\)/);
+    const s = m ? scoreClip(m[1], m[2]) : null;
+    const out = ["goal"];
+    if (s) out.push(s);
+    if (/Subs:/i.test(t)) out.push("subs");
+    return out;
+  }
+
+  if (/^GOAL!/i.test(t)) {
+    m = t.match(/wins\s+(\d+)\s*[–-]\s*(\d+)/i);
+    const s = m ? scoreClip(m[1], m[2]) : null;
+    const out = ["goal-scores"];
+    if (s) out.push(s, "wins");
+    return out;
+  }
+
+  if (/^REBOUND OUT!/i.test(t)) {
+    m = t.match(/\((\d)\s+opposing attacks? out/i);
+    const sev = m ? Math.min(3, Math.max(1, Number(m[1]))) : 2;
+    return [`rebound-out-${sev}`];
+  }
+
+  if (/^(WIDE|WAY OFF)!/i.test(t)) {
+    const pre = /^WAY OFF!/i.test(t) ? "wayoff" : "wide";
+    const how = /over the crossbar/i.test(t) ? "over" : "wide";
+    m = t.match(/\((\d)\s+opposing attacks? out/i);
+    const sev = m ? Math.min(3, Math.max(1, Number(m[1]))) : 2;
+    return [`${pre}-${how}-${sev}`];
+  }
+
+  if (/^(SAVE|KICK SAVE|PARRY|TIP|REBOUND)!/i.test(t)) {
+    for (const [re, id] of SAVE_PHRASES) if (re.test(t)) return [id];
+    if (/^KICK SAVE/i.test(t)) return ["kick-save-clean"];
+    if (/^PARRY/i.test(t)) return ["parry-stretch"];
+    if (/^TIP/i.test(t)) return ["tip-high"];
+    if (/^REBOUND/i.test(t)) return ["rebound-block"];
+    return ["save-basket"];
+  }
+
+  for (const [re, id] of PREP_PHRASES) if (re.test(t)) return [id];
+  return [];
+}
+
+/** Every clip id the library ships (used by the build script manifest check and tests). */
+export function allPaClipIds(): string[] {
+  const ids = new Set<string>();
+  const samples = [
+    "Teams taking the pitch in 1-1-1 formation.",
+    "Kickoff! A vs B — First to 5 points (1-1-1 Goalkeeper Wars).",
+    "X dribbles the pass forward at her feet and sets up her shot.",
+    "X lines up her shot from the ground.",
+    "X puts the ball down at her feet and dribbles forward.",
+    "X holds the ball, plants her feet and winds up to throw!",
+    "X holds the ball, plants her feet and sets up her kick.",
+    "SAVE! S collapses onto one leg and scoops A's shot cleanly into her chest!",
+    "SAVE! S shuffles across, drops a knee and scoops A's shot cleanly!",
+    "SAVE! S kicks her legs out and smothers A's low drive!",
+    "KICK SAVE! S blocks A's low strike with her boot!",
+    "SAVE! S steps behind it and takes a clean basket catch against A!",
+    "SAVE! S hops up and plucks A's high shot out of the air!",
+    "SAVE! S flies across at full stretch to deny A!",
+    "KICK SAVE! S sticks out a boot and deflects A's drive away!",
+    "PARRY! S kicks her legs out, snaps her hands down low and rebounds A's shot!",
+    "TIP! S springs up and parries A's high strike away!",
+    "PARRY! S stretches out and palms A's shot away!",
+    "REBOUND! S blocks A's shot back out!",
+    "goal", "goal-scores", "wins", "subs", "final-score",
+  ];
+  for (const s of samples) { if (/^[a-z-]+$/.test(s)) ids.add(s); else for (const c of clipsForCall(s)) ids.add(c); }
+  for (let sv = 1; sv <= 3; sv++) {
+    ids.add(`rebound-out-${sv}`);
+    for (const p of ["wide", "wayoff"]) for (const h of ["wide", "over"]) ids.add(`${p}-${h}-${sv}`);
+  }
+  for (let a = 0; a <= PA_MAX_SCORE; a++) for (let b = 0; b <= PA_MAX_SCORE; b++) ids.add(`score-${a}-${b}`);
+  return [...ids].sort();
+}
+
 // ───────────────────────────── Web Audio stadium PA chain ─────────────────────────────
 
 export interface PaChain {
@@ -254,11 +399,12 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
 
 // ───────────────────────────── Announcer controller ─────────────────────────────
 
-type SynthLike = Pick<SpeechSynthesis, "speak" | "cancel" | "getVoices"> & Partial<Pick<SpeechSynthesis, "addEventListener">>;
+/** Injectable clip loader (tests supply decoded buffers without network/Web Audio decoding). */
+export type ClipLoader = (id: string, ctx: AudioContext) => Promise<AudioBuffer | null>;
 
 export interface AnnouncerDeps {
-  synth?: SynthLike | null;
-  makeUtterance?: (text: string) => SpeechSynthesisUtterance;
+  loadClip?: ClipLoader;
+  baseUrl?: string;
   makeAudioContext?: () => AudioContext | null;
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
   now?: () => number;
@@ -267,15 +413,16 @@ export interface AnnouncerDeps {
 export class GkWarsAnnouncer {
   private enabled = false;
   private active = false;
-  private synth: SynthLike | null;
   private deps: AnnouncerDeps;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private chain: PaChain | null = null;
-  private voice: VoiceLike | null = null;
+  private clipCache = new Map<string, Promise<AudioBuffer | null>>();
+  private currentSources: AudioBufferSourceNode[] = [];
+  private speakToken = 0;
+  private warmed = false;
   private speedMult = 1;
   private pending: { text: string; at: number } | null = null;
-  private currentUtterance: SpeechSynthesisUtterance | null = null;
   private st: PacingState = { lastText: null, speaking: false, speakingPriority: null, speakingStartedAt: 0, lastFillerAt: 0, hasPending: false };
   private lastLatest: string | null = null;
   private listeners = new Set<(on: boolean) => void>();
@@ -283,26 +430,26 @@ export class GkWarsAnnouncer {
 
   constructor(deps: AnnouncerDeps = {}) {
     this.deps = deps;
-    this.synth = deps.synth !== undefined ? deps.synth : typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
     const storage = deps.storage !== undefined ? deps.storage : safeStorage();
     try { this.enabled = storage?.getItem(PA_STORAGE_KEY) === "on"; } catch { this.enabled = false; }
-    if (this.synth) {
-      const refresh = () => { this.voice = pickBestVoice(this.synth!.getVoices()); };
-      refresh();
-      try { this.synth.addEventListener?.("voiceschanged", refresh); } catch { /* ignore */ }
-    }
   }
 
-  get isSupported(): boolean { return !!this.synth; }
+  /** Neural clips play through Web Audio; no browser speech engine is required. */
+  get isSupported(): boolean {
+    if (this.deps.makeAudioContext || this.deps.loadClip) return true;
+    if (typeof window === "undefined") return false;
+    return !!(window.AudioContext ?? (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext);
+  }
   get isEnabled(): boolean { return this.enabled; }
   get isActive(): boolean { return this.active; }
-  get selectedVoiceName(): string | null { return this.voice?.name ?? null; }
+  get selectedVoiceName(): string | null { return "en-US-AvaNeural (pre-rendered)"; }
 
   onChange(fn: (on: boolean) => void): void { this.listeners.add(fn); }
 
   /** Live match is on screen: calls may be spoken. */
   beginMatch(): void {
     this.active = true;
+    if (this.enabled) this.warmClips();
     this.resetPacing();
     this.lastLatest = null;
   }
@@ -324,6 +471,7 @@ export class GkWarsAnnouncer {
     try { storage?.setItem(PA_STORAGE_KEY, on ? "on" : "off"); } catch { /* private mode */ }
     if (on) {
       this.unlockAudio();
+      this.warmClips();
       this.resetPacing();
       // Read the line currently on the pill so turning it on gives instant feedback.
       if (this.active && this.lastLatest) this.handleCall(this.lastLatest);
@@ -386,9 +534,9 @@ export class GkWarsAnnouncer {
   }
 
   private speak(t: string): void {
-    const synth = this.synth;
     const pr = classifyCall(t);
     const started = this.now();
+    const token = ++this.speakToken;
     this.st.speaking = true;
     this.st.speakingPriority = pr;
     this.st.speakingStartedAt = started;
@@ -398,41 +546,101 @@ export class GkWarsAnnouncer {
     if (cue !== "normal") this.playCue(cue, "open");
 
     const done = () => {
-      if (this.st.speakingStartedAt !== started) return; // superseded
+      if (this.st.speakingStartedAt !== started || token !== this.speakToken) return; // superseded
       this.st.speaking = false;
       this.st.speakingPriority = null;
-      this.currentUtterance = null;
+      this.currentSources = [];
       if (this.watchdog) { clearTimeout(this.watchdog); this.watchdog = null; }
       if (cue === "goal" || cue === "fulltime") this.playCue(cue, "tail");
       this.flushPending();
     };
 
-    if (!synth) { done(); return; }
-    if (!this.voice) this.voice = pickBestVoice(synth.getVoices());
-    const spoken = toSpokenText(t);
-    const u = this.deps.makeUtterance ? this.deps.makeUtterance(spoken) : new SpeechSynthesisUtterance(spoken);
-    u.lang = this.voice?.lang || "en-US";
-    if (this.voice) u.voice = this.voice as SpeechSynthesisVoice;
-    u.rate = Math.min(1.35, PA_RATE * (this.speedMult === 2 ? 1.12 : 1));
-    u.pitch = PA_PITCH;
-    u.volume = PA_VOLUME;
-    u.onend = done;
-    u.onerror = done;
-    this.currentUtterance = u;
-    // Safety: some engines occasionally drop end events.
-    const estMs = 700 + spoken.length * 62;
+    // One fixed neural voice, played as pre-rendered clips through the PA chain.
+    // No speechSynthesis fallback: an unmapped pill or a failed fetch simply stays silent.
+    const ids = clipsForCall(t);
+    const ctx = this.ensureCtx();
+    if (!ids.length || !ctx || !this.chain) { done(); return; }
+    if (ctx.state === "suspended") ctx.resume().catch(() => undefined);
+
     if (this.watchdog) clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(done, estMs + 1500);
-    try { synth.speak(u); } catch { done(); }
+    this.watchdog = setTimeout(done, 6000 + ids.length * 4000);
+
+    Promise.all(ids.map((id) => this.loadClip(id, ctx)))
+      .then((bufs) => {
+        if (token !== this.speakToken || this.st.speakingStartedAt !== started || !this.st.speaking) return;
+        if (!this.enabled || !this.active) { done(); return; }
+        const playable = bufs.filter((b): b is AudioBuffer => !!b);
+        if (!playable.length || !this.chain) { done(); return; }
+        const rate = this.speedMult === 2 ? 1.12 : 1;
+        let at = ctx.currentTime + (cue !== "normal" ? 0.14 : 0.03);
+        let end = at;
+        this.currentSources = [];
+        for (const buf of playable) {
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.playbackRate.value = rate;
+          const g = ctx.createGain();
+          g.gain.value = PA_CLIP_LEVEL;
+          src.connect(g); g.connect(this.chain.input);
+          src.start(at);
+          this.currentSources.push(src);
+          const dur = buf.duration / rate;
+          end = at + dur;
+          at = end + PA_STITCH_GAP_S;
+        }
+        const last = this.currentSources[this.currentSources.length - 1];
+        last.onended = () => done();
+        if (this.watchdog) clearTimeout(this.watchdog);
+        this.watchdog = setTimeout(done, Math.max(300, (end - ctx.currentTime) * 1000) + 800);
+      })
+      .catch(() => done());
+  }
+
+  private loadClip(id: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+    let p = this.clipCache.get(id);
+    if (!p) {
+      p = (async () => {
+        try {
+          if (this.deps.loadClip) return await this.deps.loadClip(id, ctx);
+          const res = await fetch(paClipUrl(id, this.deps.baseUrl));
+          if (!res.ok) return null;
+          const data = await res.arrayBuffer();
+          return await ctx.decodeAudioData(data);
+        } catch { return null; }
+      })();
+      this.clipCache.set(id, p);
+      // Allow a retry later if the fetch failed (e.g. brief offline blip).
+      p.then((b) => { if (!b) this.clipCache.delete(id); }).catch(() => this.clipCache.delete(id));
+    }
+    return p;
+  }
+
+  /** Pre-fetch the clip library in the background (only once PA Audio is on). */
+  private warmClips(): void {
+    if (this.warmed) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.warmed = true;
+    const ids = allPaClipIds();
+    let i = 0;
+    const next = () => {
+      if (i >= ids.length) return;
+      const id = ids[i++];
+      this.loadClip(id, ctx).then(next, next);
+    };
+    for (let k = 0; k < 4; k++) next();
   }
 
   private stopSpeaking(): void {
     this.st.speaking = false;
     this.st.speakingPriority = null;
     this.st.speakingStartedAt = -1;
-    this.currentUtterance = null;
+    this.speakToken++;
+    for (const src of this.currentSources) {
+      try { src.onended = null; src.stop(); } catch { /* already stopped */ }
+    }
+    this.currentSources = [];
     if (this.watchdog) { clearTimeout(this.watchdog); this.watchdog = null; }
-    try { this.synth?.cancel(); } catch { /* ignore */ }
   }
 
   private unlockAudio(): void {
