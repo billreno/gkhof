@@ -9,8 +9,8 @@ import { FOUNTAIN_FX, FOUNTAIN_FZ } from "./gardenFountain";
  * plaza-facing curve capped by a warm walnut slatted seating rim (radial slats
  * with fine shadow gaps, so visitors can sit facing the fountain), a recessed
  * dark bark-mulch bed, and a low outer kerb wall, filled with low Mediterranean
- * planting (clipped boxwood mounds, silvery rosemary / sage and soft lavender
- * spikes) kept under ~1.0 m so the fountain and the curved glass Hall facade
+ * planting (clipped boxwood mounds, silvery rosemary / sage and rounded flowering
+ * shrubs with low bloom clusters) kept under ~1.0 m so the fountain and the curved glass Hall facade
  * stay in full view.
  *
  * Built in the outdoor local frame (fountain centre FX, FZ), like
@@ -81,9 +81,12 @@ const WALNUT_DARK = 0x4a3220;
 const MULCH = 0x5a4634;
 const ROSEMARY = [0x7c8f72, 0x8a9a7c, 0x74886c];
 const SAGE = [0x93a08a, 0x9daa93];
-const LAVENDER_LEAF = 0x8a9a86;
-const LAVENDER_BLOOM = [0x8f86a8, 0x9a8fb0, 0xa093b8];
 const BOXWOOD = [0x4f7340, 0x587c46, 0x466a3a];
+// Billy (t798u): richer natural greens for the flowering accent mounds (replacing pale lavender foliage)
+const FLOWERING_LEAF = [0x4f6d3c, 0x587644, 0x466438];
+const CLUSTER_CREAM = [0xefe6d0, 0xe3d6b8];
+const CLUSTER_CORAL = [0xd79a80, 0xc9836c, 0xcf8f86];
+const CLUSTER_PERI = [0x9a9cc0, 0xa6a6c6];
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -239,7 +242,7 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
 
     // ---------------- contemporary museum planting (Billy t723u) ----------------
     // Layered curved border: clipped boxwood domes and sculptural agave rosettes as the
-    // structural rhythm, drifts of ornamental fountain grass, lavender mounds and
+    // structural rhythm, drifts of ornamental fountain grass, rounded flowering shrub mounds and
     // naturalistic flower clusters in warm ochre, ivory, terracotta, soft blush and periwinkle.
     const bedMid = (rSeatOuter + rBedOuter) / 2;
     const endPad = 0.42 / bedMid;
@@ -248,7 +251,7 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
     type K = "boxwood" | "agave" | "grass" | "lavender" | "flowers";
     const kinds: K[] = ["boxwood", "grass", "flowers", "lavender", "agave", "flowers", "grass", "boxwood", "lavender", "flowers"];
     const FLOWERS = [0xd9b45c, 0xf1e8d2, 0xc8704a, 0xe6b9b4, 0x9a9fd0, 0xe8cf8a];
-    const GRASS = [0x9aa86a, 0xa8b276, 0x8c9d62, 0xb9b27a];
+    const GRASS = [0x7f9450, 0x8a9c58, 0x748a4a, 0x9aa468];
     const AGAVE_C = [0x8fa89a, 0x7f9a8c, 0x9db3a4];
     const at = (a: number, rr: number) => [CCX + Math.cos(a) * rr, CCZ + Math.sin(a) * rr] as const;
     const y = mulchTop - 0.01;
@@ -278,23 +281,44 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
           const lean = 0.25 + rnd() * 0.45;
           batch.add("foliage", BLADE, GRASS[j % 4], M(x + Math.sin(b) * d, y, z + Math.cos(b) * d, b, 1.3, h, 1, lean));
         }
-        // a few warm seed plumes
+        // a few warm seed plumes: slender curved blades rooted in the tuft (no floating cones)
         for (let j = 0; j < 4; j++) {
           const b = rnd() * 6.28;
-          batch.add("bloom", SPIKE, 0xd8c79a, M(x + Math.sin(b) * 0.08, y + 0.5, z + Math.cos(b) * 0.08, b, 0.45, 0.14, 0.45, 0.3));
+          batch.add("foliage", BLADE, 0xc9bd93, M(x, y, z, b, 0.8, 0.54 + rnd() * 0.1, 1, 0.12 + rnd() * 0.15));
         }
       } else if (kind === "lavender") {
-        batch.add("foliage", BLOB, LAVENDER_LEAF, M(x, y + 0.14, z, rnd() * 6.28, 0.31, 0.17, 0.29));
-        const spikes = 11;
-        for (let j = 0; j < spikes; j++) {
-          const b = (j / spikes) * 6.28 + rnd() * 0.5;
-          const d = 0.04 + rnd() * 0.18;
-          const h = 0.34 + rnd() * 0.12;
-          const tilt = 0.08 + rnd() * 0.2;
-          const bx = x + Math.sin(b) * d;
-          const bz = z + Math.cos(b) * d;
-          batch.add("foliage", BLADE, LAVENDER_LEAF, M(bx, y + 0.12, bz, b, 1, h, 1, tilt));
-          batch.add("bloom", SPIKE, LAVENDER_BLOOM[(j + ai) % 3], M(bx + Math.sin(b) * tilt * h, y + 0.12 + h * 0.78, bz + Math.cos(b) * tilt * h, b, 1, 0.22, 1, tilt));
+        // Billy (t798u): rounded flowering accent shrub instead of lavender spikes on thin stalks.
+        // Multi-lobe mound in rich greens rooted in the mulch, with low rounded multi-lobe
+        // bloom clusters nestled into the foliage.
+        const lobes: { x: number; z: number; y: number; r: number; sy: number }[] = [];
+        for (let j = 0; j < 4; j++) {
+          const b = rnd() * 6.28;
+          const d = j === 0 ? 0 : 0.12;
+          const r = j === 0 ? 0.28 : 0.19;
+          const sy = 0.64;
+          const lx = x + Math.sin(b) * d;
+          const lz = z + Math.cos(b) * d;
+          const ly = y - 0.03 + r * sy;
+          batch.add("foliage", BLOB, FLOWERING_LEAF[(j + k + ai) % 3], M(lx, ly, lz, rnd() * 6.28, r, r * sy, r * (0.92 + rnd() * 0.12)));
+          lobes.push({ x: lx, z: lz, y: ly, r, sy });
+        }
+        const pal = [CLUSTER_CREAM, CLUSTER_CORAL, CLUSTER_PERI][(k + ai) % 3];
+        const clusters = 3 + Math.floor(rnd() * 2);
+        const yaw0 = rnd() * 6.28;
+        for (let c = 0; c < clusters; c++) {
+          const b = yaw0 + (c / clusters) * 6.28 + (rnd() - 0.5) * 0.6;
+          const L = lobes[c % lobes.length];
+          const t = 0.12 + rnd() * 0.26;
+          const hx = L.x + Math.sin(b) * L.r * t;
+          const hz = L.z + Math.cos(b) * L.r * t;
+          const surf = L.y + L.r * L.sy * Math.sqrt(Math.max(0, 1 - t * t));
+          const bs = 0.042 * (0.9 + rnd() * 0.2);
+          for (let j = 0; j < 4; j++) {
+            const q = (j / 4) * 6.28 + rnd() * 0.8;
+            const dd = j === 0 ? 0 : bs * 0.6;
+            batch.add("bloom", BLOB_LOW, pal[Math.floor(rnd() * pal.length)],
+              M(hx + Math.sin(q) * dd, surf - bs * 1.45 + (j === 0 ? bs * 0.1 : 0), hz + Math.cos(q) * dd, q, bs, bs * 0.8, bs));
+          }
         }
       } else {
         // flower cluster: low leafy mound with a drift of small blooms
@@ -303,9 +327,9 @@ export function buildCourtyardBenchPlanters(): { group: THREE.Group; audit: Cour
         const c0 = Math.floor(rnd() * FLOWERS.length);
         for (let j = 0; j < blooms; j++) {
           const b = rnd() * 6.28;
-          const d = rnd() * 0.2;
+          const d = rnd() * 0.15; // kept over the mound so every bloom is nestled in the foliage
           const col = FLOWERS[(c0 + (j % 3 === 0 ? 1 : 0)) % FLOWERS.length];
-          batch.add("bloom", BLOB_LOW, col, M(x + Math.sin(b) * d, y + 0.2 + rnd() * 0.06, z + Math.cos(b) * d, b, 0.055, 0.04, 0.055));
+          batch.add("bloom", BLOB_LOW, col, M(x + Math.sin(b) * d, y + 0.15 + rnd() * 0.04, z + Math.cos(b) * d, b, 0.055, 0.04, 0.055));
         }
       }
       audit.plants.push({ kind: kind === "agave" || kind === "grass" || kind === "flowers" ? "rosemary" : kind, x, z });
