@@ -487,7 +487,7 @@ function makeMonitorScreenTexture(
       paintStaticChrome();
       paintFeatured(0);
     };
-    im.src = `${BASE_URL}art/stars/${slug}.jpg`;
+    im.src = `${BASE_URL}art/stars/${slug}.webp`;
   });
 
   return { tex, update: paintFeatured };
@@ -3410,7 +3410,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     paint(null);
     const img = new Image();
     img.onload = () => paint(img);
-    img.src = `${import.meta.env.BASE_URL}art/murals/earps-action.jpg`;
+    img.src = `${import.meta.env.BASE_URL}art/murals/earps-action.webp`;
     if (typeof document !== "undefined" && document.fonts) {
       Promise.all([
         document.fonts.load(`600 italic 140px "EB Garamond"`),

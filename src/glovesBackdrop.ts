@@ -20,7 +20,7 @@ const BASE = 0.16;
 const CEILING = 3.68;
 /** Distance in front of the wall (same as the entrance mural), avoids z-fighting. */
 const OFFSET = 0.012;
-const ART_URL = import.meta.env.BASE_URL + "art/gloves-backdrop.jpg";
+const ART_URL = import.meta.env.BASE_URL + "art/gloves-backdrop.webp";
 
 /**
  * Billy asked to keep the black band on either side of the Golden Gloves arch but

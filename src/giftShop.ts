@@ -593,7 +593,7 @@ const CARD_ASPECT = 700 / 954;
 const texLoader = new THREE.TextureLoader();
 function cardTexture(year: number, back = false): THREE.Texture {
   const num = String(year - 1989).padStart(2, "0");
-  const t = texLoader.load(import.meta.env.BASE_URL + "cards/ES-HOF-" + num + (back ? "b" : "") + ".jpg");
+  const t = texLoader.load(import.meta.env.BASE_URL + "cards/ES-HOF-" + num + (back ? "b" : "") + ".webp");
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

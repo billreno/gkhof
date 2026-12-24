@@ -88,11 +88,13 @@ export interface DensityReport {
 }
 
 /**
- * Rasterises the walkable floor areas (0.1 m grid) with the same region tests the
+ * Rasterises the walkable floor areas (0.25 m grid) with the same region tests the
  * player collision uses, and derives the library / outdoor visitor counts that match
  * the existing indoor density.
+ * GKH-234: sampled on a 0.25 m grid (was 0.1 m, ~3.4M walkability tests, ~80 s of CPU under the
+ * Node hall harness) - same areas within ~0.2% and the same visitor counts; formula unchanged.
  */
-export function measureDensity(d: ExtraVisitorDeps, step = 0.1): DensityReport {
+export function measureDensity(d: ExtraVisitorDeps, step = 0.25): DensityReport {
   const f = d.library.frame;
   const libLocal = (x: number, z: number) => {
     const dx = x - f.origin.x;

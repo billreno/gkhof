@@ -7190,7 +7190,7 @@ function placeMurals(
     art.userData.moment = id;
     scene.add(art);
     pickables.push(art);
-    loader.load(ART + "murals/moment-" + id + ".jpg", (tex) => {
+    loader.load(ART + "murals/moment-" + id + ".webp", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = aniso;
       mat.map = tex;
@@ -7266,7 +7266,7 @@ function placeTodaysStars(
   const mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7f1e6 }));
   const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(PW, PH)), mat);
   put(panel, 0.058, cy);
-  new THREE.TextureLoader().load(ART + "stars/todays-stars-wall.jpg", (tex) => {
+  new THREE.TextureLoader().load(ART + "stars/todays-stars-wall.webp", (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     mat.map = tex;
@@ -7356,7 +7356,7 @@ function placeB4Host(
   scene.add(root);
   const mk = (name: string, order: number) => {
     const m = trackMat(new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, opacity: 0, depthWrite: true }));
-    loader.load(ART + "host/host-b4-" + name + ".png", (tex) => {
+    loader.load(ART + "host/host-b4-" + name + ".webp", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       m.map = tex;

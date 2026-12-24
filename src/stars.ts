@@ -31,7 +31,7 @@ export function starSlug(name: string): string {
 }
 
 export function starArtUrl(name: string): string {
-  return `${BASE}art/stars/${starSlug(name)}.jpg`;
+  return `${BASE}art/stars/${starSlug(name)}.webp`;
 }
 
 let modal: Modal | null = null;

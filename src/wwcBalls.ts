@@ -40,7 +40,7 @@ function load(url: string, srgb: boolean, anisotropy: number): THREE.Texture {
 
 export function wwcBallMaterial(def: WwcBallDef, anisotropy = 8): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    map: load(base + "wwc-" + def.year + ".jpg", true, anisotropy),
+    map: load(base + "wwc-" + def.year + ".webp", true, anisotropy),
     bumpMap: load(base + "wwc-" + def.year + "-bump.jpg", false, anisotropy),
     bumpScale: def.bump,
     roughness: def.roughness,

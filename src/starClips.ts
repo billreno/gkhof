@@ -64,7 +64,7 @@ function clipFor(slug: string): Clip {
   loadImage(`${base}clips/${key}-bg.webp`, (img) => { c.bg = img; one(); });
   loadImage(`${base}clips/${key}-fig.webp`, (img) => { c.fig = img; one(); });
   loadImage(`${base}clips/${key}-ball.webp`, (img) => { c.ballImg = img; one(); });
-  loadImage(`${base}${key}.jpg`, (img) => { c.poster = img; });
+  loadImage(`${base}${key}.webp`, (img) => { c.poster = img; });
   return clip;
 }
 

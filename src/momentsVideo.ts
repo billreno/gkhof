@@ -8,7 +8,7 @@
  *
  * The six existing murals are public/art/murals/moment-1..6.jpg, in wall order.
  * momentIndex 7 is the new Alyssa Naeher long-distance save vs England
- * (public/art/murals/moment-7.jpg, also copied to public/art/moment-7.jpg).
+ * (public/art/murals/moment-7.webp; the unreferenced duplicate copy public/art/moment-7.jpg was removed).
  *
  * Clips whose owner blocks embedded playback (embedBlocked) show a museum
  * preview of the mural with a Watch on YouTube button instead of the iframe.
@@ -51,7 +51,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "scurry-1999",
     momentIndex: 1,
-    mural: "art/murals/moment-1.jpg",
+    mural: "art/murals/moment-1.webp",
     keeper: "Briana Scurry",
     title: "Shoot-out save on Liu Ying",
     caption: "World Cup Final · USA v China PR · Shoot-out save on Liu Ying · 10 July 1999",
@@ -68,7 +68,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "angerer-2007",
     momentIndex: 2,
-    mural: "art/murals/moment-2.jpg",
+    mural: "art/murals/moment-2.webp",
     keeper: "Nadine Angerer",
     title: "Penalty save from Marta",
     caption: "World Cup Final · Germany v Brazil · Penalty save from Marta · 30 September 2007",
@@ -85,7 +85,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "solo-2008",
     momentIndex: 3,
-    mural: "art/murals/moment-3.jpg",
+    mural: "art/murals/moment-3.webp",
     keeper: "Hope Solo",
     title: "Reflex save against Marta",
     caption: "Olympic Final · USA v Brazil · Reflex save against Marta · 21 August 2008",
@@ -100,7 +100,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "kaihori-2011",
     momentIndex: 4,
-    mural: "art/murals/moment-4.jpg",
+    mural: "art/murals/moment-4.webp",
     keeper: "Ayumi Kaihori",
     title: "Two shoot-out saves",
     caption: "World Cup Final · Japan v USA · Two shoot-out saves · 17 July 2011",
@@ -117,7 +117,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "van-veenendaal-2019",
     momentIndex: 5,
-    mural: "art/murals/moment-5.jpg",
+    mural: "art/murals/moment-5.webp",
     keeper: "Sari van Veenendaal",
     title: "Player of the Match vs Sweden",
     caption: "World Cup Semifinal · Netherlands v Sweden · Player of the Match · 3 July 2019",
@@ -134,7 +134,7 @@ export const ICONIC_MOMENT_VIDEOS: readonly MomentVideo[] = [
   {
     id: "naeher-2019-walsh",
     momentIndex: 7,
-    mural: "art/murals/moment-7.jpg",
+    mural: "art/murals/moment-7.webp",
     keeper: "Alyssa Naeher",
     title: "Flying save on Keira Walsh's long-range strike",
     caption: "World Cup Semifinal · USA v England · Flying save on Keira Walsh's long-range strike · 2 July 2019",
@@ -171,7 +171,7 @@ export function momentEmbedUrl(moment: MomentVideo): string | null {
 
 /** Mural artwork URL for a moment, honouring the Vite base path. */
 export function momentArtUrl(moment: MomentVideo): string {
-  const rel = moment.mural ?? "art/murals/moment-" + moment.momentIndex + ".jpg";
+  const rel = moment.mural ?? "art/murals/moment-" + moment.momentIndex + ".webp";
   const base = import.meta.env.BASE_URL || "./";
   return (base.endsWith("/") ? base : base + "/") + rel.replace(/^\.?\//, "");
 }

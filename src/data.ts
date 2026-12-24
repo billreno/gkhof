@@ -110,7 +110,7 @@ export function findKeeper(year: number): Inductee | undefined {
 /** Card number is the induction year minus 1989: 1990 is ES-HOF-01. */
 export function cardFile(year: number, back = false): string {
   const n = String(year - 1989).padStart(2, "0");
-  return `${import.meta.env.BASE_URL}cards/ES-HOF-${n}${back ? "b" : ""}.jpg`;
+  return `${import.meta.env.BASE_URL}cards/ES-HOF-${n}${back ? "b" : ""}.webp`;
 }
 
 export function stat(n: number | null, estimate: boolean): string {
