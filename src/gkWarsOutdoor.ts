@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildOutdoorPaving, inDoorWalkway, pavingContains } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { getOutdoorLandscapingSolids } from "./exteriorLandscaping";
+import { scenicHillBlocksLocal } from "./landscape";
 import { walnutMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
@@ -1555,6 +1556,9 @@ export function buildGkWarsOutdoor(
 
     // Grounds perimeter (the lawn disc has radius 150 about the world origin).
     if (Math.hypot(wx, wz) > 140) return false;
+    // GKH-245 (Billy t796u): the pale-green perimeter hill is not walkable. Stop 0.75 m before
+    // its toe contour (smooth radius 67-91.3 m about the outdoor-frame origin), on the flat dark-green lawn.
+    if (scenicHillBlocksLocal(x, z)) return false;
     void GROUND_C;
 
     if (insideBuilding(x, z)) return false;

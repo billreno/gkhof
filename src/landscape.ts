@@ -146,6 +146,46 @@ function polarStrip(
 }
 
 // ---------- Hills ----------
+// GKH-245 (Billy t796u): "don't let me walk on the light green hill section but also the clipping
+// issues. you can push the hill back if you want". The hill used to start rising at radius 67 about
+// the outdoor-frame origin, which cut through the far stone walkway (outer curb r ~69.7), the
+// bench pockets / beds behind it (r ~73), the distant tree line and its trunk rings (up to r ~85)
+// and tree canopies (r ~88). The toe is now a smooth contour R_toe(a) that stays >= 3 m (true
+// horizontal distance) outside every outdoor prop: unchanged at 67 where nothing is near, ~71
+// behind the parking lot, and up to 91.3 behind the distant tree line (a ~ 35 deg). The radial
+// profile is kept, measured from the new toe, with the back foot fixed at r 108 (ridges and sky
+// unchanged); heights are scaled by the radial compression so the slopes keep their original
+// steepness.
+export const HILL_TOE_OLD = 67;
+const HILL_BACK = 108;
+/** Walking stops this far (m, radially) inside the toe, on the flat lawn. */
+export const HILL_WALK_BUFFER = 0.75;
+/** Toe radius (m) every 1 deg of azimuth, index 0 = -180 deg (azimuth = atan2(x, z), local). */
+const HILL_TOE_TABLE: number[] = [
+  67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67.01, 67.01, 67.01, 67.02, 67.02, 67.03, 67.05, 67.06, 67.09, 67.11, 67.15, 67.19, 67.24, 67.31, 67.38, 67.48, 67.59, 67.72, 67.88, 68.08, 68.3, 68.56, 68.83, 69.11, 69.48, 70.57, 71.01, 71.19, 71.21, 71.1, 70.56, 69.87, 69.63, 69.47, 69.3, 69.14, 69.11, 69.25, 69.25, 68.92, 68.34, 68.18, 68.02, 67.87, 67.73, 67.61, 67.51, 67.42, 67.35, 67.29, 67.25, 67.21, 67.18, 67.17, 67.16, 67.15, 67.15, 67.25, 67.42, 67.43, 67.36, 67.13, 67.12, 67.1, 67.09, 67.07, 67.06, 67.05, 67.04, 67.03, 67.02, 67.02, 67.02, 67.01, 67.01, 67.01, 67.01, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67.01, 67.01, 67.02, 67.02, 67.04, 67.06, 67.08, 67.12, 67.16, 67.23, 67.31, 67.42, 67.56, 67.74, 67.97, 68.24, 68.58, 68.99, 69.48, 70.08, 70.79, 71.63, 72.61, 73.74, 75.01, 76.39, 77.82, 81.27, 84.04, 85.17, 85.39, 85.46, 85.52, 85.74, 85.74, 85.55, 85.11, 84.77, 84.6, 84.39, 84.17, 83.96, 83.76, 83.56, 83.44, 83.75, 83.75, 83.46, 82.93, 81.92, 81.76, 81.64, 81.23, 80.33, 79.2, 78.61, 78.06, 77.54, 77.08, 76.67, 76.32, 76.03, 75.78, 75.62, 75.41, 75.27, 75.51, 75.66, 75.66, 75.58, 75.05, 74.61, 74.53, 74.47, 74.47, 74.54, 74.65, 74.81, 75.01, 75.26, 75.55, 75.88, 76.25, 76.66, 77.08, 77.52, 78.34, 79.38, 79.75, 79.77, 79.77, 80.16, 80.65, 81.19, 81.8, 82.5, 83.29, 84.16, 85.09, 86.04, 87.42, 88.48, 89.14, 90.47, 91.16, 91.31, 91.32, 91.13, 90.6, 89.11, 86.33, 84.9, 80.98, 79.18, 77.45, 75.85, 74.43, 73.2, 72.16, 71.29, 70.57, 70, 69.54, 69.2, 68.95, 68.8, 68.75, 68.83, 68.98, 69.17, 69.39, 69.94, 70.75, 71.08, 71.22, 71.22, 70.94, 70.4, 69.88, 69.48, 69.24, 68.98, 68.72, 68.49, 68.27, 68.08, 67.91, 67.77, 67.64, 67.53, 67.44, 67.36, 67.29, 67.23, 67.18, 67.14, 67.11, 67.08, 67.06, 67.05, 67.03, 67.02, 67.02, 67.01, 67.01, 67.01, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67
+];
+
+/** Smooth toe contour radius at azimuth a (radians). */
+export function scenicHillToeRadius(a: number): number {
+  let d = (a / DEG + 180) % 360;
+  if (d < 0) d += 360;
+  const i = Math.floor(d);
+  const f = d - i;
+  const p0 = HILL_TOE_TABLE[(i + 359) % 360];
+  const p1 = HILL_TOE_TABLE[i % 360];
+  const p2 = HILL_TOE_TABLE[(i + 1) % 360];
+  const p3 = HILL_TOE_TABLE[(i + 2) % 360];
+  // Catmull-Rom
+  const v = 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+  return Math.max(HILL_TOE_OLD, v);
+}
+
+/** Map a radius in the pushed-back frame to the original profile radius. */
+function profileRadius(r: number, toe: number): number {
+  if (r <= toe) return HILL_TOE_OLD - (toe - r);
+  return HILL_TOE_OLD + ((r - toe) * (HILL_BACK - HILL_TOE_OLD)) / (HILL_BACK - toe);
+}
+
 function hillHeight(a: number, r: number, a0: number, a1: number): number {
   const crest =
     7.2 +
@@ -153,16 +193,36 @@ function hillHeight(a: number, r: number, a0: number, a1: number): number {
     1.7 * Math.sin(a * 6.7 + 2.1) +
     1.0 * Math.sin(a * 11.3 + 0.3);
   const rCrest = 87 + 5 * Math.sin(a * 2.3 + 1.2) + 2.5 * Math.sin(a * 5.1);
+  const toe = scenicHillToeRadius(a);
+  const rp = profileRadius(r, toe);
   let h: number;
-  if (r <= rCrest) {
-    h = crest * smooth((r - 67) / (rCrest - 67));
+  if (rp <= rCrest) {
+    h = crest * smooth((rp - 67) / (rCrest - 67));
   } else {
     const back = crest * (0.62 + 0.1 * Math.sin(a * 4.3));
-    h = lerp(crest, back, smooth((r - rCrest) / (108 - rCrest)));
+    h = lerp(crest, back, smooth((rp - rCrest) / (108 - rCrest)));
   }
   // gentle cross undulation on the slopes
-  h += 0.9 * Math.sin(a * 8.0 + r * 0.11) * smooth((r - 70) / 12) * smooth((108 - r) / 10);
+  h += 0.9 * Math.sin(a * 8.0 + rp * 0.11) * smooth((rp - 70) / 12) * smooth((108 - rp) / 10);
+  h *= (HILL_BACK - toe) / (HILL_BACK - HILL_TOE_OLD);
   return Math.max(0, h) * endFade(a, a0, a1);
+}
+
+/**
+ * Scenic hill surface height (m above the flat lawn datum) at an outdoor-local point, for the
+ * default full-circle landscape. 0 on the flat lawn inside the toe.
+ */
+export function scenicHillHeightLocal(x: number, z: number): number {
+  const prev = fullCircle;
+  fullCircle = true;
+  const h = hillHeight(Math.atan2(x, z), Math.hypot(x, z), -Math.PI, Math.PI);
+  fullCircle = prev;
+  return h;
+}
+
+/** True where a walker must stop: within HILL_WALK_BUFFER of the hill toe or on the hill itself. */
+export function scenicHillBlocksLocal(x: number, z: number): boolean {
+  return Math.hypot(x, z) >= scenicHillToeRadius(Math.atan2(x, z)) - HILL_WALK_BUFFER;
 }
 
 function buildHills(a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
@@ -173,8 +233,8 @@ function buildHills(a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
   const sage = new THREE.Color(HILL_SAGE);
   const shade = new THREE.Color(HILL_SHADE);
   const c = new THREE.Color();
-  polarStrip(g, a0, a1, 220, 26, (a, v, out) => {
-    const r = lerp(64, 108, v);
+  polarStrip(g, a0, a1, 360, 40, (a, v, out) => {
+    const r = lerp(64, HILL_BACK, v);
     const y = hillHeight(a, r, a0, a1);
     // patchy meadow tones
     const patch = 0.5 + 0.5 * Math.sin(a * 9.0 + r * 0.07) * Math.cos(a * 4.0 - r * 0.05);
@@ -187,7 +247,7 @@ function buildHills(a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
     // far slope falls into soft shade toward the ridges
     c.lerp(shade, smooth((r - 94) / 14) * 0.55);
     // blend into the lawn at the near edge
-    c.lerp(lawn, 1 - smooth((r - 64) / 9));
+    c.lerp(lawn, 1 - smooth((profileRadius(r, scenicHillToeRadius(a)) - 64) / 9));
     out.r = r;
     out.y = y - 0.03;
     out.c.copy(c);
@@ -248,9 +308,14 @@ function buildTrees(a0: number, a1: number, rand: () => number, trunkMat: THREE.
   const spots: TreeSpot[] = [];
   const placed: { x: number; z: number }[] = [];
   const tryPlace = (a: number, r: number, s: number, kind: TreeSpot["kind"]) => {
+    if (r < 66 || r > 106) return;
+    // GKH-245: scenic trees move out with the pushed-back hill (same radial mapping as the profile).
+    {
+      const toe = scenicHillToeRadius(a);
+      r = toe + ((r - HILL_TOE_OLD) * (HILL_BACK - toe)) / (HILL_BACK - HILL_TOE_OLD);
+    }
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
-    if (r < 66 || r > 106) return;
     for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < 3.2) return;
     placed.push({ x, z });
     spots.push({ x, y: hillHeight(a, r, a0, a1) - 0.1, z, s, kind, tint: Math.floor(rand() * CANOPY.length), rot: rand() * Math.PI * 2 });
