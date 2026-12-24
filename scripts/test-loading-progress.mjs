@@ -251,8 +251,10 @@ ok("stage ceilings are ordered and cover startup", () => {
   const c = STAGE_CEIL;
   assert.ok(c.boot < c.js && c.js < c.buildWait && c.buildWait < c.build && c.build < c.assets && c.assets <= c.opening && c.opening <= 99);
   const base = { jsStarted: true, hallMounted: true, rendererCreated: false, firstFrame: false, assetsStarted: 0, assetsSettled: 0, assetsFailed: 0, finished: false, timedOut: false };
-  assert.equal(computeProgress(0, base).percent, 16);
-  assert.equal(computeProgress(0, { ...base, rendererCreated: true }).percent, 22);
+  assert.equal(computeProgress(0, base).percent, 8); // t874u: build starts at 10% and follows reported build share
+  assert.equal(computeProgress(0, { ...base, rendererCreated: true }).percent, 10);
+  assert.equal(computeProgress(0, { ...base, rendererCreated: true, buildProgress: 0.5 }).percent, 47.5);
+  assert.equal(computeProgress(0, { ...base, rendererCreated: true, buildProgress: 1 }).percent, 85);
   assert.equal(stageCeiling({ percent: 16, status: "", phase: "build" }, base), c.buildWait);
   assert.equal(stageCeiling({ percent: 22, status: "", phase: "build" }, { ...base, rendererCreated: true }), c.build);
 });

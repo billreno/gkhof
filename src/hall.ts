@@ -1,3 +1,4 @@
+import { reportBuildProgress } from "./loadingProgress";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import { Font } from "three/examples/jsm/loaders/FontLoader.js";
@@ -279,6 +280,7 @@ async function boot(
     }
     return true;
   };
+  reportBuildProgress(0.00);
   if (!(await yieldBuild())) return;
 
   const layout = buildLayout();
@@ -289,10 +291,12 @@ async function boot(
   const pickables: THREE.Object3D[] = [];
   const spots: PortraitSpot[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
+  reportBuildProgress(0.13);
   if (!(await yieldBuild())) return;
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
+  reportBuildProgress(0.17);
   if (!(await yieldBuild())) return;
   const archive = buildAmericanArchive(frameAt(ENTRANCE_S));
   scene.add(adopt(archive.group, garbage));
@@ -321,6 +325,7 @@ async function boot(
   mountChalkboardInspect(hall, library.chalkboardCanvases);
   mountMascotPins(hall);
   mountPre1991Overlay(hall);
+  reportBuildProgress(0.27);
   if (!(await yieldBuild())) return;
   const lectern = library.spots.shelves;
   // Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies" feature wall
@@ -329,6 +334,7 @@ async function boot(
   // Old entrance door barrier removed: s = ENTRANCE_S now opens into the Central Everybody Soccer Lobby.
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
+  reportBuildProgress(0.36);
   if (!(await yieldBuild())) return;
   const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior, (wx, wz) => {
     const ef = frameAt(ENTRANCE_S);
@@ -396,6 +402,8 @@ async function boot(
       m.raycast = () => {};
       scene.add(m);
     }
+  reportBuildProgress(0.52);
+  if (!(await yieldBuild())) return;
   scene.add(adopt(gkOutdoor.group, garbage));
   pickables.push(gkOutdoor.organizerHit);
   const gkMatch = new GkWarsMatch3D(outside.outFrame);
@@ -463,9 +471,12 @@ async function boot(
     scene.add(adopt(scenic, garbage));
     scene.add(buildParkingHillRoad(roadFrame));
   }
+  reportBuildProgress(0.66);
+  if (!(await yieldBuild())) return;
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
   scene.add(buildHofRoof(layout.branches[0]));
+  reportBuildProgress(0.78);
   if (!(await yieldBuild())) return;
   scene.add(adopt(buildExteriorBurstBall(library.exteriorWall), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
@@ -518,6 +529,7 @@ async function boot(
     existingIndoorCount: visitors.count,
   });
   pickables.push(host.hit);
+  reportBuildProgress(0.93);
   if (!(await yieldBuild())) return;
 
   // ---- Solid-wall occlusion for exhibit picking ----
@@ -1578,6 +1590,7 @@ async function boot(
     holder.raf = requestAnimationFrame(loop);
   };
   // Exterior walls clean-up + Option 2 brick & cream finishes (runs once, before the first frame).
+  reportBuildProgress(1);
   applyExteriorOption2(scene);
   holder.raf = requestAnimationFrame(loop);
   {

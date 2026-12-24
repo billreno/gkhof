@@ -22,6 +22,8 @@ export interface ProgressSnapshot {
   /** WebGL context created: fonts are done and the synchronous hall build is starting. */
   rendererCreated: boolean;
   firstFrame: boolean;
+  /** Share (0..1) of the hall build reported by hall.ts boot stages. */
+  buildProgress: number;
   assetsStarted: number;
   assetsSettled: number;
   assetsFailed: number;
@@ -37,7 +39,12 @@ export interface ProgressView {
 }
 
 /** Phase ceilings (percent). */
-export const CEIL = { boot: 4, js: 14, build: 42, assetsStart: 42, assetsEnd: 92, opening: 97 } as const;
+export const CEIL = { boot: 4, js: 14, build: 42, assetsStart: 42, assetsEnd: 95, opening: 97 } as const;
+/** Build stage span (Billy t874u): reported build share 0..1 maps to BUILD_FROM..BUILD_TO. */
+export const BUILD_FROM = 10;
+export const BUILD_TO = 85;
+/** First frame drawn, exhibits still arriving. */
+const AFTER_BUILD = 88;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -65,7 +72,9 @@ export function computeProgress(prev: number, s: ProgressSnapshot): ProgressView
     // 16% until the WebGL renderer exists (font wait), then 22% while the hall is built
     // and its shaders compile for the first frame. The display smoother creeps onward
     // from these real anchors while the stage is active.
-    pct = s.rendererCreated ? 22 : 16;
+    // Billy t874u: the hall build is most of startup time, so map the reported build share
+    // onto 10%..85% instead of parking the bar near 16-22% until the first frame.
+    pct = s.rendererCreated || s.buildProgress > 0 ? BUILD_FROM + (BUILD_TO - BUILD_FROM) * clamp01(s.buildProgress ?? 0) : 8;
     status = "Building the hall";
     phase = "build";
   } else {
@@ -74,11 +83,11 @@ export function computeProgress(prev: number, s: ProgressSnapshot): ProgressView
     const pending = total - done;
     if (pending > 0) {
       const ratio = total > 0 ? clamp01(done / total) : 0;
-      pct = CEIL.assetsStart + (CEIL.assetsEnd - CEIL.assetsStart) * ratio;
+      pct = AFTER_BUILD + (CEIL.assetsEnd - AFTER_BUILD) * ratio;
       status = `Loading exhibits (${done} / ${total})`;
       phase = "assets";
     } else {
-      pct = CEIL.opening;
+      pct = Math.max(CEIL.opening, 96);
       status = "Opening doors…";
       phase = "opening";
     }
@@ -114,6 +123,7 @@ export class LoadTracker {
     hallMounted: false,
     rendererCreated: false,
     firstFrame: false,
+    buildProgress: 0,
     assetsStarted: 0,
     assetsSettled: 0,
     assetsFailed: 0,
@@ -149,6 +159,10 @@ export class LoadTracker {
   hallMounted(): void {
     if (!this.snap.hallMounted) this.hallMountedAt = this.now();
     this.snap.hallMounted = true;
+  }
+
+  buildProgress(p: number): void {
+    if (Number.isFinite(p)) this.snap.buildProgress = Math.max(this.snap.buildProgress, clamp01(p));
   }
 
   firstFrame(): void {
@@ -234,7 +248,7 @@ export class LoadTracker {
  *    main-thread block it catches up step by step instead of teleporting;
  *  - it never delays readiness: creep is cosmetic and completion is decided only by real signals.
  */
-export const STAGE_CEIL = { boot: 8, js: 15, buildWait: 21, build: 41, assets: 99, opening: 99 } as const;
+export const STAGE_CEIL = { boot: 8, js: 10, buildWait: 12, build: 86, assets: 99, opening: 99 } as const;
 
 /**
  * Slow tail crawl (Billy t823u): once the displayed value is within TAIL.from of the 99 cap
@@ -286,7 +300,11 @@ export class DisplaySmoother {
 
   /** Advance toward the real view. \`now\` in ms. Returns the displayed percent. */
   step(now: number, v: ProgressView, s: ProgressSnapshot): number {
-    const dt = this.lastT === null ? 16 : Math.max(0, Math.min(now - this.lastT, 50));
+    // Billy t874u: boot() only yields a frame between build stages, so painted frames can be
+    // 0.3-1.5 s apart. Use the real gap (capped at 1.5 s) and scale the per-frame step limit
+    // with it, otherwise the bar lags far behind the real build checkpoints.
+    const rawDt = this.lastT === null ? 16 : Math.max(0, now - this.lastT);
+    const dt = Math.min(rawDt, 1500);
     this.lastT = now;
     const finished = v.phase === "done";
     let goal: number;
@@ -318,7 +336,8 @@ export class DisplaySmoother {
     } else {
       next = Math.min(next, 99);
     }
-    const limit = finished ? this.maxStep * 1.6 : this.maxStep;
+    const frameScale = Math.max(1, Math.min(rawDt, 1500) / 16.7);
+    const limit = (finished ? this.maxStep * 1.6 : this.maxStep) * frameScale;
     if (next - this.shown > limit) next = this.shown + limit;
     this.shown = Math.max(this.shown, next);
     return this.shown;
@@ -568,6 +587,11 @@ function runLoop(tr: LoadTracker): void {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Report hall build progress (0..1) from boot() stage boundaries (Billy t874u). */
+export function reportBuildProgress(p: number): void {
+  tracker?.buildProgress(p);
 }
 
 export function getLoadingTracker(): LoadTracker | null {
