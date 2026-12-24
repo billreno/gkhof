@@ -383,8 +383,16 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   };
   const rightLatEnd = -frameAt(WOOD_S1).hR - WALL_TUCK;
   const leftLatEnd = frameAt(WOOD_S1).hL + WALL_TUCK;
-  const sEndR = arcHitS(rightLatEnd);
-  const sEndL = arcHitS(leftLatEnd);
+  // Billy t892u ("the brown ceiling pattern is unfinished. it should finish out to the end of the hallway"):
+  // the corridor side walls and the shell ceiling carry on past the rotunda doorway arc to the hallway end
+  // s = 58.2 (ROT_S + 0.6). Stopping the wood on the arc left a bare white shell-ceiling strip between the
+  // arc and s = 58.2, with the square soffit band ends (~57.91 / ~57.94) jutting out beside it. Run both
+  // side edges on to the hallway end instead (the arc helpers above are kept only for reference).
+  void arcHitS;
+  void rightLatEnd;
+  void leftLatEnd;
+  const sEndR = WOOD_S1;
+  const sEndL = WOOD_S1;
   const sPush = (arr: number[], a: number, b: number) => {
     const n = Math.max(1, Math.ceil(Math.abs(b - a) / ds));
     for (let i = 0; i <= n; i++) arr.push(a + ((b - a) * i) / n);
@@ -433,29 +441,18 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
 
   // Perimeter soffit follows the wall polyline only (open across the rotunda doorway).
   const soffitWall = wall.slice();
-  // Close the ceiling across the rotunda doorway along the doorway arc (the arc facing the hallway),
-  // from the left wall end to the right wall end, so the wood stops exactly on the rotunda opening.
+  // Billy t892u: close the ceiling straight across the hallway end s = WOOD_S1 (58.2), from the left wall
+  // end to the right wall end, so the walnut runs wall to wall all the way to the end of the hallway.
   {
     const a = wall[wall.length - 1];
     const b = wall[0];
-    const ang = (p: OP) => Math.atan2(p.z - RC.z, p.x - RC.x);
-    const a0 = ang(a);
-    let d = ang(b) - a0;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
     const n = 32;
     for (let i = 1; i < n; i++) {
-      const th = a0 + (d * i) / n;
-      const x = RC.x + Math.cos(th) * ROT_DOOR_R;
-      const z = RC.z + Math.sin(th) * ROT_DOOR_R;
-      // Store approximate (s, lat) for the plank UVs: s from the distance to the doorway plane.
-      const fs = frameAt(ROT_DOOR_S);
-      const along = (x - fs.x) * fs.tx + (z - fs.z) * fs.tz;
-      const lat = (x - fs.x) * fs.lx + (z - fs.z) * fs.lz;
-      wall.push({ x, z, s: ROT_DOOR_S + along, lat });
+      const lat = a.lat + ((b.lat - a.lat) * i) / n;
+      wall.push(at(WOOD_S1, lat));
     }
   }
-  // Closed outline of the whole ceiling footprint = wall polyline + the rotunda doorway arc.
+  // Closed outline of the whole ceiling footprint = wall polyline + the straight hallway-end closure.
   const outline = wall;
   const v2 = (p: OP) => new THREE.Vector2(p.x, p.z);
   const contour = outline.map(v2);
