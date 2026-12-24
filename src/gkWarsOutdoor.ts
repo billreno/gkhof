@@ -925,6 +925,7 @@ export function buildGkWarsOutdoor(
   ceiling: number,
   outFrame: OutdoorFrame,
   extraBuildingBlocked?: (wx: number, wz: number) => boolean,
+  hillRoadBlockedWorld?: (wx: number, wz: number) => boolean,
 ): GkWarsOutdoorResult {
   const root = new THREE.Group();
   root.name = "gk-wars-outdoor";
@@ -1559,6 +1560,8 @@ export function buildGkWarsOutdoor(
     // GKH-245 (Billy t796u): the pale-green perimeter hill is not walkable. Stop 0.75 m before
     // its toe contour (smooth radius 67-91.3 m about the outdoor-frame origin), on the flat dark-green lawn.
     if (scenicHillBlocksLocal(x, z)) return false;
+    // GKH-247: the parking-lot access road climbing the hill is not walkable (players and visitors).
+    if (hillRoadBlockedWorld?.(wx, wz)) return false;
     void GROUND_C;
 
     if (insideBuilding(x, z)) return false;

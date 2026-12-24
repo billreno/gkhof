@@ -129,7 +129,7 @@ function travertineTexture(): THREE.CanvasTexture {
 }
 
 /** Fine charcoal-slate asphalt grain. Tile = 2 m. */
-function asphaltTexture(): THREE.CanvasTexture {
+export function frontParkingAsphaltTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 256);
   g.fillStyle = "#3d3f42";
   g.fillRect(0, 0, 256, 256);
@@ -160,7 +160,7 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   const stoneSide = new THREE.MeshBasicMaterial({ color: 0xb9ab90 });
   const curbTop = new THREE.MeshBasicMaterial({ color: 0xd8ccb3 });
   const curbSide = new THREE.MeshBasicMaterial({ color: 0xb6a687 });
-  const asphalt = new THREE.MeshBasicMaterial({ map: asphaltTexture() });
+  const asphalt = new THREE.MeshBasicMaterial({ map: frontParkingAsphaltTexture() });
   const line = new THREE.MeshBasicMaterial({ color: 0xe9e4d6 });
   const adaBlue = new THREE.MeshBasicMaterial({ color: 0x3b5f8a });
   const adaWhite = new THREE.MeshBasicMaterial({ color: 0xf1eee4 });
@@ -218,7 +218,9 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   curb(P.WALK_HALF_U + cw, P.LOT_HALF_U + cw, P.LOT_V0, P.LOT_V0 + cw);
   curb(-P.LOT_HALF_U - cw, -P.LOT_HALF_U, P.LOT_V0 + cw, P.LOT_V1);
   curb(P.LOT_HALF_U, P.LOT_HALF_U + cw, P.LOT_V0 + cw, P.LOT_V1);
-  curb(-P.LOT_HALF_U - cw, P.LOT_HALF_U + cw, P.LOT_V1, P.LOT_V1 + cw);
+  // GKH-247: far curb opens where the hill access road leaves the lot (road half-width 3.0 m).
+  curb(-P.LOT_HALF_U - cw, -3.0, P.LOT_V1, P.LOT_V1 + cw);
+  curb(3.0, P.LOT_HALF_U + cw, P.LOT_V1, P.LOT_V1 + cw);
 
   // ---- stall lines, wheel stops, ADA markings ----
   const LW = 0.1;

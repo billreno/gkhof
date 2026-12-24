@@ -45,6 +45,7 @@ import { placeRotundaCase } from "./rotundaCase";
 import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCaseFocus";
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
+import { buildParkingHillRoad, clearScenicTreesFromHillRoad, hillRoadBlocksWorld } from "./parkingHillRoad";
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
 import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
@@ -309,7 +310,10 @@ async function boot(
   // Old entrance door barrier removed: s = ENTRANCE_S now opens into the Central Everybody Soccer Lobby.
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
-  const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior);
+  const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior, (wx, wz) => {
+    const ef = frameAt(ENTRANCE_S);
+    return hillRoadBlocksWorld({ x: archive.parkingOrigin.x, z: archive.parkingOrigin.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }, wx, wz);
+  });
   {
     // Living exterior trees, walkway border plantings, bench pockets and planters.
     const of = outside.outFrame;
@@ -430,7 +434,15 @@ async function boot(
     onSetSpeed: (mult) => gkMatch.setSpeed(mult),
     onSkipToFinal: () => gkMatch.skipToFinalScore(),
   });
-  scene.add(adopt(buildScenicLandscape(), garbage));
+  {
+    // GKH-247: parking-lot access road over the scenic hill; scenic trees in its corridor move to the shoulder.
+    const scenic = buildScenicLandscape();
+    const ef = frameAt(ENTRANCE_S);
+    const roadFrame = { x: archive.parkingOrigin.x, z: archive.parkingOrigin.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz };
+    clearScenicTreesFromHillRoad(scenic, roadFrame);
+    scene.add(adopt(scenic, garbage));
+    scene.add(buildParkingHillRoad(roadFrame));
+  }
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
   scene.add(buildHofRoof(layout.branches[0]));
