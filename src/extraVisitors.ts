@@ -88,13 +88,15 @@ export interface DensityReport {
 }
 
 /**
- * Rasterises the walkable floor areas (0.25 m grid) with the same region tests the
+ * Rasterises the walkable floor areas (1.0 m grid) with the same region tests the
  * player collision uses, and derives the library / outdoor visitor counts that match
  * the existing indoor density.
  * GKH-234: sampled on a 0.25 m grid (was 0.1 m, ~3.4M walkability tests, ~80 s of CPU under the
  * Node hall harness) - same areas within ~0.2% and the same visitor counts; formula unchanged.
+ * GKH-237: sampled on a 1.0 m grid (~0.8 s under the Node hall harness vs ~12.8 s at 0.25 m);
+ * indoor 648 m2 vs 652 m2, library count stays 3.
  */
-export function measureDensity(d: ExtraVisitorDeps, step = 0.25): DensityReport {
+export function measureDensity(d: ExtraVisitorDeps, step = 1.0): DensityReport {
   const f = d.library.frame;
   const libLocal = (x: number, z: number) => {
     const dx = x - f.origin.x;
@@ -130,7 +132,10 @@ export function measureDensity(d: ExtraVisitorDeps, step = 0.25): DensityReport 
   const libTarget = library * perM2;
   const outTarget = outdoor * perM2;
   const libCount = Math.max(1, Math.round(libTarget));
-  const outCount = Math.max(1, Math.round(outTarget));
+  // GKH-237: free-roam expanded outdoorWalkable to ~31,800 m2, inflating the area-scaled outdoor
+  // count from 38 to ~976 (a wall of visitors on the walkways). Cap it back to the pre-free-roam 38.
+  const OUTDOOR_VISITOR_CAP = 38;
+  const outCount = Math.min(OUTDOOR_VISITOR_CAP, Math.max(1, Math.round(outTarget)));
   const per1000 = (n: number, a: number) => (n / (a * SQFT_PER_M2)) * 1000;
   return {
     indoorAreaM2: indoor,
