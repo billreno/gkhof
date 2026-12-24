@@ -3380,6 +3380,12 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (lines.every((l) => g.measureText(l).width <= maxW) || size < 60) break;
         size -= 2;
       }
+      // Billy (t907u): "make this font smaller". The fitted quote filled its column edge to edge
+      // (longest line ~1088 of 1098 px, ~5 px side margins), so the text ran right up behind the
+      // sliding-door mullion. Scale the fitted quote, attribution, caption, gaps and rule to 70%,
+      // keeping the same seven-line wrap and the same dark ink.
+      const QUOTE_SCALE = 0.7;
+      size = Math.round(size * QUOTE_SCALE);
       const lh = size * 1.12;
       const blockH = lh * lines.length + 60 + 70;
       let y = CH / 2 - blockH / 2 + lh / 2 - 6 - 110;
@@ -3388,20 +3394,20 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         g.fillText(l, qcx, y);
         y += lh;
       }
-      y += 18;
+      y += 18 * QUOTE_SCALE;
       // thin dark-bronze rule (was pale ochre rgba(214, 170, 104, 0.9), ~1.7:1 on the ivory wall)
       g.strokeStyle = "#4a3b2a";
       g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(qcx - 70, y);
-      g.lineTo(qcx + 70, y);
+      g.moveTo(qcx - 70 * QUOTE_SCALE, y);
+      g.lineTo(qcx + 70 * QUOTE_SCALE, y);
       g.stroke();
-      y += 62;
-      g.font = `500 italic 84px ${SERIF}`;
+      y += 62 * QUOTE_SCALE;
+      g.font = `500 italic ${Math.round(84 * QUOTE_SCALE)}px ${SERIF}`;
       g.fillStyle = "#2c251e";
       g.fillText("\u2014 Mary Earps", qcx, y);
       // Quiet context caption: why she said it (England Football, 6 October 2022)
-      y += 96;
+      y += 96 * QUOTE_SCALE;
       const caption = [
         "On meeting England\u2019s 1972 pioneers,",
         "including goalkeeper Sue Whyatt, ahead of",
@@ -3413,6 +3419,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (caption.every((l) => g.measureText(l).width <= maxW) || csize < 28) break;
         csize -= 1;
       }
+      csize = Math.round(csize * QUOTE_SCALE);
+      g.font = `600 ${csize}px ${SERIF}`;
       g.fillStyle = "#2c251e";
       for (const l of caption) {
         g.fillText(l, qcx, y);
