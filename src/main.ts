@@ -288,7 +288,7 @@ function mountGlassDoorsGate(): void {
   gate.innerHTML =
     '<p class="gate-kicker">Outside the Glass Doors</p>' +
     '<div class="gate-doors" aria-hidden="true"><div class="gate-sign">HALL OF FAME \u00b7 ENTRANCE</div><div class="gate-pane l"></div><div class="gate-pane r"></div></div>' +
-    '<h1 id="gate-title">Women\'s Goalkeeper<br>Hall of Fame</h1>' +
+    '<h1 id="gate-title">Goalkeeper<br>Hall of Fame</h1>' +
     '<div class="gate-rule"></div>' +
     '<p class="gate-sub">Step through the glass doors and walk the hall of the game\'s greatest goalkeepers.</p>' +
     '<button type="button" class="gate-enter">Enter the Hall</button>';
