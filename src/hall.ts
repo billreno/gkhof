@@ -663,8 +663,8 @@ async function boot(
   const controls = new PointerLockControls(camera, canvas);
   controls.minPolarAngle = 0.85;
   controls.maxPolarAngle = 2.25;
-  // Spawn inside the Central Everybody Soccer Lobby facing the big Everybody Soccer wall plaque
-  // with American Goalkeeping Archive on the left and Women's Goalkeeper Hall of Fame on the right.
+  // Spawn outside on the front approach walkway, looking straight at the main sliding entrance
+  // doors and the exterior "Goalkeeper Hall of Fame" sign (Billy t835u).
   const spawnYaw = archive.spawnWorld.yaw;
   let mobileYaw = spawnYaw;
   let mobilePitch = 0;

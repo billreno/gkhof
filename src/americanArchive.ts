@@ -96,9 +96,11 @@ export const ARCHIVE_LAYOUT = {
   RIDGE_RISE: 0.62,
   OVERHANG: 0.76,
 
-  // Player spawn inside the Central Everybody Soccer Lobby facing the big plaque
+  // Player spawn (Billy t835u: "i want to start outside the building from now on"): on the central
+  // front approach walkway, 6.5 m straight out from the main sliding entrance doors, facing them
+  // and the exterior "Goalkeeper Hall of Fame" sign. Centred on the lobby door axis (u = 5.575).
   SPAWN_U: 5.575,
-  SPAWN_V: 4.65,
+  SPAWN_V: 12.5,
 } as const;
 
 export const EVERYBODY_SOCCER_PLAQUE_COPY = {
@@ -944,8 +946,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const CLOSE_D = 4.8;
     const SLIDE_S = 0.75;
     const TRAVEL = L.EXT_DOOR_CLEAR_W / 2 + JAMB_OVERLAP + MEET_OVERLAP + 0.02; // fully clears the opening
-    let open = 1;
-    let wantOpen = true;
+    // Start closed: the visitor now begins outside, beyond the sensor range, and the doors
+    // slide open as they walk up (proximity thresholds unchanged).
+    let open = 0;
+    let wantOpen = false;
     slidingUpdate = (dt: number, wx: number, wz: number) => {
       const d = Math.hypot(wx - doorC.x, wz - doorC.z);
       if (d <= OPEN_D) wantOpen = true;
