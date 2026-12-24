@@ -2502,8 +2502,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     // vertical line." After the GKH-217 reorganisation the left unit's bottom three shelves (nation volumes
     // A-Z) end well short of the centre post, leaving ~0.30 m of open shelf at the right end of each; shelf
     // row 3 has two narrow pockets beside the open-yearbook niche. Warm, unlabeled museum-library objects
-    // (no names, dates, titles or logos) dress those gaps. Each filler sits at a different horizontal offset
-    // inside its gap, so no two neighbouring shelves line up vertically. Books are not moved.
+    // (no names, dates, titles or logos) dress those gaps. Billy t895u: the fillers now zigzag right / left /
+    // right down rows 2, 1, 0 (see the t895u block below).
     {
       const fillRoot = new THREE.Group();
       fillRoot.name = "library-left-shelf-fillers";
@@ -2559,9 +2559,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
           },
         },
         // Row 2 (nations): warm linen archival storage box with a small blank brass card pull, set toward the
-        // book run at the left of the open end.
+        // centre post at the right of the open end (Billy t895u zigzag: right / left / right down the shelves).
         {
-          kind: "linen-archival-box", row: 2, x: -0.262,
+          kind: "linen-archival-box", row: 2, x: -0.120,
           build: (g, top) => {
             addF(g, new THREE.BoxGeometry(0.15, 0.17, 0.27), linenFill, 0, top + 0.085, ZC);
             addF(g, new THREE.BoxGeometry(0.156, 0.026, 0.276), linenLidFill, 0, top + 0.183, ZC);
@@ -2569,9 +2569,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
             addF(g, new THREE.BoxGeometry(0.034, 0.012, 0.003), linenLidFill, 0, top + 0.125, ZC + 0.139);
           },
         },
-        // Row 1 (nations): low stack of three cloth-bound unlabeled volumes, centred in the open end.
+        // Row 1 (nations): low stack of three cloth-bound unlabeled volumes, in the pocket opened at the LEFT of
+        // the right-column book run (between the walnut/brass column divider and the shifted books).
         {
-          kind: "cloth-volume-stack", row: 1, x: -0.185,
+          kind: "cloth-volume-stack", row: 1, x: -0.881,
           build: (g, top) => {
             const hs = [0.04, 0.034, 0.03];
             const ws = [0.2, 0.19, 0.175];
@@ -2612,6 +2613,27 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         fillRoot.add(g);
       }
       fillRoot.userData.fillerCount = leftFillers.length;
+    }
+
+    // ---- Billy t895u: "i don't like how the space fillers are directly above each other. they should be
+    // zigzagged up the shelves" ----
+    // The three left-unit nation shelves (rows 2, 1, 0) all kept their books packed from the left, so every
+    // filler sat in the open right end and, being wide relative to that ~0.30 m gap, consecutive fillers
+    // overlapped horizontally (box/stack by ~10.5 cm, stack/ball by ~6.7 cm). Now they alternate sides:
+    //   row 2 linen archival box -> right, beside the centre post;
+    //   row 1 cloth-volume stack -> left: the row 1 right-column nation run slides right until its last book
+    //         stops short of the centre post, opening a pocket between the column divider and the books, and
+    //         the stack sits centred in that pocket;
+    //   row 0 brass-ring leather ball -> right, beside the centre post (unchanged).
+    {
+      const ROW1_SHIFT = 0.284; // last row-1 book (-0.323) moves to -0.039, 12 mm short of the post face (-0.027)
+      let shifted = 0;
+      for (const sl of orderedSlots) {
+        if (sl.row !== 1 || sl.x < -1.03 || sl.x > -0.03) continue;
+        sl.x += ROW1_SHIFT;
+        shifted++;
+      }
+      shelfGroup.userData.row1ShiftedBooks = shifted;
     }
 
     // Walnut + satin-brass section dividers at the exact quarter points of the interior on every shelf,
