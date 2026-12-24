@@ -46,9 +46,12 @@ export const BALL_R = 0.22;
 const JET_BASE_Y = UP_WATER_Y + 0.005;
 export const BALL_CONTACT_Y = 2.325; // centre height at the bottom of each hop (underside 7.5 cm above upper-bowl water)
 const BALL_MAX_DRIFT = 0.25 * (UP_R - 0.028); // upper bowl inner radius ~0.572; stay within 25% of it
-const JUGGLE_G = 9.81;
+// Billy (t794u): the ball was bouncing up too high for a fixed-height jet. Keep the same
+// hop phrase and timing, but scale the hops down to gentle bobs that stay on the jet top.
+const HOP_SCALE = 0.09;
+const JUGGLE_G = 9.81 * HOP_SCALE; // eased gravity keeps each smaller hop the same length
 // hop apex heights above the contact height (m): tap, tap, medium, celebratory pop, medium, tap, tap, high hop
-const HOP_HEIGHTS = [0.1, 0.13, 0.27, 0.5, 0.22, 0.12, 0.15, 0.38];
+const HOP_HEIGHTS = [0.1, 0.13, 0.27, 0.5, 0.22, 0.12, 0.15, 0.38].map((h) => h * HOP_SCALE);
 const HOP_DUR = HOP_HEIGHTS.map((h) => 2 * Math.sqrt((2 * h) / JUGGLE_G));
 const HOP_START: number[] = [];
 {
