@@ -532,6 +532,68 @@ export function applyOption3Roofline(scene: THREE.Scene): void {
     }
   }
 
+  // Central Lobby ceiling trim (Billy t906u, screenshot 4): GKH-284's soffit return (SOFFIT_IN = -0.34)
+  // runs from the exterior roof edge back through the lobby walls, and the lobby-side corner end caps /
+  // fascia returns reach the same inner planes, so the smoked-walnut underside (y 3.465 / 3.70) and a few
+  // bronze / walnut end faces poked ~0.1 m past the lobby wall linings into the Central Lobby, below the
+  // 4.62 m ceiling. Cut every Option 3 triangle against the lobby interior volume (inside the raised wall
+  // linings, below the ceiling) and drop the part inside it; everything outside that volume, i.e. the whole
+  // exterior roofline, miters and soffit returns, is untouched.
+  if (invA) {
+    type LP = [number, number, number]; // archive-local (x, y, z); u = -x, v = z
+    const planesOf: ((p: LP) => number)[][] = [
+      [(p) => -p[0] + 2.996, (p) => 14.146 + p[0], (p) => p[2] - 0.114, (p) => 5.746 - p[2], (p) => 4.618 - p[1]],
+      [(p) => -p[0] - 9.356, (p) => 12.944 + p[0], (p) => p[2] + 2.004, (p) => 0.114 - p[2], (p) => 4.638 - p[1]],
+    ];
+    const tmp = new THREE.Vector3();
+    let clippedTris = 0;
+    for (let volIdx = 0; volIdx < planesOf.length; volIdx++) for (const keyName of Object.keys(positions)) {
+      const src = positions[keyName];
+      const dst: number[] = [];
+      for (let i = 0; i + 8 < src.length; i += 9) {
+        const world: LP[] = [];
+        const loc: LP[] = [];
+        for (let k = 0; k < 3; k++) {
+          world.push([src[i + 3 * k], src[i + 3 * k + 1], src[i + 3 * k + 2]]);
+          tmp.set(src[i + 3 * k], src[i + 3 * k + 1], src[i + 3 * k + 2]).applyMatrix4(invA);
+          loc.push([tmp.x, tmp.y, tmp.z]);
+        }
+        if (!planesOf[volIdx].every((f) => loc.some((p) => f(p) > 1e-6))) {
+          dst.push(...src.slice(i, i + 9));
+          continue;
+        }
+        clippedTris++;
+        // Keep the pieces outside the lobby volume; carry world coords alongside local ones.
+        type PP = { l: LP; w: LP };
+        let rest: PP[] = loc.map((l, k) => ({ l, w: world[k] }));
+        const kept: PP[][] = [];
+        for (const f of planesOf[volIdx]) {
+          if (rest.length < 3) break;
+          const inside: PP[] = [], outside: PP[] = [];
+          for (let k = 0; k < rest.length; k++) {
+            const a = rest[k], b = rest[(k + 1) % rest.length];
+            const fa = f(a.l), fb = f(b.l);
+            (fa >= 0 ? inside : outside).push(a);
+            if ((fa >= 0) !== (fb >= 0)) {
+              const t = fa / (fa - fb);
+              const m: PP = {
+                l: [0, 1, 2].map((q) => a.l[q] + (b.l[q] - a.l[q]) * t) as LP,
+                w: [0, 1, 2].map((q) => a.w[q] + (b.w[q] - a.w[q]) * t) as LP,
+              };
+              inside.push(m);
+              outside.push(m);
+            }
+          }
+          if (outside.length >= 3) kept.push(outside);
+          rest = inside;
+        }
+        for (const poly of kept) for (let k = 1; k + 1 < poly.length; k++) dst.push(...poly[0].w, ...poly[k].w, ...poly[k + 1].w);
+      }
+      positions[keyName] = dst;
+    }
+    group.userData.lobbyClippedTris = clippedTris;
+  }
+
   const mk = (arr: number[], mat: THREE.Material, name: string) => {
     if (!arr.length) return;
     const g = new THREE.BufferGeometry();
