@@ -43,7 +43,7 @@ const RECOVER_START = 0.65;
 const RECOVER_DUR = 0.25;
 
 // Tossed ball flight ~2.5x faster (Billy t807u): same arrival at the spread (u = 0.50), later release.
-const TOSS_RELEASE = 0.416;
+const TOSS_RELEASE = 0.444; // flight 0.084 -> 0.056 of the cycle: 50% faster (Billy t836u)
 const TOSS_SHIFT = TOSS_RELEASE - 0.29; // coach wind-up / release swing delayed to match the later release
 const TOSS_ARC = 0.26;
 
