@@ -208,3 +208,80 @@ export function distToSeg2(px: number, pz: number, ax: number, az: number, bx: n
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }
+
+/**
+ * GKH-238 (Billy t777u): the traced outline is a 0.1 m grid staircase. Two Chaikin passes only
+ * round each stair corner, leaving a regular scalloped (wavy) edge on every diagonal run, so the
+ * cream curb read as scallops with grass in each notch. Instead: Douglas-Peucker (eps) collapses
+ * each staircase run to its straight chord while keeping real corners, long chords are resampled
+ * at `step`, and two Chaikin passes round only the genuine corners. Straight runs stay straight.
+ */
+function dpOpenIdx(pts: number[], l: P2[], eps: number): number[] {
+  const keep = new Set<number>([0, pts.length - 1]);
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [s, e] = stack.pop()!;
+    if (e - s < 2) continue;
+    const a = l[pts[s]];
+    const b = l[pts[e]];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const L = Math.hypot(ex, ez);
+    let best = 0;
+    let bi = -1;
+    for (let k = s + 1; k < e; k++) {
+      const p = l[pts[k]];
+      const d = L < 1e-12 ? Math.hypot(p.x - a.x, p.z - a.z) : Math.abs((p.x - a.x) * ez - (p.z - a.z) * ex) / L;
+      if (d > best) {
+        best = d;
+        bi = k;
+      }
+    }
+    if (bi >= 0 && best > eps) {
+      keep.add(bi);
+      stack.push([s, bi], [bi, e]);
+    }
+  }
+  return [...keep].sort((a, b) => a - b).map((k) => pts[k]);
+}
+
+export function smoothOutline(l: P2[], eps = 0.12, step = 0.15, keepLen = 0.5): P2[] {
+  const n = l.length;
+  if (n < 4) return l;
+  let i1 = 0;
+  let far = -1;
+  for (let i = 1; i < n; i++) {
+    const d = Math.hypot(l[i].x - l[0].x, l[i].z - l[0].z);
+    if (d > far) {
+      far = d;
+      i1 = i;
+    }
+  }
+  const A = dpOpenIdx(Array.from({ length: i1 + 1 }, (_, i) => i), l, eps);
+  const B = dpOpenIdx(Array.from({ length: n + 1 - i1 }, (_, i) => (i1 + i) % n), l, eps);
+  const keep = [...A.slice(0, -1), ...B.slice(0, -1)];
+  const m = keep.length;
+  if (m < 3) return l;
+  const out: P2[] = [];
+  for (let k = 0; k < m; k++) {
+    const i = keep[k];
+    const j = keep[(k + 1) % m];
+    const p = l[i];
+    const q = l[j];
+    const span = (j - i + n) % n;
+    let cl = 0;
+    for (let t = 0; t < span; t++) {
+      const a = l[(i + t) % n];
+      const b = l[(i + t + 1) % n];
+      cl += Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    const L = Math.hypot(q.x - p.x, q.z - p.z);
+    const zigzag = cl > L * 1.08 && L > 0;
+    const cnt = zigzag || L <= keepLen ? Math.max(1, Math.ceil(L / step)) : 1;
+    for (let t = 0; t < cnt; t++) {
+      const f = t / cnt;
+      out.push({ x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f });
+    }
+  }
+  return chaikin(out, 2);
+}

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, distToLoops, type P2 } from "./outdoorUnion";
+import { Mask, smoothOutline, simplifyCollinear, signedArea, pointInLoops, distToLoops, type P2 } from "./outdoorUnion";
 
 /**
  * Realistic contemporary-museum stone-paver garden walkway for the outdoor
@@ -244,7 +244,7 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
     .loops()
     .map(simplifyCollinear)
     .filter((l) => Math.abs(signedArea(l)) > 1.0)
-    .map((l) => chaikin(l, 2));
+    .map((l) => smoothOutline(l)); // GKH-238: straight runs stay straight (no scalloped diagonal edges)
 
   // ---- surface: triangulate the traced union outline itself ----
   // GKH-228 (Billy t738u): the former 0.25 m grid (0.05 m sub-cells on boundary cells, kept when
@@ -317,12 +317,15 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
       curbCol.push(col.r, col.g, col.b);
     }
   };
+  // GKH-238 (Billy t777u): offset the curb with per-EDGE outward normals and miter/bevel joins.
+  // The old per-vertex averaged normal, checked with a 0.25 m probe, flipped inward at the sharp
+  // corners where the diagonal door walk meets the perimeter walkway (the grass wedge there is
+  // narrower than 0.25 m), so the curb folded back over the paving and left a grass notch.
+  const probe = 0.02;
   for (const loop of loops) {
     const n = loop.length;
     const ccw = signedArea(loop) > 0;
-    // outward normals (away from paved interior)
-    const nrm = loop.map((p, i) => {
-      const a = loop[(i + n - 1) % n];
+    const en = loop.map((a, i) => {
       const b = loop[(i + 1) % n];
       let nx = b.z - a.z;
       let nz = -(b.x - a.x);
@@ -333,27 +336,66 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
       const l = Math.hypot(nx, nz) || 1;
       nx /= l;
       nz /= l;
-      if (pointInLoops(p.x + nx * 0.25, p.z + nz * 0.25, loops)) {
+      const mx = (a.x + b.x) / 2;
+      const mz = (a.z + b.z) / 2;
+      const plusIn = pointInLoops(mx + nx * probe, mz + nz * probe, loops);
+      const minusIn = pointInLoops(mx - nx * probe, mz - nz * probe, loops);
+      if (plusIn && !minusIn) {
         nx = -nx;
         nz = -nz;
       }
       return { x: nx, z: nz };
     });
-    // skip curb where the outline runs into the building (door terrace against the glass)
+    // join points at each vertex for a signed offset distance (positive = outward)
+    const join = (i: number, dist: number): P2[] => {
+      const p = loop[i];
+      const n1 = en[(i + n - 1) % n];
+      const n2 = en[i];
+      const bevel = [
+        { x: p.x + n1.x * dist, z: p.z + n1.z * dist },
+        { x: p.x + n2.x * dist, z: p.z + n2.z * dist },
+      ];
+      let mx = n1.x + n2.x;
+      let mz = n1.z + n2.z;
+      const ml = Math.hypot(mx, mz);
+      if (ml < 1e-6) return bevel;
+      mx /= ml;
+      mz /= ml;
+      const denom = mx * n1.x + mz * n1.z;
+      if (denom < 0.34) return bevel; // very sharp corner: bevel instead of a long spike
+      const len = dist / denom;
+      const q = { x: p.x + mx * len, z: p.z + mz * len };
+      // sanity: the miter point must sit on the requested side of the outline
+      const chk = pointInLoops(q.x, q.z, loops);
+      if (dist > 0 ? chk : !chk) return bevel;
+      return [q];
+    };
+    const outer = loop.map((_, i) => join(i, cw));
+    const inner = loop.map((_, i) => join(i, -0.02));
     for (let i = 0; i < n; i++) {
       const k = (i + 1) % n;
       const a = loop[i];
       const b = loop[k];
-      const ai = { x: a.x - nrm[i].x * 0.02, z: a.z - nrm[i].z * 0.02 };
-      const bi = { x: b.x - nrm[k].x * 0.02, z: b.z - nrm[k].z * 0.02 };
-      // No curb where the walkway runs into the doorway: its inner end lies just inside
-      // the glass line, and a curb there would lay a stone lip across the threshold.
       const mu = doorFrameUV(doorLoc, (a.x + b.x) / 2, (a.z + b.z) / 2);
       if (mu.z < 0.12 && Math.abs(mu.x) < DOOR_PATH_HALF_W + 0.4) continue;
-      const ao = { x: a.x + nrm[i].x * cw, z: a.z + nrm[i].z * cw };
-      const bo = { x: b.x + nrm[k].x * cw, z: b.z + nrm[k].z * cw };
-      pushQuad([ai.x, ch, ai.z], [bi.x, ch, bi.z], [bo.x, ch, bo.z], [ao.x, ch, ao.z], top);
-      pushQuad([ao.x, -0.01, ao.z], [bo.x, -0.01, bo.z], [bo.x, ch, bo.z], [ao.x, ch, ao.z], side);
+      const oi = outer[i][outer[i].length - 1];
+      const ok = outer[k][0];
+      const ii = inner[i][inner[i].length - 1];
+      const ik = inner[k][0];
+      pushQuad([ii.x, ch, ii.z], [ik.x, ch, ik.z], [ok.x, ch, ok.z], [oi.x, ch, oi.z], top);
+      pushQuad([oi.x, -0.01, oi.z], [ok.x, -0.01, ok.z], [ok.x, ch, ok.z], [oi.x, ch, oi.z], side);
+      // bevel wedge at vertex k (between this edge and the next), only if the next edge is curbed too
+      if (outer[k].length === 2 && inner[k].length === 2) {
+        const nk = (k + 1) % n;
+        const mu2 = doorFrameUV(doorLoc, (loop[k].x + loop[nk].x) / 2, (loop[k].z + loop[nk].z) / 2);
+        if (mu2.z < 0.12 && Math.abs(mu2.x) < DOOR_PATH_HALF_W + 0.4) continue;
+        const o0 = outer[k][0];
+        const o1 = outer[k][1];
+        const i0 = inner[k][0];
+        const i1 = inner[k][1];
+        pushQuad([i0.x, ch, i0.z], [i1.x, ch, i1.z], [o1.x, ch, o1.z], [o0.x, ch, o0.z], top);
+        pushQuad([o0.x, -0.01, o0.z], [o1.x, -0.01, o1.z], [o1.x, ch, o1.z], [o0.x, ch, o0.z], side);
+      }
     }
   }
   const cg = new THREE.BufferGeometry();
