@@ -108,6 +108,8 @@ export const EVERYBODY_SOCCER_PLAQUE_COPY = {
 
 export interface AmericanArchiveBuild {
   group: THREE.Group;
+  /** Animate the automatic sliding main exterior doors from the visitor position. */
+  update: (dt: number, pos: { x: number; z: number }) => void;
   obstacles: ArchiveObstacle[];
   walkable: (wx: number, wz: number) => boolean;
   blocksExterior: (wx: number, wz: number) => boolean;
@@ -398,10 +400,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   };
 
   // Materials
-  const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0xebe1cf });
+  const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0xcfc3ad }); // slightly dimmer central lobby
   const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xe3e0d8 });
   const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
-  const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0xf6f1e7 });
+  const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0xd9d1c2 }); // slightly dimmer central lobby ceiling
   const ceilingArchMat = new THREE.MeshBasicMaterial({ color: 0xf0eee8 });
   const walnutMat = new THREE.MeshBasicMaterial({ color: 0x3b2b20 });
   const bronzeMat = new THREE.MeshBasicMaterial({ color: 0x8f744b });
@@ -471,35 +473,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const fTex = lobbyFloorTexture();
     const fl = new THREE.Mesh(
       new THREE.PlaneGeometry(L.LOBBY_U_MAX - L.LOBBY_U_MIN - 2 * T, L.LOBBY_V_FRONT - 0.01),
-      new THREE.MeshBasicMaterial({ map: fTex }),
+      new THREE.MeshBasicMaterial({ map: fTex, color: 0xcfc7ba }),
     );
     fl.rotation.x = -Math.PI / 2;
     fl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, 0.001, L.LOBBY_V_FRONT / 2);
     fl.name = "central-lobby-floor";
     group.add(fl);
-  }
-
-  // Subtle bronze directional floor inlay lines from exterior doors toward Left & Right portals
-  {
-    const inlayMat = new THREE.MeshBasicMaterial({
-      color: 0x9a7b4c,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const addInlayBar = (u0: number, v0: number, u1: number, v1: number, width = 0.14) => {
-      const dx = -u1 - -u0;
-      const dz = v1 - v0;
-      const len = Math.hypot(dx, dz);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len), inlayMat);
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = Math.atan2(dx, dz);
-      m.position.set(-(u0 + u1) / 2, 0.004, (v0 + v1) / 2);
-      group.add(m);
-    };
-    addInlayBar(L.LOBBY_U_CENTER, 5.7, L.LOBBY_U_CENTER, 2.7, 0.16);
-    addInlayBar(L.LOBBY_U_CENTER, 2.7, L.LEFT_DOOR_U, 0.3, 0.14);
-    addInlayBar(L.LOBBY_U_CENTER, 2.7, L.RIGHT_DOOR_U, 0.3, 0.14);
   }
 
   // Lobby ceiling
@@ -535,11 +514,17 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   addBox(extDoorL, L.LOBBY_U_MAX, 0, 0.16, L.LOBBY_V_FRONT - 0.01, L.LOBBY_V_FRONT + 0.01, extFootingMat);
   addBox(extDoorR, extDoorL, L.EXT_DOOR_H, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
   addBox(extDoorR, extDoorL, L.EXT_DOOR_H, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
+  // Interior brown footer trim on the front wall (inside face), both sides of the doorway.
+  addBox(L.LOBBY_U_MIN + T, extDoorR, 0, 0.16, L.LOBBY_V_FRONT - T - 0.03, L.LOBBY_V_FRONT - T - 0.01, walnutMat, "lobby-front-trim-right");
+  addBox(extDoorL, L.LOBBY_U_MAX - T, 0, 0.16, L.LOBBY_V_FRONT - T - 0.03, L.LOBBY_V_FRONT - T - 0.01, walnutMat, "lobby-front-trim-left");
 
-  // Main exterior door frame, sidelights, and propped-open double glass doors (clear opening 2.40 m)
+  // Main exterior automatic sliding glass doors (proximity-triggered, slide into side pockets).
+  let slidingUpdate: (dt: number, wx: number, wz: number) => void = () => {};
   {
     const sideW = (L.EXT_DOOR_W - L.EXT_DOOR_CLEAR_W) / 2;
     const dV = L.LOBBY_V_FRONT - T / 2;
+    const leafV = L.LOBBY_V_FRONT - T - 0.075; // 5.675, on the lobby side of the interior wall face (5.75)
+    const leafH = L.EXT_DOOR_H - 0.1;
     addBox(extDoorR, extDoorR + 0.08, 0, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
     addBox(extDoorL - 0.08, extDoorL, 0, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
     addBox(extDoorR, extDoorL, L.EXT_DOOR_H - 0.08, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
@@ -547,23 +532,81 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(extDoorL - sideW, extDoorL - sideW + 0.05, 0, L.EXT_DOOR_H, dV - 0.05, dV + 0.05, metalDoorMat);
     addBox(extDoorR + 0.08, extDoorR + sideW - 0.05, 0.08, L.EXT_DOOR_H - 0.08, dV - 0.01, dV + 0.01, glassDoorMat);
     addBox(extDoorL - sideW + 0.05, extDoorL - 0.08, 0.08, L.EXT_DOOR_H - 0.08, dV - 0.01, dV + 0.01, glassDoorMat);
+
+    const trackU0 = extDoorR - L.EXT_DOOR_CLEAR_W / 2 - 0.1;
+    const trackU1 = extDoorL + L.EXT_DOOR_CLEAR_W / 2 + 0.1;
+    addBox(trackU0, trackU1, 0.0, 0.018, leafV - 0.05, leafV + 0.05, metalDoorMat, "sliding-door-floor-track");
+    addBox(trackU0, trackU1, L.EXT_DOOR_H - 0.02, L.EXT_DOOR_H + 0.05, leafV - 0.06, leafV + 0.06, bronzeMat, "sliding-door-header-track");
+
+    // Side pockets on the interior face of each front-wall pier (leaf slides in behind the pocket back panel).
+    const pocketV0 = leafV - 0.055; // lobby-side edge of the pocket
+    const pocketV1 = L.LOBBY_V_FRONT - T - 0.006; // back panel just proud of the interior wall face
     for (const sd of [-1, 1] as const) {
-      const hingeU = sd < 0 ? extDoorR + sideW : extDoorL - sideW;
-      const leaf = new THREE.Group();
-      leaf.position.set(-hingeU, 0, dV);
-      leaf.rotation.y = sd < 0 ? -Math.PI * 0.44 : Math.PI * 0.44;
-      const leafW = 1.08;
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(leafW, L.EXT_DOOR_H - 0.16, 0.03), glassDoorMat);
-      pane.position.set(sd < 0 ? -leafW / 2 : leafW / 2, L.EXT_DOOR_H / 2, 0);
-      leaf.add(pane);
-      const stile = new THREE.Mesh(new THREE.BoxGeometry(0.06, L.EXT_DOOR_H - 0.08, 0.05), metalDoorMat);
-      stile.position.set(sd < 0 ? -leafW : leafW, L.EXT_DOOR_H / 2, 0);
-      leaf.add(stile);
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.1), bronzeMat);
-      handle.position.set(sd < 0 ? -leafW + 0.12 : leafW - 0.12, 1.05, 0);
-      leaf.add(handle);
-      group.add(leaf);
+      // Pocket spans the fixed sidelight zone beside the clear opening, where the open leaf parks.
+      const p0 = sd < 0 ? extDoorR - 0.56 : extDoorL - sideW - 0.04;
+      const p1 = sd < 0 ? extDoorR + sideW + 0.04 : extDoorL + 0.56;
+      addBox(p0, p1, 0.17, L.EXT_DOOR_H + 0.06, pocketV1 - 0.012, pocketV1, bronzeMat);
+      const e0 = sd < 0 ? p0 : p1 - 0.03;
+      addBox(e0, e0 + 0.03, 0.02, L.EXT_DOOR_H + 0.06, pocketV0, pocketV1, bronzeMat);
+      addBox(p0, p1, L.EXT_DOOR_H + 0.03, L.EXT_DOOR_H + 0.06, pocketV0, pocketV1, bronzeMat);
     }
+
+    const leafW = L.EXT_DOOR_CLEAR_W / 2;
+    const leaves: { g: THREE.Group; closedU: number; dir: 1 | -1 }[] = [];
+    for (const sd of [-1, 1] as const) {
+      const closedU = L.LOBBY_U_CENTER + sd * (leafW / 2);
+      const lg = new THREE.Group();
+      lg.name = sd < 0 ? "sliding-door-leaf-right" : "sliding-door-leaf-left";
+      lg.position.set(-closedU, 0, leafV);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.02, leafH - 0.12, 0.025), glassDoorMat);
+      pane.position.set(0, 0.08 + (leafH - 0.12) / 2, 0);
+      lg.add(pane);
+      for (const [y0, y1] of [[0.04, 0.12], [leafH - 0.06, leafH]] as [number, number][]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(leafW, y1 - y0, 0.04), metalDoorMat);
+        rail.position.set(0, (y0 + y1) / 2, 0);
+        lg.add(rail);
+      }
+      for (const e of [-1, 1]) {
+        const stile = new THREE.Mesh(new THREE.BoxGeometry(0.045, leafH - 0.04, 0.04), metalDoorMat);
+        stile.position.set(e * (leafW / 2 - 0.0225), 0.04 + (leafH - 0.04) / 2, 0);
+        lg.add(stile);
+      }
+      group.add(lg);
+      leaves.push({ g: lg, closedU, dir: sd });
+    }
+
+    // Horizontal sensor bar on the interior header above the doorway.
+    addBox(L.LOBBY_U_CENTER - 0.32, L.LOBBY_U_CENTER + 0.32, L.EXT_DOOR_H + 0.1, L.EXT_DOOR_H + 0.17, L.LOBBY_V_FRONT - T - 0.05, L.LOBBY_V_FRONT - T - 0.012, metalDoorMat, "sliding-door-sensor");
+
+    const doorC = toWorld(L.LOBBY_U_CENTER, L.LOBBY_V_FRONT - T / 2);
+    const OPEN_D = 3.8;
+    const CLOSE_D = 4.8;
+    const SLIDE_S = 0.75;
+    const TRAVEL = leafW + 0.02;
+    let open = 1;
+    let wantOpen = true;
+    slidingUpdate = (dt: number, wx: number, wz: number) => {
+      const d = Math.hypot(wx - doorC.x, wz - doorC.z);
+      if (d <= OPEN_D) wantOpen = true;
+      else if (d >= CLOSE_D) wantOpen = false;
+      const step = Math.min(0.05, Math.max(0, dt)) / SLIDE_S;
+      open = wantOpen ? Math.min(1, open + step) : Math.max(0, open - step);
+      const e = open * open * (3 - 2 * open);
+      for (const lf of leaves) {
+        // local +x = -u. Lower-u leaf (dir -1) slides toward -u, i.e. local +x.
+        lf.g.position.x = -lf.closedU - lf.dir * TRAVEL * e;
+      }
+    };
+    (group.userData as Record<string, unknown>).slidingDoor = {
+      state: () => ({ open, wantOpen }),
+      leaves: () => leaves.map((lf) => ({ x: lf.g.position.x, closedX: -lf.closedU })),
+      doorCenter: doorC,
+      openD: OPEN_D,
+      closeD: CLOSE_D,
+      travel: TRAVEL,
+    };
+  }
+
     const extSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 0.62),
       new THREE.MeshBasicMaterial({ map: drawPortalSign("EVERYBODY SOCCER", "#f2ebe0", "#222a33", "#8f744b") }),
@@ -571,7 +614,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     extSign.position.set(-L.LOBBY_U_CENTER, 3.16, L.LOBBY_V_FRONT + 0.03);
     extSign.name = "exterior-everybody-soccer-sign";
     group.add(extSign);
-  }
 
   // Lobby back wall (v = 0.0..0.12) with TWO symmetric open portals
   const rDoorR = L.RIGHT_DOOR_U - L.RIGHT_DOOR_W / 2;
@@ -582,22 +624,24 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   addBox(L.LOBBY_U_MIN, rDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
   addBox(rDoorL, lDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
   addBox(lDoorL, L.LOBBY_U_MAX, 0, H, 0.0, 0.12, lobbyWallMat);
-  addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H, H, 0.0, 0.12, lobbyWallMat);
-  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H, H, 0.0, 0.12, lobbyWallMat);
+  // Transom bottoms sit 0.04 m above the walnut lintel underside (was coplanar at 2.68 -> striped z-fighting).
+  addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H + 0.04, H, 0.0, 0.12, lobbyWallMat);
+  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H + 0.04, H, 0.0, 0.12, lobbyWallMat);
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
   addBox(rDoorL, lDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
   addBox(lDoorL, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
 
   // Right portal casing & Montserrat Bold header sign
-  addBox(rDoorR - 0.14, rDoorR + 0.02, 0, L.RIGHT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
-  addBox(rDoorL - 0.02, rDoorL + 0.14, 0, L.RIGHT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
-  addBox(rDoorR - 0.14, rDoorL + 0.14, L.RIGHT_DOOR_H, L.RIGHT_DOOR_H + 0.14, -0.02, 0.18, walnutMat);
+  addBox(rDoorR - 0.14, rDoorR + 0.02, 0, L.RIGHT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(rDoorL - 0.02, rDoorL + 0.14, 0, L.RIGHT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  // Underside lowered to 2.52 so the Women's Hall entrance-wall header (bottom y = 2.55) no longer shows beneath it.
+  addBox(rDoorR - 0.14, rDoorL + 0.14, 2.52, L.RIGHT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
   addBox(rDoorR - 0.16, rDoorL + 0.16, L.RIGHT_DOOR_H + 0.14, L.RIGHT_DOOR_H + 0.18, 0.14, 0.2, brassMat);
   {
     const rightSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.1, 0.56),
       new THREE.MeshBasicMaterial({
-        map: drawPortalSign("WOMEN'S GOALKEEPER HALL OF FAME  →", "#2d3c30", "#f5efe2", "#b8914a"),
+        map: drawPortalSign("WOMEN'S GOALKEEPER HALL OF FAME", "#2d3c30", "#f5efe2", "#b8914a"),
       }),
     );
     rightSign.position.set(-L.RIGHT_DOOR_U, 3.22, 0.16);
@@ -606,15 +650,15 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   }
 
   // Left portal casing & Montserrat Bold header sign
-  addBox(lDoorR - 0.14, lDoorR + 0.02, 0, L.LEFT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
-  addBox(lDoorL - 0.02, lDoorL + 0.14, 0, L.LEFT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
-  addBox(lDoorR - 0.14, lDoorL + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.02, 0.18, walnutMat);
+  addBox(lDoorR - 0.14, lDoorR + 0.02, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(lDoorL - 0.02, lDoorL + 0.14, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(lDoorR - 0.14, lDoorL + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
   addBox(lDoorR - 0.16, lDoorL + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
   {
     const leftSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.0, 0.56),
       new THREE.MeshBasicMaterial({
-        map: drawPortalSign("←  AMERICAN GOALKEEPING ARCHIVE", "#263445", "#f2ebe0", "#9a7b4c"),
+        map: drawPortalSign("AMERICAN GOALKEEPING ARCHIVE", "#263445", "#f2ebe0", "#9a7b4c"),
       }),
     );
     leftSign.position.set(-L.LEFT_DOOR_U, 3.22, 0.16);
@@ -635,6 +679,41 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     face.name = "everybody-soccer-plaque";
     group.add(face);
     addBox(pU - 1.9, pU + 1.9, 3.08, 3.14, 0.14, 0.36, bronzeMat);
+
+    // Focused accent lighting on the Everybody Soccer plaque (no new scene lights).
+    const glowC = document.createElement("canvas");
+    glowC.width = 256;
+    glowC.height = 160;
+    const gg = glowC.getContext("2d")!;
+    const rg = gg.createRadialGradient(128, 70, 10, 128, 70, 125);
+    rg.addColorStop(0, "rgba(255,236,196,0.34)");
+    rg.addColorStop(0.55, "rgba(255,226,176,0.14)");
+    rg.addColorStop(1, "rgba(255,220,170,0)");
+    gg.fillStyle = rg;
+    gg.fillRect(0, 0, 256, 160);
+    const glowTex = new THREE.CanvasTexture(glowC);
+    glowTex.colorSpace = THREE.SRGBColorSpace;
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.2, 3.3),
+      new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    glow.position.set(-pU, 1.95, 0.212);
+    glow.name = "everybody-soccer-plaque-glow";
+    group.add(glow);
+
+    addBox(pU - 1.3, pU + 1.3, H - 0.05, H - 0.02, 1.55, 1.61, metalDoorMat, "plaque-light-track");
+    const target = new THREE.Vector3(-pU, 1.83, 0.205);
+    for (const off of [-0.95, 0.95]) {
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.2, 14), metalDoorMat);
+      const hp = new THREE.Vector3(-(pU + off), H - 0.16, 1.58);
+      head.position.copy(hp);
+      head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), target.clone().sub(hp).normalize());
+      head.name = "plaque-spotlight-head";
+      group.add(head);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), metalDoorMat);
+      stem.position.set(-(pU + off), H - 0.07, 1.58);
+      group.add(stem);
+    }
   }
 
   // =========================================================================
@@ -927,6 +1006,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   return {
     group,
+    update: (dt: number, pos: { x: number; z: number }) => slidingUpdate(dt, pos.x, pos.z),
     obstacles,
     walkable,
     blocksExterior,

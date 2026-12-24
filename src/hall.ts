@@ -1501,6 +1501,7 @@ async function boot(
     }
     visitors.update(now / 1000, dt);
     extraVisitors.update(now / 1000, dt);
+    archive.update(dt, camera.position);
     library.update(now / 1000, camera.position.x, camera.position.z);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
