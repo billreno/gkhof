@@ -8,9 +8,9 @@ import { Mask, smoothOutline, simplifyCollinear, signedArea, pointInLoops, distT
  * The former path was a stack of flat beige rectangles, circles and rings, each
  * with its own curb ring, so curb borders cut straight across the walkway where
  * pieces overlapped. Here the whole walkway network is rasterised as ONE union
- * footprint; its outline is traced once, so the low 3D stone curb exists only
+ * footprint; its outline is traced once, so the low 3D stone curb existed only
  * along the true outer grass edges. The surface is a single mesh carrying a
- * tileable kiln-mix brick herringbone texture in world-space UVs, meeting the lawn
+ * tileable seamless compacted warm buff earth texture in world-space UVs (GKH-255), meeting the lawn
  * with no raised curb (GKH-251).
  */
 
@@ -138,22 +138,16 @@ export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
   return false;
 }
 
-/** GKH-251 (Billy t827u/t830u): rich autumn kiln-mix slim brick herringbone.
- *  One tile = KILN_TILE_M metres square (world-space UVs), 84 x 84 cells of 7 cm.
- *  Every brick is 3 cells long x 1 cell wide (21 x 7 cm module incl. ~1 cm joints).
- *  Brick colours are assigned per brick from a deterministic hash, so the colour
- *  layout only repeats with the whole tile. */
-export const KILN_TILE_M = 5.88;
-const KILN_CELLS = 84;
-const KILN_TEX_PX = 2048;
-const KILN_PALETTE: { name: string; rgb: [number, number, number]; w: number }[] = [
-  { name: "sienna", rgb: [150, 78, 52], w: 0.27 },
-  { name: "rust", rgb: [176, 98, 62], w: 0.25 },
-  { name: "buff", rgb: [198, 146, 90], w: 0.19 },
-  { name: "taupe", rgb: [166, 126, 98], w: 0.17 },
-  { name: "espresso", rgb: [96, 60, 42], w: 0.12 },
-];
-const KILN_MORTAR: [number, number, number] = [196, 160, 124];
+/** GKH-255 (Billy t839u, dirt mockup Option 1 "Compacted Warm Buff Earth"): seamless
+ *  compacted warm golden-buff earth replacing the GKH-251 kiln-mix brick herringbone.
+ *  One tile = BUFF_TILE_M metres square (world-space UVs), BUFF_TEX_PX square.
+ *  Every layer is generated on a torus (periodic lattice noise / wrapped grain cells),
+ *  so opposite edges join exactly like interior neighbours: no seam, no brick lines,
+ *  no mortar grid. Palette sampled from the mockup's path pixels (mean ~#d6ae7d). */
+export const BUFF_TILE_M = 9.6;
+export const BUFF_TEX_PX = 2048;
+/** Mean warm buff earth colour (sRGB) and chroma ratios used by the tonal drift. */
+export const BUFF_BASE: [number, number, number] = [214.3, 173.9, 125.1];
 
 function hash2(x: number, y: number, seed: number): number {
   let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1);
@@ -163,102 +157,99 @@ function hash2(x: number, y: number, seed: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-type Brick = { cells: [number, number][]; orient: "h" | "v" };
+const fade5 = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** Herringbone ownership grid: owner[y*N+x] = brick index; bricks are 3x1 cells. */
-export function kilnHerringbone(N = KILN_CELLS, L = 3): { owner: Int32Array; bricks: Brick[] } {
-  const owner = new Int32Array(N * N).fill(-1);
-  const bricks: Brick[] = [];
-  const mod = (v: number) => ((v % N) + N) % N;
-  const at = (x: number, y: number) => owner[mod(y) * N + mod(x)];
-  const cellsFor = (x: number, y: number, o: "h" | "v"): [number, number][] => {
-    const c: [number, number][] = [];
-    for (let i = 0; i < L; i++) c.push(o === "h" ? [x + i, y] : [x, y + i]);
-    return c;
-  };
-  const free = (c: [number, number][]) => c.every(([x, y]) => at(x, y) < 0);
-  for (let s = 0; s < 2 * N; s++) {
-    for (let y = 0; y < N; y++) {
-      const x = mod(s - y);
-      if (owner[y * N + x] >= 0) continue;
-      let o: "h" | "v" = Math.floor((x + y) / L) % 2 === 0 ? "h" : "v";
-      let c = cellsFor(x, y, o);
-      if (!free(c)) {
-        o = o === "h" ? "v" : "h";
-        c = cellsFor(x, y, o);
-      }
-      if (!free(c)) throw new Error("herringbone placement failed");
-      const id = bricks.length;
-      bricks.push({ cells: c.map(([cx, cy]) => [mod(cx), mod(cy)]), orient: o });
-      for (const [cx, cy] of c) owner[mod(cy) * N + mod(cx)] = id;
-    }
-  }
-  return { owner, bricks };
+/** Periodic value noise: lattice of px * py cells (torus), output in [0, 1]. */
+function periodicNoise(u: number, v: number, px: number, py: number, seed: number): number {
+  const gx = u * px;
+  const gy = v * py;
+  const x0 = Math.floor(gx);
+  const y0 = Math.floor(gy);
+  const fx = fade5(gx - x0);
+  const fy = fade5(gy - y0);
+  const xa = ((x0 % px) + px) % px;
+  const ya = ((y0 % py) + py) % py;
+  const xb = (xa + 1) % px;
+  const yb = (ya + 1) % py;
+  const a = hash2(xa, ya, seed);
+  const b = hash2(xb, ya, seed);
+  const c = hash2(xa, yb, seed);
+  const d = hash2(xb, yb, seed);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
 }
 
-export type KilnTextureData = { data: Uint8Array; size: number; bucket: Int32Array; brickRgb: Float32Array; bricks: number };
+export type BuffTextureData = { data: Uint8Array; size: number };
 
-export function makeKilnBrickPixels(S = KILN_TEX_PX, N = KILN_CELLS): KilnTextureData {
-  const { owner, bricks } = kilnHerringbone(N);
-  const nb = bricks.length;
-  const bucket = new Int32Array(nb);
-  const brickRgb = new Float32Array(nb * 3);
-  const cum: number[] = [];
-  let acc = 0;
-  for (const p of KILN_PALETTE) {
-    acc += p.w;
-    cum.push(acc);
-  }
-  for (let b = 0; b < nb; b++) {
-    const [cx, cy] = bricks[b].cells[0];
-    const salt = bricks[b].orient === "v" ? 7919 : 0;
-    const r = hash2(cx, cy, 20261224 + salt);
-    let k = cum.findIndex((c) => r < c);
-    if (k < 0) k = KILN_PALETTE.length - 1;
-    bucket[b] = k;
-    const jitter = 1 + (hash2(cx, cy, 555 + salt) - 0.5) * 0.12;
-    const warm = (hash2(cx, cy, 777 + salt) - 0.5) * 8;
-    for (let q = 0; q < 3; q++) brickRgb[b * 3 + q] = KILN_PALETTE[k].rgb[q] * jitter + (q === 0 ? warm : q === 2 ? -warm * 0.5 : 0);
-  }
+export function makeBuffEarthPixels(S = BUFF_TEX_PX): BuffTextureData {
   const data = new Uint8Array(S * S * 4);
-  const cell = S / N;
-  const jointPx = (S / 1024) * 2.4; // ~1 cm joint at 2048 px / 5.88 m
-  const jm = jointPx / 2 / cell;
+  // fine mineral/sand grain cells, wrapped on the torus
+  const GN = 1024; // ~0.94 cm mineral grains
+  const grain = new Float32Array(GN * GN);
+  const grainTint = new Float32Array(GN * GN);
+  for (let i = 0; i < GN * GN; i++) {
+    const gx = i % GN;
+    const gy = (i / GN) | 0;
+    grain[i] = hash2(gx, gy, 4101) - 0.5;
+    grainTint[i] = hash2(gx, gy, 4102) - 0.5;
+  }
+  const [bR, bG, bB] = BUFF_BASE;
   for (let py = 0; py < S; py++) {
-    const fy0 = py / cell;
-    const cy = Math.min(N - 1, Math.floor(fy0));
-    const fy = fy0 - cy;
+    const v = (py + 0.5) / S;
+    const gfy = v * GN;
+    const gy0 = Math.floor(gfy);
+    const gty = gfy - gy0;
     for (let px = 0; px < S; px++) {
-      const fx0 = px / cell;
-      const cx = Math.min(N - 1, Math.floor(fx0));
-      const fx = fx0 - cx;
-      const bid = owner[cy * N + cx];
-      let mortar = false;
-      if (fx < jm && owner[cy * N + ((cx - 1 + N) % N)] !== bid) mortar = true;
-      else if (fx > 1 - jm && owner[cy * N + ((cx + 1) % N)] !== bid) mortar = true;
-      else if (fy < jm && owner[((cy - 1 + N) % N) * N + cx] !== bid) mortar = true;
-      else if (fy > 1 - jm && owner[((cy + 1) % N) * N + cx] !== bid) mortar = true;
-      const fine = hash2(px, py, 31) - 0.5;
-      const blot = hash2(px >> 2, py >> 2, 57) - 0.5;
+      const u = (px + 0.5) / S;
+      // broad tonal drift: very low frequencies (2-6 cycles per 9.6 m tile), domain-warped
+      const wx = (periodicNoise(u, v, 3, 3, 11) - 0.5) * 0.08;
+      const wy = (periodicNoise(u, v, 3, 3, 12) - 0.5) * 0.08;
+      const broad =
+        (periodicNoise(u + wx, v + wy, 2, 2, 21) - 0.5) * 1.0 +
+        (periodicNoise(u + wx, v + wy, 3, 4, 22) - 0.5) * 0.7 +
+        (periodicNoise(u, v, 5, 4, 23) - 0.5) * 0.45 +
+        (periodicNoise(u, v, 6, 7, 24) - 0.5) * 0.3;
+      // compact rolled-earth patches: mid frequencies (~0.4-0.8 m)
+      const mid =
+        (periodicNoise(u, v, 13, 12, 31) - 0.5) * 0.6 +
+        (periodicNoise(u, v, 24, 23, 32) - 0.5) * 0.45 +
+        (periodicNoise(u, v, 47, 45, 33) - 0.5) * 0.35;
+      // fine compact micro-grain (~5-9 cm)
+      const fine =
+        (periodicNoise(u, v, 110, 107, 41) - 0.5) * 0.5 +
+        (periodicNoise(u, v, 211, 203, 42) - 0.5) * 0.4;
+      // mineral/sand speckling: wrapped grain cells, bilinearly softened, plus per-texel grit
+      const gfx = u * GN;
+      const gx0 = Math.floor(gfx);
+      const gtx = gfx - gx0;
+      const xa = gx0 % GN;
+      const xb = (xa + 1) % GN;
+      const ya = gy0 % GN;
+      const yb = (ya + 1) % GN;
+      void gtx; void gty; void xb; void yb;
+      const bil = (arr: Float32Array) => arr[ya * GN + xa]; // crisp grain cells, no blur
+      const g = bil(grain);
+      const gt = bil(grainTint);
+      const grit = hash2(px, py, 77) - 0.5;
+      // sparse lighter quartz / darker pebble flecks
+      const fleckR = hash2(px, py, 78);
+      const fleck = fleckR > 0.985 ? 1 : fleckR < 0.012 ? -1 : 0;
+
+      const lum = broad * 0.034 + mid * 0.03 + fine * 0.05 + g * 0.17 + grit * 0.05 + fleck * 0.07;
+      // subtle warm/cool drift: drier pale patches slightly yellower, damper patches slightly redder
+      const warm = broad * 0.014 + gt * 0.05;
+      const k = 1 + lum;
       const i = (py * S + px) * 4;
-      if (mortar) {
-        const sh = 1 + fine * 0.05 + blot * 0.04;
-        for (let q = 0; q < 3; q++) data[i + q] = Math.max(0, Math.min(255, Math.round(KILN_MORTAR[q] * sh)));
-      } else {
-        // matte weathered clay: fine grain + soft blotches + gentle darkening toward the joint
-        const edge = Math.min(fx, 1 - fx, fy, 1 - fy);
-        const edgeShade = edge < 0.08 ? 0.965 : 1;
-        const sh = (1 + fine * 0.06 + blot * 0.07) * edgeShade;
-        for (let q = 0; q < 3; q++) data[i + q] = Math.max(0, Math.min(255, Math.round(brickRgb[bid * 3 + q] * sh)));
-      }
+      data[i] = Math.max(0, Math.min(255, Math.round(bR * k * (1 + warm * 0.4))));
+      data[i + 1] = Math.max(0, Math.min(255, Math.round(bG * k * (1 + warm * 0.1))));
+      data[i + 2] = Math.max(0, Math.min(255, Math.round(bB * k * (1 - warm * 1.2))));
       data[i + 3] = 255;
     }
   }
-  return { data, size: S, bucket, brickRgb, bricks: nb };
+  return { data, size: S };
 }
 
 export function makePaverTexture(): THREE.DataTexture {
-  const px = makeKilnBrickPixels();
+  const px = makeBuffEarthPixels();
   const t = new THREE.DataTexture(px.data, px.size, px.size, THREE.RGBAFormat);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -287,7 +278,7 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   // the sub-cell centre was inside) left a stair-stepped paving edge up to ~0.05 m inside the
   // smooth curb outline, so jagged lawn triangles showed between pavers and the curved curb.
   // Triangulating the outline loops makes the paver edge follow the curb curve exactly.
-  const TILE = KILN_TILE_M;
+  const TILE = BUFF_TILE_M;
   const pos: number[] = [];
   const uv: number[] = [];
   const Y = PAVE_Y;
@@ -345,12 +336,12 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   // The former 0.16 m wide, 4 cm proud stone curb ring ("outdoor-paver-curb") is gone, so the
   // brick meets the lawn directly along the same smoothed outline (GKH-238 / 270eb39).
   // Because the paving deck (y 0.024) sits 4.4 cm above the lawn (y -0.02), the open edge would
-  // show a floating slab lip; a thin vertical brick skirt on the outline itself drops from the
-  // deck down to y -0.04 (2 cm into the turf), so the edge reads as brick set flush into the grass.
+  // show a floating slab lip; a thin vertical buff-earth skirt on the outline itself drops from the
+  // deck down to y -0.04 (2 cm into the turf), so the edge reads as packed earth set flush into the grass.
   const skirtPos: number[] = [];
   const skirtCol: number[] = [];
-  const skirtTop = new THREE.Color(0x8f5238);
-  const skirtBot = new THREE.Color(0x6e3e2a);
+  const skirtTop = new THREE.Color(0xcaa471); // GKH-255: buff earth edge, slightly shaded
+  const skirtBot = new THREE.Color(0xb08c5e); // GKH-255: buff earth tucked into the lawn
   const skirtBottom = -0.04;
   const pushSkirt = (a: P2, b: P2) => {
     const quad: [number, number, number, THREE.Color][] = [
