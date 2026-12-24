@@ -230,8 +230,10 @@ function buildBurst(
 
   // Two staggered courses of fractured sandstone masonry scaled to holeR.
   const courses = [
-    { n: 14, in0: 0.93, out0: 1.12, out1: 1.24, hIn: holeR * 0.16, gap: 0.09 },
-    { n: 16, in0: 1.16, out0: 1.24, out1: 1.34, hIn: holeR * 0.08, gap: 0.15 },
+    // Inner course overlaps slightly at the root (gap: -0.04) so oblique sightlines never see
+    // a bright sliver between adjacent shards and the ball edge (Billy t906u).
+    { n: 14, in0: 0.91, out0: 1.13, out1: 1.25, hIn: holeR * 0.16, gap: -0.04 },
+    { n: 16, in0: 1.15, out0: 1.24, out1: 1.34, hIn: holeR * 0.08, gap: 0.15 },
   ];
   for (const c of courses) {
     const span = (Math.PI * 2) / c.n;
@@ -325,8 +327,11 @@ function buildBurst(
     const a1 = ((i + 1) / SEG) * Math.PI * 2;
     const ri = holeR * 0.62;
     const zi = -0.025;
-    tri(cav, P(ri, a0, zi), P(holeR * 1.01, a0, 0.008), P(holeR * 1.01, a1, 0.008));
-    tri(cav, P(ri, a0, zi), P(holeR * 1.01, a1, 0.008), P(ri, a1, zi));
+    // Recessed dark shadow collar tucked behind the ball rim and inner plaster blocks
+    tri(cav, P(ri, a0, zi), P(holeR * 1.08, a0, 0.012), P(holeR * 1.08, a1, 0.012));
+    tri(cav, P(ri, a0, zi), P(holeR * 1.08, a1, 0.012), P(ri, a1, zi));
+    tri(cav, P(holeR * 0.88, a0, 0.12), P(holeR * 1.05, a0, 0.012), P(holeR * 1.05, a1, 0.012));
+    tri(cav, P(holeR * 0.88, a0, 0.12), P(holeR * 1.05, a1, 0.012), P(holeR * 0.88, a1, 0.12));
   }
 
   return { plaster: geoFrom(plaster), broken: geoFrom(broken), cavity: geoFrom(cav) };
