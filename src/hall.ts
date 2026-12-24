@@ -5230,11 +5230,20 @@ function placeDesk(
   // six titles sit above the host's head.
   // Modestly enlarged: ~0.14 m clear of each alcove cheek, bottom kept at 1.55 m (above the host's head),
   // top raised to 3.42 m (0.26 m below the 3.68 m recess ceiling).
-  const boardW = origWidth - 0.28;
+  // Billy (t908u): make the board wider and centre it on the whole alcove back wall. The board used to be
+  // sized and centred for the original (pre-extension) alcove, so it sat on the host point (local x = 0),
+  // left of the extended back wall's centre. Visible back-wall span between the finished side faces at the
+  // back wall plane: left = Museum Shop exterior side wall seen from the alcove (local x -1.3585), right =
+  // drum-side cheek inner face (local x 2.4469) -> 3.805 m wide, midpoint local x 0.5442.
+  const backWallVisL = -1.3585;
+  const backWallVisR = 2.4469;
+  const backWallVisW = backWallVisR - backWallVisL;
+  const boardCX = (backWallVisL + backWallVisR) / 2;
+  const boardW = Math.round(backWallVisW * 0.72 * 1000) / 1000; // 2.740 m: ~72% of the back wall, ~9.7% wider than 2.497 m
   const boardH = 1.87;
   const boardCY = 2.485; // 1.55 .. 3.42
-  add(new THREE.BoxGeometry(boardW, boardH, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), 0, boardCY, zA + 0.012);
-  add(new THREE.BoxGeometry(boardW - 0.06, boardH - 0.06, 0.025), walnut, 0, boardCY, zA + 0.02);
+  add(new THREE.BoxGeometry(boardW, boardH, 0.012), trackMat(new THREE.MeshBasicMaterial({ color: 0xb8914a })), boardCX, boardCY, zA + 0.012);
+  add(new THREE.BoxGeometry(boardW - 0.06, boardH - 0.06, 0.025), walnut, boardCX, boardCY, zA + 0.02);
   const boardFaceW = boardW - 0.14;
   const boardFaceH = boardH - 0.14;
   const boardTex = drawHostDirectoryBoard(Math.round(boardFaceW * 900), Math.round(boardFaceH * 900));
@@ -5242,7 +5251,7 @@ function placeDesk(
     trackGeo(new THREE.PlaneGeometry(boardFaceW, boardFaceH)),
     trackMat(new THREE.MeshBasicMaterial({ map: boardTex })),
   );
-  boardFace.position.set(0, boardCY, zA + 0.0335);
+  boardFace.position.set(boardCX, boardCY, zA + 0.0335);
   boardFace.name = "hostDirectoryBoard";
   boardFace.userData.hostBoardTitles = [...HOST_TOPIC_TITLES];
   boardFace.raycast = () => {};
