@@ -616,6 +616,15 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   group.add(slate);
   console.debug("hof roof verts", b.pos.length / 3, sb.pos.length / 3, loops.length);
 
+  // Billy t890u: the Central Lobby (in front of the entrance-wall plane s = ENTRANCE_S) gets a
+  // 4.62 m ceiling. The main roof's front eave / soffit lip projects ~0.14-0.24 m past that plane
+  // over the lobby, at y 4.40 and above, which would hang below the raised ceiling. Remove only the
+  // part of that lip inside the lobby interior (v > 0.10 past the plane, within the lobby side
+  // walls); it is hidden behind the lobby's raised back-wall lining (v 0.02..0.12). Everything
+  // outside the lobby footprint is untouched.
+  trimRoofLipOverCentralLobby(mesh);
+
+
   // ---- Rotunda: stepped drum / clerestory cap ----
   const drum = new THREE.Group();
   drum.name = "hof-rotunda-drum";
@@ -733,4 +742,95 @@ function distOut(m: Mask, x: number, z: number): number {
 function nearMask(m: Mask, x: number, z: number, d: number): boolean {
   if (maskAt(m, x, z)) return true;
   return makeDist(m)(x, z) <= d;
+}
+
+/** Clip away the pieces of `mesh` that lie inside the Central Lobby above its back-wall lining. */
+function trimRoofLipOverCentralLobby(mesh: THREE.Mesh): void {
+  const f = frameAt(ENTRANCE_S);
+  // Archive-local frame: u = (p - f) . l, v = -(p - f) . t (v > 0 = out into the lobby).
+  const U_MIN = -3.25 + 0.01;
+  const U_MAX = 14.4 - 0.01;
+  const V_CUT = 0.1;
+  const toUV = (x: number, z: number): [number, number] => {
+    const px = x - f.x;
+    const pz = z - f.z;
+    return [px * f.lx + pz * f.lz, -(px * f.tx + pz * f.tz)];
+  };
+  const geo = mesh.geometry;
+  const names = Object.keys(geo.attributes);
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const pos = src.getAttribute("position");
+  type Vtx = { a: number[][]; u: number; v: number };
+  const vert = (i: number): Vtx => {
+    const a = names.map((n) => {
+      const at = src.getAttribute(n);
+      return Array.from({ length: at.itemSize }, (_, k) => (at.array as ArrayLike<number>)[i * at.itemSize + k]);
+    });
+    const [u, v] = toUV(pos.getX(i), pos.getZ(i));
+    return { a, u, v };
+  };
+  const lerp = (p: Vtx, q: Vtx, t: number): Vtx => ({
+    a: p.a.map((arr, n) => arr.map((val, k) => val + (q.a[n][k] - val) * t)),
+    u: p.u + (q.u - p.u) * t,
+    v: p.v + (q.v - p.v) * t,
+  });
+  // Split a convex polygon by a half-plane; returns [inside, outside] pieces.
+  const split = (poly: Vtx[], d: (p: Vtx) => number): [Vtx[], Vtx[]] => {
+    const ins: Vtx[] = [];
+    const outs: Vtx[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      const dp = d(p);
+      const dq = d(q);
+      (dp >= 0 ? ins : outs).push(p);
+      if ((dp >= 0) !== (dq >= 0)) {
+        const m = lerp(p, q, dp / (dp - dq));
+        ins.push(m);
+        outs.push(m);
+      }
+    }
+    return [ins.length >= 3 ? ins : [], outs.length >= 3 ? outs : []];
+  };
+  const out: number[][][] = names.map(() => []);
+  const emit = (poly: Vtx[]) => {
+    for (let i = 1; i + 1 < poly.length; i++) {
+      for (const vtx of [poly[0], poly[i], poly[i + 1]]) vtx.a.forEach((arr, n) => out[n].push(arr));
+    }
+  };
+  let removed = 0;
+  for (let i = 0; i < pos.count; i += 3) {
+    const tri = [vert(i), vert(i + 1), vert(i + 2)];
+    const inside =
+      tri.some((p) => p.v > V_CUT + 1e-6) &&
+      tri.some((p) => p.u > U_MIN && p.u < U_MAX) &&
+      tri.every((p) => p.v < 6.2) &&
+      tri.some((p) => p.a[0][1] > 3.6);
+    if (!inside) {
+      emit(tri);
+      continue;
+    }
+    // Keep = NOT (v > V_CUT && U_MIN < u < U_MAX): peel off the kept parts.
+    let rest: Vtx[] = tri;
+    const [vLow, vHigh] = split(rest, (p) => V_CUT - p.v); // inside = v <= V_CUT (kept)
+    emit(vLow);
+    rest = vHigh;
+    if (rest.length) {
+      const [uLow, uHigh] = split(rest, (p) => U_MIN - p.u); // u <= U_MIN kept
+      emit(uLow);
+      rest = uHigh;
+    }
+    if (rest.length) {
+      const [uKeep] = split(rest, (p) => p.u - U_MAX); // u >= U_MAX kept
+      emit(uKeep);
+    }
+    removed++;
+  }
+  const ng = new THREE.BufferGeometry();
+  names.forEach((n, k) => {
+    const at = src.getAttribute(n);
+    ng.setAttribute(n, new THREE.Float32BufferAttribute(out[k].flat(), at.itemSize));
+  });
+  mesh.geometry = ng;
+  console.debug("hof roof lobby lip triangles clipped", removed);
 }

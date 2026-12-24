@@ -274,10 +274,12 @@ export function paleTerrazzoTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Big Everybody Soccer lobby wall plaque texture (Montserrat + clean editorial hierarchy). */
+/** Big Everybody Soccer lobby wall plaque texture (Montserrat + clean editorial hierarchy).
+ *  Billy t890u: portrait format, 2.56 m wide x 3.36 m tall. Same copy verbatim; the two companion
+ *  wing panels are stacked instead of side by side, and the text is sized larger for legibility. */
 function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
-  const W = 2048;
-  const H = 1090;
+  const W = 1408;
+  const H = 1848;
   const [c, g] = makeCanvas(W, H);
 
   const bg = g.createLinearGradient(0, 0, 0, H);
@@ -297,59 +299,55 @@ function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
   const BODY = '"Georgia", "EB Garamond", serif';
   g.textAlign = "center";
   g.textBaseline = "top";
+  const C = EVERYBODY_SOCCER_PLAQUE_COPY;
 
+  // Heading on two lines so it stays large on the narrower portrait panel.
   g.fillStyle = "#1e2731";
-  g.font = "700 84px " + SANS;
-  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.heading, W / 2, 92);
+  g.font = "700 150px " + SANS;
+  g.fillText("EVERYBODY", W / 2, 110);
+  g.fillText("SOCCER", W / 2, 280);
 
   g.fillStyle = "#5e4726";
-  g.font = "600 26px " + SANS;
-  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.subhead, W / 2, 198);
+  g.font = "600 36px " + SANS;
+  let y = wrapText(g, C.subhead, W / 2, 480, W - 240, 50);
 
   g.fillStyle = "#8f744b";
-  g.fillRect(W / 2 - 140, 248, 280, 3);
+  g.fillRect(W / 2 - 140, y + 26, 280, 3);
 
   g.fillStyle = "#1d1c19";
-  g.font = "400 36px " + BODY;
-  let y = wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.body1, W / 2, 286, W - 260, 52);
-  g.font = "600 30px " + SANS;
+  g.font = "400 46px " + BODY;
+  y = wrapText(g, C.body1, W / 2, y + 62, W - 240, 64);
+  g.font = "600 38px " + SANS;
   g.fillStyle = "#36424f";
-  y = wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.body2, W / 2, y + 22, W - 280, 44);
+  y = wrapText(g, C.body2, W / 2, y + 26, W - 240, 52);
 
-  const boxY = y + 36;
-  const boxH = 310;
-  const gap = 56;
-  const boxW = (W - 220 - gap) / 2;
-  const leftX = 110;
-  const rightX = leftX + boxW + gap;
-
-  g.fillStyle = "#263445";
-  g.fillRect(leftX, boxY, boxW, boxH);
-  g.strokeStyle = "#9a7b4c";
-  g.lineWidth = 3;
-  g.strokeRect(leftX + 10, boxY + 10, boxW - 20, boxH - 20);
-  g.fillStyle = "#f2ebe0";
-  g.font = "700 31px " + SANS;
-  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.leftTitle, leftX + boxW / 2, boxY + 42);
-  g.fillStyle = "#d5dce4";
-  g.font = "400 28px " + BODY;
-  wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.leftDesc, leftX + boxW / 2, boxY + 108, boxW - 76, 42);
-
-  g.fillStyle = "#2d3c30";
-  g.fillRect(rightX, boxY, boxW, boxH);
-  g.strokeStyle = "#b8914a";
-  g.lineWidth = 3;
-  g.strokeRect(rightX + 10, boxY + 10, boxW - 20, boxH - 20);
-  g.fillStyle = "#f5efe2";
-  g.font = "700 31px " + SANS;
-  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.rightTitle, rightX + boxW / 2, boxY + 42);
-  g.fillStyle = "#dce3d6";
-  g.font = "400 28px " + BODY;
-  wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.rightDesc, rightX + boxW / 2, boxY + 108, boxW - 76, 42);
+  const boxX = 110;
+  const boxW = W - 220;
+  const boxH = 300;
+  const gap = 40;
+  const panels: [string, string, string, string, string, string][] = [
+    [C.leftTitle, C.leftDesc, "#263445", "#9a7b4c", "#f2ebe0", "#d5dce4"],
+    [C.rightTitle, C.rightDesc, "#2d3c30", "#b8914a", "#f5efe2", "#dce3d6"],
+  ];
+  let boxY = y + 44;
+  for (const [title, desc, fill, stroke, titleCol, descCol] of panels) {
+    g.fillStyle = fill;
+    g.fillRect(boxX, boxY, boxW, boxH);
+    g.strokeStyle = stroke;
+    g.lineWidth = 3;
+    g.strokeRect(boxX + 10, boxY + 10, boxW - 20, boxH - 20);
+    g.fillStyle = titleCol;
+    g.font = "700 42px " + SANS;
+    g.fillText(title, W / 2, boxY + 46);
+    g.fillStyle = descCol;
+    g.font = "400 36px " + BODY;
+    wrapText(g, desc, W / 2, boxY + 124, boxW - 120, 50);
+    boxY += boxH + gap;
+  }
 
   g.fillStyle = "#4f493f";
-  g.font = "italic 400 24px " + BODY;
-  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.footer, W / 2, boxY + boxH + 46);
+  g.font = "italic 400 32px " + BODY;
+  g.fillText(C.footer, W / 2, boxY + 24);
 
   return canvasTex(c);
 }
@@ -808,6 +806,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // =========================================================================
   const T = L.WALL_T;
   const H = L.CEILING;
+  // Billy t890u: "i want this ceiling to be higher. it feels a bit crammed." The Central Lobby
+  // ceiling rises into the lobby's own roof plenum: 4.62 m sits 2 cm under the slate roof deck
+  // underside (EAVE_TOP + 0.08 = 4.72), +0.94 m (+26%). Nothing outside changes: the frieze, soffit
+  // and fascia slabs of the lobby roof are hollowed into rings over the wall band only (same outer
+  // faces), and the lobby wall linings are carried up to the new ceiling.
+  const HC = 4.62;
 
   // Lobby floor (Billy t888u: "how about the wooden floor extends to the entire width of the first lobby"):
   // the smooth medium-walnut wide planks now cover the whole Central Lobby interior, u = -3.00..14.15
@@ -866,7 +870,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       ceilingLobbyMat,
     );
     cl.rotation.x = Math.PI / 2;
-    cl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, H, L.LOBBY_V_FRONT / 2);
+    cl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, HC, L.LOBBY_V_FRONT / 2);
+    cl.name = "central-lobby-ceiling";
     group.add(cl);
   }
 
@@ -879,14 +884,14 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const vF = L.LOBBY_V_FRONT - T; // 5.75 interior face of the front wall
     const BW = 0.34; // beam width
     const BD = 0.16; // beam drop below the ceiling
-    const yb = H - BD;
-    addBox(u0, u1, yb, H, 0.12, 0.12 + BW, beamMat, "lobby-ceiling-beam-back");
-    addBox(u0, u1, yb, H, vF - BW, vF, beamMat, "lobby-ceiling-beam-front");
-    addBox(u0, u0 + BW, yb, H, 0.12, vF, beamMat, "lobby-ceiling-beam-left");
-    addBox(u1 - BW, u1, yb, H, 0.12, vF, beamMat, "lobby-ceiling-beam-right");
+    const yb = HC - BD;
+    addBox(u0, u1, yb, HC, 0.12, 0.12 + BW, beamMat, "lobby-ceiling-beam-back");
+    addBox(u0, u1, yb, HC, vF - BW, vF, beamMat, "lobby-ceiling-beam-front");
+    addBox(u0, u0 + BW, yb, HC, 0.12, vF, beamMat, "lobby-ceiling-beam-left");
+    addBox(u1 - BW, u1, yb, HC, 0.12, vF, beamMat, "lobby-ceiling-beam-right");
     // Slim dark track rail: runs along u in front of the plaque, its top seated into the ceiling.
     const pU = L.LOBBY_U_CENTER;
-    addBox(pU - 1.75, pU + 1.75, H - 0.045, H, 1.555, 1.605, metalDoorMat, "lobby-track-rail");
+    addBox(pU - 1.75, pU + 1.75, HC - 0.045, HC, 1.555, 1.605, metalDoorMat, "lobby-track-rail");
   }
 
   // Lobby side walls
@@ -1085,19 +1090,47 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     group.add(leftSign);
   }
 
+
+  // Lobby wall linings carried up from the old 3.68 m ceiling line to the raised ceiling (Billy t890u).
+  // Interior linings keep their exact footprint; the core wall boxes above H stay 1 cm inside the
+  // exterior faces so nothing shows outside or z-fights the exterior cladding.
+  {
+    const E = 0.01;
+    addBox(L.LOBBY_U_MIN + E, L.LOBBY_U_MIN + T, H, HC, 0, L.LOBBY_V_FRONT, extStoneMat, "lobby-side-wall-core-raised-right");
+    addBox(L.LOBBY_U_MAX - T, L.LOBBY_U_MAX - E, H, HC, 0, L.LOBBY_V_FRONT, extStoneMat, "lobby-side-wall-core-raised-left");
+    addBox(L.LOBBY_U_MIN + T - 0.02, L.LOBBY_U_MIN + T + 0.01, H, HC, 0.02, L.LOBBY_V_FRONT - 0.02, lobbyWallMat, "lobby-side-lining-raised-right");
+    addBox(L.LOBBY_U_MAX - T - 0.01, L.LOBBY_U_MAX - T + 0.02, H, HC, 0.02, L.LOBBY_V_FRONT - 0.02, lobbyWallMat, "lobby-side-lining-raised-left");
+    addBox(L.LOBBY_U_MIN + T + 0.003, extDoorR, H, HC, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT - E, extStoneMat, "lobby-front-wall-core-raised");
+    addBox(extDoorL, L.LOBBY_U_MAX - T - 0.003, H, HC, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT - E, extStoneMat, "lobby-front-wall-core-raised");
+    addBox(extDoorR, extDoorL, H, HC, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT - E, extStoneMat, "lobby-front-wall-core-raised");
+    addBox(L.LOBBY_U_MIN + T, extDoorR, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
+    addBox(extDoorL, L.LOBBY_U_MAX - T, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
+    addBox(extDoorR, extDoorL, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
+    addBox(L.LOBBY_U_MIN + T, rDoorR, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(rDoorL, lDoorR, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(lDoorL, L.LOBBY_U_MAX - T, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(rDoorR, rDoorL, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(lDoorR, lDoorL, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+  }
+
   // Big Everybody Soccer Wall Plaque squarely centered at u = 5.575, v = 0.12
   {
     const pU = L.LOBBY_U_CENTER;
-    addBox(pU - 2.2, pU + 2.2, 0.62, 3.04, 0.12, 0.17, walnutMat, "everybody-soccer-plaque-backing");
-    addBox(pU - 2.08, pU + 2.08, 0.72, 2.94, 0.17, 0.2, bronzeMat);
+    // Billy t890u: "I'd like this first plaque to be more vertical." Portrait plaque, 2.56 x 3.36 m
+    // face (was 3.96 x 2.10 m landscape), centred at u = 5.575 between the two doorways, rising into
+    // the raised wall; the walnut / bronze frame keeps the same border widths.
+    const pCY = 2.42; // face centre height: face 0.74..4.10
+    addBox(pU - 1.5, pU + 1.5, 0.52, 4.32, 0.12, 0.17, walnutMat, "everybody-soccer-plaque-backing");
+    addBox(pU - 1.38, pU + 1.38, 0.64, 4.2, 0.17, 0.2, bronzeMat);
     const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.96, 2.1),
+      new THREE.PlaneGeometry(2.56, 3.36),
       new THREE.MeshBasicMaterial({ map: drawEverybodySoccerPlaque() }),
     );
-    face.position.set(-pU, 1.83, 0.205);
+    face.position.set(-pU, pCY, 0.205);
     face.name = "everybody-soccer-plaque";
     group.add(face);
-    addBox(pU - 1.9, pU + 1.9, 3.08, 3.14, 0.14, 0.36, bronzeMat);
+    // Brass picture light bar above the frame (top of walnut backing 4.32; beam underside 4.46).
+    addBox(pU - 1.2, pU + 1.2, 4.37, 4.43, 0.14, 0.36, bronzeMat, "everybody-soccer-plaque-picture-light");
 
     // Focused accent lighting on the Everybody Soccer plaque (no new scene lights).
   // Billy t805u: the old additive glow plane sat 7 mm IN FRONT of the plaque face and washed out the
@@ -1120,22 +1153,23 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       new THREE.PlaneGeometry(5.8, 3.4),
       new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
-    halo.position.set(-pU, 2.25, 0.1235);
+    halo.scale.set(3.9 / 5.8, 4.3 / 3.4, 1);
+    halo.position.set(-pU, 2.62, 0.1235);
     halo.name = "everybody-soccer-plaque-wall-halo";
     group.add(halo);
   }
 
   // (Old short track at H-0.05..H-0.02 floated 2 cm under the ceiling; replaced by lobby-track-rail seated into the ceiling.)
-    const target = new THREE.Vector3(-pU, 1.83, 0.205);
+    const target = new THREE.Vector3(-pU, 2.42, 0.205);
     for (const off of [-0.95, 0.95]) {
       const head = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.2, 14), metalDoorMat);
-      const hp = new THREE.Vector3(-(pU + off), H - 0.16, 1.58);
+      const hp = new THREE.Vector3(-(pU + off), HC - 0.16, 1.58);
       head.position.copy(hp);
       head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), target.clone().sub(hp).normalize());
       head.name = "plaque-spotlight-head";
       group.add(head);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), metalDoorMat);
-      stem.position.set(-(pU + off), H - 0.07, 1.58);
+      stem.position.set(-(pU + off), HC - 0.07, 1.58);
       group.add(stem);
     }
   }
@@ -1618,9 +1652,22 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // =========================================================================
   const addRoofModule = (u0: number, u1: number, v0: number, v1: number, cutSkylight = false) => {
     const ov = 0.06; // flush Option 3 flat sandstone parapet (no deep overhang)
-    addBox(u0 - 0.08, u1 + 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, v0 - 0.08, v1 + 0.08, friezeMat);
-    addBox(u0 - ov, u1 + ov, L.SOFFIT_Y - 0.02, L.SOFFIT_Y + 0.04, v0 - ov, v1 + ov, soffitMat);
-    addBox(u0 - ov, u1 + ov, L.SOFFIT_Y + 0.04, L.EAVE_TOP, v0 - ov, v1 + ov, fasciaMat);
+    // Billy t890u: the lobby roof plenum is hollow so the lobby ceiling can rise to 4.62 m. Each slab
+    // becomes a ring over the wall band with exactly the same outer faces (frieze outer +-0.08,
+    // soffit/fascia outer +-0.06, tops and bottoms unchanged), so the exterior is identical. The ring
+    // openings sit inside the wall thickness (u -3.015..14.165; back v 0.03, front v 5.765), hidden
+    // behind the raised lobby linings.
+    const ring = (a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, mat: THREE.Material, nm: string) => {
+      const iU0 = L.LOBBY_U_MIN + T - 0.015, iU1 = L.LOBBY_U_MAX - T + 0.015;
+      const iV0 = v0 + 0.03, iV1 = v1 - T + 0.015;
+      addBox(a0, a1, y0, y1, b0, iV0, mat, nm);
+      addBox(a0, a1, y0, y1, iV1, b1, mat, nm);
+      addBox(a0, iU0, y0, y1, iV0, iV1, mat, nm);
+      addBox(iU1, a1, y0, y1, iV0, iV1, mat, nm);
+    };
+    ring(u0 - 0.08, u1 + 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, v0 - 0.08, v1 + 0.08, friezeMat, "lobby-roof-frieze-ring");
+    ring(u0 - ov, u1 + ov, L.SOFFIT_Y - 0.02, L.SOFFIT_Y + 0.04, v0 - ov, v1 + ov, soffitMat, "lobby-roof-soffit-ring");
+    ring(u0 - ov, u1 + ov, L.SOFFIT_Y + 0.04, L.EAVE_TOP, v0 - ov, v1 + ov, fasciaMat, "lobby-roof-fascia-ring");
     const pT = 0.28;
     const pu0 = u0 - ov + 0.1;
     const pu1 = u1 + ov - 0.1;
