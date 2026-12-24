@@ -10,11 +10,13 @@ import * as THREE from "three";
  *   v = straight out of the front doors.
  *
  * Layout (metres):
- *   - travertine forecourt apron   u -5.0..5.0,   v -0.02..3.20
+ *   - travertine forecourt apron   u -2.1..2.1,   v -0.02..3.20
  *   - travertine approach walkway u -2.1..2.1,   v 3.20..8.40
  *   - charcoal-slate asphalt lot  u -14.3..14.3, v 8.40..26.60
  *   - near stall row (nose-in toward the museum) v 8.70..14.30, with a 2.7 m
  *     paved pedestrian crossing continuing the walkway to the drive aisle
+ *   GKH-258 (Billy t855u): the whole main pathway is ONE width, 4.2 m (u -2.1..2.1):
+ *     the 2.7 m crossing and the 10.0 m forecourt apron now match the 4.2 m walkway.
  *   - drive aisle                 v 14.30..20.50
  *   - far stall row               v 20.50..26.10
  */
@@ -29,7 +31,7 @@ export type FrontParkingFrame = {
 };
 
 export const FRONT_PARKING = {
-  APRON_HALF_U: 5.0,
+  APRON_HALF_U: 2.1,
   APRON_V1: 3.2,
   WALK_HALF_U: 2.1,
   LOT_HALF_U: 14.3,
@@ -39,7 +41,7 @@ export const FRONT_PARKING = {
   NEAR_V1: 14.5,
   FAR_V0: 20.3,
   FAR_V1: 26.1,
-  CROSS_HALF_U: 1.35,
+  CROSS_HALF_U: 2.1,
   CURB_W: 0.18,
   CURB_H: 0.1,
   Y_ASPHALT: -0.01,
@@ -56,18 +58,21 @@ const CHARCOAL: CarKind = { color: 0x3a3b3d, kind: "suv", name: "charcoal SUV" }
 const SAND: CarKind = { color: 0xb8a98c, kind: "sedan", name: "sandstone-beige sedan" };
 
 /** Near row, hall-left half (positive u): ADA stall beside the crossing. */
+// GKH-258: the crossing widened from 2.7 m to the walkway's 4.2 m, so both near-row blocks
+// move 0.75 m outward; every stall keeps its 3.4 m (ADA) / 2.6 m width. Outer stalls end at
+// |u| 13.30, inside the lot edge |u| 14.3.
 export const NEAR_LEFT: Stall[] = [
-  { u0: 1.35, u1: 4.75, ada: true },
-  { u0: 4.75, u1: 7.35, car: SILVER },
-  { u0: 7.35, u1: 9.95 },
-  { u0: 9.95, u1: 12.55, car: GREEN },
+  { u0: 2.1, u1: 5.5, ada: true },
+  { u0: 5.5, u1: 8.1, car: SILVER },
+  { u0: 8.1, u1: 10.7 },
+  { u0: 10.7, u1: 13.3, car: GREEN },
 ];
 /** Near row, hall-right half (negative u). */
 export const NEAR_RIGHT: Stall[] = [
-  { u0: -4.75, u1: -1.35, ada: true },
-  { u0: -7.35, u1: -4.75, car: NAVY },
-  { u0: -9.95, u1: -7.35 },
-  { u0: -12.55, u1: -9.95 },
+  { u0: -5.5, u1: -2.1, ada: true },
+  { u0: -8.1, u1: -5.5, car: NAVY },
+  { u0: -10.7, u1: -8.1 },
+  { u0: -13.3, u1: -10.7 },
 ];
 // The far row is split into two blocks by the hill access road (GKH-247), which enters the lot
 // through the middle of the far side (|u| <= 3.0). The two centre stalls of the original 10
@@ -221,8 +226,10 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   const cw = P.CURB_W;
   curb(P.WALK_HALF_U, P.WALK_HALF_U + cw, P.APRON_V1, P.LOT_V0);
   curb(-P.WALK_HALF_U - cw, -P.WALK_HALF_U, P.APRON_V1, P.LOT_V0);
-  curb(P.APRON_HALF_U, P.APRON_HALF_U + cw, 0.0, P.APRON_V1 + cw);
-  curb(-P.APRON_HALF_U - cw, -P.APRON_HALF_U, 0.0, P.APRON_V1 + cw);
+  // GKH-258: apron is now the walkway width, so its side curbs carry the walkway curb line
+  // straight on to the building (no step at v = APRON_V1).
+  curb(P.APRON_HALF_U, P.APRON_HALF_U + cw, 0.0, P.APRON_V1);
+  curb(-P.APRON_HALF_U - cw, -P.APRON_HALF_U, 0.0, P.APRON_V1);
   curb(-P.LOT_HALF_U - cw, -P.WALK_HALF_U - cw, P.LOT_V0, P.LOT_V0 + cw);
   curb(P.WALK_HALF_U + cw, P.LOT_HALF_U + cw, P.LOT_V0, P.LOT_V0 + cw);
   curb(-P.LOT_HALF_U - cw, -P.LOT_HALF_U, P.LOT_V0 + cw, P.LOT_V1);
