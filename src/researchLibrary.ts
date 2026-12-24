@@ -3252,7 +3252,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
   // ---- 7c. "RESEARCH LIBRARY" wayfinding sign on the sage cove back wall,
   // between the World Map (cove left wall) and the glass entrance (cove right wall).
   // Framed action shot (cropped from her 2023 penalty-save mural) on the map side,
-  // the quote painted in cream museum serif on the sage plaster toward the library entrance.
+  // the quote painted in deep espresso museum serif on the warm-ivory cove back wall toward the library entrance.
   {
     const last = coveRings[coveRings.length - 1];
     const eL = toLocal(last.left.x, last.left.z);
@@ -3336,7 +3336,10 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       const qx0 = ax0 + artW + 64;
       const qx1 = 2400 - 16;
       const qcx = (qx0 + qx1) / 2;
-      g.fillStyle = "#fbf5e8";
+      // Billy (t894u): "nearly unreadable text". The cove wall was sage when this quote was
+      // painted in cream; the walls became warm ivory (0xefe8da) in e415f81, so the cream ink now sits
+      // at ~1.1:1 against the wall. Use deep espresso ink (>= 12:1) instead.
+      g.fillStyle = "#231f1a";
       g.textAlign = "center";
       g.textBaseline = "middle";
       const lines = [
@@ -3364,8 +3367,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         y += lh;
       }
       y += 18;
-      // thin ochre rule
-      g.strokeStyle = "rgba(214, 170, 104, 0.9)";
+      // thin dark-bronze rule (was pale ochre rgba(214, 170, 104, 0.9), ~1.7:1 on the ivory wall)
+      g.strokeStyle = "#4a3b2a";
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(qcx - 70, y);
@@ -3373,7 +3376,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
       g.stroke();
       y += 62;
       g.font = `500 italic 84px ${SERIF}`;
-      g.fillStyle = "#f6ead2";
+      g.fillStyle = "#2c251e";
       g.fillText("\u2014 Mary Earps", qcx, y);
       // Quiet context caption: why she said it (England Football, 6 October 2022)
       y += 96;
@@ -3388,7 +3391,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
         if (caption.every((l) => g.measureText(l).width <= maxW) || csize < 28) break;
         csize -= 1;
       }
-      g.fillStyle = "#f8f0de";
+      g.fillStyle = "#2c251e";
       for (const l of caption) {
         g.fillText(l, qcx, y);
         y += csize * 1.22;
