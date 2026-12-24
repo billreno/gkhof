@@ -3,10 +3,12 @@ import {
   ARCHIVE_DIVIDER_WALL_SEGMENTS,
   ARCHIVE_MONOLITHS,
   ARCHIVE_PARTITION_WALLS,
-  ARCHIVE_PATH_BEZIERS,
-  ARCHIVE_PATH_START,
+  ARCHIVE_INNER_POLY,
+  ARCHIVE_OUTER_POLY,
+  ARCHIVE_RUNNER_HALF_W,
   ARCHIVE_SIDE_ROOMS,
-  svgToArchiveUV,
+  archiveLoopPoints,
+  archivePointInPoly,
   type ArchiveMonolithSpec,
 } from "./americanArchiveData";
 
@@ -77,8 +79,8 @@ export const ARCHIVE_LAYOUT = {
 
   // American Goalkeeping Archive outer shell (24.0 m x 23.0 m = 552 m^2)
   ARCH_U_MIN: 9.4,
-  ARCH_U_MAX: 33.4,
-  ARCH_V_MIN: -25.0,
+  ARCH_U_MAX: 39.4,
+  ARCH_V_MIN: -37.0,
   ARCH_V_MAX: -2.0,
   ARCH_CENTER_U: 21.4,
   ARCH_CENTER_V: -13.5,
@@ -626,6 +628,30 @@ function braidedRibbonGeo(
   return geo;
 }
 
+/** Women's Hall classic floor-runner finish: slightly lighter warm sandstone with a faint weave. */
+function archiveRunnerTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const [c, g] = makeCanvas(S, S);
+  g.fillStyle = "#e6e1d6";
+  g.fillRect(0, 0, S, S);
+  g.fillStyle = "rgba(236,214,176,0.62)";
+  g.fillRect(0, 0, S, S);
+  let seed = 77;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = rnd() > 0.5 ? "rgba(255,246,226,0.12)" : "rgba(160,124,80,0.08)";
+    g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  g.strokeStyle = "rgba(160,124,80,0.05)";
+  g.lineWidth = 1;
+  for (let y = 0; y < S; y += 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+  const t = canvasTex(c, true);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 1 / 2.4);
+  return t;
+}
+
 export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const L = ARCHIVE_LAYOUT;
   const group = new THREE.Group();
@@ -676,8 +702,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const friezeMat = new THREE.MeshBasicMaterial({ color: 0xd6c9b1 });
   const soffitMat = new THREE.MeshBasicMaterial({ color: 0x4a3a2c });
   const fasciaMat = new THREE.MeshBasicMaterial({ color: 0xe2d7c2 });
-  const parapetMat = new THREE.MeshBasicMaterial({ color: 0xdccfb8 });
-  const copingMat = new THREE.MeshBasicMaterial({ color: 0x3a332e });
+  const parapetMat = new THREE.MeshBasicMaterial({ color: 0xe9dfcc }); // unified cream limestone parapet
+  const copingMat = new THREE.MeshBasicMaterial({ color: 0xe9dfcc }); // unified cream limestone coping (no dark cap)
   const slateRoofMat = new THREE.MeshBasicMaterial({ color: 0x8d8578 });
 
   const addBox = (
@@ -1115,6 +1141,23 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
     addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01, 0, 0.18, L.PORTAL_V_MIN, L.PORTAL_V_MAX, walnutMat);
 
+    // Billy t847u: inside doorway jamb returns are warm ivory plaster + walnut baseboard, never the
+    // exterior brick / cream plinth cladding. Thin ivory skins sit just proud of the clad end faces.
+    for (const [ju0, ju1, bu0, bu1] of [
+      [L.PORTAL_U_MIN - T, L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03],
+      [L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + T, L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01],
+    ] as [number, number, number, number][]) {
+      // lobby-side return (v = 0) and archive-side return (v = -2)
+      addBox(ju0, ju1, 0, H, L.PORTAL_V_MAX, L.PORTAL_V_MAX + 0.012, archiveWallMat, "archive-portal-jamb-return-ivory");
+      addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MAX + 0.012, L.PORTAL_V_MAX + 0.03, walnutMat);
+      addBox(ju0, ju1, 0, H, L.PORTAL_V_MIN - 0.012, L.PORTAL_V_MIN, archiveWallMat, "archive-portal-jamb-return-ivory");
+      addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MIN - 0.012, walnutMat);
+      void bu0; void bu1;
+    }
+    // lobby-side Archive wall end facing the opening (right jamb seen from the lobby)
+    addBox(L.PORTAL_U_MAX - 0.012, L.PORTAL_U_MAX, 0, H, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-ivory");
+    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.012, 0, 0.18, L.ARCH_V_MAX - T - 0.03, L.ARCH_V_MAX - T, walnutMat);
+
     const backSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.2, 0.44),
       new THREE.MeshBasicMaterial({
@@ -1136,92 +1179,187 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const acU = L.ARCH_CENTER_U;
   const acV = L.ARCH_CENTER_V;
 
+  // Expanded Archive floor: pale ivory speckled terrazzo over the whole interior polygon, carried
+  // under the wall bases and across the lobby portal so no outdoor lawn shows through any seam.
+  const uvShape = (poly: readonly (readonly [number, number])[], grow = 0) => {
+    const shape = new THREE.Shape();
+    const n = poly.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) { const p = poly[i], q = poly[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    const pts = area < 0 ? [...poly].reverse() : [...poly];
+    const use: [number, number][] = pts.map((p) => [p[0], p[1]]);
+    if (grow !== 0) {
+      const lines = use.map((p, i) => { const q = use[(i + 1) % n]; const dx = q[0] - p[0], dv = q[1] - p[1]; const l = Math.hypot(dx, dv); return { px: p[0] + (dv / l) * grow, pv: p[1] - (dx / l) * grow, dx, dv }; });
+      for (let i = 0; i < n; i++) {
+        const l1 = lines[(i + n - 1) % n], l2 = lines[i];
+        const det = l1.dx * l2.dv - l1.dv * l2.dx;
+        const t = ((l2.px - l1.px) * l2.dv - (l2.pv - l1.pv) * l2.dx) / det;
+        use[i] = [l1.px + l1.dx * t, l1.pv + l1.dv * t];
+      }
+    }
+    // local (x, z) = (-u, v); ShapeGeometry rotateX(-PI/2): shape (x, y) -> (x, 0, -y), so y = -v.
+    use.forEach((p, i) => (i ? shape.lineTo(-p[0], -p[1]) : shape.moveTo(-p[0], -p[1])));
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) { uv[i * 2] = pos.getX(i) / 2.4; uv[i * 2 + 1] = pos.getZ(i) / 2.4; }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    return geo;
+  };
   {
     const archTerrazzo = paleTerrazzoTexture();
-    archTerrazzo.repeat.set(9, 9);
-    const archFl = new THREE.Mesh(
-      new THREE.PlaneGeometry(au1 - au0 - 2 * T, av1 - av0 - 2 * T),
-      new THREE.MeshBasicMaterial({ map: archTerrazzo }),
-    );
-    archFl.rotation.x = -Math.PI / 2;
-    archFl.position.set(-acU, 0.001, acV);
+    const archFl = new THREE.Mesh(uvShape(ARCHIVE_OUTER_POLY, 0.02), new THREE.MeshBasicMaterial({ map: archTerrazzo }));
+    archFl.position.y = 0.001;
     archFl.name = "archive-main-floor";
     group.add(archFl);
   }
-
-  // Phase 2: Smooth winding serpentine gallery pathway (honed warm limestone + slim brushed-bronze border)
   {
-    const pathShape = new THREE.Shape();
-    const s0 = svgToArchiveUV(ARCHIVE_PATH_START.x, ARCHIVE_PATH_START.y);
-    // Shape uses 2D (x, y) -> after rotateX(-Math.PI/2), shape.x -> localX (-u), shape.y -> -localZ (-v)
-    pathShape.moveTo(-s0.u, -s0.v);
-    for (const seg of ARCHIVE_PATH_BEZIERS) {
-      const c1 = svgToArchiveUV(seg.x1, seg.y1);
-      const c2 = svgToArchiveUV(seg.x2, seg.y2);
-      const p3 = svgToArchiveUV(seg.x, seg.y);
-      pathShape.bezierCurveTo(-c1.u, -c1.v, -c2.u, -c2.v, -p3.u, -p3.v);
-    }
-    pathShape.closePath();
-
-    const pathFillGeo = new THREE.ShapeGeometry(pathShape, 14);
-    pathFillGeo.rotateX(-Math.PI / 2);
-    const pathFillMat = new THREE.MeshBasicMaterial({
-      color: 0xf4efe4,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const pathFill = new THREE.Mesh(pathFillGeo, pathFillMat);
-    pathFill.position.y = 0.004;
-    pathFill.name = "archive-winding-path-fill";
-    group.add(pathFill);
-
-    // Slim brushed-bronze border inlay tracing the exact serpentine perimeter
-    const borderPts2 = pathShape.getSpacedPoints(360).map((pt) => ({ x: pt.x, z: -pt.y }));
-    borderPts2.pop(); // remove duplicate closing vertex
-    const bronzeBorderMat = new THREE.MeshBasicMaterial({
-      color: 0xb5914f,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-    const pathBorder = new THREE.Mesh(closedRibbonGeo(borderPts2, 0.085, 0.006), bronzeBorderMat);
-    pathBorder.name = "archive-winding-path-border";
-    group.add(pathBorder);
-
-    // Subtle inlaid brushed-bronze entrance runner curving from the portal doorway into the winding path
-    const entryCurve = new THREE.CubicBezierCurve(
-      new THREE.Vector2(-11.15, 2.35),
-      new THREE.Vector2(-11.55, 3.65),
-      new THREE.Vector2(-14.6, 3.65),
-      new THREE.Vector2(-18.6, 3.45),
-    );
-    const entryPts = entryCurve.getPoints(32).map((pt) => ({ x: pt.x, z: -pt.y }));
-    const entryRunner = new THREE.Mesh(openRibbonGeo(entryPts, 0.075, 0.005), bronzeBorderMat);
-    entryRunner.name = "archive-entrance-runner";
-    group.add(entryRunner);
+    // Threshold underlay: terrazzo carried from the lobby floor (v >= 0) through the portal and into
+    // the Archive, tucked under the wall bases, so no lawn can show at the doorway or floor edges.
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(L.PORTAL_U_MAX + T + 0.3 - (L.PORTAL_U_MIN - T - 0.3), 3.0), new THREE.MeshBasicMaterial({ map: paleTerrazzoTexture() }));
+    under.rotation.x = -Math.PI / 2;
+    under.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, 0.0006, -1.2);
+    under.name = "archive-threshold-underlay-terrazzo";
+    group.add(under);
   }
 
-  // Archive perimeter walls
-  addBox(L.PORTAL_U_MAX, au1, 0, H, av1 - T, av1, extStoneMat);
-  addBox(L.PORTAL_U_MAX, au1 - T, 0, H, av1 - T - 0.01, av1 - T + 0.01, archiveWallMat);
-  addBox(L.PORTAL_U_MAX, au1 - T, 0, 0.18, av1 - T - 0.03, av1 - T - 0.01, walnutMat);
-  addBox(L.PORTAL_U_MAX, au1, 0, 0.16, av1 - 0.01, av1 + 0.01, extFootingMat);
+  // Counter-clockwise walking loop: Women's Hall floor-runner style (classic main-hall runner):
+  // slightly lighter warm sandstone band, subliminal muted-bronze edge inlays with a faint lighter
+  // lip, and a hairline centre line. A short runner spur links the lobby portal to the loop.
+  {
+    const loop = archiveLoopPoints(28);
+    const n = loop.length;
+    const tang = loop.map((p, i) => {
+      const a = loop[(i - 1 + n) % n], b = loop[(i + 1) % n];
+      const tu = b.u - a.u, tv = b.v - a.v, l = Math.hypot(tu, tv) || 1;
+      return { tu: tu / l, tv: tv / l };
+    });
+    const cum = [0];
+    for (let i = 1; i <= n; i++) { const a = loop[i - 1], b = loop[i % n]; cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v)); }
+    const off = (i: number, d: number) => { const t = tang[i % n]; const p = loop[i % n]; return { x: -(p.u - t.tv * d), z: p.v + t.tu * d }; };
+    const strip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string, vOf?: (i: number) => number) => {
+      const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (let i = 0; i <= n; i++) {
+        const a = off(i, d0), b = off(i, d1);
+        pos.push(a.x, y, a.z, b.x, y, b.z);
+        const vv = vOf ? vOf(i) : cum[i];
+        uv.push(0, vv, 1, vv);
+      }
+      for (let i = 0; i < n; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name;
+      group.add(m);
+      return m;
+    };
+    const RH = ARCHIVE_RUNNER_HALF_W;
+    const runnerMat = new THREE.MeshBasicMaterial({ map: archiveRunnerTexture(), side: THREE.DoubleSide });
+    strip(-RH, RH, 0.003, runnerMat, "archive-loop-runner");
+    const lipMat = new THREE.MeshBasicMaterial({ color: 0xfff4de, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const centreMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    for (const k of [-1, 1]) {
+      const e = k * RH;
+      strip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
+      strip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
+    }
+    strip(-0.012, 0.012, 0.0038, centreMat, "archive-loop-runner-centre");
 
-  addBox(au0, au1, 0, H, av0, av0 + T, extStoneMat);
-  addBox(au0 + T, au1 - T, 0, H, av0 + T - 0.01, av0 + T + 0.01, archiveWallMat);
-  addBox(au0 + T, au1 - T, 0, 0.18, av0 + T + 0.01, av0 + T + 0.03, walnutMat);
-  addBox(au0, au1, 0, 0.16, av0 - 0.01, av0 + 0.01, extFootingMat);
+    // Spur from the portal threshold to the loop start.
+    const spur = [
+      { u: 11.15, v: -1.7 },
+      { u: 11.15, v: -2.6 },
+      { u: 11.15, v: -3.3 },
+    ];
+    const spurStrip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
+      const pos: number[] = [], idx: number[] = [], uv: number[] = [];
+      spur.forEach((p, i) => {
+        pos.push(-(p.u + d0), y, p.v, -(p.u + d1), y, p.v);
+        uv.push(0, i, 1, i);
+      });
+      for (let i = 0; i < spur.length - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name;
+      group.add(m);
+    };
+    spurStrip(-RH, RH, 0.003, runnerMat, "archive-entry-runner");
+    for (const k of [-1, 1]) {
+      const e = k * RH;
+      spurStrip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-entry-runner-lip");
+      spurStrip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-entry-runner-edge");
+    }
+  }
 
-  addBox(au0, au0 + T, 0, H, av0, av1, extStoneMat);
-  addBox(au0 + T - 0.01, au0 + T + 0.01, 0, H, av0 + T, av1 - T, archiveWallMat);
-  addBox(au0 + T + 0.01, au0 + T + 0.03, 0, 0.18, av0 + T, av1 - T, walnutMat);
-  addBox(au0 - 0.01, au0 + 0.01, 0, 0.16, av0, av1, extFootingMat);
-
-  addBox(au1 - T, au1, 0, H, av0, av1, extStoneMat);
-  addBox(au1 - T - 0.01, au1 - T + 0.01, 0, H, av0 + T, av1 - T, archiveWallMat);
-  addBox(au1 - T - 0.03, au1 - T - 0.01, 0, 0.18, av0 + T, av1 - T, walnutMat);
-  addBox(au1 - 0.01, au1 + 0.01, 0, 0.16, av0, av1, extFootingMat);
+  // Archive perimeter walls following the expanded footprint polygon (Billy t840u: extend much
+  // further away from the main door). East side chamfers inward past v = -27.5 to stay clear of the
+  // Women's Hall left wall, which curves outward there.
+  const orientedWall = (
+    u0: number, v0: number, u1: number, v1: number, y0: number, y1: number,
+    off0: number, off1: number, mat: THREE.Material, name?: string,
+  ) => {
+    // off0..off1: offsets to the left of the directed edge (u0,v0)->(u1,v1), in (u, v).
+    const du = u1 - u0, dv = v1 - v0, len = Math.hypot(du, dv) || 1;
+    const lu = -dv / len, lv = du / len;
+    const om = (off0 + off1) / 2, th = Math.abs(off1 - off0);
+    const cu = (u0 + u1) / 2 + lu * om, cv = (v0 + v1) / 2 + lv * om;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, Math.abs(y1 - y0), th), mat);
+    m.position.set(-cu, (y0 + y1) / 2, cv);
+    m.rotation.y = Math.atan2(-dv, du);
+    if (name) m.name = name;
+    group.add(m);
+    return m;
+  };
+  const addWallCollider = (cu: number, cv: number, hu: number, hv: number, yawLocal: number) => {
+    const c = toWorld(cu, cv);
+    obstacles.push({ x: c.x, z: c.z, hx: hu, hz: hv, yaw: groupYaw + yawLocal });
+  };
+  {
+    const P = ARCHIVE_OUTER_POLY;
+    const n = P.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    const poly = area < 0 ? [...P].reverse() : [...P]; // CCW in (u,v): interior is to the left
+    for (let i = 0; i < n; i++) {
+      const a = poly[i], b = poly[(i + 1) % n];
+      let [u0, v0, u1, v1] = [a[0], a[1], b[0], b[1]];
+      const du = u1 - u0, dv = v1 - v0, len = Math.hypot(du, dv);
+      const tu = du / len, tv = dv / len;
+      // extend ends by T so corners close
+      const su0 = u0 - tu * T, sv0 = v0 - tv * T, eu1 = u1 + tu * T, ev1 = v1 + tv * T;
+      const isPortalEdge = Math.abs(v0 - av1) < 1e-6 && Math.abs(v1 - av1) < 1e-6;
+      if (isPortalEdge) {
+        // lobby-side wall with the portal opening (portal walls continue to v = -2)
+        for (const [q0, q1] of [[L.PORTAL_U_MAX, au1 - T], [au1 - T, au1]] as [number, number][]) {
+          if (q1 - q0 < 0.01) continue;
+          orientedWall(q0, av1, q1, av1, 0, H, -T, 0, extStoneMat, "archive-wall-lobby-side");
+          orientedWall(q0, av1, q1, av1, 0, H, -T - 0.01, -T + 0.01, archiveWallMat);
+          orientedWall(q0, av1, q1, av1, 0, 0.18, -T - 0.03, -T - 0.01, archiveWalnutMat);
+          orientedWall(q0, av1, q1, av1, 0, 0.16, 0.0, 0.01, extFootingMat);
+        }
+        addWallCollider((L.PORTAL_U_MAX + au1) / 2, av1 - T / 2, (au1 - L.PORTAL_U_MAX) / 2, T / 2, 0);
+        continue;
+      }
+      // wall body inside the outer polygon line (0..T to the left = interior)
+      orientedWall(su0, sv0, eu1, ev1, 0, H, 0, T, extStoneMat, "archive-perimeter-wall");
+      // interior ivory skin on the inner face
+      const iu0 = u0 + tu * 0.0, iv0 = v0, iu1 = u1, iv1 = v1;
+      orientedWall(iu0, iv0, iu1, iv1, 0, H, T - 0.01, T + 0.01, archiveWallMat);
+      orientedWall(iu0, iv0, iu1, iv1, 0, 0.18, T + 0.01, T + 0.03, archiveWalnutMat);
+      orientedWall(su0, sv0, eu1, ev1, 0, 0.16, 0.0, 0.01, extFootingMat);
+      const yawLocal = Math.atan2(-dv, du);
+      addWallCollider((u0 + u1) / 2 + (-tv) * (T / 2), (v0 + v1) / 2 + tu * (T / 2), len / 2 + T, T / 2, yawLocal);
+    }
+  }
 
   // Phase 2: 4 Left-Side Archive Rooms + Open Walkable Doorways (1.80 m clear)
   {
@@ -1247,39 +1385,28 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addColliderUV(pw.u0, pw.u1, pw.v0, pw.v1);
     }
 
-    // Open doorways: lintels, walnut jamb/header trim, bronze thresholds, and subtle room header plaques
+    // Billy t841u: the 4 left-side rooms are open with NO door frames. Full-height openings with
+    // flush plaster wall ends only: no lintel, jamb casing, header trim or threshold. Each room's
+    // name plaque sits on the flat divider wall face beside its opening.
     const divU0 = ARCHIVE_DIVIDER_WALL_SEGMENTS[0].u0;
     const divU1 = ARCHIVE_DIVIDER_WALL_SEGMENTS[0].u1;
     for (const room of ARCHIVE_SIDE_ROOMS) {
-      const dv0 = room.doorCenterV - room.doorWidth / 2;
-      const dv1 = room.doorCenterV + room.doorWidth / 2;
-      // Clean lintel above doorway (y = DOOR_H .. H)
-      addBox(divU0, divU1, DOOR_H, H, dv0, dv1, archiveWallMat, "archive-door-lintel-" + room.id);
-      // Walnut jambs & header casing
-      addBox(divU0 - 0.028, divU1 + 0.028, 0, DOOR_H + 0.04, dv0 - 0.055, dv0 + 0.015, archiveWalnutMat);
-      addBox(divU0 - 0.028, divU1 + 0.028, 0, DOOR_H + 0.04, dv1 - 0.015, dv1 + 0.055, archiveWalnutMat);
-      addBox(divU0 - 0.028, divU1 + 0.028, DOOR_H, DOOR_H + 0.06, dv0 - 0.055, dv1 + 0.055, archiveWalnutMat);
-      // Flush bronze threshold strip
-      addBox(divU0 - 0.02, divU1 + 0.02, 0.002, 0.008, dv0 + 0.02, dv1 - 0.02, brassMat);
-      // Subtle brass-framed room header plaque facing the main hall (-u -> local +X)
       const plaque = new THREE.Mesh(
         new THREE.PlaneGeometry(1.18, 0.236),
         new THREE.MeshBasicMaterial({ map: drawArchiveRoomPlaque(room.label) }),
       );
       plaque.rotation.y = Math.PI / 2;
-      plaque.position.set(-(divU0 - 0.012), DOOR_H + 0.28, room.doorCenterV);
+      const pv = room.doorCenterV + room.doorWidth / 2 + 0.85;
+      plaque.position.set(-(divU0 - 0.012), 2.45, pv);
       plaque.name = "archive-room-plaque-" + room.id;
       group.add(plaque);
     }
-
-    // Refined walnut ceiling trim beam along the divider wall
-    addBox(divU0 - 0.04, divU1 + 0.04, H - 0.08, H, av0 + T, av1 - T, archiveWalnutMat, "archive-divider-ceiling-beam");
   }
 
   // Phase 2: 31 Readable Archive Monoliths (16 crimson Era A + 15 forest-green Era B)
   {
-    const PLINTH_H = 0.10;
-    const CAP_H = 0.03;
+    const PLINTH_H = 0.135;
+    const CAP_H = 0.04;
 
     for (const spec of ARCHIVE_MONOLITHS) {
       const monoGroup = new THREE.Group();
@@ -1323,9 +1450,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       }
 
       // High-contrast readable info plaque on path-facing side (+localZ)
-      const plaqueW = Math.max(0.76, spec.widthM - 0.14);
-      const plaqueH = Math.min(1.42, plaqueW * (680 / 512));
-      const plaqueY = PLINTH_H + bodyH * 0.56;
+      // Plaque keeps its own proportions (never stretched); centred at a comfortable reading height.
+      const plaqueW = Math.max(0.8, Math.min(1.12, spec.widthM - 0.1));
+      const plaqueH = plaqueW * (680 / 512) * 0.92;
+      const plaqueY = 1.62;
       const plaqueTex = drawMonolithPlaque(spec);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
 
@@ -1376,21 +1504,40 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
   }
 
-  // Archive ceiling framing the open 8.2 m x 8.2 m central skylight well
-  const sk = L.SKYLIGHT_HALF;
-  const addCeilRect = (u0: number, u1: number, v0: number, v1: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(u1 - u0, v1 - v0), ceilingArchMat);
-    m.rotation.x = Math.PI / 2;
-    m.position.set(-(u0 + u1) / 2, H, (v0 + v1) / 2);
+  // Archive ceiling over the expanded footprint (kept at 3.68 m), with the central skylight well.
+  {
+    let ceilShape: THREE.BufferGeometry = uvShape(ARCHIVE_OUTER_POLY, 0);
+    {
+      // cut the open 8.2 m x 8.2 m central skylight well out of the ceiling
+      const sk = L.SKYLIGHT_HALF;
+      const shape = new THREE.Shape();
+      ARCHIVE_OUTER_POLY.forEach((p, i) => (i ? shape.lineTo(-p[0], -p[1]) : shape.moveTo(-p[0], -p[1])));
+      shape.closePath();
+      const hole = new THREE.Path();
+      [[acU - sk, acV - sk], [acU + sk, acV - sk], [acU + sk, acV + sk], [acU - sk, acV + sk]].forEach((p, i) =>
+        i ? hole.lineTo(-p[0], -p[1]) : hole.moveTo(-p[0], -p[1]),
+      );
+      hole.closePath();
+      shape.holes.push(hole);
+      const hg = new THREE.ShapeGeometry(shape);
+      hg.rotateX(-Math.PI / 2);
+      const pos = hg.attributes.position as THREE.BufferAttribute;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) { uv[i * 2] = pos.getX(i) / 2.4; uv[i * 2 + 1] = pos.getZ(i) / 2.4; }
+      hg.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      ceilShape.dispose();
+      ceilShape = hg;
+    }
+    const m = new THREE.Mesh(ceilShape, ceilingArchMat);
+    ceilingArchMat.side = THREE.DoubleSide; // visible from below
+    m.position.y = H;
+    m.name = "archive-ceiling";
     group.add(m);
-  };
-  addCeilRect(au0, au1, acV + sk, av1);
-  addCeilRect(au0, au1, av0, acV - sk);
-  addCeilRect(au0, acU - sk, acV - sk, acV + sk);
-  addCeilRect(acU + sk, au1, acV - sk, acV + sk);
+  }
 
   // Central Skylight Well (coffered shaft + smoked-oak louvers + luminous sky-glass)
   {
+    const sk = L.SKYLIGHT_HALF;
     const skTop = 5.35;
     addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV + sk, acV + sk + 0.16, archiveWallMat);
     addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV - sk - 0.16, acV - sk, archiveWallMat);
@@ -1414,7 +1561,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   }
 
   // =========================================================================
-  // 4. CONTINUOUS ARCHITECTURAL ROOFLINE (matching src/hofRoof.ts datums!)
+  // 4. ROOFLINE: flat straight parapet / fascia matching the front entrance (no deep overhang)
   // =========================================================================
   const addRoofModule = (u0: number, u1: number, v0: number, v1: number, cutSkylight = false) => {
     const ov = L.OVERHANG;
@@ -1434,29 +1581,130 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(pu0 - 0.03, pu1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0 - 0.03, pv0 + pT + 0.03, copingMat);
     addBox(pu0 - 0.03, pu0 + pT + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0, pv1, copingMat);
     addBox(pu1 - pT - 0.03, pu1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0, pv1, copingMat);
-    if (!cutSkylight) {
-      addBox(pu0 + pT, pu1 - pT, L.EAVE_TOP + 0.08, L.PARAPET_TOP - 0.02, pv0 + pT, pv1 - pT, slateRoofMat);
-    } else {
-      const s0u = acU - sk - 0.24;
-      const s1u = acU + sk + 0.24;
-      const s0v = acV - sk - 0.24;
-      const s1v = acV + sk + 0.24;
-      const rY0 = L.EAVE_TOP + 0.08;
-      const rY1 = L.PARAPET_TOP - 0.02;
-      addBox(pu0 + pT, pu1 - pT, rY0, rY1, s1v, pv1 - pT, slateRoofMat);
-      addBox(pu0 + pT, pu1 - pT, rY0, rY1, pv0 + pT, s0v, slateRoofMat);
-      addBox(pu0 + pT, s0u, rY0, rY1, s0v, s1v, slateRoofMat);
-      addBox(s1u, pu1 - pT, rY0, rY1, s0v, s1v, slateRoofMat);
-    }
+    addBox(pu0 + pT, pu1 - pT, L.EAVE_TOP + 0.08, L.PARAPET_TOP - 0.02, pv0 + pT, pv1 - pT, slateRoofMat);
+    void cutSkylight;
   };
   addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
-  addRoofModule(L.PORTAL_U_MIN - T, L.PORTAL_U_MAX + T, L.PORTAL_V_MIN, L.PORTAL_V_MAX, false);
-  addRoofModule(au0, au1, av0, av1, true);
+  addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
+  {
+    // Portal vestibule roof: flat straight fascia flush with the wall line, cream parapet + coping.
+    const u0 = L.PORTAL_U_MIN - T, u1 = L.PORTAL_U_MAX + T, v0 = L.PORTAL_V_MIN, v1 = L.PORTAL_V_MAX;
+    const FAS = 0.06;
+    addBox(u0 - 0.02, u1 + 0.02, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
+    addBox(u0 - FAS, u1 + FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, v0, v1 + FAS, fasciaMat, "archive-portal-roof-fascia");
+    for (const [a0, a1] of [[u0 - FAS, u0 + 0.26], [u1 - 0.26, u1 + FAS]] as [number, number][]) {
+      addBox(a0, a1, L.EAVE_TOP, L.PARAPET_TOP, v0, v1 + FAS, parapetMat, "archive-portal-parapet");
+      addBox(a0 - 0.03, a1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, v0, v1 + FAS + 0.03, copingMat, "archive-portal-coping");
+    }
+    addBox(u0 + 0.26, u1 - 0.26, L.EAVE_TOP + 0.02, L.EAVE_TOP + 0.1, v0, v1, slateRoofMat, "archive-portal-roof-deck");
+  }
+  {
+    // Expanded Archive: flat roof deck over the footprint, slim straight fascia band flush with the
+    // wall line (+0.06), cream parapet and coping. Skylight well opening cut by four deck slabs.
+    const FAS = 0.06;
+    const deck = (poly: readonly (readonly [number, number])[], grow: number, y0: number, y1: number, mat: THREE.Material, name: string) => {
+
+      const g = uvShape(poly, grow);
+      g.computeBoundingBox();
+      // extrude vertically by stacking? Use ExtrudeGeometry on the shape instead.
+      void g;
+      const shape = new THREE.Shape();
+      const P = ARCHIVE_OUTER_POLY;
+      const n = P.length;
+      let area = 0;
+      for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+      const pts = area < 0 ? [...P].reverse() : [...P];
+      const use: [number, number][] = pts.map((p) => [p[0], p[1]]);
+      if (grow !== 0) {
+        const lines = use.map((p, i) => { const q = use[(i + 1) % n]; const dx = q[0] - p[0], dv = q[1] - p[1]; const l = Math.hypot(dx, dv); return { px: p[0] + (dv / l) * grow, pv: p[1] - (dx / l) * grow, dx, dv }; });
+        for (let i = 0; i < n; i++) {
+          const l1 = lines[(i + n - 1) % n], l2 = lines[i];
+          const det = l1.dx * l2.dv - l1.dv * l2.dx;
+          const t = ((l2.px - l1.px) * l2.dv - (l2.pv - l1.pv) * l2.dx) / det;
+          use[i] = [l1.px + l1.dx * t, l1.pv + l1.dv * t];
+        }
+      }
+      // ExtrudeGeometry works in XY then rotateX(-PI/2): (x, y) -> (x, 0, -y). Want (x, z) = (-u, v) so y = -v.
+      use.forEach((p, i) => (i ? shape.lineTo(-p[0], -p[1]) : shape.moveTo(-p[0], -p[1])));
+      shape.closePath();
+      const eg = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+      eg.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(eg, mat);
+      m.position.y = y0;
+      m.name = name;
+      group.add(m);
+      void poly;
+    };
+    deck(ARCHIVE_OUTER_POLY, 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, friezeMat, "archive-roof-frieze");
+    deck(ARCHIVE_OUTER_POLY, FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, fasciaMat, "archive-roof-fascia");
+    // parapet ring: outer prism minus inner prism approximated by outer parapet walls along edges
+    const P = ARCHIVE_OUTER_POLY;
+    const n = P.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    const poly = area < 0 ? [...P].reverse() : [...P];
+    for (let i = 0; i < n; i++) {
+      const a = poly[i], b = poly[(i + 1) % n];
+      const du = b[0] - a[0], dv = b[1] - a[1], len = Math.hypot(du, dv);
+      const tu = du / len, tv = dv / len;
+      orientedWall(a[0] - tu * 0.3, a[1] - tv * 0.3, b[0] + tu * 0.3, b[1] + tv * 0.3, L.EAVE_TOP, L.PARAPET_TOP, -0.26, FAS, parapetMat, "archive-parapet");
+      orientedWall(a[0] - tu * 0.32, a[1] - tv * 0.32, b[0] + tu * 0.32, b[1] + tv * 0.32, L.PARAPET_TOP, L.COPING_TOP, -0.3, FAS + 0.03, copingMat, "archive-coping");
+    }
+    // flat roof deck inside the parapet, following the footprint polygon, with the skylight opening
+    {
+      const sk = L.SKYLIGHT_HALF + 0.24;
+      const g = uvShape(ARCHIVE_OUTER_POLY, -0.2);
+      const hole = new THREE.Path();
+      [[acU - sk, acV - sk], [acU + sk, acV - sk], [acU + sk, acV + sk], [acU - sk, acV + sk]].forEach((p, i) =>
+        i ? hole.lineTo(-p[0], -p[1]) : hole.moveTo(-p[0], -p[1]),
+      );
+      hole.closePath();
+      void g;
+      const shape = new THREE.Shape();
+      const P = ARCHIVE_OUTER_POLY;
+      const n = P.length;
+      let area = 0;
+      for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+      const pts: [number, number][] = (area < 0 ? [...P].reverse() : [...P]).map((p) => [p[0], p[1]]);
+      const grow = -0.2;
+      const lines = pts.map((p, i) => { const q = pts[(i + 1) % n]; const dx = q[0] - p[0], dv = q[1] - p[1]; const l = Math.hypot(dx, dv); return { px: p[0] + (dv / l) * grow, pv: p[1] - (dx / l) * grow, dx, dv }; });
+      for (let i = 0; i < n; i++) {
+        const l1 = lines[(i + n - 1) % n], l2 = lines[i];
+        const det = l1.dx * l2.dv - l1.dv * l2.dx;
+        const t = ((l2.px - l1.px) * l2.dv - (l2.pv - l1.pv) * l2.dx) / det;
+        pts[i] = [l1.px + l1.dx * t, l1.pv + l1.dv * t];
+      }
+      pts.forEach((p, i) => (i ? shape.lineTo(-p[0], -p[1]) : shape.moveTo(-p[0], -p[1])));
+      shape.closePath();
+      shape.holes.push(hole);
+      const eg = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+      eg.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(eg, slateRoofMat);
+      m.position.y = L.EAVE_TOP + 0.02;
+      m.name = "archive-roof-deck";
+      group.add(m);
+    }
+  }
 
   // =========================================================================
   // 5. WALKABILITY & EXTERIOR BLOCKING PREDICATES
   // =========================================================================
   const R = 0.34;
+
+  // Expanded footprint polygon tests (inner faces are ARCHIVE_OUTER_POLY offset inward by T).
+  const distToPoly = (u: number, v: number, poly: readonly (readonly [number, number])[]) => {
+    let best = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const du = b[0] - a[0], dv = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((u - a[0]) * du + (v - a[1]) * dv) / (du * du + dv * dv)));
+      best = Math.min(best, Math.hypot(u - a[0] - du * t, v - a[1] - dv * t));
+    }
+    return best;
+  };
+  const archiveInsideInset = (u: number, v: number, margin: number) =>
+    archivePointInPoly(u, v, ARCHIVE_OUTER_POLY) && distToPoly(u, v, ARCHIVE_OUTER_POLY) >= T + margin;
+  const archiveNearPoly = (u: number, v: number, poly: readonly (readonly [number, number])[], m: number) => distToPoly(u, v, poly) <= m;
 
   const walkable = (wx: number, wz: number): boolean => {
     const { u, v } = toUV(wx, wz);
@@ -1472,7 +1720,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     if (u >= L.PORTAL_U_MIN + R && u <= L.PORTAL_U_MAX - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
       return true;
     }
-    if (u >= au0 + T + R && u <= au1 - T - R && v >= av0 + T + R && v <= av1 - T - R) {
+    if (archiveInsideInset(u, v, R)) {
       return true;
     }
     return false;
@@ -1490,7 +1738,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     if (u >= L.PORTAL_U_MIN - T - M && u <= L.PORTAL_U_MAX + T + M && v >= L.PORTAL_V_MIN - M && v <= L.PORTAL_V_MAX + M) {
       return true;
     }
-    if (u >= au0 - M && u <= au1 + M && v >= av0 - M && v <= av1 + M) {
+    if (archivePointInPoly(u, v, ARCHIVE_OUTER_POLY) || archiveNearPoly(u, v, ARCHIVE_OUTER_POLY, M)) {
       return true;
     }
     return false;
@@ -1519,7 +1767,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     footprintPolysWorld: [
       rectWorld(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT),
       rectWorld(L.PORTAL_U_MIN - T, L.PORTAL_U_MAX + T, L.PORTAL_V_MIN, L.PORTAL_V_MAX),
-      rectWorld(au0, au1, av0, av1),
+      ARCHIVE_OUTER_POLY.map((p) => toWorld(p[0], p[1])),
     ],
   };
 }
