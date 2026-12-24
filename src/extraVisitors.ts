@@ -324,8 +324,10 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       [-3.0, 14.6, 5, FC[0], FC[1]],
       [1.5, 17.6],
       [5.6, 18.6],
-      [6.6, 21.6, 7, -2, 23.6], // near sideline, watching the match
-      [1.0, 21.9, 6, -4, 26],
+      [8.9, 18.8], // stay on the paved east connector (Billy t879u: no cutting across the lawn)
+      [8.9, 22.2],
+      [6.6, 22.2, 7, -2, 26], // near sideline, watching the match
+      [1.0, 22.1, 6, -4, 26],
     ],
     // 3. Near sideline stroll (between the near walkway and the touchline).
     [
@@ -340,11 +342,12 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
     ],
     // 4. West end: near corner -> west endline -> far corner.
     [
-      [-31.5, 21.9],
-      [-32.6, 25.5, 6, -27, 28],
-      [-32.7, 33.0, 7, -27, 33],
-      [-32.6, 40.5, 6, -27, 38],
-      [-31.6, 44.2],
+      // Moved off the pitch turf onto the west endline strip just outside the goal line (Billy t879u).
+      [-36.4, 22.0],
+      [-36.4, 25.5, 6, -27, 28],
+      [-36.4, 33.0, 7, -27, 33],
+      [-36.4, 40.5, 6, -27, 38],
+      [-36.4, 44.0],
     ],
     // 5. Far side: far walkway past the scoreboard toward the Katie Meyer memorial pocket.
     [
@@ -355,7 +358,7 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       [-9.0, 44.4, 6, -10, 38],
       [-3.0, 44.3],
       [2.5, 44.3],
-      [6.6, 44.6, 8, 10.8, 49.0], // looking toward the Katie Meyer memorial pocket
+      [6.0, 44.4, 8, 10.8, 49.0], // looking toward the Katie Meyer memorial pocket
     ],
     // 6. East side by the fountain connector: east endline.
     [
