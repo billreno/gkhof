@@ -812,6 +812,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // and fascia slabs of the lobby roof are hollowed into rings over the wall band only (same outer
   // faces), and the lobby wall linings are carried up to the new ceiling.
   const HC = 4.62;
+  // Billy t898u: "the ceiling in the archives feels much too lower. raise that ceiling." The Archive
+  // and its portal vestibule rise into their own roof plenum: 4.64 m is 2 cm under the lobby-side
+  // parapet / fascia top (4.66) and 4 cm under the slate roof deck underside (4.68), +0.96 m (+26%). The frieze and
+  // fascia slabs over the Archive become rings over the perimeter wall band (same outer faces, so the
+  // exterior is unchanged) and the Archive wall linings are carried up to the new ceiling.
+  const HA = L.EAVE_TOP - 0.02;
 
   // Lobby floor (Billy t888u: "how about the wooden floor extends to the entire width of the first lobby"):
   // the smooth medium-walnut wide planks now cover the whole Central Lobby interior, u = -3.00..14.15
@@ -1217,7 +1223,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       ceilingArchMat,
     );
     cl.rotation.x = Math.PI / 2;
-    cl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, H, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    cl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, HA, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    cl.name = "archive-portal-ceiling";
     group.add(cl);
 
     addBox(L.PORTAL_U_MIN - T, L.PORTAL_U_MIN, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
@@ -1244,6 +1251,28 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // lobby-side Archive wall end facing the opening (right jamb seen from the lobby)
     addBox(L.PORTAL_U_MAX - 0.012, L.PORTAL_U_MAX, 0, H, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-ivory");
     addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.012, 0, 0.18, L.ARCH_V_MAX - T - 0.03, L.ARCH_V_MAX - T, walnutMat);
+
+    // Billy t898u: header on the Archive side of the Central Lobby back wall, over the Archive
+    // doorway (u 9.35..12.95), from the old 3.68 m ceiling line up to the raised portal ceiling.
+    // It continues the olive lobby-wall face seen from the Archive and hides the lobby roof frieze /
+    // soffit / fascia lip (v -0.08..0.03) that would otherwise show above 3.68 m. The doorway
+    // opening below 3.68 m is unchanged.
+    addBox(L.PORTAL_U_MIN - T + 0.01, L.PORTAL_U_MAX + T - 0.01, H, HA, -0.10, -0.085, lobbyWallMat, "archive-portal-lobby-header-raised");
+
+    // Billy t898u: portal vestibule linings, jamb returns and wall cores carried up from 3.68 m to the
+    // raised Archive ceiling. Cores stay 1 cm inside the exterior faces (hidden inside the roof rings).
+    {
+      const E = 0.01;
+      const PU0 = L.PORTAL_U_MIN, PU1 = L.PORTAL_U_MAX, PV0 = L.PORTAL_V_MIN, PV1 = L.PORTAL_V_MAX;
+      addBox(PU0 - T + E, PU0, H, HA, PV0, PV1, friezeMat, "archive-portal-wall-core-raised");
+      addBox(PU1, PU1 + T - E, H, HA, PV0, PV1, friezeMat, "archive-portal-wall-core-raised");
+      addBox(PU0 - 0.01, PU0 + 0.01, H, HA, PV0, PV1, archiveWallMat, "archive-portal-lining-raised");
+      addBox(PU1 - 0.01, PU1 + 0.01, H, HA, PV0, PV1, archiveWallMat, "archive-portal-lining-raised");
+      for (const [ju0, ju1] of [[PU0 - T + E, PU0 + 0.01], [PU1 - 0.01, PU1 + T - E]] as [number, number][]) {
+        addBox(ju0, ju1, H, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-portal-jamb-return-raised");
+      }
+      addBox(PU1 - 0.012, PU1, H, HA, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-raised");
+    }
 
     const backSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.2, 0.44),
@@ -1433,6 +1462,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
           orientedWall(q0, av1, q1, av1, 0, 0.18, -T - 0.03, -T - 0.01, archiveWalnutMat);
           orientedWall(q0, av1, q1, av1, 0, 0.16, 0.0, 0.01, extFootingMat);
         }
+        // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
+        for (const [q0, q1] of [[L.PORTAL_U_MAX + T + 0.003, au1 - T - 0.003]] as [number, number][]) {
+          if (q1 - q0 < 0.01) continue;
+          orientedWall(q0, av1, q1, av1, H, HA, -T, -0.01, extStoneMat, "archive-wall-lobby-side-raised");
+          orientedWall(q0, av1, q1, av1, H, HA, -T - 0.01, -T + 0.01, archiveWallMat, "archive-lining-raised");
+        }
         addWallCollider((L.PORTAL_U_MAX + au1) / 2, av1 - T / 2, (au1 - L.PORTAL_U_MAX) / 2, T / 2, 0);
         continue;
       }
@@ -1443,6 +1478,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       orientedWall(iu0, iv0, iu1, iv1, 0, H, T - 0.01, T + 0.01, archiveWallMat);
       orientedWall(iu0, iv0, iu1, iv1, 0, 0.18, T + 0.01, T + 0.03, archiveWalnutMat);
       orientedWall(su0, sv0, eu1, ev1, 0, 0.16, 0.0, 0.01, extFootingMat);
+      // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
+      orientedWall(su0, sv0, eu1, ev1, H, HA, 0.01, T, extStoneMat, "archive-perimeter-wall-raised");
+      orientedWall(iu0, iv0, iu1, iv1, H, HA, T - 0.01, T + 0.01, archiveWallMat, "archive-lining-raised");
       const yawLocal = Math.atan2(-dv, -du);
       addWallCollider((u0 + u1) / 2 + (-tv) * (T / 2), (v0 + v1) / 2 + tu * (T / 2), len / 2 + T, T / 2, yawLocal);
     }
@@ -1457,6 +1495,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     for (let i = 0; i < ARCHIVE_DIVIDER_WALL_SEGMENTS.length; i++) {
       const seg = ARCHIVE_DIVIDER_WALL_SEGMENTS[i];
       addBox(seg.u0, seg.u1, 0, H, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-" + i);
+      addBox(seg.u0, seg.u1, H, HA, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-raised-" + i);
       // Walnut baseboards on both faces (hall-facing u0 and room-facing u1)
       addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
       addBox(seg.u1, seg.u1 + 0.022, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
@@ -1467,6 +1506,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     for (let i = 0; i < ARCHIVE_PARTITION_WALLS.length; i++) {
       const pw = ARCHIVE_PARTITION_WALLS[i];
       addBox(pw.u0, pw.u1, 0, H, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-" + i);
+      addBox(pw.u0, pw.u1, H, HA, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-raised-" + i);
       addBox(pw.u0, pw.u1, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat);
       addBox(pw.u0, pw.u1, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat);
       addColliderUV(pw.u0, pw.u1, pw.v0, pw.v1);
@@ -1642,7 +1682,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
     const m = new THREE.Mesh(ceilShape, ceilingArchMat);
     ceilingArchMat.side = THREE.DoubleSide; // visible from below
-    m.position.y = H;
+    m.position.y = HA;
     m.name = "archive-ceiling";
     group.add(m);
   }
@@ -1651,20 +1691,20 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   {
     const sk = L.SKYLIGHT_HALF;
     const skTop = 5.35;
-    addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV + sk, acV + sk + 0.16, archiveWallMat);
-    addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV - sk - 0.16, acV - sk, archiveWallMat);
-    addBox(acU - sk - 0.16, acU - sk, H, skTop, acV - sk, acV + sk, archiveWallMat);
-    addBox(acU + sk, acU + sk + 0.16, H, skTop, acV - sk, acV + sk, archiveWallMat);
+    addBox(acU - sk - 0.14, acU + sk + 0.14, HA, skTop, acV + sk, acV + sk + 0.16, archiveWallMat);
+    addBox(acU - sk - 0.14, acU + sk + 0.14, HA, skTop, acV - sk - 0.16, acV - sk, archiveWallMat);
+    addBox(acU - sk - 0.16, acU - sk, HA, skTop, acV - sk, acV + sk, archiveWallMat);
+    addBox(acU + sk, acU + sk + 0.16, HA, skTop, acV - sk, acV + sk, archiveWallMat);
     addBox(acU - sk - 0.24, acU + sk + 0.24, L.PARAPET_TOP, skTop + 0.1, acV + sk + 0.16, acV + sk + 0.26, parapetMat);
     addBox(acU - sk - 0.24, acU + sk + 0.24, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV - sk - 0.16, parapetMat);
     addBox(acU - sk - 0.26, acU - sk - 0.16, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV + sk + 0.26, parapetMat);
     addBox(acU + sk + 0.16, acU + sk + 0.26, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV + sk + 0.26, parapetMat);
     for (let i = -3; i <= 3; i++) {
       const lu = acU + i * 1.08;
-      addBox(lu - 0.04, lu + 0.04, H + 0.12, H + 0.36, acV - sk, acV + sk, walnutMat);
+      addBox(lu - 0.04, lu + 0.04, HA + 0.12, HA + 0.36, acV - sk, acV + sk, walnutMat);
     }
-    addBox(acU - sk - 0.06, acU + sk + 0.06, H - 0.04, H + 0.04, acV + sk - 0.04, acV + sk + 0.06, bronzeMat);
-    addBox(acU - sk - 0.06, acU + sk + 0.06, H - 0.04, H + 0.04, acV - sk - 0.06, acV - sk + 0.04, bronzeMat);
+    addBox(acU - sk - 0.06, acU + sk + 0.06, HA - 0.04, HA + 0.04, acV + sk - 0.04, acV + sk + 0.06, bronzeMat);
+    addBox(acU - sk - 0.06, acU + sk + 0.06, HA - 0.04, HA + 0.04, acV - sk - 0.06, acV - sk + 0.04, bronzeMat);
     const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(sk * 2 + 0.2, sk * 2 + 0.2), skylightGlassMat);
     skyGlass.rotation.x = Math.PI / 2;
     skyGlass.position.set(-acU, skTop - 0.02, acV);
@@ -1714,8 +1754,16 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // Portal vestibule roof: flat straight fascia flush with the wall line, cream parapet + coping.
     const u0 = L.PORTAL_U_MIN - T, u1 = L.PORTAL_U_MAX + T, v0 = L.PORTAL_V_MIN, v1 = L.PORTAL_V_MAX;
     const FAS = 0.06;
-    addBox(u0 - 0.02, u1 + 0.02, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
-    addBox(u0 - FAS, u1 + FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, v0, v1 + FAS, fasciaMat, "archive-portal-roof-fascia");
+    // Billy t898u: hollow plenum over the portal vestibule: side bands only, over the portal side
+    // walls (inner edge 2 cm inside the wall thickness), same outer faces as before.
+    for (const [f0, f1, s0, s1] of [
+      [u0 - 0.02, L.PORTAL_U_MIN - 0.02, u1 + 0.02, L.PORTAL_U_MAX + 0.02],
+    ] as [number, number, number, number][]) {
+      addBox(f0, f1, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
+      addBox(s1, s0, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
+      addBox(u0 - FAS, f1, L.SOFFIT_Y - 0.02, L.EAVE_TOP, v0, v1 + FAS, fasciaMat, "archive-portal-roof-fascia");
+      addBox(s1, u1 + FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, v0, v1 + FAS, fasciaMat, "archive-portal-roof-fascia");
+    }
     for (const [a0, a1] of [[u0 - FAS, u0 + 0.26], [u1 - 0.26, u1 + FAS]] as [number, number][]) {
       addBox(a0, a1, L.EAVE_TOP, L.PARAPET_TOP, v0, v1 + FAS, parapetMat, "archive-portal-parapet");
       addBox(a0 - 0.03, a1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, v0, v1 + FAS + 0.03, copingMat, "archive-portal-coping");
@@ -1759,8 +1807,55 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       group.add(m);
       void poly;
     };
-    deck(ARCHIVE_OUTER_POLY, 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, friezeMat, "archive-roof-frieze");
-    deck(ARCHIVE_OUTER_POLY, FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, fasciaMat, "archive-roof-fascia");
+    // Billy t898u: hollow plenum so the Archive ceiling can rise to 4.66 m. The frieze and fascia
+    // slabs become rings of bands along the perimeter walls (outer faces unchanged: +0.08 / +0.06),
+    // with the inner edge 0.23 m inside the outer wall line (2 cm inside the 0.25 m wall), hidden
+    // behind the raised interior linings. On the lobby-side edge (v = -2) the band stops at the
+    // portal vestibule roof edges so the portal stays open to the Archive.
+    void deck;
+    {
+      const P = ARCHIVE_OUTER_POLY;
+      const n = P.length;
+      let ar = 0;
+      for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; ar += p[0] * q[1] - q[0] * p[1]; }
+      const poly = ar < 0 ? [...P].reverse() : [...P];
+      const IN = T - 0.02;
+      for (let i = 0; i < n; i++) {
+        const a = poly[i], b = poly[(i + 1) % n];
+        const du = b[0] - a[0], dv = b[1] - a[1], len = Math.hypot(du, dv);
+        const tu = du / len, tv = dv / len;
+        // Corner extensions: each end reaches the mitred outer corner of the grown outline, so the
+        // ring's silhouette matches the old solid slab exactly (no corner pokes, no corner notches).
+        const prev = poly[(i + n - 1) % n], next = poly[(i + 2) % n];
+        const mitre = (g: number, from: readonly [number, number], dx: number, dy: number, nb: readonly [number, number]) => {
+          let bx = nb[0] - from[0], by = nb[1] - from[1];
+          const bl = Math.hypot(bx, by) || 1;
+          bx /= bl; by /= bl;
+          const cr = dx * by - dy * bx;
+          if (Math.abs(cr) < 1e-9) return g;
+          return Math.max(0, (g * (1 + dx * bx + dy * by)) / Math.abs(cr));
+        };
+        const lobbyEdge = Math.abs(a[1] - av1) < 1e-6 && Math.abs(b[1] - av1) < 1e-6;
+        const slabs: [number, number, number, THREE.Material, string][] = [
+          [0.08, L.FRIEZE_BOT, L.SOFFIT_Y, friezeMat, "archive-roof-frieze"],
+          [FAS, L.SOFFIT_Y - 0.02, L.EAVE_TOP, fasciaMat, "archive-roof-fascia"],
+        ];
+        for (const [g, y0, y1, mat, nm] of slabs) {
+          const eS = mitre(g, a, tu, tv, prev), eE = mitre(g, b, -tu, -tv, next);
+          let spans: [number, number][];
+          if (lobbyEdge) {
+            // edge parameter of a u coordinate along this edge (runs in +-u)
+            const tOf = (u: number) => (u - a[0]) / tu;
+            const tp0 = tOf(L.PORTAL_U_MIN - T), tp1 = tOf(L.PORTAL_U_MAX + T);
+            spans = [[-eS, Math.min(tp0, tp1)], [Math.max(tp0, tp1), len + eE]];
+          } else spans = [[-eS, len + eE]];
+          for (const [t0, t1] of spans) {
+            if (t1 - t0 < 0.01) continue;
+            orientedWall(a[0] + tu * t0, a[1] + tv * t0, a[0] + tu * t1, a[1] + tv * t1, y0, y1, -g, IN, mat, nm);
+          }
+        }
+      }
+    }
     // parapet ring: outer prism minus inner prism approximated by outer parapet walls along edges
     const P = ARCHIVE_OUTER_POLY;
     const n = P.length;
