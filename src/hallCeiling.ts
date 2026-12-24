@@ -314,6 +314,27 @@ function lobbyLeftLat(wave: { s: number; x: number; z: number }[], frameAt: (s: 
   return hL;
 }
 
+/**
+ * Foundations curve samples with their TRUE hall coordinates (s, lat). Since 8a658b8 the sample
+ * field `s` is only a curve parameter, so project each point onto the hall spline instead.
+ */
+function waveBoundary(frameAt: (s: number) => CeilingFrame): { s: number; lat: number; x: number; z: number }[] {
+  return foundationsWaveSamples(frameAt, 240).map((q) => {
+    let best = 2.52;
+    let bd = Infinity;
+    for (let s = 2.0; s <= 8.8; s += 0.002) {
+      const f = frameAt(s);
+      const along = (q.x - f.x) * f.tx + (q.z - f.z) * f.tz;
+      if (Math.abs(along) < bd) {
+        bd = Math.abs(along);
+        best = s;
+      }
+    }
+    const f = frameAt(best);
+    return { s: best, lat: (q.x - f.x) * f.lx + (q.z - f.z) * f.lz, x: q.x, z: q.z };
+  });
+}
+
 function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) => CeilingFrame): void {
   const at = (s: number, lat: number): OP => {
     const f = frameAt(s);
@@ -357,12 +378,11 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
     for (let i = 1; i <= m; i++) wall.push(at(ALC_S1, ALC_BACK_LAT - ((ALC_BACK_LAT - b) * i) / m));
   }
   // Wavy Foundations wall.
-  const wave = foundationsWaveSamples(frameAt, 240);
+  const wave = waveBoundary(frameAt);
   for (const q of wave.slice(1)) {
     const f = frameAt(q.s);
     // Move WALL_TUCK behind the wave face (away from the foyer).
-    const lat = q.s <= 6.0 ? f.hL - q.o : f.hL - q.o; // q.o = distance from the original wall line
-    wall.push({ x: q.x + f.lx * WALL_TUCK, z: q.z + f.lz * WALL_TUCK, s: q.s, lat: lat + WALL_TUCK });
+    wall.push({ x: q.x + f.lx * WALL_TUCK, z: q.z + f.lz * WALL_TUCK, s: q.s, lat: q.lat + WALL_TUCK });
   }
   const ts: number[] = [];
   sPush(ts, 8.2, WOOD_S1);
