@@ -2721,23 +2721,19 @@ function hallwayFloorTexture(
       g.fillRect(x, y, 1.2 + rnd() * 2.6 * (pxPerM / 213), 1.0 + rnd() * 2.2 * (pyPerM / 213));
     }
     // Billy t857u / t858u: starting hallway (s -5.88 .. 9.6), Round 3 Option 4.
-    // Calm two-tone split: pale ivory speckled terrazzo on the left (lat > 0), soft light
-    // greige-sandstone terrazzo on the right (lat < 0), meeting at one crisp straight seam on the
-    // hallway centre line lat = 0. Plus one subtle tonal warm-taupe pathway of ONE constant width
-    // (1.10 m, lat -0.55 .. 0.55) centred on the seam. Painted into this same texture, so it is
-    // exactly flush with the floor (no extra geometry, no z-fighting).
+    // Pale ivory speckled terrazzo across the full width (both sides of the pathway, left exhibit
+    // wall to the right glass wall). Plus one subtle tonal warm-taupe pathway of ONE constant width
+    // (1.10 m, lat -0.55 .. 0.55) centred on the hallway centre line. Painted into this same texture,
+    // so it is exactly flush with the floor (no extra geometry, no z-fighting).
     {
       const xOfLat = (lat: number) => ((lat - latLo) / (2 * U0)) * 1024;
       const yOfS = (sv: number) => ((sv - ENTRANCE_S) / FLOOR_S_SPAN) * H;
       const yA = yOfS(ENTRANCE_S);
       const yB = yOfS(START_HALL_END_S);
-      const xSeam = xOfLat(0);
-      // Right half: greige-sandstone wash, translucent so the terrazzo flecks carry through.
-      // Only outside the pathway, so the pathway itself is one even tone across the seam.
-      const xP0g = xOfLat(-START_PATH_HALF_W);
-      g.fillStyle = "rgba(196, 184, 162, 0.45)";
-      g.fillRect(0, yA, xP0g, yB - yA);
-      // Subtle pathway: low-contrast warm taupe, readable against both tones.
+      // Billy t882u: the greige-sandstone wash on the right half (lat < -0.55, glass-wall side) was
+      // almost exactly the pathway tone and erased the pathway's right edge. Removed: both sides of the
+      // pathway are now the same bright cream speckled terrazzo, all the way to the glass wall.
+      // Subtle pathway: low-contrast warm taupe, readable against the cream terrazzo on both sides.
       const xP0 = xOfLat(-START_PATH_HALF_W);
       const xP1 = xOfLat(START_PATH_HALF_W);
       // Billy t869u: "have the subtle walkway more subtle" - same warm-taupe hue at 0.22 opacity
