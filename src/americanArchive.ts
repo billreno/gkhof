@@ -964,6 +964,20 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(s0, s1, 0, 0.08, dV - 0.03, dV + 0.03, metalDoorMat, nm);
     }
 
+    // Billy t899u: the sliding leaves ride on the lobby side (v 5.651..5.699) while the sidelight
+    // mullions sit in the wall plane (v 5.825..5.925), ~130 mm behind them. The 30 mm lateral
+    // overlap closed the joint only straight on; from oblique angles (and from outside) sightlines
+    // slipped past the leaf stile and past the mullion through that depth gap, showing a bright
+    // vertical slit beside each sidelight. Close it with a dark-bronze jamb stop behind each
+    // mullion, running from 4 mm behind the deepest leaf back to 5 mm into the mullion, full height
+    // from the floor up into the header, and extending 45 mm into the clear opening so even
+    // grazing sightlines are blocked. The leaves slide in front of the stops (4 mm clearance).
+    const stopV0 = leafV + 0.026; // 5.701, 2 mm behind the left leaf back face (5.699); the stile rear fins reach back to 5.709
+    const stopV1 = dV - 0.045; // 5.830, 5 mm inside the mullion front face (5.825)
+    const STOP_EXT = 0.045;
+    addBox(extDoorR + sideW - 0.05, extDoorR + sideW + STOP_EXT, 0, L.EXT_DOOR_H - 0.05, stopV0, stopV1, metalDoorMat, "sliding-door-jamb-stop-right");
+    addBox(extDoorL - sideW - STOP_EXT, extDoorL - sideW + 0.05, 0, L.EXT_DOOR_H - 0.05, stopV0, stopV1, metalDoorMat, "sliding-door-jamb-stop-left");
+
     const JAMB_OVERLAP = 0.03; // outer stile slides 0.03 m behind its sidelight mullion when closed
     const MEET_OVERLAP = 0.006; // centre stiles overlap 2 x 0.006 m at the meeting line
     const leafW = L.EXT_DOOR_CLEAR_W / 2 + JAMB_OVERLAP + MEET_OVERLAP;
@@ -990,6 +1004,17 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         const stile = new THREE.Mesh(new THREE.BoxGeometry(0.045, leafTop - leafBot, 0.04), metalDoorMat);
         stile.position.set(e * (leafW / 2 - 0.0225), (leafTop + leafBot) / 2, lz);
         lg.add(stile);
+      }
+      // Billy t899u: rear fin on each stile, reaching back to v 5.709 so it overlaps the fixed
+      // jamb stops (front 5.701) in depth; closes the sightline slot between the lobby-side
+      // leaves and the stops/mullions ~130 mm behind them. Fins ride with the leaf.
+      for (const e of [-1, 1]) {
+        const finFront = lz + 0.018; // 2 mm inside the stile's back half
+        const finBack = 0.034; // v 5.709 relative to leafV (5.675)
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.045, leafTop - leafBot, finBack - finFront), metalDoorMat);
+        fin.position.set(e * (leafW / 2 - 0.0225), (leafTop + leafBot) / 2, (finFront + finBack) / 2);
+        fin.name = "sliding-door-stile-rear-fin";
+        lg.add(fin);
       }
       group.add(lg);
       leaves.push({ g: lg, closedU, dir: sd });
