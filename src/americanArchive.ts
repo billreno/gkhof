@@ -1914,6 +1914,14 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       group.add(m);
     }
   }
+  {
+    // Billy t898u: the Archive roof frieze/fascia used to be solid slabs that closed the 0.20 m strip
+    // between the Archive roof deck (inset 0.20 m, ends v -2.20) and the portal roof deck (starts
+    // v -2.00) over the Archive doorway. Once they became perimeter rings, that strip was open to the
+    // sky and the raised 4.64 m ceiling showed from above. Close it with a slate deck filler at the
+    // same height as both decks (4.68..4.76), tucked between the side fascia bands.
+    addBox(9.6, 13.2, L.EAVE_TOP + 0.02, L.EAVE_TOP + 0.1, -2.21, -1.99, slateRoofMat, "archive-roof-deck-portal-seam");
+  }
 
   // =========================================================================
   // 5. WALKABILITY & EXTERIOR BLOCKING PREDICATES
