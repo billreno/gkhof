@@ -717,14 +717,21 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
     // against the extended alcove's cheek.
     const q = W[0];
     const b = back(q, 0.12);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute([q.x, 0, q.z, b.x, 0, b.z, q.x, TOP, q.z, b.x, TOP, b.z], 3));
-    g.setIndex([0, 1, 2, 1, 3, 2]);
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, plasterMat);
-    m.name = "FoundationsWaveStartCap";
-    m.raycast = () => {};
-    wallGroup.add(m);
+    // Billy t884u: the cap faces the alcove just past the drum-side cheek's alcove face, so its bottom
+    // 0.16 m showed as a cream strip between the cheek's sandstone footing and the wave's sandstone base.
+    // Split it like the wave itself: sandstone footing band below BASE_TOP, plaster above.
+    const capQuad = (y0: number, y1: number, mat: THREE.Material, name: string) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([q.x, y0, q.z, b.x, y0, b.z, q.x, y1, q.z, b.x, y1, b.z], 3));
+      g.setIndex([0, 1, 2, 1, 3, 2]);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      m.name = name;
+      m.raycast = () => {};
+      wallGroup.add(m);
+    };
+    capQuad(0, BASE_TOP, baseMat, "FoundationsWaveStartCapBase");
+    capQuad(BASE_TOP, TOP, plasterMat, "FoundationsWaveStartCap");
   }
 
   // ---- 2. Four curved chapter panels following the wave ----

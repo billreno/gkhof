@@ -413,7 +413,10 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
     const ss: number[] = [];
     sPush(ss, ALC_S0, ALC_S1);
     for (const s of ss.slice(1)) wall.push(at(s, ALC_BACK_LAT));
-    const b = frameAt(ALC_S1).hL;
+    // Billy t884u: end the drum-side cheek on the same tucked line (hL + WALL_TUCK) as the wave samples that
+    // follow, so the polyline turns the corner cleanly instead of stepping 25 mm back out; that tiny reverse
+    // jog gave the corner a sideways normal and the mitred soffit edge shot out into a jagged spike.
+    const b = frameAt(ALC_S1).hL + WALL_TUCK;
     const m = Math.ceil((ALC_BACK_LAT - b) / ds);
     for (let i = 1; i <= m; i++) wall.push(at(ALC_S1, ALC_BACK_LAT - ((ALC_BACK_LAT - b) * i) / m));
   }
