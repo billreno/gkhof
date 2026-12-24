@@ -323,15 +323,31 @@ function lobbyLeftLat(wave: { s: number; x: number; z: number }[], frameAt: (s: 
  * field `s` is only a curve parameter, so project each point onto the hall spline instead.
  */
 function waveBoundary(frameAt: (s: number) => CeilingFrame): { s: number; lat: number; x: number; z: number }[] {
+  const coarse: CeilingFrame[] = [];
+  for (let s = 2.0; s <= 8.85; s += 0.1) coarse.push(frameAt(s));
   return foundationsWaveSamples(frameAt, 240).map((q) => {
     let best = 2.52;
     let bd = Infinity;
-    for (let s = 2.0; s <= 8.8; s += 0.002) {
-      const f = frameAt(s);
-      const along = (q.x - f.x) * f.tx + (q.z - f.z) * f.tz;
-      if (Math.abs(along) < bd) {
-        bd = Math.abs(along);
-        best = s;
+    for (const f of coarse) {
+      const d = Math.abs((q.x - f.x) * f.tx + (q.z - f.z) * f.tz);
+      if (d < bd) {
+        bd = d;
+        best = f.s;
+      }
+    }
+    for (const [half, step] of [
+      [0.12, 0.01],
+      [0.012, 0.001],
+    ] as const) {
+      const lo = Math.max(2.0, best - half);
+      const hi = Math.min(8.8, best + half);
+      for (let s = lo; s <= hi; s += step) {
+        const f = frameAt(s);
+        const d = Math.abs((q.x - f.x) * f.tx + (q.z - f.z) * f.tz);
+        if (d < bd) {
+          bd = d;
+          best = s;
+        }
       }
     }
     const f = frameAt(best);

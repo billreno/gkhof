@@ -219,10 +219,13 @@ async function boot(
   coarse: boolean,
   holder: { alive: boolean; raf: number; destroy: () => void },
 ): Promise<void> {
-  await Promise.all([
-    document.fonts.load("600 64px Teko"),
-    document.fonts.load("700 64px Teko"),
-    document.fonts.load("500 22px Montserrat"),
+  await Promise.race([
+    Promise.all([
+      document.fonts.load("600 64px Teko"),
+      document.fonts.load("700 64px Teko"),
+      document.fonts.load("500 22px Montserrat"),
+    ]).catch(() => {}),
+    new Promise<void>((r) => window.setTimeout(r, 2500)),
   ]);
   if (!holder.alive) return;
 
@@ -264,6 +267,18 @@ async function boot(
     if (mapped.map) garbage.maps.add(mapped.map);
     return mat;
   };
+  const yieldBuild = async (): Promise<boolean> => {
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    if (!holder.alive) {
+      garbage.geos.forEach((g) => g.dispose());
+      garbage.mats.forEach((m) => m.dispose());
+      garbage.maps.forEach((t) => t.dispose());
+      renderer.dispose();
+      return false;
+    }
+    return true;
+  };
+  if (!(await yieldBuild())) return;
 
   const layout = buildLayout();
   const obstacles: Obstacle[] = [];
@@ -273,9 +288,11 @@ async function boot(
   const pickables: THREE.Object3D[] = [];
   const spots: PortraitSpot[] = [];
   placeCards(scene, layout.cards, pickables, spots, garbage, trackGeo, trackMat);
+  if (!(await yieldBuild())) return;
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
+  if (!(await yieldBuild())) return;
   const archive = buildAmericanArchive(frameAt(ENTRANCE_S));
   scene.add(adopt(archive.group, garbage));
   obstacles.push(...archive.obstacles);
@@ -303,6 +320,7 @@ async function boot(
   mountChalkboardInspect(hall, library.chalkboardCanvases);
   mountMascotPins(hall);
   mountPre1991Overlay(hall);
+  if (!(await yieldBuild())) return;
   const lectern = library.spots.shelves;
   // Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies" feature wall
   // behind the host desk, with the left wall widened outward and inlaid left-entry / right-exit flooring cues.
@@ -310,6 +328,7 @@ async function boot(
   // Old entrance door barrier removed: s = ENTRANCE_S now opens into the Central Everybody Soccer Lobby.
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
+  if (!(await yieldBuild())) return;
   const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior, (wx, wz) => {
     const ef = frameAt(ENTRANCE_S);
     return hillRoadBlocksWorld({ x: archive.parkingOrigin.x, z: archive.parkingOrigin.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }, wx, wz);
@@ -446,6 +465,7 @@ async function boot(
   scene.add(buildSideVolleyField());
   scene.add(adopt(buildExteriorRoof(layout.branches[0]), garbage));
   scene.add(buildHofRoof(layout.branches[0]));
+  if (!(await yieldBuild())) return;
   scene.add(adopt(buildExteriorBurstBall(library.exteriorWall), garbage));
   placeGloveStatue(scene, renderer, obstacles, pickables, trackGeo, trackMat, garbage);
   scene.add(adopt(buildGlovesBackdrop(), garbage));
@@ -497,6 +517,7 @@ async function boot(
     existingIndoorCount: visitors.count,
   });
   pickables.push(host.hit);
+  if (!(await yieldBuild())) return;
 
   // ---- Solid-wall occlusion for exhibit picking ----
   // Exhibits must not be clickable / hoverable / promptable through solid opaque walls
