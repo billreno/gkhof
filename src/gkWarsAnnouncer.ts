@@ -2,14 +2,12 @@
  * Goalkeeper Wars stadium PA announcer.
  *
  * Reads the live action pill (snap.playByPlay) out loud with ONE fixed, pre-rendered
- * neural voice (young English female, Microsoft Edge neural "Emma", a cheerful voice with a wide, lively pitch range, rate +10%, with a gentle presence lift), shipped
- * as compact mono MP3 clips under public/audio/pa/ and played through a real Web Audio layer of stadium-PA mic cues (mic-key click/thump,
- * speaker tail, crowd swell on goals) that runs through a bandpass "horn speaker"
- * chain with presence boost and slapback echo.
- *
- * Because the voice is decoded into an AudioBuffer, the spoken voice itself now runs
- * through the stadium horn-speaker chain (bandpass, presence, compression, slapback,
- * reverb) together with the PA mic cues that open and close each call.
+ * neural voice (young English female, local Chatterbox-Nano, lively college-commentator
+ * delivery), shipped as compact mono MP3 clips under public/audio/pa/. The stadium
+ * horn-speaker colour (bandpass, presence, grit, compression) is baked into the clips,
+ * so playback adds no second horn filter, slapback echo or reverb: the voice and the
+ * Web Audio stadium-PA mic cues (mic-key click/thump, speaker tail, crowd swell on
+ * goals) play clean and dry.
  *
  * Clips are lazy-loaded (fetched only once the visitor turns PA Audio on) and cached
  * as decoded AudioBuffers. The browser's speechSynthesis is never used for calls, so
@@ -38,9 +36,9 @@ export const PA_VOLUME = 0.72;
 export const PA_CLIP_LEVEL = 1.0;
 /** Minimum gap between the start of consecutive spoken filler lines. */
 export const FILLER_MIN_GAP_MS = 2600;
-/** A lower-priority line that had to wait longer than this is dropped as stale. */
-export const PENDING_STALE_MS = 3200;
-/** Consecutive big calls are spaced at least this far apart (unless the first ended). */
+/** A waiting line that has waited longer than this (since it arrived) is dropped as stale. */
+export const PENDING_STALE_MS = 2400;
+/** @deprecated No longer used: a playing call is never cut off by a later play call. */
 export const BIG_MIN_GAP_MS = 900;
 
 // ───────────────────────────── Pure helpers (unit-tested) ─────────────────────────────
@@ -144,10 +142,12 @@ export interface PacingState {
 /**
  * Decide what to do with a new play-by-play line.
  *  - identical consecutive text is ignored
- *  - a big call (Goal / Save / Winner / Full-time ...) interrupts filler / normal chatter,
- *    and replaces an earlier big call once that one has had its minimum air time
- *  - lower-priority lines never cut off a big call; they wait (queue) and go stale
- *  - filler lines are throttled so setup chatter doesn't talk over the action
+ *  - a playing call is NEVER cut off by a later play call: every line that arrives while
+ *    something is speaking waits (queue) and is spoken once the current clip finishes
+ *  - only one line waits at a time; a newer line replaces the waiting one (see handleCall)
+ *  - filler / setup lines are skipped while another call is playing, and throttled when idle,
+ *    so setup chatter never talks over the action (at 1x or 2x)
+ *  - "interrupt" is kept in the Decision type for compatibility but is no longer returned
  */
 export function decideCall(st: PacingState, text: string, now: number): Decision {
   const t = text.trim();
@@ -158,16 +158,8 @@ export function decideCall(st: PacingState, text: string, now: number): Decision
     if (p === "filler" && now - st.lastFillerAt < FILLER_MIN_GAP_MS && st.lastFillerAt > 0) return "drop";
     return "speak";
   }
-  const cur = st.speakingPriority ?? "normal";
-  const age = now - st.speakingStartedAt;
-  if (p === "big") {
-    if (cur !== "big") return "interrupt";
-    return age >= BIG_MIN_GAP_MS ? "interrupt" : "queue";
-  }
-  if (cur === "big") return "queue";
-  if (p === "filler") return cur === "filler" ? "queue" : "drop";
-  // normal line while a normal/filler line is speaking: let filler finish briefly, else queue
-  if (cur === "filler" && age > 1500) return "interrupt";
+  // Something is playing: let it finish. Setup chatter is skipped; everything else waits.
+  if (p === "filler") return "drop";
   return "queue";
 }
 
@@ -321,72 +313,21 @@ export interface PaChain {
 }
 
 /**
- * Stadium horn-speaker chain: high-pass ~350 Hz → low-pass ~3.4 kHz → presence peak ~1.8 kHz
- * → soft saturation → compression → slapback echo + short stadium impulse → output gain.
- * Use it for PA cues now and for pre-rendered announcer clips later.
+ * Clean pass-through output stage. The horn-speaker colour is baked into the pre-rendered
+ * clips, so there is no second bandpass / presence / saturation / compression stage and no
+ * slapback echo or stadium reverb here.
  */
 export function paFilterChain(ctx: BaseAudioContext, destination: AudioNode, level = 1): PaChain {
   const input = ctx.createGain();
-  const hp = ctx.createBiquadFilter();
-  hp.type = "highpass"; hp.frequency.value = 350; hp.Q.value = 0.8;
-  const lp = ctx.createBiquadFilter();
-  lp.type = "lowpass"; lp.frequency.value = 3400; lp.Q.value = 0.9;
-  const presence = ctx.createBiquadFilter();
-  presence.type = "peaking"; presence.frequency.value = 1800; presence.gain.value = 6; presence.Q.value = 1.1;
-  const sat = ctx.createWaveShaper();
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < curve.length; i++) {
-    const x = (i / (curve.length - 1)) * 2 - 1;
-    curve[i] = Math.tanh(1.8 * x) / Math.tanh(1.8);
-  }
-  sat.curve = curve;
-  sat.oversample = "2x";
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -22; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
-
-  const dry = ctx.createGain(); dry.gain.value = 0.85;
-  const slap = ctx.createDelay(0.5); slap.delayTime.value = 0.115;
-  const slapFb = ctx.createGain(); slapFb.gain.value = 0.22;
-  const slapWet = ctx.createGain(); slapWet.gain.value = 0.28;
-  const conv = ctx.createConvolver();
-  conv.buffer = makeStadiumImpulse(ctx, 1.1);
-  const convWet = ctx.createGain(); convWet.gain.value = 0.22;
-  const out = ctx.createGain(); out.gain.value = level;
-
-  input.connect(hp); hp.connect(lp); lp.connect(presence); presence.connect(sat); sat.connect(comp);
-  comp.connect(dry); dry.connect(out);
-  comp.connect(slap); slap.connect(slapFb); slapFb.connect(slap); slap.connect(slapWet); slapWet.connect(out);
-  comp.connect(conv); conv.connect(convWet); convWet.connect(out);
-  out.connect(destination);
-
+  input.gain.value = level;
+  input.connect(destination);
   return {
     input,
-    output: out,
+    output: input,
     dispose() {
-      for (const n of [input, hp, lp, presence, sat, comp, dry, slap, slapFb, slapWet, conv, convWet, out]) {
-        try { n.disconnect(); } catch { /* already gone */ }
-      }
+      try { input.disconnect(); } catch { /* already gone */ }
     },
   };
-}
-
-/** Short decaying-noise impulse with a few early reflections (open stadium bowl). */
-function makeStadiumImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
-  const sr = ctx.sampleRate;
-  const len = Math.max(1, Math.floor(sr * seconds));
-  const buf = ctx.createBuffer(2, len, sr);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    for (let i = 0; i < len; i++) {
-      const t = i / len;
-      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2);
-    }
-    for (const [ms, g] of [[37, 0.5], [83, 0.38], [141, 0.26], [212, 0.18]] as const) {
-      const idx = Math.floor((sr * ms) / 1000) + (ch ? 40 : 0);
-      if (idx < len) d[idx] += g;
-    }
-  }
-  return buf;
 }
 
 function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
@@ -442,7 +383,7 @@ export class GkWarsAnnouncer {
   }
   get isEnabled(): boolean { return this.enabled; }
   get isActive(): boolean { return this.active; }
-  get selectedVoiceName(): string | null { return "en-US-EmmaNeural (pre-rendered)"; }
+  get selectedVoiceName(): string | null { return "Chatterbox-Nano (pre-rendered)"; }
 
   onChange(fn: (on: boolean) => void): void { this.listeners.add(fn); }
 
@@ -514,12 +455,11 @@ export class GkWarsAnnouncer {
     this.st.lastText = t;
     if (d === "drop") return;
     if (d === "queue") {
-      // Keep a waiting big call rather than letting later setup chatter overwrite it.
-      if (this.pending && classifyCall(this.pending.text) === "big" && classifyCall(t) !== "big") return;
+      // At most one waiting call: the newest one replaces whatever was waiting.
       this.pending = { text: t, at: this.now() };
       return;
     }
-    if (d === "interrupt") { this.stopSpeaking(); this.pending = null; }
+    // "interrupt" is never returned any more; treat it like a normal start, never stopping a clip.
     this.speak(t);
   }
 
@@ -721,8 +661,8 @@ export class GkWarsAnnouncer {
   }
 
   /**
-   * Future upgrade path: play a pre-rendered announcer clip (e.g. neural TTS MP3/OGG
-   * shipped as a static asset) through the exact stadium PA filter chain.
+   * Play a pre-rendered announcer clip (neural TTS MP3/OGG shipped as a static asset) clean,
+   * with no extra filtering.
    */
   async playPaClip(url: string, level = 1): Promise<void> {
     const ctx = this.ensureCtx();

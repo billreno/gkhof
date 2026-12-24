@@ -148,7 +148,10 @@ await sleep(50);
 ok(loads.length > 0, "turning PA on warms clips");
 ann.onPlayByPlay("Kickoff! A vs B — First to 5 points (1-1-1 Goalkeeper Wars).");
 await sleep(30);
-ok(started.some((s) => s.buf && s.buf.id === "kickoff"), "kickoff clip played");
+// A playing call is never cut off: kickoff waits for the taking-pitch line (1.0 s fake clip) to finish, then plays.
+ok(!started.some((s) => s.buf && s.buf.id === "kickoff"), "kickoff does not cut off the line already playing");
+await sleep(2500);
+ok(started.some((s) => s.buf && s.buf.id === "kickoff"), "kickoff clip played after the previous line finished");
 await sleep(7000);
 ann.onPlayByPlay("GOAL by Hope Solo! (2–1) · Subs: Finnis in for Solo; Berger in for Hong.");
 await sleep(30);
