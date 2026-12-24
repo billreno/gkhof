@@ -39,9 +39,9 @@ const WALNUT_DARK = 0x3e2718;
 const WALNUT_LIGHT = 0x765033;
 const STONE_TOP = 0xeae0cf; // honed limestone counter top
 const LEATHER = 0x7a482d; // warm cognac leather library chairs
-const EXT_WALL = 0xdccfb8; // exterior sandstone stucco
+const EXT_WALL = 0xe2d6bf; // unified Option 3 warm honed sandstone
 const EXT_DECK = 0xcfc3ae;
-const EXT_COPING = 0x3a332e;
+const EXT_COPING = 0xe2d6bf;
 
 export interface BookSlot {
   index: number;

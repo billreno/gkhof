@@ -762,11 +762,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   });
   const extStoneMat = new THREE.MeshBasicMaterial({ color: 0xdccfb8 });
   const extFootingMat = new THREE.MeshBasicMaterial({ color: 0xc4965a });
-  const friezeMat = new THREE.MeshBasicMaterial({ color: 0xd6c9b1 });
-  const soffitMat = new THREE.MeshBasicMaterial({ color: 0x4a3a2c });
-  const fasciaMat = new THREE.MeshBasicMaterial({ color: 0xe2d7c2 });
-  const parapetMat = new THREE.MeshBasicMaterial({ color: 0xe9dfcc }); // unified cream limestone parapet
-  const copingMat = new THREE.MeshBasicMaterial({ color: 0xe9dfcc }); // unified cream limestone coping (no dark cap)
+  const friezeMat = new THREE.MeshBasicMaterial({ color: 0xe2d6bf });
+  const soffitMat = new THREE.MeshBasicMaterial({ color: 0xe2d6bf });
+  const fasciaMat = new THREE.MeshBasicMaterial({ color: 0xe2d6bf });
+  const parapetMat = new THREE.MeshBasicMaterial({ color: 0xe2d6bf }); // unified Option 3 warm honed sandstone parapet
+  const copingMat = new THREE.MeshBasicMaterial({ color: 0xe2d6bf }); // unified Option 3 warm honed sandstone coping
   const slateRoofMat = new THREE.MeshBasicMaterial({ color: 0x8d8578 });
 
   const addBox = (
@@ -939,10 +939,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // Lobby front exterior wall (v = 5.75..6.0) with centered Main Exterior Glass Doors
   const extDoorL = L.LOBBY_U_CENTER + L.EXT_DOOR_W / 2;
   const extDoorR = L.LOBBY_U_CENTER - L.EXT_DOOR_W / 2;
-  addBox(L.LOBBY_U_MIN, extDoorR, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(L.LOBBY_U_MIN + T + 0.003, extDoorR, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
   addBox(L.LOBBY_U_MIN + T, extDoorR, 0, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
   addBox(L.LOBBY_U_MIN, extDoorR, 0, 0.16, L.LOBBY_V_FRONT - 0.01, L.LOBBY_V_FRONT + 0.01, extFootingMat);
-  addBox(extDoorL, L.LOBBY_U_MAX, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(extDoorL, L.LOBBY_U_MAX - T - 0.003, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
   addBox(extDoorL, L.LOBBY_U_MAX - T, 0, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
   addBox(extDoorL, L.LOBBY_U_MAX, 0, 0.16, L.LOBBY_V_FRONT - 0.01, L.LOBBY_V_FRONT + 0.01, extFootingMat);
   addBox(extDoorR, extDoorL, L.EXT_DOOR_H, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
@@ -1065,7 +1065,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       new THREE.PlaneGeometry(4.4, 0.62),
       new THREE.MeshBasicMaterial({ map: drawPortalSign("GOALKEEPER HALL OF FAME", "#f2ebe0", "#222a33", "#8f744b") }),
     );
-    extSign.position.set(-L.LOBBY_U_CENTER, 3.16, L.LOBBY_V_FRONT + 0.03);
+    extSign.position.set(-L.LOBBY_U_CENTER, 3.26, L.LOBBY_V_FRONT + 0.03);
     extSign.name = "exterior-goalkeeper-hall-of-fame-sign";
     group.add(extSign);
 
@@ -1075,12 +1075,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const lDoorR = L.LEFT_DOOR_U - L.LEFT_DOOR_W / 2;
   const lDoorL = L.LEFT_DOOR_U + L.LEFT_DOOR_W / 2;
 
-  addBox(L.LOBBY_U_MIN, rDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
-  addBox(rDoorL, lDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
-  addBox(lDoorL, L.LOBBY_U_MAX, 0, H, 0.0, 0.12, lobbyWallMat);
+  // Inset u by T (inside exterior side walls) and start v at 0.02 (2 cm behind Women's Hall entrance plaster at v = 0) so #5a5d45 never z-fights outdoors or into the foyer.
+  addBox(L.LOBBY_U_MIN + T, rDoorR, 0, H, 0.02, 0.12, lobbyWallMat);
+  addBox(rDoorL, lDoorR, 0, H, 0.02, 0.12, lobbyWallMat);
+  addBox(lDoorL, L.LOBBY_U_MAX - T, 0, H, 0.02, 0.12, lobbyWallMat);
   // Transom bottoms sit 0.04 m above the walnut lintel underside (was coplanar at 2.68 -> striped z-fighting).
-  addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H + 0.04, H, 0.0, 0.12, lobbyWallMat);
-  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H + 0.04, H, 0.0, 0.12, lobbyWallMat);
+  addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
+  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
   addBox(rDoorL, lDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
   addBox(lDoorL, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
@@ -1397,12 +1398,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       let [u0, v0, u1, v1] = [a[0], a[1], b[0], b[1]];
       const du = u1 - u0, dv = v1 - v0, len = Math.hypot(du, dv);
       const tu = du / len, tv = dv / len;
-      // extend ends by T so corners close
-      const su0 = u0 - tu * T, sv0 = v0 - tv * T, eu1 = u1 + tu * T, ev1 = v1 + tv * T;
+      // Clean architectural butt joints at corners: start T+3mm back from the previous edge's outer corner (zero coplanar corner overlap, Billy t873u)
+      const su0 = u0 + tu * (T + 0.003), sv0 = v0 + tv * (T + 0.003), eu1 = u1, ev1 = v1;
       const isPortalEdge = Math.abs(v0 - av1) < 1e-6 && Math.abs(v1 - av1) < 1e-6;
       if (isPortalEdge) {
         // lobby-side wall with the portal opening (portal walls continue to v = -2)
-        for (const [q0, q1] of [[L.PORTAL_U_MAX, au1 - T], [au1 - T, au1]] as [number, number][]) {
+        for (const [q0, q1] of [[L.PORTAL_U_MAX + T + 0.003, au1 - T - 0.003]] as [number, number][]) {
           if (q1 - q0 < 0.01) continue;
           orientedWall(q0, av1, q1, av1, 0, H, -T, 0, extStoneMat, "archive-wall-lobby-side");
           orientedWall(q0, av1, q1, av1, 0, H, -T - 0.01, -T + 0.01, archiveWallMat);
@@ -1652,7 +1653,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // 4. ROOFLINE: flat straight parapet / fascia matching the front entrance (no deep overhang)
   // =========================================================================
   const addRoofModule = (u0: number, u1: number, v0: number, v1: number, cutSkylight = false) => {
-    const ov = L.OVERHANG;
+    const ov = 0.06; // flush Option 3 flat sandstone parapet (no deep overhang)
     addBox(u0 - 0.08, u1 + 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, v0 - 0.08, v1 + 0.08, friezeMat);
     addBox(u0 - ov, u1 + ov, L.SOFFIT_Y - 0.02, L.SOFFIT_Y + 0.04, v0 - ov, v1 + ov, soffitMat);
     addBox(u0 - ov, u1 + ov, L.SOFFIT_Y + 0.04, L.EAVE_TOP, v0 - ov, v1 + ov, fasciaMat);
@@ -1672,7 +1673,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(pu0 + pT, pu1 - pT, L.EAVE_TOP + 0.08, L.PARAPET_TOP - 0.02, pv0 + pT, pv1 - pT, slateRoofMat);
     void cutSkylight;
   };
-  addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
   addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
   {
     // Portal vestibule roof: flat straight fascia flush with the wall line, cream parapet + coping.

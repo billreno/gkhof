@@ -22,10 +22,10 @@ const COPING_TOP = PARAPET_TOP + 0.07;
 const OVERHANG = 0.16; // deck projects slightly past the exterior wall faces
 const PARAPET_T = 0.22;
 
-const DECK = 0xcfc3ae; // warm limestone roof deck
-const PARAPET = 0xdccfb8; // warm sandstone parapet
-const FASCIA = 0xb9ab93; // shaded band under the projecting deck edge
-const COPING = 0x3a332e; // dark-bronze / charcoal coping
+const DECK = 0xd6cab3; // warm limestone roof deck
+const PARAPET = 0xe2d6bf; // warm sandstone parapet
+const FASCIA = 0xe2d6bf; // shaded band under the projecting deck edge
+const COPING = 0xe2d6bf; // dark-bronze / charcoal coping
 
 const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, z: a.z - b.z });
 const add = (a: Pt, b: Pt, k = 1): Pt => ({ x: a.x + b.x * k, z: a.z + b.z * k });

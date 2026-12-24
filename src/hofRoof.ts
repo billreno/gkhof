@@ -30,29 +30,30 @@ const SHOP_S1 = -0.42;
 const ROT_S = 57.6;
 const ROT_R = 8.4;
 
-// Vertical layout
-const FRIEZE_BOT = CEILING - 0.01;
-const SOFFIT_Y = CEILING + 0.72; // 4.40, clears cove/library parapet copings (~4.30)
-const EAVE_TOP = SOFFIT_Y + 0.26;
+// Vertical layout — Option 3 flat flush honed-sandstone parapet (no wavy cantilevered overhang)
+const FRIEZE_BOT = CEILING + 0.02; // 3.70, strictly above the 3.68 m interior ceiling plane
+const SOFFIT_Y = CEILING + 0.72; // 4.40, clears cove/library parapet tops (~4.30)
+const EAVE_TOP = SOFFIT_Y + 0.24;
 const PARAPET_TOP = EAVE_TOP + 0.36;
-const COPING_TOP = PARAPET_TOP + 0.06;
-const RIDGE_RISE = 0.62;
+const COPING_TOP = PARAPET_TOP + 0.05;
+const RIDGE_RISE = 0.56;
 
-const BAND_OFF = 0.34; // frieze band outside existing cove/library parapets
-const OVERHANG = 0.76; // eave edge: ~0.42 beyond the frieze face
-const PARAPET_IN = 0.1;
+const BAND_OFF = 0.14; // flush parapet frieze just outside exterior walls
+const OVERHANG = 0.18; // crisp 4 cm flush sandstone lip (replaces old 0.76 m wavy cantilevered overhang)
+const PARAPET_IN = 0.0;
 const PARAPET_T = 0.26;
 
-const FRIEZE = 0xd6c9b1;
-const FRIEZE_SHADE = 0xc9bba1;
-const SOFFIT = 0x4a3a2c; // warm dark-bronze / walnut soffit
-const FASCIA = 0xe2d7c2; // travertine eave edge
-const FASCIA_LINE = 0xb59a66; // subtle brass reveal
-const PARAPET = 0xdccfb8;
-const COPING = 0x3a332e;
+const SANDSTONE = 0xe2d6bf; // unified Option 3 warm honed sandstone
+const FRIEZE = SANDSTONE;
+const FRIEZE_SHADE = SANDSTONE;
+const SOFFIT = SANDSTONE;
+const FASCIA = SANDSTONE;
+const FASCIA_LINE = SANDSTONE;
+const PARAPET = SANDSTONE;
+const COPING = SANDSTONE;
 const SLATE = 0x8d8578;
 const SLATE_SEAM = 0x6f685c;
-const DRUM = 0xddd2bd;
+const DRUM = SANDSTONE;
 
 // ---- Hall path, copied from hall.ts ----
 function centerPath(s: number): Pt {
@@ -135,6 +136,17 @@ function footprintPolys(cove: RoofRing[]): { main: Pt[]; extras: Pt[][]; rotC: P
       back.push({ x: f.left.x + f.lx * 3.6, z: f.left.z + f.lz * 3.6 });
     }
     extras.push([...shop, ...back.reverse()]);
+  }
+  // Ask the Host recessed alcove (s = SHOP_S1..2.52, recessed ~1.9 m behind left foyer wall).
+  {
+    const alc: Pt[] = [];
+    const back: Pt[] = [];
+    for (let s = SHOP_S1; s <= 2.52 + 1e-6; s += 0.21) {
+      const f = frameAt(Math.min(s, 2.52));
+      alc.push(f.left);
+      back.push({ x: f.left.x + f.lx * 1.9, z: f.left.z + f.lz * 1.9 });
+    }
+    extras.push([...alc, ...back.reverse()]);
   }
   // Map cove + Research Library: cove side chains, library beyond the cove's right wall.
   if (cove.length >= 3) {
@@ -266,6 +278,39 @@ function offsetLoop(loop: Pt[], nrm: Pt[], d: number): Pt[] {
   return loop.map((p, i) => ({ x: p.x + nrm[i].x * d, z: p.z + nrm[i].z * d }));
 }
 
+/** Douglas-Peucker on a closed loop: removes raster staircase jitter while keeping crisp corners. */
+function straightenLoop(loop: Pt[], tol = 0.45): Pt[] {
+  const n = loop.length;
+  if (n < 4) return loop;
+  let cx = 0, cz = 0;
+  for (const p of loop) { cx += p.x; cz += p.z; }
+  cx /= n; cz /= n;
+  let s0 = 0, bd = -1;
+  loop.forEach((p, i) => { const d = (p.x - cx) ** 2 + (p.z - cz) ** 2; if (d > bd) { bd = d; s0 = i; } });
+  const rot = loop.slice(s0).concat(loop.slice(0, s0));
+  rot.push(rot[0]);
+  const keep = new Uint8Array(rot.length);
+  keep[0] = 1; keep[rot.length - 1] = 1;
+  const stack: [number, number][] = [[0, rot.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const A = rot[a], B = rot[b];
+    const dx = B.x - A.x, dz = B.z - A.z;
+    const L = Math.hypot(dx, dz);
+    let worst = -1, wd = tol;
+    for (let i = a + 1; i < b; i++) {
+      const P = rot[i];
+      const d = L < 1e-9 ? Math.hypot(P.x - A.x, P.z - A.z) : Math.abs((P.x - A.x) * dz - (P.z - A.z) * dx) / L;
+      if (d > wd) { wd = d; worst = i; }
+    }
+    if (worst >= 0) { keep[worst] = 1; stack.push([a, worst], [worst, b]); }
+  }
+  const out: Pt[] = [];
+  for (let i = 0; i < rot.length - 1; i++) if (keep[i]) out.push(rot[i]);
+  return out.length >= 3 ? out : loop;
+}
+void chaikin;
+
 function slateTexture(): THREE.CanvasTexture {
   const cv = document.createElement("canvas");
   cv.width = 512;
@@ -318,7 +363,7 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   const closed = base.dilate(0.3).erode(0.3);
 
   const loopsRaw = closed.loops().map(simplifyCollinear).filter((l) => Math.abs(signedArea(l)) > 4);
-  const loops = loopsRaw.map((l) => resample(chaikin(l, 3), 0.3));
+  const loops = loopsRaw.map((l) => resample(straightenLoop(l, 0.45), 0.3));
   if (!loops.length) return group;
 
   const b = new Builder();
@@ -334,7 +379,7 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
       .loops()
       .map(simplifyCollinear)
       .filter((l) => Math.abs(signedArea(l)) > 4)
-      .map((l) => resample(chaikin(l, 3), 0.25));
+      .map((l) => resample(straightenLoop(l, 0.45), 0.25));
   const bandLoop = offLoops(BAND_OFF);
   const eaveLoop = offLoops(OVERHANG);
   const parOutLoop = offLoops(OVERHANG - PARAPET_IN);
@@ -411,7 +456,7 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
     const LB = bandLoop[idx] ?? offsetLoop(I.loop, I.nrm, BAND_OFF);
     const LE = eaveLoop[idx] ?? offsetLoop(I.loop, I.nrm, OVERHANG);
     // frieze band just proud of the exterior walls, wall top -> soffit
-    wallStrip(LB, LB, FRIEZE_BOT, SOFFIT_Y, FRIEZE, 0.97);
+    wallStrip(LB, LB, FRIEZE_BOT, SOFFIT_Y, FRIEZE, 1.0);
     ring(L0, LB, SOFFIT_Y, SOFFIT); // (hidden) top of band meets soffit
     // dark soffit under the cantilevered eave
     ring(LB, LE, SOFFIT_Y, SOFFIT);

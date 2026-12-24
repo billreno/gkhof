@@ -346,7 +346,7 @@ async function boot(
       // mid-mouth, so 1.24 m of sandstone cladding ran along the open mouth inside the map cove
       // and ended at the Six Saves / map jamb. Start it just past the cove's far jamb (s 43.05).
       const s0 = 40.5 + 2.55 + 0.02;
-      const s1 = ROT_S + 0.3;
+      const s1 = ROT_S + 0.02;
       const N = 48;
       const off = 0.035;
       const yTop = CEILING + 0.72;
@@ -2246,7 +2246,7 @@ function sealBranchCorners(
         { x: best!.x - px * ext, y, z: best!.z - pz * ext },
       );
     };
-    quad(floor, floorIdx, 0.004);
+    quad(floor, floorIdx, 0.0008);
     quad(ceil, ceilIdx, CEILING - 0.0008);
   }
   // Floor seam across the mouth: extend the cove floor back into the hall.
@@ -2259,7 +2259,7 @@ function sealBranchCorners(
   // going into the cove". Carry the cove ceiling back into the hall so it overlaps the
   // main ceiling and closes the slit.
   pushQuad(ceil, ceilIdx, at(back.left, CEILING), at(back.right, CEILING), at(mouth.right, CEILING), at(mouth.left, CEILING));
-  pushQuad(floor, floorIdx, at(back.left, 0.0008), at(back.right, 0.0008), at(mouth.right, 0.0008), at(mouth.left, 0.004));
+  pushQuad(floor, floorIdx, at(back.left, 0.0008), at(back.right, 0.0008), at(mouth.right, 0.0008), at(mouth.left, 0.0008));
 }
 
 /** If a main-hall segment on one side straddles a branch jamb, return the part of it
@@ -2811,6 +2811,39 @@ function placeRotunda(
       const a = at(t0, ROT_R, CEILING - 0.02);
       const b = at(t1, ROT_R, CEILING - 0.02);
       pushQuad(jw, jwIdx, a, b, { ...b, y: ROT_H }, { ...a, y: ROT_H });
+    }
+    // Seal the crescent ceiling wedge between the corridor end chord (f.left..f.right) and the circular rotunda doorway arc.
+    {
+      const cp: number[] = [];
+      const ci: number[] = [];
+      const yC = CEILING - 0.004;
+      const midC = { x: (f.left.x + f.right.x) / 2, y: yC, z: (f.left.z + f.right.z) / 2 };
+      const cEnds = [at(-door, ROT_R + 0.05, yC), at(door, ROT_R + 0.05, yC)];
+      for (let i = 0; i < M; i++) {
+        const t0 = -door + (2 * door * i) / M;
+        const t1 = -door + (2 * door * (i + 1)) / M;
+        const a = at(t0, ROT_R + 0.05, yC);
+        const b = at(t1, ROT_R + 0.05, yC);
+        const baseIdx = cp.length / 3;
+        cp.push(midC.x, midC.y, midC.z, a.x, a.y, a.z, b.x, b.y, b.z);
+        ci.push(baseIdx, baseIdx + 1, baseIdx + 2);
+      }
+      // Also fill the two corner triangles from f.left / f.right to the arc ends
+      for (const ePt of cEnds) {
+        let best = ends[0];
+        for (const c of ends) if (Math.hypot(c.x - ePt.x, c.z - ePt.z) < Math.hypot(best.x - ePt.x, best.z - ePt.z)) best = c;
+        const baseIdx = cp.length / 3;
+        cp.push(midC.x, midC.y, midC.z, best.x, yC, best.z, ePt.x, yC, ePt.z);
+        ci.push(baseIdx, baseIdx + 1, baseIdx + 2);
+      }
+      const cg = trackGeo(new THREE.BufferGeometry());
+      cg.setAttribute("position", new THREE.Float32BufferAttribute(cp, 3));
+      cg.setIndex(ci);
+      cg.computeVertexNormals();
+      const cm = new THREE.Mesh(cg, trackMat(new THREE.MeshBasicMaterial({ color: 0xf6f1e7, side: THREE.DoubleSide })));
+      cm.name = "rotunda-corridor-ceiling-seal";
+      cm.raycast = () => {};
+      scene.add(cm);
     }
     const hm = trackMat(applyWallPlaster(new THREE.MeshBasicMaterial({ color: WALL_TONES.rotunda, side: THREE.DoubleSide })));
     for (const [pos, idx, m] of [[jw, jwIdx, hm], [jb, jbIdx, trackMat(new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide }))]] as const) {

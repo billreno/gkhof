@@ -1,32 +1,38 @@
 import * as THREE from "three";
+import { ARCHIVE_OUTER_POLY, archivePointInPoly } from "./americanArchiveData";
 
 /**
- * Exterior walls clean-up + "Option 2: Two-Tone Brick & Cream".
+ * Exterior walls clean-up + "Option 3: Warm Honed Sandstone, Russet Brick Plinth,
+ * Cantilevered Walnut Entrance Canopy & Vertical Timber Side Louvers" (Billy t862u).
  *
  * Called once, right before the first frame, after the whole building is in the scene.
- *  1. Clads the outside of the map-cove walls (their double-sided interior faces and tan
- *     baseboards were visible from outdoors) from the moments-wall cladding end, round the
- *     cove's outer corner, to the Research Library's exterior shell.
- *  2. Closes the narrow gap between the moments-wall cladding and the rotunda cladding
- *     (the terracotta rotunda jamb showed through as a red vertical seam), and the matching
- *     gap on the left at the end of the hall's left wall.
- *  3. Clads the outside of the hall's left wall (interior faces + baseboard visible outdoors)
- *     from the rotunda round to the Dick, Kerr foundations wall.
- *  4. Clads the short return of the hall's right wall between the library's exterior back
- *     wall and the curved glass wall (interior face + abruptly cut tan baseboard).
- *  5. Option 2 finishes: warm muted russet brick with a cream limestone coping and plinth on
- *     the straight exterior wing walls; sunlit warm cream limestone with muted russet bands on
- *     the rotunda drum cladding; warm cream limestone on the front entrance facade.
+ *  1. Clads all solid exterior wing walls across the entire complex in one unified warm
+ *     honed sandstone ashlar stone-panel finish above a continuous 0.66 m muted russet
+ *     brick plinth (including lobby front & side walls, front entrance return wall beside
+ *     the curved glass curtain wall, Gift Shop outdoor faces, Archive perimeter, Hall left
+ *     wall, Moments wall, Map Cove, Research Library, and Rotunda drum).
+ *  2. Adds the Option 3 cantilevered walnut timber canopy with plank soffit and recessed
+ *     warm pinhole downlights over the main front entrance glass doors.
+ *  3. Adds rhythmic framed vertical walnut timber louver bays along the long straight solid
+ *     exterior wing walls (never covering glass curtain walls, rotunda glass, or doors).
+ *  4. Keeps all exterior cladding strictly outside interior rooms:
+ *     - clips gift-shop-exterior-side to its outdoor portion behind the Ask the Host alcove
+ *       so the alcove's left wall stays clean interior warm cream plaster (t849u);
+ *     - trims left-wall-exterior-cladding clear of the Ask the Host right cheek (t849u),
+ *       clear of the rotunda doorway jamb (t867u), and clips any segment inside the Archive
+ *       footprint polygon (t870u).
  */
 
 type P2 = [number, number];
 
-const CREAM = 0xe9dfcc; // sunlit warm cream limestone
-const RUSSET = 0x9c5b45; // muted russet bands
+const SANDSTONE = 0xe2d6bf; // unified Option 3 warm honed sandstone
+const WALNUT_MAIN = 0x6b4528;
+const WALNUT_DARK = 0x4d301a;
+const WALNUT_BACK = 0x2a1d14;
+const DOWNLIGHT_GLOW = 0xfff3d8;
 const Y_BOT = -0.05;
 const Y_TOP = 4.4;
-const PLINTH_TOP = 0.5;
-const COPING_BOT = 3.42;
+const PLINTH_TOP = 0.66; // continuous Option 3 russet brick plinth height
 
 // ------------------------------------------------------------------ textures
 function hash2(x: number, y: number, seed: number): number {
@@ -35,14 +41,6 @@ function hash2(x: number, y: number, seed: number): number {
   h ^= h >>> 16;
   return ((h >>> 0) % 100000) / 100000;
 }
-function smoothNoise(x: number, y: number, seed: number): number {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
-  const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed), c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
-  return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
-}
-/** Tileable value noise with integer lattice periods. */
 function tileNoise(x: number, y: number, px: number, py: number, seed: number): number {
   const xi = Math.floor(x), yi = Math.floor(y);
   const xf = x - xi, yf = y - yi;
@@ -52,11 +50,11 @@ function tileNoise(x: number, y: number, px: number, py: number, seed: number): 
   const c = hash2(w(xi, px), w(yi + 1, py), seed), d = hash2(w(xi + 1, px), w(yi + 1, py), seed);
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
-void smoothNoise;
 
 const BRICK_TILE_W = 2.4;
 const BRICK_TILE_H = 1.2;
-const LIME_TILE = 2.4;
+const STONE_TILE_W = 3.6; // 3 ashlar blocks of 1.20 m
+const STONE_TILE_H = 1.8; // 4 courses of 0.45 m
 
 function makeTexture(cv: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(cv);
@@ -66,7 +64,7 @@ function makeTexture(cv: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 
-/** Warm muted russet brick: subtle varied courses, warm mortar, matte museum feel. */
+/** Warm muted russet brick for the continuous Option 3 plinth. */
 export function brickTexture(): THREE.CanvasTexture {
   const W = 512, H = 256;
   const cv = document.createElement("canvas");
@@ -87,25 +85,72 @@ export function brickTexture(): THREE.CanvasTexture {
       const fx = (px / W) * cols + offset;
       const col = Math.floor(fx);
       const inCol = fx - col;
-      const mortar = inRow < mortarY || inCol < mortarX;
-      let r: number, g: number, b: number;
-      if (mortar) {
-        const m = 0.95 + 0.07 * tileNoise(px / 8, py / 8, W / 8, H / 8, 7);
-        r = 194 * m; g = 178 * m; b = 158 * m;
+      const isMortar = inRow < mortarY || inCol < mortarX;
+      const i = (py * W + px) * 4;
+      if (isMortar) {
+        const g = (tileNoise((px / W) * 64, (py / H) * 32, 64, 32, 7) - 0.5) * 10;
+        img.data[i] = Math.max(0, Math.min(255, 206 + g));
+        img.data[i + 1] = Math.max(0, Math.min(255, 194 + g));
+        img.data[i + 2] = Math.max(0, Math.min(255, 174 + g));
+        img.data[i + 3] = 255;
       } else {
-        const ci = ((col % cols) + cols) % cols, ri = ((row % rows) + rows) % rows;
-        const hv = hash2(ci, ri, 3), hv2 = hash2(ci, ri, 11);
-        const tone = 0.94 + 0.11 * hv;
-        const warm = (hv2 - 0.5) * 10;
-        const grain = 0.98 + 0.04 * tileNoise(px / 3, py / 3, W / 3, H / 3, 5);
-        const cloud = 0.975 + 0.05 * tileNoise(px / 64, py / 64, W / 64, H / 64, 9);
-        // slight edge darkening toward the mortar
-        const edge = Math.min(inRow - mortarY, inCol - mortarX, 1 - inRow, 1 - inCol);
-        const bevel = edge < 0.06 ? 0.96 + 0.04 * (edge / 0.06) : 1;
-        const k = tone * grain * cloud * bevel;
-        r = (154 + warm) * k;
-        g = (93 + warm * 0.5) * k;
-        b = (74) * k;
+        const cWrap = ((col % cols) + cols) % cols;
+        const rWrap = ((row % rows) + rows) % rows;
+        const v = hash2(cWrap, rWrap, 11);
+        const v2 = hash2(cWrap, rWrap, 29);
+        const grain = (tileNoise((px / W) * 96, (py / H) * 48, 96, 48, 19) - 0.5) * 14;
+        const broad = (tileNoise((px / W) * 6, (py / H) * 4, 6, 4, 41) - 0.5) * 9;
+        const r = 152 + (v - 0.5) * 26 + (v2 - 0.5) * 8 + grain + broad;
+        const g = 92 + (v - 0.5) * 18 + (v2 - 0.5) * 6 + grain * 0.7 + broad * 0.6;
+        const b = 70 + (v - 0.5) * 14 + grain * 0.5 + broad * 0.5;
+        const edge = Math.min(1, (inRow - mortarY) * 10) * Math.min(1, (1 - inRow) * 18) * Math.min(1, (inCol - mortarX) * 12) * Math.min(1, (1 - inCol) * 18);
+        const shade = 0.91 + 0.09 * edge;
+        img.data[i] = Math.max(0, Math.min(255, r * shade));
+        img.data[i + 1] = Math.max(0, Math.min(255, g * shade));
+        img.data[i + 2] = Math.max(0, Math.min(255, b * shade));
+        img.data[i + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return makeTexture(cv);
+}
+
+/** Option 3 warm honed sandstone / travertine ashlar stone panels (large running-bond blocks). */
+function sandstoneTexture(): THREE.CanvasTexture {
+  const W = 512, H = 256;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const rows = 4; // 0.45 m tall courses
+  const cols = 3; // 1.20 m wide blocks
+  const seamY = 1.6 / (H / rows);
+  const seamX = 1.6 / (W / cols);
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const fy = (py / H) * rows;
+      const row = Math.floor(fy);
+      const inRow = fy - row;
+      const offset = row % 2 === 0 ? 0 : 0.5;
+      const fx = (px / W) * cols + offset;
+      const col = Math.floor(fx);
+      const inCol = fx - col;
+      const isSeam = inRow < seamY || inCol < seamX;
+      const cWrap = ((col % cols) + cols) % cols;
+      const rWrap = ((row % rows) + rows) % rows;
+      // Subtle horizontal sedimentary travertine veining + fine grain
+      const vein = (tileNoise((px / W) * 10, (py / H) * 44, 10, 44, 53) - 0.5) * 8;
+      const fine = (tileNoise((px / W) * 64, (py / H) * 64, 64, 64, 73) - 0.5) * 5;
+      const blk = (hash2(cWrap, rWrap, 61) - 0.5) * 9;
+      let r = 226 + blk + vein + fine;
+      let g = 214 + blk * 0.94 + vein * 0.92 + fine * 0.94;
+      let b = 191 + blk * 0.86 + vein * 0.84 + fine * 0.88;
+      if (isSeam) {
+        r -= 24;
+        g -= 24;
+        b -= 22;
       }
       const i = (py * W + px) * 4;
       img.data[i] = Math.max(0, Math.min(255, r));
@@ -118,29 +163,32 @@ export function brickTexture(): THREE.CanvasTexture {
   return makeTexture(cv);
 }
 
-/** Smooth warm cream limestone: faint grain, soft clouds, very faint ashlar joints. */
-export function limestoneTexture(): THREE.CanvasTexture {
-  const S = 512;
+/** Rich warm walnut timber planks for the cantilevered front entrance canopy. */
+function walnutPlankTexture(): THREE.CanvasTexture {
+  const W = 512, H = 256;
   const cv = document.createElement("canvas");
-  cv.width = S;
-  cv.height = S;
+  cv.width = W;
+  cv.height = H;
   const ctx = cv.getContext("2d")!;
-  const img = ctx.createImageData(S, S);
-  const base = [0xe9, 0xdf, 0xcc];
-  for (let py = 0; py < S; py++) {
-    for (let px = 0; px < S; px++) {
-      const cloud = 0.978 + 0.035 * tileNoise(px / 64, py / 64, 8, 8, 21) + 0.012 * tileNoise(px / 21, py / 21, S / 21 | 0, S / 21 | 0, 22);
-      const grain = 0.992 + 0.016 * hash2(px, py, 23);
-      const bx = S / 2, by = S / 4;
-      const row = Math.floor(py / by);
-      const lx = (px + (row % 2) * bx * 0.5) % bx;
-      const ly = py % by;
-      const joint = lx < 1.2 || ly < 1.2 ? 0.968 : 1;
-      const k = cloud * grain * joint;
-      const i = (py * S + px) * 4;
-      img.data[i] = Math.min(255, base[0] * k);
-      img.data[i + 1] = Math.min(255, base[1] * k);
-      img.data[i + 2] = Math.min(255, base[2] * k);
+  const img = ctx.createImageData(W, H);
+  const planks = 8;
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const fp = (py / H) * planks;
+      const pIdx = Math.floor(fp);
+      const inP = fp - pIdx;
+      const seam = inP < 0.045;
+      const grain = (tileNoise((px / W) * 12, (py / H) * 96, 12, 96, 101) - 0.5) * 16;
+      const streak = (tileNoise((px / W) * 4, (py / H) * 32, 4, 32, 109) - 0.5) * 12;
+      const pShift = (hash2(pIdx, 0, 113) - 0.5) * 14;
+      let r = 108 + pShift + grain + streak;
+      let g = 69 + pShift * 0.72 + grain * 0.68 + streak * 0.65;
+      let b = 41 + pShift * 0.5 + grain * 0.45 + streak * 0.45;
+      if (seam) { r *= 0.68; g *= 0.68; b *= 0.68; }
+      const i = (py * W + px) * 4;
+      img.data[i] = Math.max(0, Math.min(255, r));
+      img.data[i + 1] = Math.max(0, Math.min(255, g));
+      img.data[i + 2] = Math.max(0, Math.min(255, b));
       img.data[i + 3] = 255;
     }
   }
@@ -180,7 +228,6 @@ function normal(t: V3[]): V3 {
   return [n[0] / l, n[1] / l, n[2] / l];
 }
 
-/** Clip a polygon to y >= y0 (keepAbove) or y <= y0. */
 function clipY(poly: V3[], y0: number, keepAbove: boolean): V3[] {
   const out: V3[] = [];
   const inside = (p: V3) => (keepAbove ? p[1] >= y0 - 1e-9 : p[1] <= y0 + 1e-9);
@@ -191,6 +238,22 @@ function clipY(poly: V3[], y0: number, keepAbove: boolean): V3[] {
     if (ia !== ib) {
       const t = (y0 - a[1]) / (b[1] - a[1]);
       out.push([a[0] + (b[0] - a[0]) * t, y0, a[2] + (b[2] - a[2]) * t]);
+    }
+  }
+  return out;
+}
+
+/** Clip a 3D polygon to the half-space (p.x * nx + p.z * nz >= d0). */
+function clipPlaneXZ(poly: V3[], nx: number, nz: number, d0: number): V3[] {
+  const out: V3[] = [];
+  const val = (p: V3) => p[0] * nx + p[2] * nz - d0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const va = val(a), vb = val(b);
+    if (va >= -1e-9) out.push(a);
+    if ((va >= -1e-9) !== (vb >= -1e-9)) {
+      const t = va / (va - vb);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
     }
   }
   return out;
@@ -255,28 +318,35 @@ function extendEnd(line: P2[], atStart: boolean, d: number) {
   line[i] = [line[i][0] + (dx / l) * d, line[i][1] + (dz / l) * d];
 }
 
-/** Polyline strip split into plinth / brick / coping bands, UVs in metres. */
-function wingStrips(line: P2[], mats: { brick: THREE.Material; lime: THREE.Material }, name: string, yBot = Y_BOT, yTop = Y_TOP): THREE.Group {
+/** Option 3 polyline strip: russet brick plinth (yBot..PLINTH_TOP) + honed sandstone ashlar (PLINTH_TOP..yTop). */
+function wingStrips(
+  line: P2[],
+  mats: { brick: THREE.Material; stone: THREE.Material },
+  name: string,
+  yBot = Y_BOT,
+  yTop = Y_TOP,
+  skipSeg?: (p0: P2, p1: P2) => boolean,
+): THREE.Group {
   const g = new THREE.Group();
   g.name = name;
   const cum = [0];
   for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
   const bands: [number, number, THREE.Material, string][] = [
-    [yBot, PLINTH_TOP, mats.lime, "plinth"],
-    [PLINTH_TOP, COPING_BOT, mats.brick, "brick"],
-    [COPING_BOT, yTop, mats.lime, "coping"],
+    [yBot, PLINTH_TOP, mats.brick, "plinth"],
+    [PLINTH_TOP, yTop, mats.stone, "sandstone"],
   ];
   for (const [a, b, mat, tag] of bands) {
     const s = sink();
     for (let i = 0; i < line.length - 1; i++) {
       const p0 = line[i], p1 = line[i + 1];
+      if (skipSeg && skipSeg(p0, p1)) continue;
       const quad: V3[] = [[p0[0], a, p0[1]], [p1[0], a, p1[1]], [p1[0], b, p1[1]], [p0[0], b, p0[1]]];
-      // uv: u = distance along, v = y
       const us = [cum[i], cum[i + 1]];
+      const L2 = (p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2;
       for (let k = 1; k < 3; k++) {
         for (const q of [quad[0], quad[k], quad[k + 1]]) {
           s.pos.push(q[0], q[1], q[2]);
-          const t = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 1e-9 ? ((q[0] - p0[0]) * (p1[0] - p0[0]) + (q[2] - p0[1]) * (p1[1] - p0[1])) / ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) : 0;
+          const t = L2 > 1e-9 ? ((q[0] - p0[0]) * (p1[0] - p0[0]) + (q[2] - p0[1]) * (p1[1] - p0[1])) / L2 : 0;
           s.uv.push(us[0] + t * (us[1] - us[0]), q[1]);
         }
       }
@@ -287,9 +357,136 @@ function wingStrips(line: P2[], mats: { brick: THREE.Material; lime: THREE.Mater
   return g;
 }
 
+/** Framed rhythmic vertical walnut timber louver bay mounted flush outside a straight sandstone wall. */
+function buildLouverBay(
+  p0: P2,
+  p1: P2,
+  outN: P2,
+  yBot: number,
+  yTop: number,
+  mats: { main: THREE.Material; dark: THREE.Material; back: THREE.Material },
+  name: string,
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = name;
+  const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
+  const len = Math.hypot(dx, dz);
+  if (len < 1.2) return g;
+  const tx = dx / len, tz = dz / len;
+  const h = yTop - yBot;
+  const cx = (p0[0] + p1[0]) / 2, cz = (p0[1] + p1[1]) / 2;
+  const yaw = Math.atan2(-tz, tx);
+
+  const bay = new THREE.Group();
+  bay.position.set(cx + outN[0] * 0.015, yBot + h / 2, cz + outN[1] * 0.015);
+  bay.rotation.y = yaw;
+  // Determine which local Z sign matches outN: local +Z in world is (sin(yaw), cos(yaw)) = (-tz, tx)... wait:
+  // For rotation.y = yaw: local +X = (cos(yaw), -sin(yaw)) = (tx, tz); local +Z = (sin(yaw), cos(yaw)) = (-tz, tx).
+  const lzX = -tz, lzZ = tx;
+  const sgn = lzX * outN[0] + lzZ * outN[1] >= 0 ? 1 : -1;
+
+  const DEPTH = 0.16;
+  const FRAME_T = 0.075;
+  const SLAT_W = 0.07;
+  const PITCH = 0.25;
+
+  const addLocalBox = (w: number, bh: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, bh, d), mat);
+    m.position.set(x, y, z * sgn);
+    m.raycast = () => {};
+    bay.add(m);
+  };
+
+  // Dark recessed backing panel (2 cm thick, seated 1.5 cm outside sandstone)
+  addLocalBox(len - 0.02, h - 0.02, 0.02, 0, 0, 0.01, mats.back);
+  // Crisp perimeter walnut frame (top, bottom, left, right)
+  addLocalBox(len, FRAME_T, DEPTH, 0, h / 2 - FRAME_T / 2, DEPTH / 2, mats.dark);
+  addLocalBox(len, FRAME_T, DEPTH, 0, -h / 2 + FRAME_T / 2, DEPTH / 2, mats.dark);
+  addLocalBox(FRAME_T, h, DEPTH, -len / 2 + FRAME_T / 2, 0, DEPTH / 2, mats.dark);
+  addLocalBox(FRAME_T, h, DEPTH, len / 2 - FRAME_T / 2, 0, DEPTH / 2, mats.dark);
+
+  // Rhythmic vertical walnut timber slats
+  const innerLen = len - FRAME_T * 2;
+  const count = Math.max(2, Math.floor(innerLen / PITCH));
+  const step = innerLen / count;
+  for (let i = 1; i < count; i++) {
+    const lx = -innerLen / 2 + i * step;
+    addLocalBox(SLAT_W, h - FRAME_T * 2 + 0.01, DEPTH - 0.01, lx, 0, (DEPTH - 0.01) / 2, mats.main);
+  }
+  g.add(bay);
+  return g;
+}
+
+/** Option 3 cantilevered walnut timber canopy over the main front entrance glass doors. */
+function buildEntranceCanopy(
+  arch: THREE.Object3D,
+  mats: { plank: THREE.Material; main: THREE.Material; dark: THREE.Material; glow: THREE.Material },
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "option3-entrance-canopy";
+  arch.updateWorldMatrix(true, false);
+  g.position.copy(arch.position);
+  g.rotation.copy(arch.rotation);
+  g.scale.copy(arch.scale);
+
+  // Archive-local coordinates: local x = -u, local z = v.
+  // Main entrance doors centered at u = 5.575, front wall at v = 6.0, door height = 2.55 m, sign bottom = 2.95 m.
+  const U_CENTER = 5.575;
+  const W = 6.6;
+  const V_WALL = 5.96; // tucked 4 cm into front facade
+  const PROJ = 2.15;
+  const V_OUT = V_WALL + PROJ;
+  const Y0 = 2.58;
+  const Y1 = 2.84;
+  const H = Y1 - Y0;
+  const cx = -U_CENTER;
+  const cz = (V_WALL + V_OUT) / 2;
+
+  // Main walnut fascia / body slab
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.06, PROJ), mats.main);
+  body.position.set(cx, Y0 + (H - 0.06) / 2, cz);
+  body.raycast = () => {};
+  g.add(body);
+
+  // Crisp stepped upper walnut fascia lip (matching Option 3 mockup profile)
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(W + 0.08, 0.07, PROJ + 0.06), mats.dark);
+  cap.position.set(cx, Y1 - 0.035, cz + 0.03);
+  cap.raycast = () => {};
+  g.add(cap);
+
+  // Textured walnut plank soffit underside
+  const soffit = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.04, PROJ - 0.04), mats.plank);
+  soffit.rotation.x = Math.PI / 2;
+  soffit.position.set(cx, Y0 - 0.002, cz);
+  soffit.raycast = () => {};
+  g.add(soffit);
+
+  // 6 warm recessed pinhole downlights (2 rows x 3) under the canopy soffit
+  const bezelGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.008, 20);
+  const bulbGeo = new THREE.CircleGeometry(0.042, 20);
+  for (const du of [-2.15, 0, 2.15]) {
+    for (const dv of [0.68, 1.52]) {
+      const lx = -(U_CENTER + du);
+      const lz = 6.0 + dv;
+      const bez = new THREE.Mesh(bezelGeo, mats.dark);
+      bez.position.set(lx, Y0 - 0.004, lz);
+      bez.raycast = () => {};
+      g.add(bez);
+      const bulb = new THREE.Mesh(bulbGeo, mats.glow);
+      bulb.rotation.x = Math.PI / 2;
+      bulb.position.set(lx, Y0 - 0.009, lz);
+      bulb.raycast = () => {};
+      g.add(bulb);
+    }
+  }
+  return g;
+}
+
 // ------------------------------------------------------------------ data
-// Hall left wall (mesh) from the Dick, Kerr foundations wall to the rotunda jamb.
-const LEFT_WALL: P2[] = [[-1.82,-6.02],[-1.474,-6.42],[-1.139,-6.813],[-0.812,-7.203],[-0.494,-7.588],[-0.18,-7.966],[0.201,-8.28],[0.66,-8.525],[0.969,-8.876],[0.979,-9.434],[0.888,-10.04],[0.949,-10.514],[1.358,-10.736],[2.161,-10.701],[3.226,-10.522],[4.078,-10.5],[4.493,-10.745],[4.898,-10.998],[5.295,-11.257],[5.686,-11.522],[5.855,-11.89],[6.013,-12.256],[6.159,-12.619],[6.293,-12.98],[6.416,-13.338],[6.527,-13.695],[6.626,-14.05],[6.715,-14.404],[6.792,-14.756],[6.859,-15.108],[6.914,-15.459],[6.96,-15.81],[6.995,-16.161],[7.019,-16.513],[7.034,-16.865],[7.039,-17.219],[7.034,-17.574],[7.019,-17.93],[6.995,-18.289],[6.961,-18.649],[6.918,-19.012],[6.866,-19.378],[6.805,-19.746],[6.736,-20.117],[6.658,-20.491],[6.571,-20.867],[6.477,-21.246],[6.375,-21.628],[6.266,-22.013],[6.15,-22.4],[6.027,-22.79],[5.898,-23.183],[5.763,-23.578],[5.622,-23.976],[5.476,-24.376],[5.326,-24.779],[5.171,-25.184],[5.013,-25.591],[4.851,-26],[4.687,-26.411],[4.485,-26.811],[4.17,-27.166],[3.752,-27.482],[3.254,-27.766],[2.704,-28.033],[2.136,-28.295],[1.586,-28.569],[1.088,-28.868],[0.669,-29.205],[0.354,-29.587],[0.155,-30.018],[0.075,-30.498],[0.108,-31.021],[0.236,-31.579],[0.434,-32.159],[0.67,-32.747],[0.909,-33.331],[1.116,-33.898],[1.259,-34.437],[1.312,-34.941],[1.255,-35.406],[1.122,-35.845],[0.99,-36.284],[0.862,-36.723],[0.738,-37.162],[0.618,-37.601],[0.502,-38.04],[0.389,-38.478],[0.281,-38.916],[0.176,-39.353],[0.074,-39.789],[-0.024,-40.225],[-0.119,-40.659],[-0.211,-41.093],[-0.3,-41.525],[-0.387,-41.956],[-0.471,-42.386],[-0.554,-42.814],[-0.634,-43.241],[-0.714,-43.667],[-0.792,-44.09],[-0.869,-44.513],[-0.946,-44.933],[-1.022,-45.352],[-1.098,-45.77],[-1.175,-46.185],[-1.253,-46.599],[-1.331,-47.012],[-1.411,-47.422],[-1.492,-47.831],[-1.575,-48.239],[-1.66,-48.645],[-1.747,-49.05],[-1.837,-49.453],[-1.93,-49.855],[-2.026,-50.256],[-2.125,-50.656],[-2.228,-51.055],[-2.335,-51.453],[-2.445,-51.85],[-2.56,-52.247],[-2.679,-52.643],[-2.803,-53.039],[-2.931,-53.434],[-3.064,-53.829],[-3.201,-54.225],[-3.344,-54.62],[-3.492,-55.016],[-3.644,-55.412],[-3.802,-55.808],[-3.965,-56.205],[-4.133,-56.602],[-4.306,-57.001],[-4.407,-57.229]];
+// Hall left wall from past the Ask the Host right cheek to the rotunda jamb.
+// Trimmed at start (was [-1.82,-6.02] which poked into the host alcove cheek beside Dick, Kerr Ch. I)
+// and trimmed at end (was [-4.407,-57.229] which poked into the rotunda corridor seam).
+const LEFT_WALL: P2[] = [[-1.474,-6.42],[-1.139,-6.813],[-0.812,-7.203],[-0.494,-7.588],[-0.18,-7.966],[0.201,-8.28],[0.66,-8.525],[0.969,-8.876],[0.979,-9.434],[0.888,-10.04],[0.949,-10.514],[1.358,-10.736],[2.161,-10.701],[3.226,-10.522],[4.078,-10.5],[4.493,-10.745],[4.898,-10.998],[5.295,-11.257],[5.686,-11.522],[5.855,-11.89],[6.013,-12.256],[6.159,-12.619],[6.293,-12.98],[6.416,-13.338],[6.527,-13.695],[6.626,-14.05],[6.715,-14.404],[6.792,-14.756],[6.859,-15.108],[6.914,-15.459],[6.96,-15.81],[6.995,-16.161],[7.019,-16.513],[7.034,-16.865],[7.039,-17.219],[7.034,-17.574],[7.019,-17.93],[6.995,-18.289],[6.961,-18.649],[6.918,-19.012],[6.866,-19.378],[6.805,-19.746],[6.736,-20.117],[6.658,-20.491],[6.571,-20.867],[6.477,-21.246],[6.375,-21.628],[6.266,-22.013],[6.15,-22.4],[6.027,-22.79],[5.898,-23.183],[5.763,-23.578],[5.622,-23.976],[5.476,-24.376],[5.326,-24.779],[5.171,-25.184],[5.013,-25.591],[4.851,-26],[4.687,-26.411],[4.485,-26.811],[4.17,-27.166],[3.752,-27.482],[3.254,-27.766],[2.704,-28.033],[2.136,-28.295],[1.586,-28.569],[1.088,-28.868],[0.669,-29.205],[0.354,-29.587],[0.155,-30.018],[0.075,-30.498],[0.108,-31.021],[0.236,-31.579],[0.434,-32.159],[0.67,-32.747],[0.909,-33.331],[1.116,-33.898],[1.259,-34.437],[1.312,-34.941],[1.255,-35.406],[1.122,-35.845],[0.99,-36.284],[0.862,-36.723],[0.738,-37.162],[0.618,-37.601],[0.502,-38.04],[0.389,-38.478],[0.281,-38.916],[0.176,-39.353],[0.074,-39.789],[-0.024,-40.225],[-0.119,-40.659],[-0.211,-41.093],[-0.3,-41.525],[-0.387,-41.956],[-0.471,-42.386],[-0.554,-42.814],[-0.634,-43.241],[-0.714,-43.667],[-0.792,-44.09],[-0.869,-44.513],[-0.946,-44.933],[-1.022,-45.352],[-1.098,-45.77],[-1.175,-46.185],[-1.253,-46.599],[-1.331,-47.012],[-1.411,-47.422],[-1.492,-47.831],[-1.575,-48.239],[-1.66,-48.645],[-1.747,-49.05],[-1.837,-49.453],[-1.93,-49.855],[-2.026,-50.256],[-2.125,-50.656],[-2.228,-51.055],[-2.335,-51.453],[-2.445,-51.85],[-2.56,-52.247],[-2.679,-52.643],[-2.803,-53.039],[-2.931,-53.434],[-3.064,-53.829],[-3.201,-54.225],[-3.344,-54.62],[-3.492,-55.016],[-3.644,-55.412],[-3.802,-55.808],[-3.965,-56.205],[-4.133,-56.602]];
 
 // ------------------------------------------------------------------ main
 export function applyExteriorOption2(scene: THREE.Scene): void {
@@ -303,82 +500,156 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
 
   const brick = brickTexture();
   brick.repeat.set(1 / BRICK_TILE_W, 1 / BRICK_TILE_H);
-  const lime = limestoneTexture();
-  lime.repeat.set(1 / LIME_TILE, 1 / LIME_TILE);
+  const stone = sandstoneTexture();
+  stone.repeat.set(1 / STONE_TILE_W, 1 / STONE_TILE_H);
+  const plank = walnutPlankTexture();
+  plank.repeat.set(2, 2);
+
   const brickMat = new THREE.MeshBasicMaterial({ map: brick, side: THREE.DoubleSide });
-  const limeMat = new THREE.MeshBasicMaterial({ map: lime, side: THREE.DoubleSide });
-  const creamMat = new THREE.MeshBasicMaterial({ color: CREAM, side: THREE.DoubleSide });
-  const russetMat = new THREE.MeshBasicMaterial({ color: RUSSET, side: THREE.DoubleSide });
-  const wingMats = { brick: brickMat, lime: limeMat };
+  const stoneMat = new THREE.MeshBasicMaterial({ map: stone, side: THREE.DoubleSide });
+  const sandSolidMat = new THREE.MeshBasicMaterial({ color: SANDSTONE, side: THREE.DoubleSide });
+  const walnutMainMat = new THREE.MeshBasicMaterial({ color: WALNUT_MAIN });
+  const walnutDarkMat = new THREE.MeshBasicMaterial({ color: WALNUT_DARK });
+  const walnutBackMat = new THREE.MeshBasicMaterial({ color: WALNUT_BACK });
+  const walnutPlankMat = new THREE.MeshBasicMaterial({ map: plank, side: THREE.DoubleSide });
+  const downlightMat = new THREE.MeshBasicMaterial({ color: DOWNLIGHT_GLOW, side: THREE.DoubleSide });
+  const wingMats = { brick: brickMat, stone: stoneMat };
+  const louverMats = { main: walnutMainMat, dark: walnutDarkMat, back: walnutBackMat };
+
+  const arch = scene.getObjectByName("american-goalkeeping-archive");
+  const invArch = arch ? arch.matrixWorld.clone().invert() : null;
+  const insideArchive = (wx: number, wz: number): boolean => {
+    if (!invArch) return false;
+    const loc = new THREE.Vector3(wx, 0, wz).applyMatrix4(invArch);
+    return archivePointInPoly(-loc.x, loc.z, ARCHIVE_OUTER_POLY);
+  };
 
   const moments = byName("moments-wall-exterior-cladding");
   const rotunda = byName("rotunda-exterior-cladding");
 
-  // 1. cove
+  // 1. Map cove exterior cladding
   {
     const line: P2[] = [[4.19, -43.525], [4.19, -43.56], [8.683, -47.537], [11.858, -43.873], [11.9, -44.16]];
     scene.add(wingStrips(line, wingMats, "cove-exterior-cladding"));
   }
 
-  // 2. seam closers at the rotunda junctions
+  // 2. Seam closers at the rotunda junctions + 3. Left wall cladding (clipped out of Archive footprint!)
   if (rotunda) {
     const ends = verticalEnds(rotunda);
     const near = (p: P2) => ends.reduce((b, e) => (Math.hypot(e[0] - p[0], e[1] - p[1]) < Math.hypot(b[0] - p[0], b[1] - p[1]) ? e : b), ends[0]);
     if (moments && ends.length) {
-      const mEnds = verticalEnds(moments);
-      const mRight = mEnds.reduce((b, e) => (e[1] < b[1] ? e : b), mEnds[0]);
       const r = near([0.2, -58.9]);
-      // the terracotta jamb's outer edge (0.17, -58.94) sits ~7 cm outside the straight line between the two cladding ends
-      // The terracotta jamb's outer face (0.21, -58.54)-(0.17, -58.94) stands ~2-4 cm proud of the
-      // moments-wall cladding near its end, so the closer runs 4 cm outside the jamb face.
-      void mRight;
       scene.add(wingStrips([[0.25, -58.545], [0.21, -58.945], r], wingMats, "rotunda-junction-seam-closer-right"));
     }
     if (ends.length) {
       const r = near([-4.41, -56.9]);
       const lw = offsetPolyline(LEFT_WALL, [-20, -40], 0.05);
-      const lEnd = lw[lw.length - 1];
-      // likewise the left jamb reaches (-4.41, -56.96), outside the straight line
-      // The left terracotta jamb's outer face (-4.16, -56.66)-(-4.41, -56.96) stands proud of the
-      // left-wall cladding near its end, so the closer runs 4 cm outside the jamb face.
-      void lEnd;
       scene.add(wingStrips([[-4.179, -56.582], [-4.191, -56.634], [-4.441, -56.934], r], wingMats, "rotunda-junction-seam-closer-left"));
-      // 3. left wall cladding
-      const line = lw.slice();
-      extendEnd(line, true, 0.05);
-      scene.add(wingStrips(line, wingMats, "left-wall-exterior-cladding"));
+      // 3. Left wall cladding — skip any segment whose midpoint falls inside the Archive footprint (t870u)
+      scene.add(
+        wingStrips(lw, wingMats, "left-wall-exterior-cladding", Y_BOT, Y_TOP, (p0, p1) => {
+          const mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2;
+          return insideArchive(mx, mz) || insideArchive(p0[0], p0[1]) || insideArchive(p1[0], p1[1]);
+        }),
+      );
     }
   }
 
-  // 4. return strip beside the curved glass wall
+  // 4. Return strip beside the curved glass wall near Research Library
   {
     const wall: P2[] = [[9.041, -28.335], [9.1, -28.19], [9.27, -27.76]];
     const line = offsetPolyline(wall, [15, -28], 0.045);
-    extendEnd(line, true, 0.22); // bury the start inside the library's exterior back wall
+    extendEnd(line, true, 0.22);
     extendEnd(line, false, 0.012);
-    const g = new THREE.Group();
-    g.name = "return-strip-cladding";
-    // cream limestone, matching the library facade with the GOALKEEPER HALL OF FAME lettering
-    const cum = [0];
-    for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
-    const s = sink();
-    for (let i = 0; i < line.length - 1; i++) {
-      const p0 = line[i], p1 = line[i + 1];
-      const quad: V3[] = [[p0[0], Y_BOT, p0[1]], [p1[0], Y_BOT, p1[1]], [p1[0], Y_TOP, p1[1]], [p0[0], Y_TOP, p0[1]]];
-      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
-      for (let k = 1; k < 3; k++) for (const q of [quad[0], quad[k], quad[k + 1]]) {
-        s.pos.push(q[0], q[1], q[2]);
-        const t = ((q[0] - p0[0]) * (p1[0] - p0[0]) + (q[2] - p0[1]) * (p1[1] - p0[1])) / (L * L);
-        s.uv.push(cum[i] + t * (cum[i + 1] - cum[i]), q[1]);
-      }
-    }
-    const m = sinkMesh(s, limeMat, "return-strip-cladding-cream");
-    if (m) g.add(m);
-    scene.add(g);
+    scene.add(wingStrips(line, wingMats, "return-strip-cladding"));
   }
 
-  // 5. finishes
-  applyFinishes(scene, meshes, { brickMat, limeMat, creamMat, russetMat });
+  // 4b. Front entrance return wall beside the curved glass curtain wall (u = -5.35..-3.25 at v = 0, t846u):
+  // Covers the double-sided interior plaster & exposed tan wooden baseboard outdoors with Option 3 sandstone + russet brick plinth!
+  if (arch) {
+    arch.updateWorldMatrix(true, false);
+    const toW = (u: number, v: number): P2 => {
+      const p = new THREE.Vector3(-u, 0, v).applyMatrix4(arch.matrixWorld);
+      return [p.x, p.z];
+    };
+    const retLine: P2[] = [toW(-5.36, 0.035), toW(-3.22, 0.035)];
+    scene.add(wingStrips(retLine, wingMats, "entrance-return-wall-cladding"));
+  }
+
+  // 5. Apply Option 3 finishes to all existing exterior wall meshes
+  applyFinishes(scene, meshes, { brickMat, stoneMat, sandSolidMat });
+
+  // 6. Option 3 cantilevered walnut entrance canopy over the main front entrance doors
+  if (arch) {
+    scene.add(buildEntranceCanopy(arch, { plank: walnutPlankMat, main: walnutMainMat, dark: walnutDarkMat, glow: downlightMat }));
+
+    // 7. Option 3 vertical walnut timber side louvers on straight solid exterior wing walls
+    const toW = (u: number, v: number): P2 => {
+      const p = new THREE.Vector3(-u, 0, v).applyMatrix4(arch.matrixWorld);
+      return [p.x, p.z];
+    };
+    const dirW = (du: number, dv: number): P2 => {
+      const a = toW(0, 0), b = toW(du, dv);
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    };
+    const louvers = new THREE.Group();
+    louvers.name = "option3-timber-louvers";
+    // Lobby right exterior side wall (u = -3.25, v = 1.1..4.9, outward normal = -u)
+    louvers.add(buildLouverBay(toW(-3.25, 1.1), toW(-3.25, 4.9), dirW(-1, 0), 0.72, 2.94, louverMats, "louver-lobby-right"));
+    // Lobby left exterior side wall (u = 14.40, v = 1.1..4.9, outward normal = +u)
+    louvers.add(buildLouverBay(toW(14.4, 4.9), toW(14.4, 1.1), dirW(1, 0), 0.72, 2.94, louverMats, "louver-lobby-left"));
+
+    // Archive outer straight perimeter walls (derived dynamically from ARCHIVE_OUTER_POLY so it adapts to GKH-221!)
+    {
+      const P = ARCHIVE_OUTER_POLY;
+      const n = P.length;
+      let area = 0;
+      for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+      const poly = area < 0 ? [...P].reverse() : [...P];
+      for (let i = 0; i < n; i++) {
+        const a = poly[i], b = poly[(i + 1) % n];
+        const du = b[0] - a[0], dv = b[1] - a[1];
+        const len = Math.hypot(du, dv);
+        // Only place louvers on long axis-aligned outer walls (never on the diagonal chamfer facing Women's Hall)
+        if (len < 12 || (Math.abs(du) > 1 && Math.abs(dv) > 1)) continue;
+        // Skip the lobby-side portal edge (v = -2) on the portal section; place louvers on the long outer walls
+        // Outward normal of CCW polygon in (u, v) is (+dv/len, -du/len)
+        const outN = dirW(dv / len, -du / len);
+        // Place 2 clean architectural louver bays along each long straight outer wall
+        const isLobbyEdge = Math.abs(a[1] + 2) < 0.2 && Math.abs(b[1] + 2) < 0.2;
+        const tStart = isLobbyEdge ? 0.34 : 0.16;
+        const tEnd = isLobbyEdge ? 0.86 : 0.84;
+        const span = tEnd - tStart;
+        const bays = len > 24 ? 3 : 2;
+        const gap = 0.06;
+        const bayT = (span - gap * (bays - 1)) / bays;
+        for (let k = 0; k < bays; k++) {
+          const f0 = tStart + k * (bayT + gap);
+          const f1 = f0 + bayT;
+          const p0 = toW(a[0] + du * f0, a[1] + dv * f0);
+          const p1 = toW(a[0] + du * f1, a[1] + dv * f1);
+          louvers.add(buildLouverBay(p0, p1, outN, 0.72, 2.94, louverMats, `louver-archive-e${i}-b${k}`));
+        }
+      }
+    }
+
+    // Gift Shop exterior back wall louver bay (derived from the gift-shop-exterior-back mesh)
+    const shopBack = scene.getObjectByName("gift-shop-exterior-back-opt2-sandstone") as THREE.Mesh | undefined;
+    if (shopBack) {
+      const bb = new THREE.Box3().setFromObject(shopBack);
+      // Shop back wall runs diagonally between (-11.9, 0.5) and (-6.94, -5.38), facing outward (-x, -z)
+      const pA: P2 = [bb.min.x, bb.max.z];
+      const pB: P2 = [bb.max.x, bb.min.z];
+      const dx = pB[0] - pA[0], dz = pB[1] - pA[1], l = Math.hypot(dx, dz) || 1;
+      let nx = -dz / l, nz = dx / l;
+      if (nx > 0) { nx = -nx; nz = -nz; } // outward is -x (away from foyer)
+      const f0 = 0.18, f1 = 0.82;
+      louvers.add(buildLouverBay([pA[0] + dx * f0, pA[1] + dz * f0], [pA[0] + dx * f1, pA[1] + dz * f1], [nx, nz], 0.72, 2.94, louverMats, "louver-gift-shop-back"));
+    }
+
+    scene.add(louvers);
+  }
 }
 
 function verticalEnds(mesh: THREE.Mesh): P2[] {
@@ -400,7 +671,7 @@ function verticalEnds(mesh: THREE.Mesh): P2[] {
   return ends;
 }
 
-type FinMats = { brickMat: THREE.Material; limeMat: THREE.Material; creamMat: THREE.Material; russetMat: THREE.Material };
+type FinMats = { brickMat: THREE.Material; stoneMat: THREE.Material; sandSolidMat: THREE.Material };
 
 function hexOf(m: THREE.Material): string {
   const c = (m as THREE.MeshBasicMaterial).color;
@@ -414,7 +685,7 @@ function pathOf(o: THREE.Object3D): string {
 }
 
 function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
-  type Kind = "wing" | "front" | "rotunda";
+  type Kind = "wing" | "front" | "rotunda" | "shop-side";
   const jobs: { mesh: THREE.Mesh; kind: Kind }[] = [];
   for (const m of meshes) {
     const mat = m.material as THREE.Material;
@@ -423,8 +694,9 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
     const path = pathOf(m);
     if (m.name === "moments-wall-exterior-cladding") jobs.push({ mesh: m, kind: "wing" });
     else if (m.name === "rotunda-exterior-cladding") jobs.push({ mesh: m, kind: "rotunda" });
-    else if (/gift-shop-exterior-(back|side)$/.test(m.name) && hex === "dccfb8") jobs.push({ mesh: m, kind: "wing" });
-    else if (hex === "dccfb8" && /research-library/.test(path) && !(m.geometry as THREE.BufferGeometry).attributes.color) {
+    else if (m.name === "gift-shop-exterior-back" && hex === "dccfb8") jobs.push({ mesh: m, kind: "wing" });
+    else if (m.name === "gift-shop-exterior-side" && hex === "dccfb8") jobs.push({ mesh: m, kind: "shop-side" });
+    else if ((hex === "dccfb8" || hex === "e2d6bf") && /research-library/.test(path) && !(m.geometry as THREE.BufferGeometry).attributes.color) {
       const bb = new THREE.Box3().setFromObject(m);
       if (bb.min.y < 0.1) jobs.push({ mesh: m, kind: "wing" });
     } else if (hex === "dccfb8" && /american-goalkeeping-archive/.test(path)) {
@@ -433,13 +705,27 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
     }
   }
 
-  // rotunda centre
+  // Compute outdoor clip plane for gift-shop-exterior-side so ZERO exterior cladding enters Ask the Host alcove (t849u)!
+  // The indoor cheek (host-alcove-shop-cheek) runs from alcove back (~[-5.494, -4.188]) to alcove mouth (~[-4.258, -3.066]).
+  // Keep ONLY the outdoor portion strictly behind the alcove back wall!
+  let shopSideClip: { nx: number; nz: number; d0: number } | null = null;
+  const alcoveCheek = meshes.find((m) => m.name === "host-alcove-shop-cheek");
+  if (alcoveCheek) {
+    const bb = new THREE.Box3().setFromObject(alcoveCheek);
+    // Direction from alcove mouth (max.x, max.z) toward outdoor back (min.x, min.z)
+    const dx = bb.min.x - bb.max.x;
+    const dz = bb.min.z - bb.max.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const nx = dx / l, nz = dz / l;
+    // Cut plane right at the alcove back corner (bb.min.x, bb.min.z), shifted 0.04 m further outdoors to guarantee zero bleed
+    const d0 = bb.min.x * nx + bb.min.z * nz + 0.04;
+    shopSideClip = { nx, nz, d0 };
+  }
+
+  // Rotunda centre
   const rot = meshes.find((m) => m.name === "rotunda-exterior-cladding");
   let rc: P2 = [-5.2914, -65.316];
   if (rot) {
-    const bb = new THREE.Box3().setFromObject(rot);
-    rc = [(bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2];
-    // doorway gap biases the box centre; use least squares
     const pts: P2[] = [];
     for (const t of worldTriangles(rot)) for (const v of t) pts.push([v[0], v[2]]);
     rc = fitCircle(pts);
@@ -449,105 +735,92 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
     const tris = worldTriangles(mesh);
     const out: THREE.Mesh[] = [];
     const uvWall = (n: V3) => (p: V3): [number, number] => [-p[0] * n[2] + p[2] * n[0], p[1]];
-    const uvRot = (p: V3): [number, number] => [Math.atan2(p[2] - rc[1], p[0] - rc[0]), p[1]];
+    const uvRot = (p: V3): [number, number] => [Math.atan2(p[2] - rc[1], p[0] - rc[0]) * 8.48, p[1]];
 
     if (kind === "rotunda") {
-      const s = sink();
-      for (const t of tris) emitPoly(s, t, uvRot);
-      const m = sinkMesh(s, M.limeMat, "rotunda-exterior-cladding");
-      if (m) out.push(m);
-      // russet bands on the drum: just under the eaves and a lower band
-      for (const [y0, y1, tag] of [[3.62, 4.02, "upper"], [0.62, 0.86, "lower"]] as const) {
-        const b = sink();
-        for (const t of tris) {
-          const c = clipY(clipY(t, y0, true), y1, false);
-          if (c.length >= 3) emitPoly(b, c, uvRot);
-        }
-        const bm = sinkMesh(b, M.russetMat, "rotunda-russet-band-" + tag);
-        if (bm) {
-          // sit 6 mm proud of the cladding
-          const pos = bm.geometry.attributes.position as THREE.BufferAttribute;
-          for (let i = 0; i < pos.count; i++) {
-            const dx = pos.getX(i) - rc[0], dz = pos.getZ(i) - rc[1];
-            const r = Math.hypot(dx, dz) || 1;
-            pos.setXYZ(i, rc[0] + (dx / r) * (r + 0.006), pos.getY(i), rc[1] + (dz / r) * (r + 0.006));
-          }
-          out.push(bm);
-        }
-      }
-    } else {
-      const cream = sink(), plinth = sink(), brickS = sink(), coping = sink();
-      // Lobby/entrance exterior boxes (front facade + lobby side walls): all cream limestone.
-      let lobbyBox = false;
-      if (kind === "front") {
-        let zMin = Infinity, zMax = -Infinity;
-        for (const t of tris) for (const v of t) { zMin = Math.min(zMin, v[2]); zMax = Math.max(zMax, v[2]); }
-        lobbyBox = zMax > 1.5 && zMin > -3.2;
-      }
+      const plinth = sink(), stoneS = sink();
       for (const t of tris) {
-        const n = normal(t);
-        if (lobbyBox && Math.abs(n[1]) <= 0.7) {
-          emitPoly(cream, t, uvWall(n));
-          continue;
+        const cP = clipY(clipY(t, -10, true), PLINTH_TOP, false);
+        if (cP.length >= 3) emitPoly(plinth, cP, uvRot);
+        const cS = clipY(clipY(t, PLINTH_TOP, true), 10, false);
+        if (cS.length >= 3) emitPoly(stoneS, cS, uvRot);
+      }
+      const mP = sinkMesh(plinth, M.brickMat, "rotunda-exterior-plinth");
+      const mS = sinkMesh(stoneS, M.stoneMat, "rotunda-exterior-cladding");
+      if (mP) out.push(mP);
+      if (mS) out.push(mS);
+    } else {
+      const topS = sink(), plinth = sink(), stoneS = sink();
+      for (const rawT of tris) {
+        let poly: V3[] = rawT;
+        if (kind === "shop-side" && shopSideClip) {
+          poly = clipPlaneXZ(poly, shopSideClip.nx, shopSideClip.nz, shopSideClip.d0);
+          if (poly.length < 3) continue;
         }
+        const n = normal(rawT);
         if (Math.abs(n[1]) > 0.7) {
-          emitPoly(cream, t, uvWall([1, 0, 0]));
+          emitPoly(topS, poly, uvWall([1, 0, 0]));
           continue;
         }
-        const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cz = (t[0][2] + t[1][2] + t[2][2]) / 3;
-        const frontFace = kind === "front" && n[0] * 0.8 + n[2] * 0.6 > 0.95 && cz > 5;
         const uv = uvWall(n);
-        if (frontFace) {
-          emitPoly(cream, t, uv);
-          continue;
-        }
-        const put = (s: Sink, a: number, b: number) => {
-          const c = clipY(clipY(t, a, true), b, false);
-          if (c.length >= 3) emitPoly(s, c, uv);
-        };
-        put(plinth, -10, PLINTH_TOP);
-        put(brickS, PLINTH_TOP, COPING_BOT);
-        put(coping, COPING_BOT, 10);
-        void cx;
+        const cP = clipY(clipY(poly, -10, true), PLINTH_TOP, false);
+        if (cP.length >= 3) emitPoly(plinth, cP, uv);
+        const cS = clipY(clipY(poly, PLINTH_TOP, true), 10, false);
+        if (cS.length >= 3) emitPoly(stoneS, cS, uv);
       }
       const base = mesh.name || "exterior-wall";
-      for (const [s, mat, tag] of [[cream, M.limeMat, "cream"], [plinth, M.limeMat, "plinth"], [brickS, M.brickMat, "brick"], [coping, M.limeMat, "coping"]] as const) {
+      for (const [s, mat, tag] of [
+        [topS, M.stoneMat, "top"],
+        [plinth, M.brickMat, "plinth"],
+        [stoneS, M.stoneMat, "sandstone"],
+      ] as const) {
         const m = sinkMesh(s, mat, base + "-opt2-" + tag);
         if (m) out.push(m);
       }
     }
-    if (!out.length) continue;
-    // The archive group is rotated/translated, so world-space replacements must live under the scene root.
     mesh.removeFromParent();
     for (const m of out) scene.add(m);
   }
 
-  // Entrance/lobby exterior sandstone footings and the sandstone header over the entrance doors:
-  // warm cream limestone so the front facade reads as one cream face.
+  // Entrance/lobby/archive exterior sandstone footings (c4965a): turn into Option 3 russet brick plinth
+  // (or remove/hide coplanar footings) so the continuous 0.66 m brick plinth reads cleanly with zero z-fighting!
   for (const m of meshes) {
     if (Array.isArray(m.material) || !/american-goalkeeping-archive/.test(pathOf(m))) continue;
     const hex = hexOf(m.material as THREE.Material);
     if (hex === "c4965a") {
-      m.material = M.limeMat;
+      m.removeFromParent(); // replaced by the continuous 0.66 m Option 3 russet brick plinth on every exterior wall
     } else if (hex === "dccfb8") {
       const bb = new THREE.Box3().setFromObject(m);
-      if (bb.min.y > 2.4 && bb.max.y < 3.8 && bb.min.z > 5.5) m.material = M.limeMat;
+      if (bb.min.y > 2.4 && bb.max.y < 3.8 && bb.min.z > 5.5) m.material = M.stoneMat;
     }
   }
 
-  // shop side footing: cream plinth
+  // Clip gift-shop-exterior-side-footing out of Ask the Host alcove too (keep indoor alcove footing clean!)
   for (const m of meshes) {
     if (m.name === "gift-shop-exterior-side-footing") {
-      m.material = M.creamMat;
+      if (shopSideClip) {
+        const s = sink();
+        for (const t of worldTriangles(m)) {
+          const c = clipPlaneXZ(t, shopSideClip.nx, shopSideClip.nz, shopSideClip.d0);
+          if (c.length >= 3) emitPoly(s, c, (p) => [-p[0] * 0.7 + p[2] * 0.7, p[1]]);
+        }
+        m.removeFromParent();
+        const nm = sinkMesh(s, M.brickMat, "gift-shop-exterior-side-footing-outdoor");
+        if (nm) scene.add(nm);
+      } else {
+        m.material = M.brickMat;
+      }
     }
   }
 
-  // upper rotunda drum: warm cream limestone tone (glass + bronze courses untouched)
+  // Unify upper rotunda drum to Option 3 warm honed sandstone (0xe2d6bf) & remove dark bronze/brown bands on roof
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || Array.isArray(m.material)) return;
-    if (/hof-rotunda-drum/.test(pathOf(m)) && hexOf(m.material as THREE.Material) === "ddd2bd") {
-      (m.material as THREE.MeshBasicMaterial).color.setHex(0xe6dcc8);
+    const p = pathOf(m);
+    const hex = hexOf(m.material as THREE.Material);
+    if (/hof-rotunda-drum/.test(p) && (hex === "ddd2bd" || hex === "e2d7c2" || hex === "e6dcc8" || hex === "4a3a2c")) {
+      (m.material as THREE.MeshBasicMaterial).color.setHex(SANDSTONE);
     }
   });
 }
