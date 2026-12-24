@@ -278,6 +278,19 @@ export function smoothOutline(l: P2[], eps = 0.12, step = 0.15, keepLen = 0.5): 
     const L = Math.hypot(q.x - p.x, q.z - p.z);
     const zigzag = cl > L * 1.08 && L > 0;
     const cnt = zigzag || L <= keepLen ? Math.max(1, Math.ceil(L / step)) : 1;
+    // GKH-242 (Billy t790u): on long straight runs kept as a single chord, two Chaikin passes
+    // cut each end corner by ~1/4 and ~3/16 of the chord length, so the inner corners of the
+    // field loops ballooned into big rounded lobes that reached to within ~0.13 m of the
+    // Field 2 south pitch corners. Insert points ~0.5 m and ~1.0 m from each end so the
+    // corner rounding stays local (~1 m) and the loop corners stay square-ish.
+    const CORNER_LIM = 1.0;
+    if (cnt === 1 && L > 2 * CORNER_LIM) {
+      for (const d of [0, CORNER_LIM / 2, CORNER_LIM, L - CORNER_LIM, L - CORNER_LIM / 2]) {
+        const f = d / L;
+        out.push({ x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f });
+      }
+      continue;
+    }
     for (let t = 0; t < cnt; t++) {
       const f = t / cnt;
       out.push({ x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f });
