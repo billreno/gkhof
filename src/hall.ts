@@ -2675,8 +2675,17 @@ function placeFloorPath(
   return coveTex;
 }
 
-/** Starting hallway (Women's GKHOF lobby) ends at the gallery transition s = 9.6. */
-const START_HALL_END_S = 9.6;
+/**
+ * Subtle Women's Hall pathway end (Billy t897u: "continue the subtle pathway through the whole hallway").
+ * It used to stop at the gallery transition s = 9.6 (right at Annie Hastie's plaque). It now runs on along
+ * the curved glass hallway to the rotunda doorway. The hallway floor mesh is clipped to the rotunda disc
+ * edge (r = 8.43), just under the brass doorway threshold (r = 8.365 .. 8.435), and its rim triangles
+ * interpolate UVs up to the next 0.2 m row (sampled UV s reaches ~57.72 at the rim), so the paint runs to
+ * the last hallway floor row (s = ROT_S + 0.6 = 58.2). Everything past the brass hallway-side edge is
+ * hidden under the brass / rotunda rim, so the pathway meets the threshold flush along the arc, with no
+ * cut-off rectangle and nothing showing on the rotunda medallion floor.
+ */
+const PATH_END_S = 58.2;
 /** Subtle starting-hallway pathway: constant half width (Billy t855u: one width, no widenings). */
 const START_PATH_HALF_W = 0.55;
 
@@ -2723,7 +2732,8 @@ function hallwayFloorTexture(
       g.fillStyle = flecks[Math.floor(rnd() * flecks.length)];
       g.fillRect(x, y, 1.2 + rnd() * 2.6 * (pxPerM / 213), 1.0 + rnd() * 2.2 * (pyPerM / 213));
     }
-    // Billy t857u / t858u: starting hallway (s -5.88 .. 9.6), Round 3 Option 4.
+    // Billy t857u / t858u: starting hallway, Round 3 Option 4; Billy t897u: continued from s 9.6 to the
+    // rotunda doorway brass threshold (s -5.88 .. 58.2, clipped at the rotunda rim).
     // Pale ivory speckled terrazzo across the full width (both sides of the pathway, left exhibit
     // wall to the right glass wall). Plus one subtle tonal warm-taupe pathway of ONE constant width
     // (1.10 m, lat -0.55 .. 0.55) centred on the hallway centre line. Painted into this same texture,
@@ -2732,7 +2742,7 @@ function hallwayFloorTexture(
       const xOfLat = (lat: number) => ((lat - latLo) / (2 * U0)) * 1024;
       const yOfS = (sv: number) => ((sv - ENTRANCE_S) / FLOOR_S_SPAN) * H;
       const yA = yOfS(ENTRANCE_S);
-      const yB = yOfS(START_HALL_END_S);
+      const yB = yOfS(PATH_END_S);
       // Billy t882u: the greige-sandstone wash on the right half (lat < -0.55, glass-wall side) was
       // almost exactly the pathway tone and erased the pathway's right edge. Removed: both sides of the
       // pathway are now the same bright cream speckled terrazzo, all the way to the glass wall.
