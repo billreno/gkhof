@@ -19,6 +19,8 @@ export type Phase = "boot" | "js" | "build" | "assets" | "opening" | "done";
 export interface ProgressSnapshot {
   jsStarted: boolean;
   hallMounted: boolean;
+  /** WebGL context created: fonts are done and the synchronous hall build is starting. */
+  rendererCreated: boolean;
   firstFrame: boolean;
   assetsStarted: number;
   assetsSettled: number;
@@ -60,7 +62,10 @@ export function computeProgress(prev: number, s: ProgressSnapshot): ProgressView
     status = "Starting the museum";
     phase = "js";
   } else if (!s.firstFrame) {
-    pct = 16;
+    // 16% until the WebGL renderer exists (font wait), then 22% while the hall is built
+    // and its shaders compile for the first frame. The display smoother creeps onward
+    // from these real anchors while the stage is active.
+    pct = s.rendererCreated ? 22 : 16;
     status = "Building the hall";
     phase = "build";
   } else {
@@ -97,6 +102,7 @@ export class LoadTracker {
   readonly snap: ProgressSnapshot = {
     jsStarted: true,
     hallMounted: false,
+    rendererCreated: false,
     firstFrame: false,
     assetsStarted: 0,
     assetsSettled: 0,
@@ -128,6 +134,10 @@ export class LoadTracker {
 
   firstFrame(): void {
     this.snap.firstFrame = true;
+  }
+
+  rendererCreated(): void {
+    this.snap.rendererCreated = true;
   }
 
   assetStart(key: object | string): void {
@@ -173,6 +183,99 @@ export class LoadTracker {
     const view = computeProgress(this.displayed, s);
     this.displayed = view.percent;
     return view;
+  }
+}
+
+/**
+ * Display smoother (Billy t781u). The real milestones are coarse: the percentage used to park on
+ * 16% for the whole font wait + synchronous hall build + first-frame shader compile, and near
+ * 90-92% while the last exhibit images finished. This turns the real target into a continuously
+ * moving displayed value:
+ *  - it eases toward the real target (never jumping), and while the real target is flat it
+ *    gently creeps toward the active stage's ceiling, staying below that ceiling;
+ *  - ceilings never exceed 99 until loading is really finished;
+ *  - it is monotonic and limits how far it moves per painted frame, so after a long
+ *    main-thread block it catches up step by step instead of teleporting;
+ *  - it never delays readiness: creep is cosmetic and completion is decided only by real signals.
+ */
+export const STAGE_CEIL = { boot: 8, js: 15, buildWait: 21, build: 41, assets: 96, opening: 99 } as const;
+
+export function stageCeiling(v: ProgressView, s: ProgressSnapshot): number {
+  switch (v.phase) {
+    case "boot": return STAGE_CEIL.boot;
+    case "js": return STAGE_CEIL.js;
+    case "build": return s.rendererCreated ? STAGE_CEIL.build : STAGE_CEIL.buildWait;
+    case "assets": return STAGE_CEIL.assets;
+    case "opening": return STAGE_CEIL.opening;
+    default: return 100;
+  }
+}
+
+export interface SmootherOptions {
+  /** Time constant (ms) for easing toward a real target that is ahead. */
+  easeMs?: number;
+  /** Time constant (ms) for the gentle creep toward the stage ceiling. */
+  creepMs?: number;
+  /** Time constant (ms) for running to 100 once loading is finished. */
+  finishMs?: number;
+  /** Largest change (percent) allowed in one painted frame. */
+  maxStepPerFrame?: number;
+  start?: number;
+}
+
+export class DisplaySmoother {
+  shown: number;
+  private lastT: number | null = null;
+  private readonly easeMs: number;
+  private readonly creepMs: number;
+  private readonly finishMs: number;
+  private readonly maxStep: number;
+  private readonly minRate: number;
+
+  constructor(opts: SmootherOptions = {}) {
+    this.easeMs = opts.easeMs ?? 220;
+    this.creepMs = opts.creepMs ?? 2600;
+    this.finishMs = opts.finishMs ?? 110;
+    this.maxStep = opts.maxStepPerFrame ?? 1.0;
+    this.minRate = 2.0;
+    this.shown = opts.start ?? 4;
+  }
+
+  /** Advance toward the real view. \`now\` in ms. Returns the displayed percent. */
+  step(now: number, v: ProgressView, s: ProgressSnapshot): number {
+    const dt = this.lastT === null ? 16 : Math.max(0, Math.min(now - this.lastT, 50));
+    this.lastT = now;
+    const finished = v.phase === "done";
+    let goal: number;
+    let tau: number;
+    if (finished) {
+      goal = 100;
+      tau = this.finishMs;
+    } else {
+      const ceil = stageCeiling(v, s);
+      // Asymptotic creep: goal sits just under the ceiling and is approached slowly.
+      const creepGoal = Math.max(v.percent, ceil - 0.6);
+      goal = Math.max(v.percent, Math.min(creepGoal, 99));
+      tau = v.percent > this.shown + 0.5 ? this.easeMs : this.creepMs;
+      if (v.percent > this.shown + 0.5) goal = v.percent;
+    }
+    let next = this.shown + (goal - this.shown) * (1 - Math.exp(-dt / tau));
+    if (!finished && goal > this.shown) {
+      // Keep a minimum pace (percent per second) so the number never appears parked
+      // while it is still below the stage goal.
+      next = Math.max(next, Math.min(goal, this.shown + (this.minRate * dt) / 1000));
+    }
+    if (finished) {
+      // Keep the finish quick but stepwise; snap the last fraction.
+      next = Math.min(100, Math.max(next, this.shown + Math.min(100 - this.shown, 1.2) * (dt / 16)));
+      if (100 - next < 0.6) next = 100;
+    } else {
+      next = Math.min(next, 99);
+    }
+    const limit = finished ? this.maxStep * 1.6 : this.maxStep;
+    if (next - this.shown > limit) next = this.shown + limit;
+    this.shown = Math.max(this.shown, next);
+    return this.shown;
   }
 }
 
@@ -313,6 +416,20 @@ function installFirstFrameHook(tr: LoadTracker): void {
   }
 }
 
+function installRendererHook(tr: LoadTracker): void {
+  try {
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: (...a: unknown[]) => unknown };
+    const orig = proto.getContext;
+    proto.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const ctx = orig.apply(this, args);
+      if (ctx && /^webgl/i.test(String(args[0] ?? ""))) tr.rendererCreated();
+      return ctx;
+    };
+  } catch {
+    /* milestone unavailable: the smoother still creeps through the build stage */
+  }
+}
+
 function watchHallCanvas(tr: LoadTracker): void {
   const check = () => {
     if (document.querySelector(".hall canvas, #view canvas")) {
@@ -336,6 +453,7 @@ export function startLoadingProgress(): void {
   tracker = tr;
   installAssetHooks(tr);
   installFirstFrameHook(tr);
+  installRendererHook(tr);
   const begin = () => {
     watchHallCanvas(tr);
     runLoop(tr);
@@ -352,29 +470,35 @@ function runLoop(tr: LoadTracker): void {
   const pctEl = document.getElementById("boot-loader-pct");
   if (!overlay) return;
   overlay.classList.add("is-live");
+  // The bar width is driven every animation frame by the smoother, so drop the CSS width
+  // transition (it would lag behind and stutter between 100 ms updates).
+  if (fill) fill.style.transition = "none";
+  const smoother = new DisplaySmoother({ start: 4 });
   let shown = -1;
   let lastStatus = "";
   let closing = false;
+  let finishedAt: number | null = null;
 
-  const paint = (v: ProgressView) => {
-    const pct = Math.floor(v.percent);
+  const paint = (value: number, text: string) => {
+    const pct = Math.floor(value + 1e-6);
     if (pct !== shown) {
       shown = pct;
-      if (fill) fill.style.width = v.percent.toFixed(1) + "%";
       if (pctEl) pctEl.textContent = pct + "%";
       bar?.setAttribute("aria-valuenow", String(pct));
+      bar?.setAttribute("aria-valuetext", pct + "% — " + text);
     }
-    if (v.status !== lastStatus) {
-      lastStatus = v.status;
-      if (status) status.textContent = v.status;
-      bar?.setAttribute("aria-valuetext", pct + "% — " + v.status);
+    if (fill) fill.style.width = value.toFixed(2) + "%";
+    if (text !== lastStatus) {
+      lastStatus = text;
+      if (status) status.textContent = text;
+      bar?.setAttribute("aria-valuetext", Math.max(pct, 0) + "% — " + text);
     }
   };
 
   const close = () => {
     if (closing) return;
     closing = true;
-    paint({ percent: 100, status: "Welcome to the Hall of Fame", phase: "done" });
+    paint(100, "Welcome to the Hall of Fame");
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     window.setTimeout(() => {
       overlay.classList.add("is-done");
@@ -383,16 +507,21 @@ function runLoop(tr: LoadTracker): void {
     }, reduced ? 80 : 420);
   };
 
-  const step = () => {
+  const frame = (now: number) => {
     const v = tr.tick();
-    paint(v);
+    const value = smoother.step(now, v, tr.snap);
+    paint(value, v.status);
     if (v.phase === "done") {
-      close();
-      return;
+      if (finishedAt === null) finishedAt = now;
+      // Dismiss as soon as the number reaches 100; hard cap so finish never feels sluggish.
+      if (value >= 100 || now - finishedAt > 700) {
+        close();
+        return;
+      }
     }
-    window.setTimeout(step, 100);
+    requestAnimationFrame(frame);
   };
-  step();
+  requestAnimationFrame(frame);
 }
 
 export function getLoadingTracker(): LoadTracker | null {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const root = new URL("..", import.meta.url).pathname;
 const out = join(mkdtempSync(join(tmpdir(), "gkh224-")), "lp.mjs");
 await build({ entryPoints: [join(root, "src/loadingProgress.ts")], bundle: true, format: "esm", outfile: out, logLevel: "error" });
-const { LoadTracker, computeProgress, CEIL } = await import(out);
+const { LoadTracker, computeProgress, CEIL, DisplaySmoother, stageCeiling, STAGE_CEIL } = await import(out);
 
 let pass = 0;
 const ok = (name, fn) => { fn(); pass++; console.log("  ok  " + name); };
@@ -166,5 +166,100 @@ ok("main.ts starts progress first", () => {
 ok("loader sits above the mobile glass-doors gate (z-index 200)", () => {
   assert.match(html, /#boot-loader \{[^}]*z-index: 1000/);
 });
+
+
+console.log("display smoother (Billy t781u)");
+function simulate({ buildMs = 5000, tailMs = 4000, frameMs = 1000 / 60 } = {}) {
+  const clock = { t: 0 };
+  const tr = new LoadTracker({ now: () => clock.t });
+  const sm = new DisplaySmoother({ start: 4 });
+  const log = [];
+  const keys = [];
+  const end = 60000;
+  let hallAt = 200, rendererAt = 900, firstAt = 900 + buildMs;
+  let assetsAt = firstAt - 300, tailDoneAt = assetsAt + 1200 + tailMs;
+  let started = false, tailStarted = false, tailEnded = false, finishedAt = null, shown100At = null;
+  for (let t = 0; t <= end; t += frameMs) {
+    clock.t = t;
+    if (t >= hallAt) tr.hallMounted();
+    if (t >= rendererAt) tr.rendererCreated();
+    if (t >= firstAt) tr.firstFrame();
+    if (t >= assetsAt && !started) { started = true; for (let i = 0; i < 40; i++) { const k = "a" + i; keys.push(k); tr.assetStart(k); } }
+    if (started && !tailStarted && t >= assetsAt + 1200) { tailStarted = true; for (let i = 0; i < 38; i++) tr.assetEnd(keys[i]); }
+    if (tailStarted && !tailEnded && t >= tailDoneAt) { tailEnded = true; tr.assetEnd(keys[38]); tr.assetEnd(keys[39]); }
+    const v = tr.tick();
+    const shown = sm.step(t, v, tr.snap);
+    if (v.phase === "done" && finishedAt === null) finishedAt = t;
+    if (shown >= 100 && shown100At === null) shown100At = t;
+    log.push({ t, real: v.percent, shown, phase: v.phase });
+    if (shown100At !== null && t > shown100At + 100) break;
+  }
+  return { log, finishedAt, shown100At };
+}
+const longestPlateau = (log, lo, hi) => {
+  let best = 0, start = log[0].t, cur = Math.floor(log[0].shown);
+  for (const p of log) {
+    const iv = Math.floor(p.shown);
+    if (iv !== cur) { cur = iv; start = p.t; }
+    if (iv >= lo && iv <= hi && p.phase !== "done") best = Math.max(best, p.t - start);
+  }
+  return best;
+};
+let sim;
+ok("simulated startup is monotonic and never exceeds 99 before ready", () => {
+  sim = simulate();
+  for (let i = 1; i < sim.log.length; i++) assert.ok(sim.log[i].shown >= sim.log[i - 1].shown - 1e-9);
+  for (const p of sim.log) if (p.phase !== "done") assert.ok(p.shown <= 99, "exceeded 99 before ready: " + p.shown);
+});
+ok("old 16% stall keeps ticking (displayed integer never frozen > 1.2 s)", () => {
+  const stall = longestPlateau(sim.log, 16, 40);
+  assert.ok(stall <= 1200, "plateau " + stall + " ms");
+  const during = sim.log.filter((p) => p.phase === "build");
+  assert.ok(Math.floor(during[during.length - 1].shown) >= 30, "build stage should creep well past 16");
+});
+ok("old ~90% stall keeps ticking (displayed integer never frozen > 1.2 s)", () => {
+  const stall = longestPlateau(sim.log, 86, 96);
+  assert.ok(stall <= 1200, "plateau " + stall + " ms");
+});
+ok("no jumps: per-frame change limited (<= 1.0 before ready, <= 4 at finish)", () => {
+  for (let i = 1; i < sim.log.length; i++) {
+    const d = sim.log[i].shown - sim.log[i - 1].shown;
+    assert.ok(d <= (sim.log[i].phase === "done" ? 4.01 : 1.01), "jump " + d);
+  }
+});
+ok("finish is quick: reaches 100 within 700 ms of real readiness", () => {
+  assert.ok(sim.finishedAt !== null && sim.shown100At !== null);
+  assert.ok(sim.shown100At - sim.finishedAt <= 700, "finish lag " + (sim.shown100At - sim.finishedAt));
+  console.log("  finish lag ms:", Math.round(sim.shown100At - sim.finishedAt));
+});
+ok("very long stalls (20 s build, 15 s tail) stay under 99 and monotonic", () => {
+  const r = simulate({ buildMs: 20000, tailMs: 15000 });
+  for (const p of r.log) if (p.phase !== "done") assert.ok(p.shown < 99);
+  for (let i = 1; i < r.log.length; i++) assert.ok(r.log[i].shown >= r.log[i - 1].shown - 1e-9);
+});
+ok("stage ceilings are ordered and cover startup", () => {
+  const c = STAGE_CEIL;
+  assert.ok(c.boot < c.js && c.js < c.buildWait && c.buildWait < c.build && c.build < c.assets && c.assets < c.opening && c.opening <= 99);
+  const base = { jsStarted: true, hallMounted: true, rendererCreated: false, firstFrame: false, assetsStarted: 0, assetsSettled: 0, assetsFailed: 0, finished: false, timedOut: false };
+  assert.equal(computeProgress(0, base).percent, 16);
+  assert.equal(computeProgress(0, { ...base, rendererCreated: true }).percent, 22);
+  assert.equal(stageCeiling({ percent: 16, status: "", phase: "build" }, base), c.buildWait);
+  assert.equal(stageCeiling({ percent: 22, status: "", phase: "build" }, { ...base, rendererCreated: true }), c.build);
+});
+ok("renderer milestone hook + rAF loop wired; tabular-nums and Montserrat kept", () => {
+  assert.match(ts, /installRendererHook\(tr\)/);
+  assert.match(ts, /requestAnimationFrame\(frame\)/);
+  assert.match(html, /tabular-nums/);
+  assert.match(html, /Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 700/);
+});
+{
+  const r = simulate();
+  const picks = [];
+  for (let sec = 0; sec <= 16; sec += 0.5) {
+    const p = r.log.find((q) => q.t >= sec * 1000);
+    if (p) picks.push(sec.toFixed(1) + "s:" + Math.floor(p.shown) + "%[" + p.phase + ",real " + Math.floor(p.real) + "]");
+  }
+  console.log("  timeline " + picks.join(" "));
+}
 
 console.log(`\n${pass} checks passed`);
