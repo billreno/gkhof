@@ -20,9 +20,9 @@ export type CeilingFrame = {
 const CEILING = 3.68;
 /** Gallery stretch: after the lobby narrows (s 9.2) up to just before the rotunda doorway. */
 const S0 = -5.88; // entrance wall
-/** Billy t857u (Option 4): the starting hallway (s -5.88 .. 9.6) now has the full smoked-walnut wood
- *  ceiling below, so the warm-plaster coffers start at the s = 9.6 gallery transition. */
-const PLASTER_S0 = 9.6;
+/** Billy t857u (Option 4) + t868u: the smoked-walnut wood ceiling below now runs the whole Women's Hall
+ *  from the entrance wall to the rotunda doorway, so the warm-plaster coffers are no longer built. */
+const PLASTER_S0 = 56.9; // = S1: no plaster coffers remain
 const S_GALLERY = 9.6; // where the gallery bays were originally stationed (bay rhythm is kept from here)
 const S1 = 56.9;
 /** Small inset of the entrance-end caps from the entrance wall plane, so they never sit coplanar with it. */
@@ -213,7 +213,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
     }
   }
 
-  scene.add(b.mesh("HallCeilingUpgrade"));
+  if (PLASTER_S0 < S1 - 1e-6) scene.add(b.mesh("HallCeilingUpgrade"));
   placeStartingHallWoodCeiling(scene, frameAt);
 }
 
@@ -226,7 +226,11 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
 // the alcove and the wavy wall, open toward the gallery. Discreet warm pinhole downlights.
 // ---------------------------------------------------------------------------------------------
 const WOOD_S0 = -5.88;
-const WOOD_S1 = 9.6; // gallery transition seam (first plaster coffer station of the main hall)
+// Billy t868u ("keep the brown roof going in the hallway"): carried on past the old s = 9.6 gallery
+// transition, down the whole hallway, ending on the rotunda doorway arc (circle R 8.4 about ROT_S + 8.4).
+const ROT_DOOR_S = 57.6;
+const ROT_DOOR_R = 8.4;
+const WOOD_S1 = 58.2; // clamp bound past the doorway arc (the side walls meet the arc near s 57.9)
 const WOOD_MAIN_Y = CEILING - 0.012; // 3.668: under the shell ceiling (3.68) and the alcove ceiling (3.676)
 const WOOD_SOFFIT_Y = CEILING - 0.088; // 3.592: dropped perimeter soffit underside
 const SOFFIT_W = 0.42; // soffit width in from the walls
@@ -345,13 +349,33 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   // wavy Foundations wall), ending at the gallery-end left corner. Not closed across s = WOOD_S1.
   const wall: OP[] = [];
   const ds = 0.1;
+  // Rotunda doorway arc: centre ROT_DOOR_R past the frame at ROT_DOOR_S along its tangent.
+  const fr = frameAt(ROT_DOOR_S);
+  const RC = { x: fr.x + fr.tx * ROT_DOOR_R, z: fr.z + fr.tz * ROT_DOOR_R };
+  const distC = (p: { x: number; z: number }) => Math.hypot(p.x - RC.x, p.z - RC.z);
+  /** Largest s <= WOOD_S1 where the wall point at lateral offset `lat` is still outside the rotunda circle. */
+  const arcHitS = (lat: number): number => {
+    let lo = 54;
+    let hi = WOOD_S1;
+    if (distC(at(hi, lat)) > ROT_DOOR_R) return hi;
+    for (let k = 0; k < 40; k++) {
+      const m = (lo + hi) / 2;
+      if (distC(at(m, lat)) > ROT_DOOR_R) lo = m;
+      else hi = m;
+    }
+    return lo;
+  };
+  const rightLatEnd = -frameAt(WOOD_S1).hR - WALL_TUCK;
+  const leftLatEnd = frameAt(WOOD_S1).hL + WALL_TUCK;
+  const sEndR = arcHitS(rightLatEnd);
+  const sEndL = arcHitS(leftLatEnd);
   const sPush = (arr: number[], a: number, b: number) => {
     const n = Math.max(1, Math.ceil(Math.abs(b - a) / ds));
     for (let i = 0; i <= n; i++) arr.push(a + ((b - a) * i) / n);
   };
   // Right (glass) wall, s from WOOD_S1 down to WOOD_S0.
   const rs: number[] = [];
-  sPush(rs, WOOD_S1, WOOD_S0);
+  sPush(rs, sEndR, WOOD_S0);
   for (const s of rs) wall.push(at(s, -frameAt(s).hR - WALL_TUCK));
   // Entrance wall, right corner to left corner.
   {
@@ -385,10 +409,34 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
     wall.push({ x: q.x + f.lx * WALL_TUCK, z: q.z + f.lz * WALL_TUCK, s: q.s, lat: q.lat + WALL_TUCK });
   }
   const ts: number[] = [];
-  sPush(ts, 8.2, WOOD_S1);
+  sPush(ts, 8.2, sEndL);
   for (const s of ts.slice(1)) wall.push(at(s, frameAt(s).hL + WALL_TUCK));
 
-  // Closed outline of the whole ceiling footprint = wall polyline + the straight gallery-end seam.
+  // Perimeter soffit follows the wall polyline only (open across the rotunda doorway).
+  const soffitWall = wall.slice();
+  // Close the ceiling across the rotunda doorway along the doorway arc (the arc facing the hallway),
+  // from the left wall end to the right wall end, so the wood stops exactly on the rotunda opening.
+  {
+    const a = wall[wall.length - 1];
+    const b = wall[0];
+    const ang = (p: OP) => Math.atan2(p.z - RC.z, p.x - RC.x);
+    const a0 = ang(a);
+    let d = ang(b) - a0;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    const n = 32;
+    for (let i = 1; i < n; i++) {
+      const th = a0 + (d * i) / n;
+      const x = RC.x + Math.cos(th) * ROT_DOOR_R;
+      const z = RC.z + Math.sin(th) * ROT_DOOR_R;
+      // Store approximate (s, lat) for the plank UVs: s from the distance to the doorway plane.
+      const fs = frameAt(ROT_DOOR_S);
+      const along = (x - fs.x) * fs.tx + (z - fs.z) * fs.tz;
+      const lat = (x - fs.x) * fs.lx + (z - fs.z) * fs.lz;
+      wall.push({ x, z, s: ROT_DOOR_S + along, lat });
+    }
+  }
+  // Closed outline of the whole ceiling footprint = wall polyline + the rotunda doorway arc.
   const outline = wall;
   const v2 = (p: OP) => new THREE.Vector2(p.x, p.z);
   const contour = outline.map(v2);
@@ -438,7 +486,7 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   // Dropped perimeter soffit: wall polyline offset inward by SOFFIT_W, built per-station in (s, lat)
   // so the band follows the alcove and wave exactly. Built as a closed loop: offset line forward, then
   // back along the wall polyline... use strips between consecutive wall points and their offsets.
-  const soffit = buildSoffitBand(wall, frameAt);
+  const soffit = buildSoffitBand(soffitWall, frameAt);
   buildMesh(soffit.verts, soffit.tris, WOOD_SOFFIT_Y, soffitMat, "StartingHallWoodSoffit");
   // Vertical step face along the inner edge of the soffit.
   {
