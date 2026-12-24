@@ -99,13 +99,22 @@ ok("zero-asset case finishes after first frame + quiet", () => {
   assert.equal(tr.finishReason, "first-frame+settled");
 });
 
-ok("never finishes before first frame while hall is mounted", () => {
+ok("does not finish early before first frame while hall is mounted", () => {
   const clock = { t: 0 };
   const tr = new LoadTracker({ now: () => clock.t, timeoutMs: 45000 });
   tr.hallMounted();
-  const series = run(tr, clock, 20000);
+  const series = run(tr, clock, 9000);
   assert.ok(!tr.snap.finished);
   assert.ok(series.every((v) => v.percent <= 99));
+});
+
+ok("no first frame (warm-up never draws) finishes via fallback well before 45 s", () => {
+  const clock = { t: 0 };
+  const tr = new LoadTracker({ now: () => clock.t, timeoutMs: 45000 });
+  tr.hallMounted(); tr.rendererCreated();
+  run(tr, clock, 11000, 100);
+  assert.equal(tr.finishReason, "no-first-frame");
+  assert.ok(clock.t < 12000);
 });
 
 ok("safety timeout completes even if an asset hangs / no first frame", () => {
@@ -114,8 +123,9 @@ ok("safety timeout completes even if an asset hangs / no first frame", () => {
   tr.hallMounted(); tr.firstFrame();
   tr.assetStart("hang");
   const series = run(tr, clock, 46000, 250);
-  assert.equal(tr.finishReason, "timeout");
+  assert.equal(tr.finishReason, "stale-assets"); // straggler fallback now finishes long before the 45 s timeout
   assert.ok(tr.snap.timedOut);
+  assert.ok(clock.t < 6000, "finished at " + clock.t);
   assert.equal(series[series.length - 1].percent, 100);
   monotonic(series);
 });
@@ -239,7 +249,7 @@ ok("very long stalls (20 s build, 15 s tail) stay under 99 and monotonic", () =>
 });
 ok("stage ceilings are ordered and cover startup", () => {
   const c = STAGE_CEIL;
-  assert.ok(c.boot < c.js && c.js < c.buildWait && c.buildWait < c.build && c.build < c.assets && c.assets < c.opening && c.opening <= 99);
+  assert.ok(c.boot < c.js && c.js < c.buildWait && c.buildWait < c.build && c.build < c.assets && c.assets <= c.opening && c.opening <= 99);
   const base = { jsStarted: true, hallMounted: true, rendererCreated: false, firstFrame: false, assetsStarted: 0, assetsSettled: 0, assetsFailed: 0, finished: false, timedOut: false };
   assert.equal(computeProgress(0, base).percent, 16);
   assert.equal(computeProgress(0, { ...base, rendererCreated: true }).percent, 22);
@@ -261,5 +271,65 @@ ok("renderer milestone hook + rAF loop wired; tabular-nums and Montserrat kept",
   }
   console.log("  timeline " + picks.join(" "));
 }
+
+console.log("95% stall (Billy t823u)");
+function stallSim(name, opts) {
+  const clock = { t: 0 };
+  const tr = new LoadTracker({ now: () => clock.t });
+  const sm = new DisplaySmoother({ start: 4 });
+  const log = [];
+  let done100 = null;
+  for (let t = 0; t <= 60000; t += 1000 / 60) {
+    clock.t = t;
+    if (t >= 200) tr.hallMounted();
+    if (t >= 900) tr.rendererCreated();
+    if (t >= (opts.firstAt ?? 2500)) tr.firstFrame();
+    if (t >= 2200 && !tr._s) { tr._s = 1; for (let i = 0; i < 40; i++) tr.assetStart("a" + i); }
+    if (tr._s && !tr._e && t >= 3400) { tr._e = 1; for (let i = 0; i < (opts.slowTail ? 30 : 38); i++) tr.assetEnd("a" + i); }
+    if (opts.slowTail && tr._e) {
+      tr._slowN = tr._slowN ?? 0;
+      // remaining 10 assets settle one every 1.2 s (gaps shorter than the 3 s stale window)
+      if (tr._slowN < 9 && t >= 3400 + 1200 * (tr._slowN + 1)) { tr.assetEnd("a" + (30 + tr._slowN)); tr._slowN++; }
+    }
+    if (opts.lastAt && t >= opts.lastAt && !tr._l) { tr._l = 1; for (let i = 38; i < 40; i++) tr.assetEnd("a" + i); }
+    const v = tr.tick();
+    const shown = sm.step(t, v, tr.snap);
+    log.push({ t, real: v.percent, shown, phase: v.phase });
+    if (shown >= 100) { done100 = t; break; }
+  }
+  for (let i = 1; i < log.length; i++) assert.ok(log[i].shown >= log[i - 1].shown - 1e-9, name + " went backwards");
+  for (let i = 1; i < log.length; i++) {
+    const d = log[i].shown - log[i - 1].shown;
+    assert.ok(d <= (log[i].phase === "done" ? 4.01 : 1.01), name + " jump " + d);
+  }
+  const plateau = longestPlateau(log, 0, 99);
+  return { done100, plateau, reason: tr.finishReason, log };
+}
+ok("hung final assets: finishes smoothly instead of parking at 95% until 45 s", () => {
+  const r = stallSim("hung", {});
+  assert.equal(r.reason, "stale-assets");
+  assert.ok(r.done100 !== null && r.done100 < 8000, "100 at " + r.done100);
+  assert.ok(r.plateau <= 1200, "plateau " + r.plateau);
+  console.log("  hung assets: 100% at", (r.done100 / 1000).toFixed(2) + "s, longest integer plateau", Math.round(r.plateau) + "ms");
+});
+ok("slow tail assets that keep settling are not cut off by the stale fallback", () => {
+  const r = stallSim("slow", { slowTail: true, lastAt: 14000 });
+  assert.equal(r.reason, "first-frame+settled");
+  assert.ok(r.done100 !== null && r.done100 < 15000);
+  console.log("  slow tail: 100% at", (r.done100 / 1000).toFixed(2) + "s, longest integer plateau", Math.round(r.plateau) + "ms, reason", r.reason);
+});
+ok("first frame never arrives but assets settle: fallback finishes, no 40% park", () => {
+  const r = stallSim("noframe", { firstAt: 1e9, lastAt: 3400 });
+  assert.equal(r.reason, "no-first-frame");
+  assert.ok(r.done100 !== null && r.done100 < 12000);
+  console.log("  no first frame: 100% at", (r.done100 / 1000).toFixed(2) + "s");
+});
+ok("loading screen has no rule/subtitle under the title; title stays Montserrat 700", () => {
+  assert.ok(!html.includes("bl-rule"));
+  assert.ok(!/class="bl-kicker"/.test(html));
+  const card = html.slice(html.indexOf("</h1>", html.indexOf('class="bl-card"')) + 5, html.lastIndexOf('<div', html.indexOf('id="boot-loader-bar"')));
+  assert.ok(!/<\w/.test(card), "element between title and bar: " + card);
+  assert.match(html, /Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 700/);
+});
 
 console.log(`\n${pass} checks passed`);

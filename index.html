@@ -38,9 +38,9 @@
         margin: 0; font-family: Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 700;
         font-size: clamp(28px, 6vw, 42px); line-height: 1.14; letter-spacing: -0.01em; color: #4a3728;
       }
-      #boot-loader .bl-rule { width: 72px; height: 1px; margin: 18px auto 22px; background: #b08a4e; opacity: 0.8; }
       #boot-loader .bl-track {
         position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(74, 55, 40, 0.14);
+        margin-top: 24px;
       }
       #boot-loader .bl-fill {
         position: absolute; left: 0; top: 0; bottom: 0; width: 4%; border-radius: 2px;
@@ -67,7 +67,6 @@
     <div id="boot-loader" role="status" aria-live="polite">
       <div class="bl-card">
         <h1 class="bl-title">Goalkeeper<br />Hall of Fame</h1>
-        <div class="bl-rule" aria-hidden="true"></div>
         <div
           id="boot-loader-bar"
           class="bl-track"

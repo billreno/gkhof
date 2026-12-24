@@ -95,6 +95,16 @@ export interface TrackerOptions {
   timeoutMs?: number;
   /** If the hall canvas never mounts (e.g. Cards view or an error), finish after this long (ms). */
   noHallMs?: number;
+  /**
+   * After the first frame, if assets are still pending but none has started or settled for this
+   * long (ms), treat the stragglers as stalled and finish (Billy t823u: stuck on 95%).
+   */
+  staleAssetMs?: number;
+  /**
+   * Hall mounted but no first frame (shader compile / warm-up never draws, or the draw hook is
+   * unavailable): finish this long (ms) after the hall mounted, provided assets are quiet.
+   */
+  noFirstFrameMs?: number;
 }
 
 /** Tracks real startup events and decides when loading is finished. Clock injectable for tests. */
@@ -116,6 +126,11 @@ export class LoadTracker {
   private readonly noHallMs: number;
   private readonly t0: number;
   private idleSince: number | null = null;
+  private lastAssetChange: number;
+  private hallMountedAt: number | null = null;
+  private firstFrameAt: number | null = null;
+  private readonly staleAssetMs: number;
+  private readonly noFirstFrameMs: number;
   private displayed = 0;
   private readonly pending = new Set<object | string>();
   finishReason: string | null = null;
@@ -125,14 +140,19 @@ export class LoadTracker {
     this.settleMs = opts.settleMs ?? 450;
     this.timeoutMs = opts.timeoutMs ?? 45000;
     this.noHallMs = opts.noHallMs ?? 8000;
+    this.staleAssetMs = opts.staleAssetMs ?? 3000;
+    this.noFirstFrameMs = opts.noFirstFrameMs ?? 10000;
     this.t0 = this.now();
+    this.lastAssetChange = this.t0;
   }
 
   hallMounted(): void {
+    if (!this.snap.hallMounted) this.hallMountedAt = this.now();
     this.snap.hallMounted = true;
   }
 
   firstFrame(): void {
+    if (!this.snap.firstFrame) this.firstFrameAt = this.now();
     this.snap.firstFrame = true;
   }
 
@@ -143,6 +163,7 @@ export class LoadTracker {
   assetStart(key: object | string): void {
     if (this.pending.has(key)) return;
     this.pending.add(key);
+    this.lastAssetChange = this.now();
     this.snap.assetsStarted += 1;
     this.idleSince = null;
   }
@@ -150,6 +171,7 @@ export class LoadTracker {
   assetEnd(key: object | string, failed = false): void {
     if (!this.pending.has(key)) return;
     this.pending.delete(key);
+    this.lastAssetChange = this.now();
     this.snap.assetsSettled += 1;
     if (failed) this.snap.assetsFailed += 1;
   }
@@ -175,7 +197,21 @@ export class LoadTracker {
       const quiet = idle && this.idleSince !== null && t - this.idleSince >= this.settleMs;
       if (s.firstFrame && quiet) this.finish("first-frame+settled");
       else if (!s.hallMounted && quiet && t - this.t0 >= this.noHallMs) this.finish("no-hall");
-      else if (t - this.t0 >= this.timeoutMs) {
+      else if (s.firstFrame && !idle && t - Math.max(this.lastAssetChange, this.firstFrameAt ?? t) >= this.staleAssetMs) {
+        // Straggler assets made no progress for a while after the hall was drawn: do not
+        // park the bar near 95% until the absolute timeout.
+        s.timedOut = true;
+        this.finish("stale-assets");
+      } else if (
+        s.hallMounted &&
+        !s.firstFrame &&
+        quiet &&
+        this.hallMountedAt !== null &&
+        t - this.hallMountedAt >= this.noFirstFrameMs
+      ) {
+        s.timedOut = true;
+        this.finish("no-first-frame");
+      } else if (t - this.t0 >= this.timeoutMs) {
         s.timedOut = true;
         this.finish("timeout");
       }
@@ -198,7 +234,14 @@ export class LoadTracker {
  *    main-thread block it catches up step by step instead of teleporting;
  *  - it never delays readiness: creep is cosmetic and completion is decided only by real signals.
  */
-export const STAGE_CEIL = { boot: 8, js: 15, buildWait: 21, build: 41, assets: 96, opening: 99 } as const;
+export const STAGE_CEIL = { boot: 8, js: 15, buildWait: 21, build: 41, assets: 99, opening: 99 } as const;
+
+/**
+ * Slow tail crawl (Billy t823u): once the displayed value is within TAIL.from of the 99 cap
+ * (last exhibits still arriving), keep advancing at least TAIL.rate percent per second until
+ * TAIL.to, so the integer keeps ticking (98 -> 99) instead of parking just under the cap.
+ */
+export const TAIL = { from: 96, to: 99, rate: 0.9 } as const;
 
 export function stageCeiling(v: ProgressView, s: ProgressSnapshot): number {
   switch (v.phase) {
@@ -264,6 +307,9 @@ export class DisplaySmoother {
       // Keep a minimum pace (percent per second) so the number never appears parked
       // while it is still below the stage goal.
       next = Math.max(next, Math.min(goal, this.shown + (this.minRate * dt) / 1000));
+    }
+    if (!finished && this.shown >= TAIL.from && this.shown < TAIL.to) {
+      next = Math.max(next, Math.min(TAIL.to, this.shown + (TAIL.rate * dt) / 1000));
     }
     if (finished) {
       // Keep the finish quick but stepwise; snap the last fraction.
