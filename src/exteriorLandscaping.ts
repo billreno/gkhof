@@ -32,6 +32,10 @@ export type ExteriorLandscapingOptions = {
   toWorld: (lx: number, lz: number) => P2;
   /** Hall frame (hall.ts frameAt). */
   frameAt: (s: number) => { x: number; z: number; tx: number; tz: number; lx: number; lz: number; right: P2; left: P2 };
+  /** Optional shift of the front entrance forecourt / parking lot / trees in entrance (u, v) frame. */
+  frontShift?: { u: number; v: number };
+  /** Optional extra building footprint polygons (world XZ) to keep trees/beds clear of. */
+  extraBuildingPolys?: P2[][];
 };
 
 const LAWN_Y = -0.02;
@@ -266,10 +270,19 @@ class Site {
       .filter((l) => Math.abs(signedArea(l)) > 1.0)
       .map((l) => chaikin(l, 2));
     const b = buildingPolys(o.frameAt);
-    this.bPolys = b.polys;
+    this.bPolys = o.extraBuildingPolys ? [...b.polys, ...o.extraBuildingPolys] : b.polys;
     this.rotC = b.rotC;
     const ef = o.frameAt(-5.88);
-    this.front = { x: ef.x, z: ef.z, ux: ef.lx, uz: ef.lz, ox: -ef.tx, oz: -ef.tz };
+    const fsU = o.frontShift?.u ?? 0;
+    const fsV = o.frontShift?.v ?? 0;
+    this.front = {
+      x: ef.x + ef.lx * fsU - ef.tx * fsV,
+      z: ef.z + ef.lz * fsU - ef.tz * fsV,
+      ux: ef.lx,
+      uz: ef.lz,
+      ox: -ef.tx,
+      oz: -ef.tz,
+    };
   }
   paved(x: number, z: number) {
     return pavingContains(this.doorLoc, x, z);
@@ -1087,7 +1100,11 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const fr = o.frameAt(-5.88);
     const U = { x: fr.lx, z: fr.lz };
     const O = { x: -fr.tx, z: -fr.tz };
-    const F = (u: number, v: number): P2 => o.toLocal(fr.x + U.x * u + O.x * v, fr.z + U.z * u + O.z * v);
+    const fsU = o.frontShift?.u ?? 0;
+    const fsV = o.frontShift?.v ?? 0;
+    const baseX = fr.x + U.x * fsU + O.x * fsV;
+    const baseZ = fr.z + U.z * fsU + O.z * fsV;
+    const F = (u: number, v: number): P2 => o.toLocal(baseX + U.x * u + O.x * v, baseZ + U.z * u + O.z * v);
     const Fdir = (du: number, dv: number): P2 => {
       const a = F(0, 0);
       const b = F(du, dv);
@@ -1137,7 +1154,11 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const fr = o.frameAt(-5.88);
     const U = { x: fr.lx, z: fr.lz };
     const O = { x: -fr.tx, z: -fr.tz };
-    const F = (u: number, v: number): P2 => o.toLocal(fr.x + U.x * u + O.x * v, fr.z + U.z * u + O.z * v);
+    const fsU = o.frontShift?.u ?? 0;
+    const fsV = o.frontShift?.v ?? 0;
+    const baseX = fr.x + U.x * fsU + O.x * fsV;
+    const baseZ = fr.z + U.z * fsU + O.z * fsV;
+    const F = (u: number, v: number): P2 => o.toLocal(baseX + U.x * u + O.x * v, baseZ + U.z * u + O.z * v);
     for (const sd of [-1, 1]) {
       // terracotta planters flanking the walkway-to-lot transition
       const pp = F(sd * 6.3, 4.0);
@@ -1147,8 +1168,8 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
 
     // trees: cypress sentinels beside the forecourt, olives and oaks around the lot
     const frontTrees: [number, number, TreeKind, number][] = [
-      [-8.3, 1.7, "cypress", 1.0],
-      [8.3, 1.7, "cypress", 1.05],
+      [-8.3, 2.4, "cypress", 1.0],
+      [8.3, 2.4, "cypress", 1.05],
       [-18.4, 12.0, "olive", 1.05],
       [18.4, 17.5, "oak", 1.1],
       [-18.8, 23.0, "cypress", 1.1],

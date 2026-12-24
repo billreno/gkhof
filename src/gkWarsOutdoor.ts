@@ -882,6 +882,7 @@ export function buildGkWarsOutdoor(
   frameAt: FrameFn,
   ceiling: number,
   outFrame: OutdoorFrame,
+  extraBuildingBlocked?: (wx: number, wz: number) => boolean,
 ): GkWarsOutdoorResult {
   const root = new THREE.Group();
   root.name = "gk-wars-outdoor";
@@ -1516,6 +1517,7 @@ export function buildGkWarsOutdoor(
     void GROUND_C;
 
     if (insideBuilding(x, z)) return false;
+    if (extraBuildingBlocked?.(wx, wz)) return false;
 
     // Scoreboard posts / cabinet footprint (behind the far walkway).
     if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;

@@ -1,0 +1,941 @@
+import * as THREE from "three";
+
+/**
+ * Central Everybody Soccer Lobby + American Goalkeeping Archive (Phase 1 architectural shell).
+ *
+ * Built in the entrance doorway's own coordinate frame anchored at s = ENTRANCE_S (-5.88):
+ *   u = along the entrance wall (+u = visitor's LEFT when facing into the museum)
+ *   v = perpendicular to the entrance wall (+v = OUTWARD toward parking lot, -v = INWARD)
+ *
+ * Local Three.js group axes (with rotation.y = atan2(-ef.tx, -ef.tz)):
+ *   local +Z = +v (outward)
+ *   local +X = -u (visitor's right)
+ *   local +Y = +y (up)
+ */
+
+export interface ArchiveFrame {
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  lx: number;
+  lz: number;
+}
+
+export type ArchiveObstacle = {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  yaw: number;
+  ellipse?: boolean;
+};
+
+export const ARCHIVE_LAYOUT = {
+  // Central Everybody Soccer Lobby (Option A: 6.0 m deep out front of s = -5.88)
+  LOBBY_U_CENTER: 5.575,
+  LOBBY_U_MIN: -3.25,
+  LOBBY_U_MAX: 14.4,
+  LOBBY_V_BACK: 0.0,
+  LOBBY_V_FRONT: 6.0,
+  WALL_T: 0.25,
+
+  // Shifted front parking / landscaping origin offset relative to ENTRANCE_S
+  PARKING_SHIFT_U: 5.575,
+  PARKING_SHIFT_V: 6.0,
+
+  // Main exterior doors (centered on lobby front wall v = 6.0)
+  EXT_DOOR_W: 3.8,
+  EXT_DOOR_CLEAR_W: 2.4,
+  EXT_DOOR_H: 2.55,
+
+  // Right interior portal -> Women's Goalkeeper Hall of Fame (aligns with entranceWall DOOR_W = 3.8 at u = 0)
+  RIGHT_DOOR_U: 0.0,
+  RIGHT_DOOR_W: 3.8,
+  RIGHT_DOOR_H: 2.68,
+
+  // Left interior portal -> American Goalkeeping Archive (symmetric at u = +11.15)
+  LEFT_DOOR_U: 11.15,
+  LEFT_DOOR_W: 3.6,
+  LEFT_DOOR_H: 2.68,
+
+  // Portal vestibule connecting lobby (v = 0) to Archive shell (v = -2.0)
+  PORTAL_U_MIN: 9.35,
+  PORTAL_U_MAX: 12.95,
+  PORTAL_V_MIN: -2.0,
+  PORTAL_V_MAX: 0.0,
+
+  // American Goalkeeping Archive outer shell (24.0 m x 23.0 m = 552 m^2)
+  ARCH_U_MIN: 9.4,
+  ARCH_U_MAX: 33.4,
+  ARCH_V_MIN: -25.0,
+  ARCH_V_MAX: -2.0,
+  ARCH_CENTER_U: 21.4,
+  ARCH_CENTER_V: -13.5,
+
+  // Central skylight well over the Braided Ring core
+  SKYLIGHT_HALF: 4.1,
+
+  // Vertical datums matching src/hofRoof.ts
+  CEILING: 3.68,
+  FRIEZE_BOT: 3.67,
+  SOFFIT_Y: 4.4,
+  EAVE_TOP: 4.66,
+  PARAPET_TOP: 5.02,
+  COPING_TOP: 5.08,
+  RIDGE_RISE: 0.62,
+  OVERHANG: 0.76,
+
+  // Player spawn inside the Central Everybody Soccer Lobby facing the big plaque
+  SPAWN_U: 5.575,
+  SPAWN_V: 4.65,
+} as const;
+
+export const EVERYBODY_SOCCER_PLAQUE_COPY = {
+  heading: "EVERYBODY SOCCER",
+  subhead: "EST. 2013  ·  CELEBRATING THE ART & HISTORY OF GOALKEEPING",
+  body1:
+    "Founded by Bill Reno in 2013, Everybody Soccer is dedicated to chronicling goalkeeping—shining a light on the lesser-known yet essential contributions that have shaped the position.",
+  body2: "This facility brings together two companion wings under one roof:",
+  leftTitle: "←  AMERICAN GOALKEEPING ARCHIVE",
+  leftDesc:
+    "A home for American goalkeeping history, centered on the U.S. Top 100 and the threads connecting keepers from past to present.",
+  rightTitle: "WOMEN'S GOALKEEPER HALL OF FAME  →",
+  rightDesc:
+    "Honoring the pioneers, icons, championships, and research archives of women's goalkeeping worldwide.",
+  footer: "Full introductory essay coming soon.",
+} as const;
+
+export interface AmericanArchiveBuild {
+  group: THREE.Group;
+  obstacles: ArchiveObstacle[];
+  walkable: (wx: number, wz: number) => boolean;
+  blocksExterior: (wx: number, wz: number) => boolean;
+  spawnWorld: { x: number; z: number; yaw: number };
+  parkingOrigin: { x: number; z: number };
+  footprintPolysWorld: { x: number; z: number }[][];
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext("2d")!];
+}
+
+function canvasTex(c: HTMLCanvasElement, repeat = false): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function wrapText(
+  g: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  lineH: number,
+): number {
+  const words = text.split(" ");
+  let line = "";
+  let cy = y;
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (g.measureText(test).width > maxW && line) {
+      g.fillText(line, x, cy);
+      line = w;
+      cy += lineH;
+    } else {
+      line = test;
+    }
+  }
+  if (line) {
+    g.fillText(line, x, cy);
+    cy += lineH;
+  }
+  return cy;
+}
+
+/** Matte cool-warm limestone terrazzo texture for the Archive floor. */
+function archiveFloorTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(512, 512);
+  g.fillStyle = "#cfc9be";
+  g.fillRect(0, 0, 512, 512);
+  let seed = 42;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.strokeStyle = "rgba(92,88,82,0.16)";
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, 254, 254);
+  g.strokeRect(257, 1, 254, 254);
+  g.strokeRect(1, 257, 254, 254);
+  g.strokeRect(257, 257, 254, 254);
+  const specks = ["rgba(72,82,94,0.16)", "rgba(245,242,235,0.22)", "rgba(138,118,88,0.14)"];
+  for (let i = 0; i < 2400; i++) {
+    g.fillStyle = specks[i % specks.length];
+    g.fillRect(rnd() * 512, rnd() * 512, 1.5 + rnd() * 2.5, 1.5 + rnd() * 2.5);
+  }
+  const t = canvasTex(c, true);
+  t.repeat.set(8, 8);
+  return t;
+}
+
+/** Warm travertine-limestone floor for the Central Everybody Soccer Lobby. */
+function lobbyFloorTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(512, 512);
+  g.fillStyle = "#d8ccb7";
+  g.fillRect(0, 0, 512, 512);
+  let seed = 19;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.strokeStyle = "rgba(128,114,92,0.18)";
+  g.lineWidth = 2;
+  for (let r = 0; r < 4; r++) {
+    const off = r % 2 ? 64 : 0;
+    for (let k = -1; k <= 4; k++) {
+      g.strokeRect(k * 128 + off, r * 128, 128, 128);
+    }
+  }
+  for (let i = 0; i < 1600; i++) {
+    g.fillStyle = rnd() < 0.5 ? "rgba(150,132,104,0.10)" : "rgba(250,245,235,0.15)";
+    g.fillRect(rnd() * 512, rnd() * 512, 2 + rnd() * 5, 1 + rnd() * 2);
+  }
+  const t = canvasTex(c, true);
+  t.repeat.set(5, 2);
+  return t;
+}
+
+/** Big Everybody Soccer lobby wall plaque texture (Montserrat + clean editorial hierarchy). */
+function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 1090;
+  const [c, g] = makeCanvas(W, H);
+
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#f7f3ea");
+  bg.addColorStop(1, "#ede6d8");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  g.strokeStyle = "#8f744b";
+  g.lineWidth = 6;
+  g.strokeRect(38, 38, W - 76, H - 76);
+  g.strokeStyle = "rgba(143,116,75,0.45)";
+  g.lineWidth = 2;
+  g.strokeRect(52, 52, W - 104, H - 104);
+
+  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
+  const BODY = '"Georgia", "EB Garamond", serif';
+  g.textAlign = "center";
+  g.textBaseline = "top";
+
+  g.fillStyle = "#1e2731";
+  g.font = "700 84px " + SANS;
+  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.heading, W / 2, 92);
+
+  g.fillStyle = "#7a5f38";
+  g.font = "600 26px " + SANS;
+  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.subhead, W / 2, 198);
+
+  g.fillStyle = "#8f744b";
+  g.fillRect(W / 2 - 140, 248, 280, 3);
+
+  g.fillStyle = "#2b2a27";
+  g.font = "400 36px " + BODY;
+  let y = wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.body1, W / 2, 286, W - 260, 52);
+  g.font = "600 30px " + SANS;
+  g.fillStyle = "#36424f";
+  y = wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.body2, W / 2, y + 22, W - 280, 44);
+
+  const boxY = y + 36;
+  const boxH = 310;
+  const gap = 56;
+  const boxW = (W - 220 - gap) / 2;
+  const leftX = 110;
+  const rightX = leftX + boxW + gap;
+
+  g.fillStyle = "#263445";
+  g.fillRect(leftX, boxY, boxW, boxH);
+  g.strokeStyle = "#9a7b4c";
+  g.lineWidth = 3;
+  g.strokeRect(leftX + 10, boxY + 10, boxW - 20, boxH - 20);
+  g.fillStyle = "#f2ebe0";
+  g.font = "700 31px " + SANS;
+  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.leftTitle, leftX + boxW / 2, boxY + 42);
+  g.fillStyle = "#d5dce4";
+  g.font = "400 28px " + BODY;
+  wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.leftDesc, leftX + boxW / 2, boxY + 108, boxW - 76, 42);
+
+  g.fillStyle = "#2d3c30";
+  g.fillRect(rightX, boxY, boxW, boxH);
+  g.strokeStyle = "#b8914a";
+  g.lineWidth = 3;
+  g.strokeRect(rightX + 10, boxY + 10, boxW - 20, boxH - 20);
+  g.fillStyle = "#f5efe2";
+  g.font = "700 31px " + SANS;
+  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.rightTitle, rightX + boxW / 2, boxY + 42);
+  g.fillStyle = "#dce3d6";
+  g.font = "400 28px " + BODY;
+  wrapText(g, EVERYBODY_SOCCER_PLAQUE_COPY.rightDesc, rightX + boxW / 2, boxY + 108, boxW - 76, 42);
+
+  g.fillStyle = "#7a7265";
+  g.font = "italic 400 24px " + BODY;
+  g.fillText(EVERYBODY_SOCCER_PLAQUE_COPY.footer, W / 2, boxY + boxH + 46);
+
+  return canvasTex(c);
+}
+
+/** Architectural transom / portal header sign in Montserrat Bold. */
+function drawPortalSign(text: string, bgHex: string, fgHex: string, accentHex: string): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(1400, 220);
+  g.fillStyle = bgHex;
+  g.fillRect(0, 0, 1400, 220);
+  g.strokeStyle = accentHex;
+  g.lineWidth = 6;
+  g.strokeRect(14, 14, 1372, 192);
+  g.fillStyle = fgHex;
+  g.font = '700 54px "Montserrat", "Helvetica Neue", Arial, sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 700, 114);
+  return canvasTex(c);
+}
+
+/** Understated Archive entry pedestal sign (zero fabricated keeper info). */
+function drawArchivePedestalSign(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(1024, 640);
+  g.fillStyle = "#222f3e";
+  g.fillRect(0, 0, 1024, 640);
+  g.strokeStyle = "#9a7b4c";
+  g.lineWidth = 8;
+  g.strokeRect(24, 24, 976, 592);
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  g.fillStyle = "#f2ece1";
+  g.font = '700 44px "Montserrat", "Helvetica Neue", Arial, sans-serif';
+  g.fillText("AMERICAN GOALKEEPING", 512, 84);
+  g.fillText("ARCHIVE", 512, 142);
+  g.fillStyle = "#9a7b4c";
+  g.fillRect(362, 220, 300, 3);
+  g.fillStyle = "#d4dce6";
+  g.font = '400 34px "Georgia", serif';
+  wrapText(
+    g,
+    "Curated exhibit & Top 100 pairings in development.",
+    512,
+    274,
+    800,
+    50,
+  );
+  g.fillStyle = "#9aa7b8";
+  g.font = '600 24px "Montserrat", "Helvetica Neue", Arial, sans-serif';
+  g.fillText("THE BRAIDED RING  ·  PAST TO PRESENT", 512, 490);
+  return canvasTex(c);
+}
+
+/** Build a flat ribbon geometry along a closed 2D loop in local (x=-u, z=v) at height y. */
+function braidedRibbonGeo(
+  centerU: number,
+  centerV: number,
+  meanR: number,
+  amp: number,
+  sign: 1 | -1,
+  halfW: number,
+  y: number,
+  segs = 180,
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const pts: { x: number; z: number }[] = [];
+  for (let i = 0; i < segs; i++) {
+    const th = (i / segs) * Math.PI * 2;
+    const r = meanR + sign * amp * Math.sin(3 * th);
+    const u = centerU + Math.cos(th) * r;
+    const v = centerV + Math.sin(th) * r;
+    pts.push({ x: -u, z: v });
+  }
+  for (let i = 0; i < segs; i++) {
+    const prev = pts[(i - 1 + segs) % segs];
+    const cur = pts[i];
+    const next = pts[(i + 1) % segs];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const nx = -tz / len;
+    const nz = tx / len;
+    pos.push(cur.x + nx * halfW, y, cur.z + nz * halfW);
+    pos.push(cur.x - nx * halfW, y, cur.z - nz * halfW);
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2;
+    const b = ((i + 1) % segs) * 2;
+    idx.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
+  const L = ARCHIVE_LAYOUT;
+  const group = new THREE.Group();
+  group.name = "american-goalkeeping-archive";
+  group.position.set(ef.x, 0, ef.z);
+  const groupYaw = Math.atan2(-ef.tx, -ef.tz);
+  group.rotation.y = groupYaw;
+
+  const toWorld = (u: number, v: number) => ({
+    x: ef.x + ef.lx * u - ef.tx * v,
+    z: ef.z + ef.lz * u - ef.tz * v,
+  });
+  const toUV = (wx: number, wz: number) => {
+    const dx = wx - ef.x;
+    const dz = wz - ef.z;
+    return { u: dx * ef.lx + dz * ef.lz, v: dx * -ef.tx + dz * -ef.tz };
+  };
+
+  // Materials
+  const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0xebe1cf });
+  const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xe3e0d8 });
+  const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
+  const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0xf6f1e7 });
+  const ceilingArchMat = new THREE.MeshBasicMaterial({ color: 0xf0eee8 });
+  const walnutMat = new THREE.MeshBasicMaterial({ color: 0x3b2b20 });
+  const bronzeMat = new THREE.MeshBasicMaterial({ color: 0x8f744b });
+  const brassMat = new THREE.MeshBasicMaterial({ color: 0xb5914f });
+  const metalDoorMat = new THREE.MeshBasicMaterial({ color: 0x2c2825 });
+  const glassDoorMat = new THREE.MeshBasicMaterial({
+    color: 0xc9d9df,
+    transparent: true,
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const skylightGlassMat = new THREE.MeshBasicMaterial({
+    color: 0xdcebf5,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const extStoneMat = new THREE.MeshBasicMaterial({ color: 0xdccfb8 });
+  const extFootingMat = new THREE.MeshBasicMaterial({ color: 0xc4965a });
+  const friezeMat = new THREE.MeshBasicMaterial({ color: 0xd6c9b1 });
+  const soffitMat = new THREE.MeshBasicMaterial({ color: 0x4a3a2c });
+  const fasciaMat = new THREE.MeshBasicMaterial({ color: 0xe2d7c2 });
+  const parapetMat = new THREE.MeshBasicMaterial({ color: 0xdccfb8 });
+  const copingMat = new THREE.MeshBasicMaterial({ color: 0x3a332e });
+  const slateRoofMat = new THREE.MeshBasicMaterial({ color: 0x8d8578 });
+
+  const addBox = (
+    u0: number,
+    u1: number,
+    y0: number,
+    y1: number,
+    v0: number,
+    v1: number,
+    mat: THREE.Material,
+    name?: string,
+  ) => {
+    const w = Math.abs(u1 - u0);
+    const h = Math.abs(y1 - y0);
+    const d = Math.abs(v1 - v0);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(-(u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
+    if (name) m.name = name;
+    group.add(m);
+    return m;
+  };
+
+  const obstacles: ArchiveObstacle[] = [];
+  const addColliderUV = (u0: number, u1: number, v0: number, v1: number) => {
+    const c = toWorld((u0 + u1) / 2, (v0 + v1) / 2);
+    obstacles.push({
+      x: c.x,
+      z: c.z,
+      hx: Math.abs(u1 - u0) / 2,
+      hz: Math.abs(v1 - v0) / 2,
+      yaw: groupYaw,
+    });
+  };
+
+  // =========================================================================
+  // 1. CENTRAL EVERYBODY SOCCER LOBBY (u: -3.25..14.40, v: 0.0..6.0)
+  // =========================================================================
+  const T = L.WALL_T;
+  const H = L.CEILING;
+
+  {
+    const fTex = lobbyFloorTexture();
+    const fl = new THREE.Mesh(
+      new THREE.PlaneGeometry(L.LOBBY_U_MAX - L.LOBBY_U_MIN - 2 * T, L.LOBBY_V_FRONT - 0.01),
+      new THREE.MeshBasicMaterial({ map: fTex }),
+    );
+    fl.rotation.x = -Math.PI / 2;
+    fl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, 0.001, L.LOBBY_V_FRONT / 2);
+    fl.name = "central-lobby-floor";
+    group.add(fl);
+  }
+
+  // Subtle bronze directional floor inlay lines from exterior doors toward Left & Right portals
+  {
+    const inlayMat = new THREE.MeshBasicMaterial({
+      color: 0x9a7b4c,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const addInlayBar = (u0: number, v0: number, u1: number, v1: number, width = 0.14) => {
+      const dx = -u1 - -u0;
+      const dz = v1 - v0;
+      const len = Math.hypot(dx, dz);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len), inlayMat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = Math.atan2(dx, dz);
+      m.position.set(-(u0 + u1) / 2, 0.004, (v0 + v1) / 2);
+      group.add(m);
+    };
+    addInlayBar(L.LOBBY_U_CENTER, 5.7, L.LOBBY_U_CENTER, 2.7, 0.16);
+    addInlayBar(L.LOBBY_U_CENTER, 2.7, L.LEFT_DOOR_U, 0.3, 0.14);
+    addInlayBar(L.LOBBY_U_CENTER, 2.7, L.RIGHT_DOOR_U, 0.3, 0.14);
+  }
+
+  // Lobby ceiling
+  {
+    const cl = new THREE.Mesh(
+      new THREE.PlaneGeometry(L.LOBBY_U_MAX - L.LOBBY_U_MIN, L.LOBBY_V_FRONT),
+      ceilingLobbyMat,
+    );
+    cl.rotation.x = Math.PI / 2;
+    cl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, H, L.LOBBY_V_FRONT / 2);
+    group.add(cl);
+  }
+
+  // Lobby side walls
+  addBox(L.LOBBY_U_MIN, L.LOBBY_U_MIN + T, 0, H, 0, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(L.LOBBY_U_MIN + T - 0.02, L.LOBBY_U_MIN + T + 0.01, 0, H, 0.02, L.LOBBY_V_FRONT - 0.02, lobbyWallMat);
+  addBox(L.LOBBY_U_MIN + T + 0.01, L.LOBBY_U_MIN + T + 0.03, 0, 0.16, 0.02, L.LOBBY_V_FRONT - 0.02, walnutMat);
+  addBox(L.LOBBY_U_MIN - 0.01, L.LOBBY_U_MIN + 0.02, 0, 0.16, 0, L.LOBBY_V_FRONT, extFootingMat);
+
+  addBox(L.LOBBY_U_MAX - T, L.LOBBY_U_MAX, 0, H, 0, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(L.LOBBY_U_MAX - T - 0.01, L.LOBBY_U_MAX - T + 0.02, 0, H, 0.02, L.LOBBY_V_FRONT - 0.02, lobbyWallMat);
+  addBox(L.LOBBY_U_MAX - T - 0.03, L.LOBBY_U_MAX - T - 0.01, 0, 0.16, 0.02, L.LOBBY_V_FRONT - 0.02, walnutMat);
+  addBox(L.LOBBY_U_MAX - 0.02, L.LOBBY_U_MAX + 0.01, 0, 0.16, 0, L.LOBBY_V_FRONT, extFootingMat);
+
+  // Lobby front exterior wall (v = 5.75..6.0) with centered Main Exterior Glass Doors
+  const extDoorL = L.LOBBY_U_CENTER + L.EXT_DOOR_W / 2;
+  const extDoorR = L.LOBBY_U_CENTER - L.EXT_DOOR_W / 2;
+  addBox(L.LOBBY_U_MIN, extDoorR, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(L.LOBBY_U_MIN + T, extDoorR, 0, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
+  addBox(L.LOBBY_U_MIN, extDoorR, 0, 0.16, L.LOBBY_V_FRONT - 0.01, L.LOBBY_V_FRONT + 0.01, extFootingMat);
+  addBox(extDoorL, L.LOBBY_U_MAX, 0, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(extDoorL, L.LOBBY_U_MAX - T, 0, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
+  addBox(extDoorL, L.LOBBY_U_MAX, 0, 0.16, L.LOBBY_V_FRONT - 0.01, L.LOBBY_V_FRONT + 0.01, extFootingMat);
+  addBox(extDoorR, extDoorL, L.EXT_DOOR_H, H, L.LOBBY_V_FRONT - T, L.LOBBY_V_FRONT, extStoneMat);
+  addBox(extDoorR, extDoorL, L.EXT_DOOR_H, H, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat);
+
+  // Main exterior door frame, sidelights, and propped-open double glass doors (clear opening 2.40 m)
+  {
+    const sideW = (L.EXT_DOOR_W - L.EXT_DOOR_CLEAR_W) / 2;
+    const dV = L.LOBBY_V_FRONT - T / 2;
+    addBox(extDoorR, extDoorR + 0.08, 0, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
+    addBox(extDoorL - 0.08, extDoorL, 0, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
+    addBox(extDoorR, extDoorL, L.EXT_DOOR_H - 0.08, L.EXT_DOOR_H, dV - 0.06, dV + 0.06, metalDoorMat);
+    addBox(extDoorR + sideW - 0.05, extDoorR + sideW, 0, L.EXT_DOOR_H, dV - 0.05, dV + 0.05, metalDoorMat);
+    addBox(extDoorL - sideW, extDoorL - sideW + 0.05, 0, L.EXT_DOOR_H, dV - 0.05, dV + 0.05, metalDoorMat);
+    addBox(extDoorR + 0.08, extDoorR + sideW - 0.05, 0.08, L.EXT_DOOR_H - 0.08, dV - 0.01, dV + 0.01, glassDoorMat);
+    addBox(extDoorL - sideW + 0.05, extDoorL - 0.08, 0.08, L.EXT_DOOR_H - 0.08, dV - 0.01, dV + 0.01, glassDoorMat);
+    for (const sd of [-1, 1] as const) {
+      const hingeU = sd < 0 ? extDoorR + sideW : extDoorL - sideW;
+      const leaf = new THREE.Group();
+      leaf.position.set(-hingeU, 0, dV);
+      leaf.rotation.y = sd < 0 ? -Math.PI * 0.44 : Math.PI * 0.44;
+      const leafW = 1.08;
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(leafW, L.EXT_DOOR_H - 0.16, 0.03), glassDoorMat);
+      pane.position.set(sd < 0 ? -leafW / 2 : leafW / 2, L.EXT_DOOR_H / 2, 0);
+      leaf.add(pane);
+      const stile = new THREE.Mesh(new THREE.BoxGeometry(0.06, L.EXT_DOOR_H - 0.08, 0.05), metalDoorMat);
+      stile.position.set(sd < 0 ? -leafW : leafW, L.EXT_DOOR_H / 2, 0);
+      leaf.add(stile);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.1), bronzeMat);
+      handle.position.set(sd < 0 ? -leafW + 0.12 : leafW - 0.12, 1.05, 0);
+      leaf.add(handle);
+      group.add(leaf);
+    }
+    const extSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 0.62),
+      new THREE.MeshBasicMaterial({ map: drawPortalSign("EVERYBODY SOCCER", "#f2ebe0", "#222a33", "#8f744b") }),
+    );
+    extSign.position.set(-L.LOBBY_U_CENTER, 3.16, L.LOBBY_V_FRONT + 0.03);
+    extSign.name = "exterior-everybody-soccer-sign";
+    group.add(extSign);
+  }
+
+  // Lobby back wall (v = 0.0..0.12) with TWO symmetric open portals
+  const rDoorR = L.RIGHT_DOOR_U - L.RIGHT_DOOR_W / 2;
+  const rDoorL = L.RIGHT_DOOR_U + L.RIGHT_DOOR_W / 2;
+  const lDoorR = L.LEFT_DOOR_U - L.LEFT_DOOR_W / 2;
+  const lDoorL = L.LEFT_DOOR_U + L.LEFT_DOOR_W / 2;
+
+  addBox(L.LOBBY_U_MIN, rDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
+  addBox(rDoorL, lDoorR, 0, H, 0.0, 0.12, lobbyWallMat);
+  addBox(lDoorL, L.LOBBY_U_MAX, 0, H, 0.0, 0.12, lobbyWallMat);
+  addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H, H, 0.0, 0.12, lobbyWallMat);
+  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H, H, 0.0, 0.12, lobbyWallMat);
+  addBox(L.LOBBY_U_MIN + T, rDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
+  addBox(rDoorL, lDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
+  addBox(lDoorL, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
+
+  // Right portal casing & Montserrat Bold header sign
+  addBox(rDoorR - 0.14, rDoorR + 0.02, 0, L.RIGHT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
+  addBox(rDoorL - 0.02, rDoorL + 0.14, 0, L.RIGHT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
+  addBox(rDoorR - 0.14, rDoorL + 0.14, L.RIGHT_DOOR_H, L.RIGHT_DOOR_H + 0.14, -0.02, 0.18, walnutMat);
+  addBox(rDoorR - 0.16, rDoorL + 0.16, L.RIGHT_DOOR_H + 0.14, L.RIGHT_DOOR_H + 0.18, 0.14, 0.2, brassMat);
+  {
+    const rightSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.1, 0.56),
+      new THREE.MeshBasicMaterial({
+        map: drawPortalSign("WOMEN'S GOALKEEPER HALL OF FAME  →", "#2d3c30", "#f5efe2", "#b8914a"),
+      }),
+    );
+    rightSign.position.set(-L.RIGHT_DOOR_U, 3.22, 0.16);
+    rightSign.name = "lobby-sign-womens-hof";
+    group.add(rightSign);
+  }
+
+  // Left portal casing & Montserrat Bold header sign
+  addBox(lDoorR - 0.14, lDoorR + 0.02, 0, L.LEFT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
+  addBox(lDoorL - 0.02, lDoorL + 0.14, 0, L.LEFT_DOOR_H + 0.12, -0.02, 0.18, walnutMat);
+  addBox(lDoorR - 0.14, lDoorL + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.02, 0.18, walnutMat);
+  addBox(lDoorR - 0.16, lDoorL + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
+  {
+    const leftSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.0, 0.56),
+      new THREE.MeshBasicMaterial({
+        map: drawPortalSign("←  AMERICAN GOALKEEPING ARCHIVE", "#263445", "#f2ebe0", "#9a7b4c"),
+      }),
+    );
+    leftSign.position.set(-L.LEFT_DOOR_U, 3.22, 0.16);
+    leftSign.name = "lobby-sign-american-archive";
+    group.add(leftSign);
+  }
+
+  // Big Everybody Soccer Wall Plaque squarely centered at u = 5.575, v = 0.12
+  {
+    const pU = L.LOBBY_U_CENTER;
+    addBox(pU - 2.2, pU + 2.2, 0.62, 3.04, 0.12, 0.17, walnutMat, "everybody-soccer-plaque-backing");
+    addBox(pU - 2.08, pU + 2.08, 0.72, 2.94, 0.17, 0.2, bronzeMat);
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.96, 2.1),
+      new THREE.MeshBasicMaterial({ map: drawEverybodySoccerPlaque() }),
+    );
+    face.position.set(-pU, 1.83, 0.205);
+    face.name = "everybody-soccer-plaque";
+    group.add(face);
+    addBox(pU - 1.9, pU + 1.9, 3.08, 3.14, 0.14, 0.36, bronzeMat);
+  }
+
+  // =========================================================================
+  // 2. PORTAL VESTIBULE BRIDGE (u: 9.35..12.95, v: -2.0..0.0)
+  // =========================================================================
+  {
+    const fl = new THREE.Mesh(
+      new THREE.PlaneGeometry(L.PORTAL_U_MAX - L.PORTAL_U_MIN, L.PORTAL_V_MAX - L.PORTAL_V_MIN + 0.04),
+      new THREE.MeshBasicMaterial({ color: 0xcfc9be }),
+    );
+    fl.rotation.x = -Math.PI / 2;
+    fl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, 0.002, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    group.add(fl);
+
+    const cl = new THREE.Mesh(
+      new THREE.PlaneGeometry(L.PORTAL_U_MAX - L.PORTAL_U_MIN, L.PORTAL_V_MAX - L.PORTAL_V_MIN),
+      ceilingArchMat,
+    );
+    cl.rotation.x = Math.PI / 2;
+    cl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, H, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    group.add(cl);
+
+    addBox(L.PORTAL_U_MIN - T, L.PORTAL_U_MIN, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
+    addBox(L.PORTAL_U_MIN - 0.01, L.PORTAL_U_MIN + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
+    addBox(L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03, 0, 0.18, L.PORTAL_V_MIN, L.PORTAL_V_MAX, walnutMat);
+
+    addBox(L.PORTAL_U_MAX, L.PORTAL_U_MAX + T, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
+    addBox(L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
+    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01, 0, 0.18, L.PORTAL_V_MIN, L.PORTAL_V_MAX, walnutMat);
+
+    const backSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.44),
+      new THREE.MeshBasicMaterial({
+        map: drawPortalSign("CENTRAL LOBBY  ·  WOMEN'S HALL", "#222f3e", "#f2ebe0", "#9a7b4c"),
+      }),
+    );
+    backSign.rotation.y = Math.PI;
+    backSign.position.set(-L.LEFT_DOOR_U, 3.16, L.PORTAL_V_MIN - 0.03);
+    group.add(backSign);
+  }
+
+  // =========================================================================
+  // 3. AMERICAN GOALKEEPING ARCHIVE SHELL (u: 9.40..33.40, v: -25.0..-2.0)
+  // =========================================================================
+  const au0 = L.ARCH_U_MIN;
+  const au1 = L.ARCH_U_MAX;
+  const av0 = L.ARCH_V_MIN;
+  const av1 = L.ARCH_V_MAX;
+  const acU = L.ARCH_CENTER_U;
+  const acV = L.ARCH_CENTER_V;
+
+  {
+    const archFl = new THREE.Mesh(
+      new THREE.PlaneGeometry(au1 - au0 - 2 * T, av1 - av0 - 2 * T),
+      new THREE.MeshBasicMaterial({ map: archiveFloorTexture() }),
+    );
+    archFl.rotation.x = -Math.PI / 2;
+    archFl.position.set(-acU, 0.001, acV);
+    archFl.name = "archive-main-floor";
+    group.add(archFl);
+  }
+
+  // Flush inlaid BRAIDED RING floor pattern (6 crossing nodes + 6 opposing bays around skylight core)
+  {
+    const bronzeInlay = new THREE.MeshBasicMaterial({
+      color: 0x9a7b4c,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const slateInlay = new THREE.MeshBasicMaterial({
+      color: 0x3a5068,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const ringA = new THREE.Mesh(braidedRibbonGeo(acU, acV, 7.2, 1.3, 1, 0.13, 0.004), bronzeInlay);
+    ringA.name = "braided-ring-bronze";
+    group.add(ringA);
+    const ringB = new THREE.Mesh(braidedRibbonGeo(acU, acV, 7.2, 1.3, -1, 0.13, 0.005), slateInlay);
+    ringB.name = "braided-ring-slate";
+    group.add(ringB);
+
+    for (let k = 0; k < 6; k++) {
+      const th = (k * Math.PI) / 3;
+      const mu = acU + Math.cos(th) * 7.2;
+      const mv = acV + Math.sin(th) * 7.2;
+      const outer = new THREE.Mesh(new THREE.CircleGeometry(0.54, 28), bronzeInlay);
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.set(-mu, 0.006, mv);
+      group.add(outer);
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.38, 28), slateInlay);
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.set(-mu, 0.007, mv);
+      group.add(inner);
+    }
+
+    const coreRing = new THREE.Mesh(new THREE.RingGeometry(2.48, 2.64, 48), bronzeInlay);
+    coreRing.rotation.x = -Math.PI / 2;
+    coreRing.position.set(-acU, 0.005, acV);
+    group.add(coreRing);
+  }
+
+  // Archive perimeter walls
+  addBox(L.PORTAL_U_MAX, au1, 0, H, av1 - T, av1, extStoneMat);
+  addBox(L.PORTAL_U_MAX, au1 - T, 0, H, av1 - T - 0.01, av1 - T + 0.01, archiveWallMat);
+  addBox(L.PORTAL_U_MAX, au1 - T, 0, 0.18, av1 - T - 0.03, av1 - T - 0.01, walnutMat);
+  addBox(L.PORTAL_U_MAX, au1, 0, 0.16, av1 - 0.01, av1 + 0.01, extFootingMat);
+
+  addBox(au0, au1, 0, H, av0, av0 + T, extStoneMat);
+  addBox(au0 + T, au1 - T, 0, H, av0 + T - 0.01, av0 + T + 0.01, archiveWallMat);
+  addBox(au0 + T, au1 - T, 0, 0.18, av0 + T + 0.01, av0 + T + 0.03, walnutMat);
+  addBox(au0, au1, 0, 0.16, av0 - 0.01, av0 + 0.01, extFootingMat);
+
+  addBox(au0, au0 + T, 0, H, av0, av1, extStoneMat);
+  addBox(au0 + T - 0.01, au0 + T + 0.01, 0, H, av0 + T, av1 - T, archiveWallMat);
+  addBox(au0 + T + 0.01, au0 + T + 0.03, 0, 0.18, av0 + T, av1 - T, walnutMat);
+  addBox(au0 - 0.01, au0 + 0.01, 0, 0.16, av0, av1, extFootingMat);
+
+  addBox(au1 - T, au1, 0, H, av0, av1, extStoneMat);
+  addBox(au1 - T - 0.01, au1 - T + 0.01, 0, H, av0 + T, av1 - T, archiveWallMat);
+  addBox(au1 - T - 0.03, au1 - T - 0.01, 0, 0.18, av0 + T, av1 - T, walnutMat);
+  addBox(au1 - 0.01, au1 + 0.01, 0, 0.16, av0, av1, extFootingMat);
+
+  // Slate-navy accent bays & bronze rails along perimeter walls
+  for (const uBay of [16.5, 21.4, 26.3]) {
+    addBox(uBay - 2.0, uBay + 2.0, 0.35, 3.25, av0 + T + 0.01, av0 + T + 0.05, slateAccentMat);
+    addBox(uBay - 2.04, uBay + 2.04, 3.25, 3.3, av0 + T + 0.01, av0 + T + 0.08, bronzeMat);
+  }
+  for (const vBay of [-8.0, -13.5, -19.0]) {
+    addBox(au1 - T - 0.05, au1 - T - 0.01, 0.35, 3.25, vBay - 2.0, vBay + 2.0, slateAccentMat);
+    addBox(au1 - T - 0.08, au1 - T - 0.01, 3.25, 3.3, vBay - 2.04, vBay + 2.04, bronzeMat);
+    addBox(au0 + T + 0.01, au0 + T + 0.05, 0.35, 3.25, vBay - 2.0, vBay + 2.0, slateAccentMat);
+    addBox(au0 + T + 0.01, au0 + T + 0.08, 3.25, 3.3, vBay - 2.04, vBay + 2.04, bronzeMat);
+  }
+
+  // Archive ceiling framing the open 8.2 m x 8.2 m central skylight well
+  const sk = L.SKYLIGHT_HALF;
+  const addCeilRect = (u0: number, u1: number, v0: number, v1: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(u1 - u0, v1 - v0), ceilingArchMat);
+    m.rotation.x = Math.PI / 2;
+    m.position.set(-(u0 + u1) / 2, H, (v0 + v1) / 2);
+    group.add(m);
+  };
+  addCeilRect(au0, au1, acV + sk, av1);
+  addCeilRect(au0, au1, av0, acV - sk);
+  addCeilRect(au0, acU - sk, acV - sk, acV + sk);
+  addCeilRect(acU + sk, au1, acV - sk, acV + sk);
+
+  // Central Skylight Well (coffered shaft + smoked-oak louvers + luminous sky-glass)
+  {
+    const skTop = 5.35;
+    addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV + sk, acV + sk + 0.16, archiveWallMat);
+    addBox(acU - sk - 0.14, acU + sk + 0.14, H, skTop, acV - sk - 0.16, acV - sk, archiveWallMat);
+    addBox(acU - sk - 0.16, acU - sk, H, skTop, acV - sk, acV + sk, archiveWallMat);
+    addBox(acU + sk, acU + sk + 0.16, H, skTop, acV - sk, acV + sk, archiveWallMat);
+    addBox(acU - sk - 0.24, acU + sk + 0.24, L.PARAPET_TOP, skTop + 0.1, acV + sk + 0.16, acV + sk + 0.26, parapetMat);
+    addBox(acU - sk - 0.24, acU + sk + 0.24, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV - sk - 0.16, parapetMat);
+    addBox(acU - sk - 0.26, acU - sk - 0.16, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV + sk + 0.26, parapetMat);
+    addBox(acU + sk + 0.16, acU + sk + 0.26, L.PARAPET_TOP, skTop + 0.1, acV - sk - 0.26, acV + sk + 0.26, parapetMat);
+    for (let i = -3; i <= 3; i++) {
+      const lu = acU + i * 1.08;
+      addBox(lu - 0.04, lu + 0.04, H + 0.12, H + 0.36, acV - sk, acV + sk, walnutMat);
+    }
+    addBox(acU - sk - 0.06, acU + sk + 0.06, H - 0.04, H + 0.04, acV + sk - 0.04, acV + sk + 0.06, bronzeMat);
+    addBox(acU - sk - 0.06, acU + sk + 0.06, H - 0.04, H + 0.04, acV - sk - 0.06, acV - sk + 0.04, bronzeMat);
+    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(sk * 2 + 0.2, sk * 2 + 0.2), skylightGlassMat);
+    skyGlass.rotation.x = Math.PI / 2;
+    skyGlass.position.set(-acU, skTop - 0.02, acV);
+    skyGlass.name = "archive-skylight-glass";
+    group.add(skyGlass);
+  }
+
+  // Understated Archive entry pedestal
+  {
+    const pu = 14.3;
+    const pv = -4.3;
+    addBox(pu - 0.42, pu + 0.42, 0, 0.96, pv - 0.26, pv + 0.26, walnutMat, "archive-entry-pedestal");
+    addBox(pu - 0.45, pu + 0.45, 0.96, 1.0, pv - 0.29, pv + 0.29, bronzeMat);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.48),
+      new THREE.MeshBasicMaterial({ map: drawArchivePedestalSign() }),
+    );
+    sign.rotation.x = -Math.PI * 0.32;
+    sign.position.set(-pu, 1.06, pv + 0.02);
+    group.add(sign);
+    addColliderUV(pu - 0.48, pu + 0.48, pv - 0.32, pv + 0.32);
+  }
+
+  // Two quiet museum benches in the far Archive corners
+  for (const [bu, bv] of [[13.2, -21.8], [29.6, -21.8]] as [number, number][]) {
+    addBox(bu - 1.1, bu + 1.1, 0.42, 0.48, bv - 0.28, bv + 0.28, walnutMat);
+    addBox(bu - 0.95, bu - 0.85, 0, 0.42, bv - 0.22, bv + 0.22, bronzeMat);
+    addBox(bu + 0.85, bu + 0.95, 0, 0.42, bv - 0.22, bv + 0.22, bronzeMat);
+    addColliderUV(bu - 1.15, bu + 1.15, bv - 0.32, bv + 0.32);
+  }
+
+  // =========================================================================
+  // 4. CONTINUOUS ARCHITECTURAL ROOFLINE (matching src/hofRoof.ts datums!)
+  // =========================================================================
+  const addRoofModule = (u0: number, u1: number, v0: number, v1: number, cutSkylight = false) => {
+    const ov = L.OVERHANG;
+    addBox(u0 - 0.08, u1 + 0.08, L.FRIEZE_BOT, L.SOFFIT_Y, v0 - 0.08, v1 + 0.08, friezeMat);
+    addBox(u0 - ov, u1 + ov, L.SOFFIT_Y - 0.02, L.SOFFIT_Y + 0.04, v0 - ov, v1 + ov, soffitMat);
+    addBox(u0 - ov, u1 + ov, L.SOFFIT_Y + 0.04, L.EAVE_TOP, v0 - ov, v1 + ov, fasciaMat);
+    const pT = 0.28;
+    const pu0 = u0 - ov + 0.1;
+    const pu1 = u1 + ov - 0.1;
+    const pv0 = v0 - ov + 0.1;
+    const pv1 = v1 + ov - 0.1;
+    addBox(pu0, pu1, L.EAVE_TOP, L.PARAPET_TOP, pv1 - pT, pv1, parapetMat);
+    addBox(pu0, pu1, L.EAVE_TOP, L.PARAPET_TOP, pv0, pv0 + pT, parapetMat);
+    addBox(pu0, pu0 + pT, L.EAVE_TOP, L.PARAPET_TOP, pv0, pv1, parapetMat);
+    addBox(pu1 - pT, pu1, L.EAVE_TOP, L.PARAPET_TOP, pv0, pv1, parapetMat);
+    addBox(pu0 - 0.03, pu1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv1 - pT - 0.03, pv1 + 0.03, copingMat);
+    addBox(pu0 - 0.03, pu1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0 - 0.03, pv0 + pT + 0.03, copingMat);
+    addBox(pu0 - 0.03, pu0 + pT + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0, pv1, copingMat);
+    addBox(pu1 - pT - 0.03, pu1 + 0.03, L.PARAPET_TOP, L.COPING_TOP, pv0, pv1, copingMat);
+    if (!cutSkylight) {
+      addBox(pu0 + pT, pu1 - pT, L.EAVE_TOP + 0.08, L.PARAPET_TOP - 0.02, pv0 + pT, pv1 - pT, slateRoofMat);
+    } else {
+      const s0u = acU - sk - 0.24;
+      const s1u = acU + sk + 0.24;
+      const s0v = acV - sk - 0.24;
+      const s1v = acV + sk + 0.24;
+      const rY0 = L.EAVE_TOP + 0.08;
+      const rY1 = L.PARAPET_TOP - 0.02;
+      addBox(pu0 + pT, pu1 - pT, rY0, rY1, s1v, pv1 - pT, slateRoofMat);
+      addBox(pu0 + pT, pu1 - pT, rY0, rY1, pv0 + pT, s0v, slateRoofMat);
+      addBox(pu0 + pT, s0u, rY0, rY1, s0v, s1v, slateRoofMat);
+      addBox(s1u, pu1 - pT, rY0, rY1, s0v, s1v, slateRoofMat);
+    }
+  };
+  addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
+  addRoofModule(L.PORTAL_U_MIN - T, L.PORTAL_U_MAX + T, L.PORTAL_V_MIN, L.PORTAL_V_MAX, false);
+  addRoofModule(au0, au1, av0, av1, true);
+
+  // =========================================================================
+  // 5. WALKABILITY & EXTERIOR BLOCKING PREDICATES
+  // =========================================================================
+  const R = 0.34;
+
+  const walkable = (wx: number, wz: number): boolean => {
+    const { u, v } = toUV(wx, wz);
+    if (u >= L.LOBBY_U_MIN + T + R && u <= L.LOBBY_U_MAX - T - R && v >= 0.12 + R && v <= L.LOBBY_V_FRONT - T - R) {
+      return true;
+    }
+    if (Math.abs(u - L.LOBBY_U_CENTER) <= L.EXT_DOOR_CLEAR_W / 2 - 0.22 && v >= L.LOBBY_V_FRONT - T - R - 0.2 && v <= L.LOBBY_V_FRONT + 0.85) {
+      return true;
+    }
+    if (Math.abs(u - L.RIGHT_DOOR_U) <= L.RIGHT_DOOR_W / 2 - R && v >= -0.85 && v <= 0.65) {
+      return true;
+    }
+    if (u >= L.PORTAL_U_MIN + R && u <= L.PORTAL_U_MAX - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
+      return true;
+    }
+    if (u >= au0 + T + R && u <= au1 - T - R && v >= av0 + T + R && v <= av1 - T - R) {
+      return true;
+    }
+    return false;
+  };
+
+  const blocksExterior = (wx: number, wz: number): boolean => {
+    const { u, v } = toUV(wx, wz);
+    const M = 0.28;
+    if (Math.abs(u - L.LOBBY_U_CENTER) <= L.EXT_DOOR_CLEAR_W / 2 - 0.22 && v >= L.LOBBY_V_FRONT - 0.8 && v <= L.LOBBY_V_FRONT + 0.85) {
+      return false;
+    }
+    if (u >= L.LOBBY_U_MIN - M && u <= L.LOBBY_U_MAX + M && v >= L.LOBBY_V_BACK - M && v <= L.LOBBY_V_FRONT + M) {
+      return true;
+    }
+    if (u >= L.PORTAL_U_MIN - T - M && u <= L.PORTAL_U_MAX + T + M && v >= L.PORTAL_V_MIN - M && v <= L.PORTAL_V_MAX + M) {
+      return true;
+    }
+    if (u >= au0 - M && u <= au1 + M && v >= av0 - M && v <= av1 + M) {
+      return true;
+    }
+    return false;
+  };
+
+  const spawnPos = toWorld(L.SPAWN_U, L.SPAWN_V);
+  const parkingOrigin = toWorld(L.PARKING_SHIFT_U, L.PARKING_SHIFT_V);
+
+  const rectWorld = (u0: number, u1: number, v0: number, v1: number) => [
+    toWorld(u0, v0),
+    toWorld(u1, v0),
+    toWorld(u1, v1),
+    toWorld(u0, v1),
+  ];
+
+  return {
+    group,
+    obstacles,
+    walkable,
+    blocksExterior,
+    spawnWorld: { x: spawnPos.x, z: spawnPos.z, yaw: Math.atan2(-ef.tx, -ef.tz) },
+    parkingOrigin,
+    footprintPolysWorld: [
+      rectWorld(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT),
+      rectWorld(L.PORTAL_U_MIN - T, L.PORTAL_U_MAX + T, L.PORTAL_V_MIN, L.PORTAL_V_MAX),
+      rectWorld(au0, au1, av0, av1),
+    ],
+  };
+}

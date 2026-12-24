@@ -45,6 +45,7 @@ import { placeRotundaCase } from "./rotundaCase";
 import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCaseFocus";
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
+import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -272,11 +273,13 @@ async function boot(
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
-  placeDoors(scene, trackGeo, trackMat, garbage);
+  const archive = buildAmericanArchive(frameAt(ENTRANCE_S));
+  scene.add(adopt(archive.group, garbage));
+  obstacles.push(...archive.obstacles);
   {
-    // Front-door parking lot and paved approach walkway outside the entrance glass doors.
+    // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
-    scene.add(buildFrontParking({ x: ef.x, z: ef.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }));
+    scene.add(buildFrontParking({ x: archive.parkingOrigin.x, z: archive.parkingOrigin.z, lx: ef.lx, lz: ef.lz, ox: -ef.tx, oz: -ef.tz }));
   }
   const hallwayCoveFloorTex = placeFloorPath(scene, layout.endS, null, trackGeo, trackMat);
   const mapSpot = placeMapExhibit(scene, layout.branches[0], pickables, garbage, trackGeo, trackMat);
@@ -299,26 +302,22 @@ async function boot(
   // Freestanding perpendicular "01 · Start Here — Foundations: Dick, Kerr Ladies" feature wall
   // behind the host desk, with the left wall widened outward and inlaid left-entry / right-exit flooring cues.
   const foundationsSpot = placeFoundationsFeatureWall(scene, obstacles, pickables, garbage);
-  {
-    // Invisible barrier just inside the entrance doors, so the visitor stops before the glass.
-    const fb = frameAt(ENTRANCE_S + 0.45);
-    const bHalf = baseHalf(ENTRANCE_S);
-    obstacles.push({
-      x: fb.x,
-      z: fb.z,
-      hx: bHalf,
-      hz: 0.1,
-      yaw: Math.atan2(-fb.lz, fb.lx),
-    });
-  }
+  // Old entrance door barrier removed: s = ENTRANCE_S now opens into the Central Everybody Soccer Lobby.
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
-  const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame);
+  const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior);
   {
     // Living exterior trees, walkway border plantings, bench pockets and planters.
     const of = outside.outFrame;
     const dm = frameAt((DOOR_S0 + DOOR_S1) / 2).right;
-    const landscaping = buildExteriorLandscaping({ doorLoc: of.toLocal(dm.x, dm.z), toLocal: of.toLocal, toWorld: of.toWorld, frameAt });
+    const landscaping = buildExteriorLandscaping({
+      doorLoc: of.toLocal(dm.x, dm.z),
+      toLocal: of.toLocal,
+      toWorld: of.toWorld,
+      frameAt,
+      frontShift: { u: ARCHIVE_LAYOUT.PARKING_SHIFT_U, v: ARCHIVE_LAYOUT.PARKING_SHIFT_V },
+      extraBuildingPolys: archive.footprintPolysWorld,
+    });
     landscaping.group.position.set(of.origin.x, 0, of.origin.z);
     landscaping.group.rotation.y = of.yaw;
     scene.add(adopt(landscaping.group, garbage));
@@ -648,12 +647,12 @@ async function boot(
   const controls = new PointerLockControls(camera, canvas);
   controls.minPolarAngle = 0.85;
   controls.maxPolarAngle = 2.25;
-  const spawn = frameAt(SPAWN_S);
-  // Camera forward after a Y rotation is (-sin yaw, -cos yaw), so yaw faces the path tangent.
-  const spawnYaw = Math.atan2(-spawn.tx, -spawn.tz);
+  // Spawn inside the Central Everybody Soccer Lobby facing the big Everybody Soccer wall plaque
+  // with American Goalkeeping Archive on the left and Women's Goalkeeper Hall of Fame on the right.
+  const spawnYaw = archive.spawnWorld.yaw;
   let mobileYaw = spawnYaw;
   let mobilePitch = 0;
-  camera.position.set(spawn.x, EYE, spawn.z);
+  camera.position.set(archive.spawnWorld.x, EYE, archive.spawnWorld.z);
   const euler = new THREE.Euler(0, 0, 0, "YXZ");
   const applyLook = (yaw: number, pitch: number) => {
     euler.set(pitch, yaw, 0, "YXZ");
@@ -1309,8 +1308,8 @@ async function boot(
   pad.addEventListener("pointerup", endHold, opt);
   pad.addEventListener("pointercancel", endHold, opt);
 
-  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
-  const inWalkRegion = (x: number, z: number) => insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || gkOutdoor.walkable(x, z);
+  const canWalk = (x: number, z: number) => (insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || archive.walkable(x, z) || gkOutdoor.walkable(x, z)) && !hitObstacle(obstacles, x, z);
+  const inWalkRegion = (x: number, z: number) => insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || archive.walkable(x, z) || gkOutdoor.walkable(x, z);
   const slideMove = makeSlider(obstacles, inWalkRegion);
 
   const move = (dt: number) => {
@@ -3459,7 +3458,7 @@ function entranceWall(
 type TrackGeo = <T extends THREE.BufferGeometry>(geo: T) => T;
 type TrackMat = <T extends THREE.Material>(mat: T) => T;
 
-function placeDoors(
+function _unusedPlaceDoors(
   scene: THREE.Scene,
   trackGeo: TrackGeo,
   trackMat: TrackMat,
