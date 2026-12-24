@@ -110,13 +110,6 @@ export const EVERYBODY_SOCCER_PLAQUE_COPY = {
   subhead: "EST. 2013  ·  CELEBRATING THE ART & HISTORY OF GOALKEEPING",
   body1:
     "Founded by Bill Reno in 2013, Everybody Soccer is dedicated to chronicling goalkeeping—shining a light on the lesser-known yet essential contributions that have shaped the position.",
-  body2: "This facility brings together two companion wings under one roof:",
-  leftTitle: "←  AMERICAN GOALKEEPING ARCHIVE",
-  leftDesc:
-    "A home for American goalkeeping history, centered on the U.S. Top 100 and the threads connecting keepers from past to present.",
-  rightTitle: "WOMEN'S GOALKEEPER HALL OF FAME  →",
-  rightDesc:
-    "Honoring the pioneers, icons, championships, and research archives of women's goalkeeping worldwide.",
   footer: "Full introductory essay coming soon.",
 } as const;
 
@@ -275,8 +268,10 @@ export function paleTerrazzoTexture(): THREE.CanvasTexture {
 }
 
 /** Big Everybody Soccer lobby wall plaque texture (Montserrat + clean editorial hierarchy).
- *  Billy t890u: portrait format, 2.56 m wide x 3.36 m tall. Same copy verbatim; the two companion
- *  wing panels are stacked instead of side by side, and the text is sized larger for legibility. */
+ *  Billy t890u: portrait format, 2.56 m wide x 3.36 m tall.
+ *  Billy t905u: the left/right wing explainer panels and their lead-in line are removed (the header
+ *  signs over the two lobby doorways already name each wing). The remaining copy is unchanged and
+ *  re-spaced down the portrait panel; a matching brass rule closes the composition above the footer. */
 function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
   const W = 1408;
   const H = 1848;
@@ -304,50 +299,27 @@ function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
   // Heading on two lines so it stays large on the narrower portrait panel.
   g.fillStyle = "#1e2731";
   g.font = "700 150px " + SANS;
-  g.fillText("EVERYBODY", W / 2, 110);
-  g.fillText("SOCCER", W / 2, 280);
+  g.fillText("EVERYBODY", W / 2, 175);
+  g.fillText("SOCCER", W / 2, 345);
 
   g.fillStyle = "#5e4726";
   g.font = "600 36px " + SANS;
-  let y = wrapText(g, C.subhead, W / 2, 480, W - 240, 50);
+  let y = wrapText(g, C.subhead, W / 2, 640, W - 240, 50);
 
   g.fillStyle = "#8f744b";
-  g.fillRect(W / 2 - 140, y + 26, 280, 3);
+  g.fillRect(W / 2 - 140, y + 46, 280, 3);
 
   g.fillStyle = "#1d1c19";
-  g.font = "400 46px " + BODY;
-  y = wrapText(g, C.body1, W / 2, y + 62, W - 240, 64);
-  g.font = "600 38px " + SANS;
-  g.fillStyle = "#36424f";
-  y = wrapText(g, C.body2, W / 2, y + 26, W - 240, 52);
+  g.font = "400 58px " + BODY;
+  y = wrapText(g, C.body1, W / 2, y + 160, W - 236, 92);
 
-  const boxX = 110;
-  const boxW = W - 220;
-  const boxH = 300;
-  const gap = 40;
-  const panels: [string, string, string, string, string, string][] = [
-    [C.leftTitle, C.leftDesc, "#263445", "#9a7b4c", "#f2ebe0", "#d5dce4"],
-    [C.rightTitle, C.rightDesc, "#2d3c30", "#b8914a", "#f5efe2", "#dce3d6"],
-  ];
-  let boxY = y + 44;
-  for (const [title, desc, fill, stroke, titleCol, descCol] of panels) {
-    g.fillStyle = fill;
-    g.fillRect(boxX, boxY, boxW, boxH);
-    g.strokeStyle = stroke;
-    g.lineWidth = 3;
-    g.strokeRect(boxX + 10, boxY + 10, boxW - 20, boxH - 20);
-    g.fillStyle = titleCol;
-    g.font = "700 42px " + SANS;
-    g.fillText(title, W / 2, boxY + 46);
-    g.fillStyle = descCol;
-    g.font = "400 36px " + BODY;
-    wrapText(g, desc, W / 2, boxY + 124, boxW - 120, 50);
-    boxY += boxH + gap;
-  }
+  // Closing brass rule (same as the rule under the subhead), centred in the gap above the footer.
+  g.fillStyle = "#8f744b";
+  g.fillRect(W / 2 - 140, 1430, 280, 3);
 
   g.fillStyle = "#4f493f";
-  g.font = "italic 400 32px " + BODY;
-  g.fillText(C.footer, W / 2, boxY + 24);
+  g.font = "italic 400 36px " + BODY;
+  g.fillText(C.footer, W / 2, 1555);
 
   return canvasTex(c);
 }
