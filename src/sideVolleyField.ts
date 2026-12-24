@@ -158,8 +158,11 @@ function softShadowTexture(): THREE.CanvasTexture {
 // forward and the plant knee stays bent, so the lead foot lands far out in front of the hips
 // before contact. The old outward splay of the plant thigh during the sideways lean swung the
 // lead foot back behind the hips, so it is removed to keep the stride pointing forward.
-const PLANT_THIGH_X = -1.5;
-const PLANT_KNEE_BEND = 0.55;
+// Billy (t788u): the big forward stride had dropped the hips (and the side-volley contact) low;
+// ease the stride to a clear-but-shorter forward plant with a bent knee so the hips ride higher
+// and the keeper meets the ball up near hip height, while the lead foot still lands well in front.
+const PLANT_THIGH_X = -0.9;
+const PLANT_KNEE_BEND = 0.25;
 const SHOE_BOTTOM_PTS = [
   new THREE.Vector3(-0.045, -0.31, -0.06),
   new THREE.Vector3(0.045, -0.31, -0.06),
@@ -561,11 +564,19 @@ export function createSideVolleySystem(opts?: {
         0.72 * Math.max(0, -kk) - 0.34 * Math.max(0, kk) - 0.12,
         o.kickAmt,
       );
-      const swing = lerp(0.42, 0.78, smooth((kk + 1) / 1.6));
+      // Lift the kicking leg to parallel with the turf at contact (was ~-9 deg, a downward side-punt angle).
+      const swing = lerp(0.42, 0.93, smooth((kk + 1) / 1.6));
       kickLegThigh.rotation.z = f * lerp(0, swing, o.kickAmt);
       kickLegThigh.rotation.y = f * 0.55 * o.kickAmt;
       kickLegShin.rotation.x = lerp(kickLegShin.rotation.x, 0.88 * Math.max(0, -kk) + 0.12, o.kickAmt);
       kickLegShin.rotation.z = 0;
+      // Follow-through (Billy t788u): after contact the kicking leg keeps swinging, rising and
+      // carrying across past the strike line, then returns smoothly as the kick pose releases.
+      const ft = smooth((kk - 1.15) / 0.85);
+      if (ft > 0) {
+        kickLegThigh.rotation.z = f * (kickLegThigh.rotation.z * f + 0.42 * ft * o.kickAmt);
+        kickLegThigh.rotation.x -= 0.30 * ft * o.kickAmt;
+      }
       // Reinforce bent forward plant leg through strike (kept pointing forward, no outward splay)
       plantThigh.rotation.z = lerp(plantThigh.rotation.z, 0, o.kickAmt);
     }
@@ -859,9 +870,9 @@ export function createSideVolleySystem(opts?: {
       const bothHold = u < 0.25 ? 1 : 1 - smooth((u - 0.25) / 0.04);
       const oppHold = pulse(u, 0.23, 0.27, 0.31, 0.35);
       const oppToss = pulse(u, 0.28, 0.33, 0.35, 0.40);
-      const kickAmt = pulse(u, 0.32, 0.38, 0.50, 0.62);
-      const kick = lerp(-1, 1.15, smooth((u - 0.36) / 0.09));
-      const lean = pulse(u, 0.34, 0.42, 0.48, 0.60);
+      const kickAmt = pulse(u, 0.32, 0.38, 0.53, 0.65);
+      const kick = lerp(-1, 1.15, smooth((u - 0.36) / 0.09)) + 0.85 * smooth((u - 0.42) / 0.10);
+      const lean = pulse(u, 0.34, 0.42, 0.52, 0.64);
 
       poseKeeper(server, time, {
         fwd,
