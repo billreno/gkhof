@@ -73,7 +73,9 @@ const EASE_LEN = 3.2;
 /** Thin slab depths (front faces), metres proud of the wall. */
 const BAND_BACK = 0.0166;
 const BAND_FRONT = 0.019;
-const HAIRLINE_FRONT = 0.0194;
+// Brass hairlines stand 5 mm in front of the band face (was 0.4 mm, under one depth-buffer
+// step from far down the hallway, which made the hairlines shimmer against the band).
+const HAIRLINE_FRONT = 0.024;
 /** Band heights. */
 const BAND_H = 0.34;
 const HAIRLINE_H = 0.0045;

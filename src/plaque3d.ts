@@ -224,7 +224,10 @@ export function applyCutout(mat: THREE.MeshBasicMaterial, tex: THREE.Texture): v
 
 /** Material for a card cutout before its art arrives (invisible, so no placeholder rectangle shows). */
 export function cutoutCardMaterial(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: true });
+  // Depth bias toward the viewer: the cutout card sits only 4 mm in front of the inner panel
+  // face and 2 mm in front of its own drop shadow, so bias its depth forward to keep it clearly
+  // separated from both at hallway distances (position unchanged).
+  return new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
 }
 
 // ---------------------------------------------------------------- geometry
@@ -337,7 +340,7 @@ function curveShadowToWall(
   shadow: THREE.Mesh,
   w: number,
   h: number,
-  curve: { cardR: number; wallR: number },
+  curve: { cardR: number; wallR: number; shadowStandoff?: number },
   trackGeo: TrackGeo,
 ): void {
   const SEG = 32;
@@ -345,7 +348,7 @@ function curveShadowToWall(
   const pos = geo.getAttribute("position");
   const { cardR, wallR } = curve;
   // Shadow plane standoff in front of the wall, measured at the plaque centre.
-  const standoff = wallR - (cardR - Z_WALL_SHADOW);
+  const standoff = curve.shadowStandoff ?? wallR - (cardR - Z_WALL_SHADOW);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     // Wall surface, measured along the plaque normal from the rotunda centre: sqrt(R^2 - x^2).
@@ -366,7 +369,7 @@ function curveShadowToWall(
  * WALL_GAP behind it. Everything is added as children of the card, so it follows the
  * card's position and yaw; none of it is pickable (the card stays the click target).
  */
-export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: number, trackGeo: TrackGeo, trackMat: TrackMat, opts: { cardShadow?: boolean; curvedWall?: { cardR: number; wallR: number }; backExtend?: number } = {}): THREE.Group {
+export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: number, trackGeo: TrackGeo, trackMat: TrackMat, opts: { cardShadow?: boolean; curvedWall?: { cardR: number; wallR: number; shadowStandoff?: number }; backExtend?: number } = {}): THREE.Group {
   const group = new THREE.Group();
   group.name = "plaque4A";
   const { w: pw, h: ph } = plaqueSize(cw, ch);
@@ -388,6 +391,12 @@ export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: numb
   );
   wallShadow.position.set(0, 0, Z_WALL_SHADOW);
   wallShadow.renderOrder = 1;
+  {
+    const m = wallShadow.material as THREE.MeshBasicMaterial;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -1;
+    m.polygonOffsetUnits = -2;
+  }
   if (opts.curvedWall) curveShadowToWall(wallShadow, pw + pad * 2, ph + pad * 2, opts.curvedWall, trackGeo);
   group.add(wallShadow);
 
@@ -408,7 +417,13 @@ export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: numb
     trackGeo(new THREE.PlaneGeometry(iw + stepPad * 2, ih + stepPad * 2)),
     trackMat(new THREE.MeshBasicMaterial({ map: rectShadow("step:" + iw.toFixed(3) + "x" + ih.toFixed(3), iw, ih, stepPad, 0.006, -0.01, 0.012, 0.55), transparent: true, depthWrite: false })),
   );
-  stepShadow.position.set(0, 0, Z_OUTER + 0.0006);
+  // Midway between the outer step face (Z_OUTER) and the raised inner panel face (Z_INNER):
+  // ~5 mm from each instead of 0.6 mm, plus a depth bias toward the viewer so the decal
+  // never z-fights with the step it lies on when seen from far down the hallway.
+  stepShadow.position.set(0, 0, (Z_OUTER + Z_INNER) / 2);
+  (stepShadow.material as THREE.MeshBasicMaterial).polygonOffset = true;
+  (stepShadow.material as THREE.MeshBasicMaterial).polygonOffsetFactor = -1;
+  (stepShadow.material as THREE.MeshBasicMaterial).polygonOffsetUnits = -2;
   stepShadow.renderOrder = 1;
   group.add(stepShadow);
 
@@ -416,7 +431,11 @@ export function mountPlaque(card: THREE.Mesh, cw: number, ch: number, seed: numb
     const sPad = 40 / CUT_PX_W;
     const shadowMat = trackMat(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 }));
     const cardShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(cw * (1 + sPad * 2), ch * (1 + (40 * 2) / CUT_PX_H))), shadowMat);
-    cardShadow.position.set(0, 0, Z_CARD_SHADOW);
+    // Cutout shadow on the inner panel: 2 mm in front of the panel face (Z_INNER), 2 mm behind the card.
+    cardShadow.position.set(0, 0, Z_INNER + 0.002);
+    shadowMat.polygonOffset = true;
+    shadowMat.polygonOffsetFactor = -1;
+    shadowMat.polygonOffsetUnits = -2;
     cardShadow.renderOrder = 1;
     group.add(cardShadow);
     void cutoutShadowTexture().then((tex) => {

@@ -251,7 +251,10 @@ async function boot(
   renderer.setClearColor(0xf3ecdf, 1);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220);
+  // near 0.16 (was 0.08): doubles depth-buffer precision at hallway distances. The visitor is
+  // kept >= 0.32 m from every wall (RADIUS) and plaques stand <= 0.11 m off the wall, so the
+  // closest a wall surface gets to the camera is ~0.21 m.
+  const camera = new THREE.PerspectiveCamera(64, 1, 0.16, 220);
   scene.add(camera);
 
   const garbage = {
@@ -3005,8 +3008,15 @@ function placeRotunda(
   // wall cut through the plaque's side edges (flicker / shimmer, worst from down the hallway).
   // The extra 15 mm keeps those edges ~10 mm in front of the wall; the plaque back is extended
   // by the same 15 mm (backExtend) so it stays buried in the wall and no gap opens behind it.
-  const ROTUNDA_CARD_STANDOFF = 0.015;
-  const rotundaCurve = { cardR: ROT_R - 0.06 - ROTUNDA_CARD_STANDOFF, wallR: ROT_R };
+  // 45 mm (was 15 mm): the charcoal portrait band and its brass hairlines hug the curved wall
+  // 17-24 mm in front of it, and at the plaque's left/right edges (|x| ~ 0.75 m) the curved band
+  // swings ~34 mm toward the room, cutting through the outer walnut slab's side edges / chamfer
+  // feet. 45 mm puts those edges >= 15 mm in front of the hairlines.
+  const ROTUNDA_CARD_STANDOFF = 0.045;
+  // Wall drop shadow follows the curved wall 33 mm in front of it (centre 72 mm behind the card
+  // plane): far enough back that its edges, which swing forward with the wall, stay >= 10 mm
+  // behind the plaque's chamfer feet, yet >= 9 mm in front of the brass hairlines everywhere.
+  const rotundaCurve = { cardR: ROT_R - 0.06 - ROTUNDA_CARD_STANDOFF, wallR: ROT_R, shadowStandoff: 0.033 };
   years.forEach((year, i) => {
     // negative theta direction = clockwise as seen from above? checked visually.
     const th = -(start + step * (i + 0.5));
