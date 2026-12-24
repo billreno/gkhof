@@ -5117,7 +5117,11 @@ function placeDesk(
   const counterBackZ = counterFrontZ - CD;
   const cz0 = (counterFrontZ + counterBackZ) / 2;
   // Staff exit: the counter stops HOST_EXIT_W short of the drum-side end of the alcove.
-  const CW = origWidth - 0.04 - HOST_EXIT_W;
+  const CW0 = origWidth - 0.04 - HOST_EXIT_W;
+  // Billy (t849u): extend the host desk 30% to the right. The shop-side (left) end stays put; the body,
+  // kickplate, front trim lines, dark top edge, wood top, drum-side end cap and collision box all grow
+  // together toward the drum-side staff exit, which stays well over 1 m wide.
+  const CW = CW0 * 1.3;
   // Counter stays flush with the shop-side cheek; the staff exit gap grows into the extended alcove.
   const counterShiftX = xL + 0.02 + CW / 2;
   const H = 1.0;
