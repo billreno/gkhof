@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { pavingContains, doorFrameUV, DOOR_OUT_DIR, DOOR_WALL_DIR, type PavingSpec } from "./outdoorPaving";
+import { pavingContains, doorFrameUV, MAIN_LOOP, PATH_HALF_W, DOOR_OUT_DIR, DOOR_WALL_DIR, type PavingSpec } from "./outdoorPaving";
 import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, type P2 } from "./outdoorUnion";
 import { buildCourtyardBenchPlanters } from "./courtyardBenchPlanters";
 
@@ -1087,6 +1087,23 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     if (chosen.length >= 3) break;
     if (chosen.some((k) => Math.hypot(k.x - c.x, k.z - c.z) < 16)) continue;
     chosen.push(c);
+  }
+  // Billy (t903u): "i like the benches but they have a terrible vantage point. can we slide them so
+  // they can see the field better? They should be more behind the goals than at the corner of the
+  // field (but still behind the pathway)". The far-left corner pocket and the far-side pocket near
+  // the east corner slide along the outside of the perimeter walkway to sit square behind the west
+  // and east goals (goal-mouth centre z = 33), keeping the same 1.70 m set-back from the paving
+  // edge. The Katie Meyer memorial pocket on the east side (x > 9) stays where it is.
+  for (const c of chosen) {
+    if (c.x < -30 && c.z > 50) {
+      c.x = MAIN_LOOP.x0 - PATH_HALF_W - 1.7;
+      c.z = 33;
+      c.yaw = Math.PI / 2; // front (+z local) faces +x, toward the west goal
+    } else if (c.x > -5 && c.x < 9 && c.z > 50) {
+      c.x = MAIN_LOOP.x1 + PATH_HALF_W + 1.7;
+      c.z = 33;
+      c.yaw = -Math.PI / 2; // front faces -x, toward the east goal
+    }
   }
   for (const c of chosen) {
     benchPad(batch, c.x, c.z, c.yaw);
