@@ -54,6 +54,7 @@ import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
 import { applyExteriorOption2 } from "./exteriorOption2";
+import { applyOption3Roofline } from "./option3Roofline";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
@@ -1595,6 +1596,8 @@ async function boot(
   // Exterior walls clean-up + Option 2 brick & cream finishes (runs once, before the first frame).
   reportBuildProgress(1);
   applyExteriorOption2(scene);
+  // Exterior roofline Option 3: lower dark-bronze fascia + walnut strip, raised sign tablet (Billy t896u).
+  applyOption3Roofline(scene);
   holder.raf = requestAnimationFrame(loop);
   {
     (window as unknown as { __hall: unknown }).__hall = {
