@@ -471,10 +471,10 @@ function origLat(frameAt: (s: number) => FoundationsWallFrame, s: number): numbe
   return frameAt(s).hL - origOffset(s);
 }
 
-type WP = { s: number; x: number; z: number; nx: number; nz: number; o: number; u: number };
+type WP = { s: number; x: number; z: number; nx: number; nz: number; o: number; u: number; bx?: number; bz?: number };
 
-/** Sample the wave: wall point + inward normal * offset. */
-export function foundationsWaveSamples(frameAt: (s: number) => FoundationsWallFrame, n = 270): WP[] {
+/** Previous wavy curve (Billy t726u/t784u), kept only to anchor the new gentle curve at the same endpoints and tangents. */
+function legacyWaveSamples(frameAt: (s: number) => FoundationsWallFrame, n = 270): WP[] {
   const out: WP[] = [];
   // Hermite ease from the original curve at WAVE_BLEND_S (position + slope) to the wall at WAVE_S1 (position + slope).
   const h = 0.002;
@@ -499,6 +499,90 @@ export function foundationsWaveSamples(frameAt: (s: number) => FoundationsWallFr
     const lat = s <= sa ? f.hL - origOffset(s) : ease(s);
     const o = f.hL - lat;
     out.push({ s, x: f.x + f.lx * lat, z: f.z + f.lz * lat, nx: -f.lx, nz: -f.lz, o, u: 0 });
+  }
+  for (let i = 1; i <= n; i++) out[i].u = out[i - 1].u + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
+  return out;
+}
+
+type BP = { x: number; z: number };
+
+function bernstein(n: number, i: number, t: number): number {
+  let c = 1;
+  for (let k = 1; k <= i; k++) c = (c * (n - k + 1)) / k;
+  return c * t ** i * (1 - t) ** (n - i);
+}
+
+/**
+ * Billy (t859u): "make the dick kerr wall less wavy and more straight ... not perfectly straight but
+ * it's still far too wavy now". The visible wall was an S: it bowed ~0.94 m into the foyer and then
+ * swung ~0.78 m back out toward the widened left wall (1.72 m peak-to-trough over a 6.44 m chord).
+ * It is now one gentle quintic Bezier between the SAME endpoints, leaving and arriving with the SAME
+ * tangents (so both junctions stay smooth). Handle lengths 1.0 m and a 1.4 m foyer-side pull on the
+ * middle control keep it just on the foyer side of the original left wall where that wall pinches in
+ * (s ~5.7), giving a shallow single bow of ~0.40 m peak-to-trough.
+ */
+export const CURVE_HANDLE_START = 1.0;
+export const CURVE_HANDLE_END = 1.0;
+export const CURVE_MID_PULL = 1.4;
+
+/** Sample the gentle Dick, Kerr curve. */
+export function foundationsWaveSamples(frameAt: (s: number) => FoundationsWallFrame, n = 270): WP[] {
+  const legacy = legacyWaveSamples(frameAt, Math.max(n, 270));
+  const m = legacy.length - 1;
+  const a = legacy[0];
+  const b = legacy[m];
+  const unit = (x: number, z: number) => {
+    const l = Math.hypot(x, z) || 1;
+    return { x: x / l, z: z / l };
+  };
+  const t0 = unit(legacy[2].x - legacy[0].x, legacy[2].z - legacy[0].z);
+  const t1 = unit(legacy[m].x - legacy[m - 2].x, legacy[m].z - legacy[m - 2].z);
+  // Chord normal pointing into the foyer.
+  let nx = -(b.z - a.z);
+  let nz = b.x - a.x;
+  const nl = Math.hypot(nx, nz) || 1;
+  nx /= nl;
+  nz /= nl;
+  const f0 = frameAt(WAVE_S0);
+  if (nx * -f0.lx + nz * -f0.lz < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const p1 = { x: a.x + t0.x * CURVE_HANDLE_START, z: a.z + t0.z * CURVE_HANDLE_START };
+  const p3 = { x: b.x - t1.x * CURVE_HANDLE_END, z: b.z - t1.z * CURVE_HANDLE_END };
+  const p2 = { x: (p1.x + p3.x) / 2 + nx * CURVE_MID_PULL, z: (p1.z + p3.z) / 2 + nz * CURVE_MID_PULL };
+  const ctrl: BP[] = [{ x: a.x, z: a.z }, p1, p2, p3, { x: b.x, z: b.z }];
+  // Dense base-wall polyline to measure how far each sample sits on the foyer side of the left wall.
+  const base: { x: number; z: number; s: number }[] = [];
+  for (let s = WAVE_S0 - 1.0; s <= WAVE_S1 + 1.0; s += 0.001) {
+    const f = frameAt(s);
+    base.push({ x: f.x + f.lx * f.hL, z: f.z + f.lz * f.hL, s });
+  }
+  const out: WP[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    let x = 0;
+    let z = 0;
+    for (let k = 0; k < ctrl.length; k++) {
+      const B = bernstein(ctrl.length - 1, k, t);
+      x += B * ctrl[k].x;
+      z += B * ctrl[k].z;
+    }
+    const s = WAVE_S0 + (WAVE_S1 - WAVE_S0) * t;
+    let bi = 0;
+    let bd = Infinity;
+    for (let k = 0; k < base.length; k++) {
+      const d = (x - base[k].x) ** 2 + (z - base[k].z) ** 2;
+      if (d < bd) {
+        bd = d;
+        bi = k;
+      }
+    }
+    const fb = frameAt(base[bi].s);
+    const bx = base[bi].x + fb.lx * 0.03;
+    const bz = base[bi].z + fb.lz * 0.03;
+    const o = (x - base[bi].x) * -fb.lx + (z - base[bi].z) * -fb.lz;
+    out.push({ s, x, z, nx: -fb.lx, nz: -fb.lz, o, u: 0, bx, bz });
   }
   for (let i = 1; i <= n; i++) out[i].u = out[i - 1].u + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
   return out;
@@ -596,7 +680,15 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
 
   // ---- 1b. Seal the cavity between the wave and the original left wall: floor, ceiling cap and the
   // drum-side end (where the extended host alcove opens the original wall behind the wave start). ----
-  const back = (q: WP, d: number) => ({ x: q.x - q.nx * (q.o + d), z: q.z - q.nz * (q.o + d) });
+  // Point just behind the original left wall nearest to q (works even where the curve is no longer on
+  // the frame's lateral line). Falls back to the old lateral construction if no back point is stored.
+  const back = (q: WP, d: number) => {
+    if (q.bx !== undefined && q.bz !== undefined) {
+      const extra = Math.max(0, d - 0.03);
+      return { x: q.bx + q.nx * -extra, z: q.bz + q.nz * -extra };
+    }
+    return { x: q.x - q.nx * (q.o + d), z: q.z - q.nz * (q.o + d) };
+  };
   const fill = (y: number, name: string, mat: THREE.Material, up: boolean) => {
     const pos: number[] = [];
     const idx: number[] = [];
@@ -716,9 +808,11 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
     });
   }
 
-  // Focal spot in front of the wave crest for the ENTER prompt & facing check
+  // Focal spot in front of the middle of the wall (mid arc length) for the ENTER prompt & facing check.
+  // (Previously the point of maximum offset from the left wall, which on the old S-curve was its crest.)
+  const halfU = W[W.length - 1].u / 2;
   let crest = W[0];
-  for (const q of W) if (q.o > crest.o) crest = q;
+  for (const q of W) if (Math.abs(q.u - halfU) < Math.abs(crest.u - halfU)) crest = q;
   const cf = frameAt(crest.s);
   const spot: BayPt = { x: crest.x - cf.lx * 0.1, z: crest.z - cf.lz * 0.1 };
 
