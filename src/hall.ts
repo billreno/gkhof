@@ -5304,6 +5304,7 @@ function placeDesk(
   root.updateMatrixWorld(true);
   clipAlcoveCheekOutOfShop(scene, root);
   cleanFoyerAlcoveSeams(scene);
+  clipAlcoveBackWallOutOfShop(scene);
   return { papers, page: pagePivot as unknown as THREE.Mesh };
 }
 
@@ -5385,6 +5386,86 @@ function clipAlcoveCheekOutOfShop(scene: THREE.Scene, root: THREE.Object3D): voi
     g.setAttribute("uv", new THREE.Float32BufferAttribute(outU, 2));
     mesh.geometry = g;
     mesh.name = "host-alcove-shop-cheek";
+  });
+}
+
+/**
+ * The host alcove's back wall (and its sandstone footing) is a box that runs past both alcove cheeks.
+ * Its shop-side end poked ~12 mm through the Museum Shop's far side wall, so its end face stood in front of
+ * the shop's interior side liner: a pale vertical strip (the alcove plaster #e6d8c2) running from the floor
+ * to the ceiling across the Japan pennant and the hanging tees. Clip that end back to 6 mm behind the
+ * shop's interior side-wall plane, inside the shop's solid side wall, so nothing shows inside the shop and
+ * the alcove side stays closed by the shop wall.
+ */
+function clipAlcoveBackWallOutOfShop(scene: THREE.Scene): void {
+  const shop = scene.getObjectByName("entranceGiftShop");
+  if (!shop) return;
+  scene.updateMatrixWorld(true);
+  const side = shop.children.find((c) => (c as THREE.Group).isGroup)?.children.find(
+    (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && Math.abs(c.rotation.y - Math.PI / 2) < 1e-6 && c.position.x > 1,
+  ) as THREE.Mesh | undefined;
+  if (!side) return;
+  const inv = shop.matrixWorld.clone().invert();
+  const keepX = side.position.x + 0.006;
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !(mesh.geometry instanceof THREE.BoxGeometry)) return;
+    const mat = mesh.material as THREE.MeshBasicMaterial;
+    if (!mat.color) return;
+    const isBack = mat.color.getHex() === 0xe6d8c2;
+    const isFoot = mesh.name === "host-alcove-back-footing";
+    if (!isBack && !isFoot) return;
+    const toShop = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+    const pos = mesh.geometry.attributes.position;
+    const idx = mesh.geometry.index;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(toShop));
+    const bb = new THREE.Box3().setFromPoints(pts);
+    // The alcove back wall runs along shop x, is thin along shop z (~0.2 m) and starts beside the shop side wall.
+    if (!(bb.min.x < keepX && bb.max.x > keepX + 1 && bb.max.z - bb.min.z < 0.4 && bb.min.z > 1.5 && bb.max.z < 2.3)) return;
+    const nrm = mesh.geometry.attributes.normal;
+    const uv = mesh.geometry.attributes.uv;
+    const triCount = idx ? idx.count : pos.count;
+    const outP: number[] = [];
+    const outN: number[] = [];
+    const outU: number[] = [];
+    type V = { p: THREE.Vector3; n: THREE.Vector3; u: THREE.Vector2 };
+    const get = (k: number): V => {
+      const i = idx ? idx.getX(k) : k;
+      return {
+        p: pts[i].clone(),
+        n: new THREE.Vector3(nrm.getX(i), nrm.getY(i), nrm.getZ(i)),
+        u: uv ? new THREE.Vector2(uv.getX(i), uv.getY(i)) : new THREE.Vector2(),
+      };
+    };
+    const lerp = (a: V, b: V, t: number): V => ({ p: a.p.clone().lerp(b.p, t), n: a.n.clone().lerp(b.n, t), u: a.u.clone().lerp(b.u, t) });
+    const fromShop = toShop.clone().invert();
+    for (let k = 0; k < triCount; k += 3) {
+      const poly = [get(k), get(k + 1), get(k + 2)];
+      const clipped: V[] = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const ain = a.p.x >= keepX;
+        const bin = b.p.x >= keepX;
+        if (ain) clipped.push(a);
+        if (ain !== bin) clipped.push(lerp(a, b, (keepX - a.p.x) / (b.p.x - a.p.x)));
+      }
+      for (let i = 1; i + 1 < clipped.length; i++) {
+        for (const q of [clipped[0], clipped[i], clipped[i + 1]]) {
+          const lp = q.p.clone().applyMatrix4(fromShop);
+          outP.push(lp.x, lp.y, lp.z);
+          outN.push(q.n.x, q.n.y, q.n.z);
+          outU.push(q.u.x, q.u.y);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(outP, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(outN, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(outU, 2));
+    mesh.geometry = g;
+    mesh.userData.shopClipX = keepX;
   });
 }
 

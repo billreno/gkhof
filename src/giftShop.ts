@@ -318,16 +318,6 @@ function interiorWallTexture(): THREE.CanvasTexture {
   });
 }
 
-function glowTexture(): THREE.CanvasTexture {
-  return canvasTex(128, 128, (g) => {
-    const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-    grd.addColorStop(0, "rgba(255,226,170,0.55)");
-    grd.addColorStop(1, "rgba(255,226,170,0)");
-    g.fillStyle = grd;
-    g.fillRect(0, 0, 128, 128);
-  });
-}
-
 /** Mini goalkeeper glove (palm toward +z), standing upright; origin at cuff bottom centre. */
 function addGlove(P: Parts, color: number, cuff: number, x: number, y: number, z: number, ry = 0): void {
   const s = 1;
@@ -3049,6 +3039,29 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     pin((cx1 + bx1) / 2, midZ, IN_H);
     shell.add(ceilDetail);
   }
+  // Facade interior face: the storefront's inner plaster is the lit, vertex-coloured solid (C.plaster),
+  // which renders warmer/yellower than the unlit cream wall liners on the back, side and entrance-end walls.
+  // Line the solid parts of the facade's inner face (piers, sill, wall above the window and door) with the
+  // same liner material, 6 mm proud of the inner face (fz), 2 mm proud of the interior fascia cover
+  // (fz - 0.004) and 6 mm behind the facade pennants (fz - 0.012). The walnut trim stands 20 mm proud.
+  {
+    const linerZ = fz - 0.006;
+    const lx0 = meetsFront ? END_FACE_X + 0.001 : 0.005;
+    const lx1 = L - 0.005;
+    const addLiner = (x0: number, x1: number, y0: number, y1: number) => {
+      if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4) return;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), inMat);
+      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, linerZ);
+      m.name = "gift-shop-facade-interior-liner";
+      shell.add(m);
+    };
+    addLiner(lx0, WIN0, 0, IN_H);
+    addLiner(WIN1, DOOR0, 0, IN_H);
+    addLiner(DOOR1, lx1, 0, IN_H);
+    addLiner(WIN0, WIN1, 0, SILL);
+    addLiner(WIN0, WIN1, WIN_TOP, IN_H);
+    addLiner(DOOR0, DOOR1, DOOR_TOP, IN_H);
+  }
   group.add(shell);
 
   // ---- Facade (plaster, walnut trim) ----
@@ -3862,11 +3875,14 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     const xFront = xBack - sDep;
     const topY = 0.9;
     const midY = 0.46;
-    P.box(C.oakLight, xFront, topY - 0.026, sz0, sDep, 0.026, sLen);
-    P.box(C.oakLight, xFront, midY - 0.026, sz0, sDep, 0.026, sLen);
-    P.box(C.walnut, xFront, 0, sz0, sDep, 0.1, sLen); // plinth
+    // Shelf boards, plinth and back panel run only between the inner faces of the two end panels.
+    // Running them the full sLen put their end faces exactly on the end panels' outer faces
+    // (z = sz0 and z = sz1), and those coplanar faces z-fought as pale streaks across the end panels.
+    P.box(C.oakLight, xFront, topY - 0.026, sz0 + 0.03, sDep, 0.026, sLen - 0.06);
+    P.box(C.oakLight, xFront, midY - 0.026, sz0 + 0.03, sDep, 0.026, sLen - 0.06);
+    P.box(C.walnut, xFront, 0, sz0 + 0.03, sDep, 0.1, sLen - 0.06); // plinth
     for (const zz of [sz0, sz1 - 0.03]) P.box(C.walnut, xFront, 0, zz, sDep, topY - 0.026, 0.03);
-    P.box(C.walnut, xBack - 0.015, 0.1, sz0, 0.015, topY - 0.126, sLen); // back panel
+    P.box(C.walnut, xBack - 0.015, 0.1, sz0 + 0.03, 0.015, topY - 0.126, sLen - 0.06); // back panel
     obstaclesLocal.push([xFront - 0.02, L, sz0 - 0.02, sz1 + 0.02]);
     const zc = (sz0 + sz1) / 2;
     const xm = (xFront + xBack) / 2;
@@ -4109,11 +4125,6 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
     for (const t of [signTex, openTex, ...redraws]) (t.userData as { redraw?: () => void }).redraw?.();
   });
 
-  // Warm light spilling from the open door onto the hall floor.
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.5), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false }));
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.set((DOOR0 + DOOR1) / 2, 0.012, DEPTH + 0.8);
-  group.add(glow);
 
   group.add(P.build(solid));
 
