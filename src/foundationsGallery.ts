@@ -454,20 +454,51 @@ export const DRUM_INSET = 0.05;
  * foyer as the old drum, and eases tangentially back into the Pioneers wall.
  */
 export const WAVE_S0 = 2.52; // ring boundary: drum-side cheek of the extended host alcove (was 1.68)
-export const WAVE_S1 = 7.56; // ring boundary on the Pioneers wall (old Pioneers return met the wall near s 7.62)
+export const WAVE_S1_ORIG = 7.56; // original ring boundary on the Pioneers wall (old Pioneers return met the wall near s 7.62)
+/** Billy (t784u): the outward indent before PIONEERS (Chapter IV) is softened by carrying the eased return on to s 8.2. */
+export const WAVE_S1 = 8.2;
+export const WAVE_BLEND_S = 6.0; // from here the return follows a cubic Hermite ease into the Pioneers wall
 export const WAVE_AMP = 1.0;
 export const WAVE_LIFT = 0.004; // small foyer-side lift so tangent ends are not coplanar with the wall behind
+
+/** Original raised-cosine offset (kept for the stretch up to WAVE_BLEND_S and for the panel layout). */
+function origOffset(s: number): number {
+  const t = (s - WAVE_S0) / (WAVE_S1_ORIG - WAVE_S0);
+  if (t <= 0 || t >= 1) return 0;
+  return WAVE_AMP * 0.5 * (1 - Math.cos(2 * Math.PI * t));
+}
+function origLat(frameAt: (s: number) => FoundationsWallFrame, s: number): number {
+  return frameAt(s).hL - origOffset(s);
+}
 
 type WP = { s: number; x: number; z: number; nx: number; nz: number; o: number; u: number };
 
 /** Sample the wave: wall point + inward normal * offset. */
-export function foundationsWaveSamples(frameAt: (s: number) => FoundationsWallFrame, n = 240): WP[] {
+export function foundationsWaveSamples(frameAt: (s: number) => FoundationsWallFrame, n = 270): WP[] {
   const out: WP[] = [];
+  // Hermite ease from the original curve at WAVE_BLEND_S (position + slope) to the wall at WAVE_S1 (position + slope).
+  const h = 0.002;
+  const sa = WAVE_BLEND_S;
+  const sb = WAVE_S1;
+  const la = origLat(frameAt, sa);
+  const ma = (origLat(frameAt, sa + h) - origLat(frameAt, sa - h)) / (2 * h);
+  const lb = frameAt(sb).hL;
+  const mb = (frameAt(sb + h).hL - frameAt(sb - h).hL) / (2 * h);
+  const span = sb - sa;
+  const ease = (s: number) => {
+    const T = (s - sa) / span;
+    const h00 = 2 * T ** 3 - 3 * T ** 2 + 1;
+    const h10 = T ** 3 - 2 * T ** 2 + T;
+    const h01 = -2 * T ** 3 + 3 * T ** 2;
+    const h11 = T ** 3 - T ** 2;
+    return h00 * la + h10 * span * ma + h01 * lb + h11 * span * mb;
+  };
   for (let i = 0; i <= n; i++) {
     const s = WAVE_S0 + ((WAVE_S1 - WAVE_S0) * i) / n;
     const f = frameAt(s);
-    const o = WAVE_AMP * 0.5 * (1 - Math.cos((2 * Math.PI * i) / n));
-    out.push({ s, x: f.x + f.lx * (f.hL - o), z: f.z + f.lz * (f.hL - o), nx: -f.lx, nz: -f.lz, o, u: 0 });
+    const lat = s <= sa ? f.hL - origOffset(s) : ease(s);
+    const o = f.hL - lat;
+    out.push({ s, x: f.x + f.lx * lat, z: f.z + f.lz * lat, nx: -f.lx, nz: -f.lz, o, u: 0 });
   }
   for (let i = 1; i <= n; i++) out[i].u = out[i - 1].u + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
   return out;
@@ -638,7 +669,21 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
 
   const MARGIN = 0.2;
   const gap = 0.072;
-  const span = (total - 2 * MARGIN - 3 * gap) / 4;
+  // Panel layout stays as before the softened return: use the original wave's arc length (s 2.52..7.56),
+  // so the four chapter panels keep their positions and the eased extension beyond is plain wall.
+  let origTotal = 0;
+  {
+    let prev: { x: number; z: number } | null = null;
+    for (let i = 0; i <= 240; i++) {
+      const s = WAVE_S0 + ((WAVE_S1_ORIG - WAVE_S0) * i) / 240;
+      const f = frameAt(s);
+      const lat = f.hL - origOffset(s);
+      const q = { x: f.x + f.lx * lat, z: f.z + f.lz * lat };
+      if (prev) origTotal += Math.hypot(q.x - prev.x, q.z - prev.z);
+      prev = q;
+    }
+  }
+  const span = (Math.min(total, origTotal) - 2 * MARGIN - 3 * gap) / 4;
   const chapters = [drawChapterI(), drawChapterII(), drawChapterIII(), drawChapterIV()];
   for (let i = 0; i < 4; i++) {
     const u0 = MARGIN + i * (span + gap);

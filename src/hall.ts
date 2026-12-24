@@ -5673,6 +5673,67 @@ function cleanFoyerAlcoveSeams(scene: THREE.Scene): void {
     root.add(band);
   }
   root.updateMatrixWorld(true);
+  flushDrumCheekToFoundationsWave(root);
+}
+
+/**
+ * Billy (t784u): the host alcove's drum-side cheek (and its sandstone footing) ended ~10 mm proud of the
+ * Foundations wavy wall face on the foyer side, leaving a small lip at the corner where the Dick, Kerr
+ * section starts. Pull the cheek's foyer end back so its foyer face sits on the wave face plane
+ * (the wave is lifted WAVE_LIFT into the foyer), keeping the cheek's alcove-side and Dick, Kerr-side faces.
+ */
+function flushDrumCheekToFoundationsWave(root: THREE.Object3D): void {
+  const f0 = frameAt(2.52);
+  // Foyer-side direction (toward the hall centre) in world XZ.
+  const nx = -f0.lx;
+  const nz = -f0.lz;
+  const waveFaceLat = f0.hL - 0.004;
+  for (const c of root.children) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || !(m.geometry instanceof THREE.BoxGeometry)) continue;
+    if (m.name !== "host-alcove-drum-cheek" && m.name !== "host-alcove-drum-cheek-footing") continue;
+    m.updateMatrix();
+    const g = m.geometry.clone();
+    const pos = g.attributes.position;
+    const v = new THREE.Vector3();
+    // Work in root-local coordinates (root carries the desk yaw).
+    const toRoot = m.matrix.clone();
+    const fromRoot = toRoot.clone().invert();
+    root.updateMatrixWorld(true);
+    const rootInv = root.matrixWorld.clone().invert();
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toRoot));
+    // lat of each vertex
+    const lats = pts.map((q) => {
+      const w = q.clone().applyMatrix4(root.matrixWorld);
+      let best = Infinity;
+      let blat = 0;
+      for (let s = 2.2; s <= 2.9; s += 0.001) {
+        const f = frameAt(s);
+        const d = (w.x - f.x) ** 2 + (w.z - f.z) ** 2;
+        if (d < best) {
+          best = d;
+          blat = (w.x - f.x) * f.lx + (w.z - f.z) * f.lz;
+        }
+      }
+      return blat;
+    });
+    // Direction of decreasing lat (into the foyer) expressed in root-local XZ: move root origin by a tiny step.
+    const o = new THREE.Vector3(0, 0, 0).applyMatrix4(root.matrixWorld);
+    const step = new THREE.Vector3(nx * 0.01, 0, nz * 0.01).applyMatrix4(rootInv).sub(new THREE.Vector3(0, 0, 0).applyMatrix4(rootInv));
+    void o;
+    for (let i = 0; i < pos.count; i++) {
+      if (lats[i] > 5.6) continue; // back end of the cheek stays put
+      const delta = lats[i] - waveFaceLat; // > 0: behind the wave face; < 0: proud of it
+      if (Math.abs(delta) < 1e-5) continue;
+      const q = pts[i].clone().addScaledVector(step, delta / 0.01).applyMatrix4(fromRoot);
+      pos.setXYZ(i, q.x, q.y, q.z);
+    }
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    m.geometry = g;
+  }
+  root.updateMatrixWorld(true);
 }
 const DEPTH_SHOP = 3.4;
 
