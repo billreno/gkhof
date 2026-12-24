@@ -809,89 +809,53 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const T = L.WALL_T;
   const H = L.CEILING;
 
-  // Lobby floor (Billy t821u, Combo B): smooth medium-walnut wide planks on the plaque side, sweeping
-  // across a curved slim sage-and-brass inlay into pale speckled terrazzo that leads out through the
-  // Women's Hall doorway (u = 0) into the curved hall. Both floor patches sit at the old floor height
-  // (y = 0.001) and share the curve exactly, so they neither overlap nor leave a gap.
+  // Lobby floor (Billy t888u: "how about the wooden floor extends to the entire width of the first lobby"):
+  // the smooth medium-walnut wide planks now cover the whole Central Lobby interior, u = -3.00..14.15
+  // (inside faces of the side walls) and v = 0.0..5.99 (Women's Hall doorway plane to just under the
+  // front wall). Same texture, tile (4.8 m), plank direction (along u) and height (y = 0.001) as the
+  // former plaque-side walnut patch. The old pale-terrazzo lobby patch and the curved sage-and-brass
+  // inlay divider are gone, so there is no split seam and nothing coplanar.
   {
     const uA = L.LOBBY_U_MIN + T; // -3.00 interior faces
     const uB = L.LOBBY_U_MAX - T; // 14.15
     const vA = 0.0;
     const vB = L.LOBBY_V_FRONT - 0.01; // 5.99
-    // Boundary u(v): terrazzo on the low-u (Women's Hall doorway) side, walnut toward the plaque.
-    const curveU = (v: number) => {
-      const t = (v - vA) / (vB - vA);
-      return 2.62 + 0.5 * Math.sin(Math.PI * Math.pow(t, 0.85)) - 0.42 * t;
-    };
-    const N = 96;
-    const vs: number[] = [];
-    for (let i = 0; i <= N; i++) vs.push(vA + ((vB - vA) * i) / N);
     const Y = 0.001;
     const PLANK_M = 4.8; // walnut texture tile (6 planks of 0.8 m)
-    const TERR_M = 2.4; // terrazzo texture tile
-    const buildPatch = (side: "walnut" | "terrazzo") => {
-      const pos: number[] = [];
-      const uv: number[] = [];
-      const idx: number[] = [];
-      for (const v of vs) {
-        const uc = curveU(v);
-        const u0 = side === "terrazzo" ? uA : uc;
-        const u1 = side === "terrazzo" ? uc : uB;
-        const tile = side === "walnut" ? PLANK_M : TERR_M;
-        for (const u of [u0, u1]) {
-          pos.push(-u, Y, v);
-          // Walnut planks run along u (parallel to the plaque wall).
-          if (side === "walnut") uv.push(u / tile, v / tile);
-          else uv.push(u / tile, v / tile);
-        }
-      }
-      for (let i = 0; i < N; i++) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      const mat = new THREE.MeshBasicMaterial({
-        map: side === "walnut" ? lobbyWalnutFloorTexture() : paleTerrazzoTexture(),
-        side: THREE.DoubleSide,
-      });
-      const m = new THREE.Mesh(geo, mat);
-      m.name = side === "walnut" ? "central-lobby-floor-walnut" : "central-lobby-floor-terrazzo";
-      group.add(m);
-    };
-    buildPatch("walnut");
-    buildPatch("terrazzo");
+    const geo = new THREE.PlaneGeometry(uB - uA, vB - vA);
+    geo.rotateX(-Math.PI / 2);
+    const uvA = geo.getAttribute("uv");
+    const posA = geo.getAttribute("position");
+    // World u = -x; planks run along u (parallel to the plaque wall), UVs continuous across the room.
+    for (let i = 0; i < uvA.count; i++) {
+      const u = -posA.getX(i) + (uA + uB) / 2;
+      const v = posA.getZ(i) + (vA + vB) / 2;
+      uvA.setXY(i, u / PLANK_M, v / PLANK_M);
+    }
+    uvA.needsUpdate = true;
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lobbyWalnutFloorTexture(), side: THREE.DoubleSide }));
+    m.position.set(-(uA + uB) / 2, Y, (vA + vB) / 2);
+    m.name = "central-lobby-floor-walnut";
+    group.add(m);
 
-    // Curved inlay strip: muted sage band edged by two slim brass lines, 2 mm above the floor.
-    {
-      const YI = 0.003;
-      const bands: [number, number, number, string][] = [
-        [-0.075, -0.057, 0xb5914f, "lobby-floor-inlay-brass-a"],
-        [-0.057, 0.057, 0x7f8a72, "lobby-floor-inlay-sage"],
-        [0.057, 0.075, 0xb5914f, "lobby-floor-inlay-brass-b"],
-      ];
-      for (const [o0, o1, col, nm] of bands) {
-        const pos: number[] = [];
-        const idx: number[] = [];
-        for (const v of vs) {
-          const uc = curveU(v);
-          pos.push(-(uc + o0), YI, v, -(uc + o1), YI, v);
-        }
-        for (let i = 0; i < N; i++) {
-          const a = i * 2;
-          idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-        geo.setIndex(idx);
-        geo.computeVertexNormals();
-        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
-        m.name = nm;
-        group.add(m);
-      }
+    // Crisp dark-bronze threshold strips under the two back-wall doorways (v = 0): the shift from the
+    // full-walnut lobby to the pale terrazzo / limestone floors beyond reads as an intentional,
+    // museum-grade transition. Top at y = 0.0036: 2.6 mm above the walnut (0.001), 1.4 mm above the
+    // Women's Hall floor (0.0022) and 1.6 mm above the Archive portal terrazzo (0.002); flush with the
+    // clear opening width between the jambs.
+    const thresholds: [number, number, string][] = [
+      [L.RIGHT_DOOR_U - L.RIGHT_DOOR_W / 2, L.RIGHT_DOOR_U + L.RIGHT_DOOR_W / 2, "lobby-womens-hall-threshold-bronze"],
+      [L.LEFT_DOOR_U - L.LEFT_DOOR_W / 2, L.LEFT_DOOR_U + L.LEFT_DOOR_W / 2, "lobby-archive-portal-threshold-bronze"],
+    ];
+    for (const [t0, t1, nm] of thresholds) {
+      // Single upward-facing plane (no underside / side faces near the floors), v = -0.035..0.075
+      // (bridges the doorway plane, tucked under the casing).
+      const tg = new THREE.PlaneGeometry(t1 - t0, 0.11);
+      tg.rotateX(-Math.PI / 2);
+      const tm = new THREE.Mesh(tg, metalDoorMat);
+      tm.position.set(-(t0 + t1) / 2, 0.0036, 0.02);
+      tm.name = nm;
+      group.add(tm);
     }
   }
 

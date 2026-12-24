@@ -2636,42 +2636,9 @@ function placeFloorPath(
     scene.add(bm);
   }
 
-  // Billy t869u: "reach back to the main entrance". The painted starting-hallway pathway stops at the
-  // Women's Hall doorway plane (s = ENTRANCE_S), where the hallway floor ends and the Central Everybody
-  // Soccer Lobby floor (pale terrazzo, y = 0.001, built in americanArchive.ts) begins. Carry the same
-  // 1.10 m pathway straight on across the lobby, along the doorway axis (lobby u = 0), to the lobby
-  // front wall (interior face v = 5.75). Same hallway floor texture, sampled on the pathway at the
-  // entrance edge (v = 0 clamps), so colour and flecks match the painted pathway exactly. Sits at
-  // y = 0.0026: above the lobby floor and level with the hallway floor (0.0022), no coplanar overlap.
-  {
-    const ef = frameAt(ENTRANCE_S);
-    const U0 = 7;
-    const V_END = 5.71; // just short of the front wall baseboard face (5.72)
-    const V_START = -0.004; // tucks 4 mm under the hallway floor edge so no hairline gap opens
-    const lp: number[] = [];
-    const luv: number[] = [];
-    const lidx: number[] = [];
-    const NS = 24;
-    for (let i = 0; i <= NS; i++) {
-      const v = V_START + ((V_END - V_START) * i) / NS;
-      for (const lat of [-START_PATH_HALF_W, START_PATH_HALF_W]) {
-        lp.push(ef.x + ef.lx * lat - ef.tx * v, 0.0026, ef.z + ef.lz * lat - ef.tz * v);
-        luv.push((lat + U0) / (2 * U0), 0);
-      }
-    }
-    for (let i = 0; i < NS; i++) {
-      const n = i * 2;
-      lidx.push(n, n + 1, n + 3, n, n + 3, n + 2);
-    }
-    const lg = trackGeo(new THREE.BufferGeometry());
-    lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-    lg.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
-    lg.setIndex(lidx);
-    const lm = new THREE.Mesh(lg, floorMesh.material);
-    lm.name = "CentralLobbyPathwayContinuation";
-    lm.raycast = () => {};
-    scene.add(lm);
-  }
+  // (Billy t888u: the Central Lobby floor is now walnut across its whole width, so the
+  // CentralLobbyPathwayContinuation strip that ran across it to the front wall was removed. The subtle
+  // Women's Hall pathway now ends cleanly at the Women's Hall doorway plane, s = ENTRANCE_S.)
   return coveTex;
 }
 
