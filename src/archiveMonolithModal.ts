@@ -1,5 +1,6 @@
 import { makeModal, type Modal } from "./modal";
 import { findArchiveMonolith, type ArchiveMonolithSpec } from "./americanArchiveData";
+import { archiveWalkLabel } from "./americanArchive";
 
 let modal: Modal | null = null;
 let titleEl: HTMLElement | null = null;
@@ -26,7 +27,8 @@ function renderMonolith(spec: ArchiveMonolithSpec): void {
   const accentSoft = isRed ? "rgba(124, 53, 48, 0.10)" : "rgba(50, 83, 67, 0.10)";
   const seriesLabel = isRed ? "Crimson Series · Era A" : "Forest Series · Era B";
 
-  if (titleEl) titleEl.textContent = spec.title;
+  // TEMPORARY walk number in the modal header (Billy t853u).
+  if (titleEl) titleEl.textContent = (archiveWalkLabel(spec.id) ? archiveWalkLabel(spec.id) + "  " : "") + spec.title;
   if (subEl) subEl.textContent = spec.badge;
 
   modal.body.innerHTML = "";

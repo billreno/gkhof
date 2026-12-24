@@ -652,6 +652,69 @@ function archiveRunnerTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * TEMPORARY walk numbers (Billy t853u): #01..#31 in counter-clockwise walking order along the
+ * Archive loop, starting from the lobby doorway. Remove once Billy has given his monolith details.
+ */
+export const ARCHIVE_WALK_NUMBERS: ReadonlyMap<string, number> = (() => {
+  const loop = archiveLoopPoints(96);
+  const n = loop.length;
+  const cum = [0];
+  for (let i = 1; i <= n; i++) {
+    const a = loop[i - 1], b = loop[i % n];
+    cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v));
+  }
+  const rows = ARCHIVE_MONOLITHS.map((s) => {
+    let bi = 0, bd = Infinity;
+    loop.forEach((p, i) => { const d = Math.hypot(p.u - s.u, p.v - s.v); if (d < bd) { bd = d; bi = i; } });
+    return { id: s.id, s: cum[bi] };
+  }).sort((a, b) => a.s - b.s);
+  return new Map(rows.map((r, i) => [r.id, i + 1]));
+})();
+
+export function archiveWalkLabel(id: string): string {
+  const k = ARCHIVE_WALK_NUMBERS.get(id);
+  return k ? "#" + String(k).padStart(2, "0") : "";
+}
+
+/** Bold temporary number badge: cream pill with a dark numeral and brass rim, readable from several metres. */
+function drawArchiveNumberBadge(label: string, compact = false): THREE.CanvasTexture {
+  const W = 512, H = compact ? 300 : 300;
+  const [c, g] = makeCanvas(W, H);
+  g.clearRect(0, 0, W, H);
+  const r = 56;
+  const rr = (x: number, y: number, w: number, h: number, rad: number) => {
+    g.beginPath();
+    g.moveTo(x + rad, y);
+    g.lineTo(x + w - rad, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + rad);
+    g.lineTo(x + w, y + h - rad);
+    g.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    g.lineTo(x + rad, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - rad);
+    g.lineTo(x, y + rad);
+    g.quadraticCurveTo(x, y, x + rad, y);
+    g.closePath();
+  };
+  rr(8, 8, W - 16, H - 16, r);
+  g.fillStyle = "#1d1a16";
+  g.fill();
+  rr(22, 22, W - 44, H - 44, r - 12);
+  g.fillStyle = "#f6f0e2";
+  g.fill();
+  g.lineWidth = 8;
+  g.strokeStyle = "#b5914f";
+  g.stroke();
+  g.fillStyle = "#17130f";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = '800 210px "Montserrat", "Helvetica Neue", Arial, sans-serif';
+  g.fillText(label, W / 2, H / 2 + 8);
+  const t = canvasTex(c);
+  t.anisotropy = 8;
+  return t;
+}
+
 export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const L = ARCHIVE_LAYOUT;
   const group = new THREE.Group();
@@ -1475,6 +1538,31 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         backPlaque.name = "archive-monolith-plaque-back-" + spec.id;
         monoGroup.add(backPlaque);
         pickables.push(backPlaque);
+      }
+
+      // TEMPORARY walk-number badges (Billy t853u): large on the front crown above the plaque,
+      // and on the back upper face (above the back plaque on the double-sided welcome monolith).
+      {
+        const label = archiveWalkLabel(spec.id);
+        const plaqueTop = plaqueY + plaqueH / 2;
+        const frontBadgeH = Math.min(0.3, Math.max(0.2, 2.63 - plaqueTop - 0.03));
+        const frontBadgeW = frontBadgeH * (512 / 300);
+        const badgeMat = new THREE.MeshBasicMaterial({ map: drawArchiveNumberBadge(label), transparent: true });
+        const fb = new THREE.Mesh(new THREE.PlaneGeometry(frontBadgeW, frontBadgeH), badgeMat);
+        fb.position.set(0, plaqueTop + 0.015 + frontBadgeH / 2, spec.depthM / 2 + 0.008);
+        fb.name = "archive-monolith-number-front-" + spec.id;
+        fb.userData.walkNumber = label;
+        monoGroup.add(fb);
+        const backBadgeH = spec.dualSided ? frontBadgeH : 0.34;
+        const bb = new THREE.Mesh(
+          new THREE.PlaneGeometry(backBadgeH * (512 / 300), backBadgeH),
+          new THREE.MeshBasicMaterial({ map: drawArchiveNumberBadge(label), transparent: true }),
+        );
+        bb.rotation.y = Math.PI;
+        bb.position.set(0, spec.dualSided ? plaqueTop + 0.015 + backBadgeH / 2 : 2.36, -(spec.depthM / 2 + 0.008));
+        bb.name = "archive-monolith-number-back-" + spec.id;
+        bb.userData.walkNumber = label;
+        monoGroup.add(bb);
       }
 
       group.add(monoGroup);
