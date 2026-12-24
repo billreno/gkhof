@@ -1725,7 +1725,17 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const ring = (a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, mat: THREE.Material, nm: string) => {
       const iU0 = L.LOBBY_U_MIN + T - 0.015, iU1 = L.LOBBY_U_MAX - T + 0.015;
       const iV0 = v0 + 0.03, iV1 = v1 - T + 0.015;
-      addBox(a0, a1, y0, y1, b0, iV0, mat, nm);
+      // Billy t898u: the back band hangs 8 cm into the portal vestibule (v -0.08..0) below the
+      // raised 4.64 m Archive ceiling. Over the Archive doorway opening (u 9.35..12.95) cut that
+      // overhang away up to the lobby back-lining plane (v 0.02); the raised lobby back lining
+      // (v 0.02..0.12, up to 4.62) and the olive header on the Archive side hide the cut.
+      const dU0 = L.PORTAL_U_MIN, dU1 = L.PORTAL_U_MAX;
+      addBox(a0, dU0, y0, y1, b0, iV0, mat, nm);
+      addBox(dU1, a1, y0, y1, b0, iV0, mat, nm);
+      // ...and keep only the top skin (4.64..4.66, level with the raised portal ceiling) of the
+      // fascia over the doorway reveal v 0..0.02, so the roof stays closed from above.
+      addBox(dU0, dU1, y0, y1, 0.02, iV0, mat, nm);
+      if (y1 > HA + 1e-6) addBox(dU0, dU1, Math.max(y0, HA), y1, 0.0, 0.02, mat, nm);
       addBox(a0, a1, y0, y1, iV1, b1, mat, nm);
       addBox(a0, iU0, y0, y1, iV0, iV1, mat, nm);
       addBox(iU1, a1, y0, y1, iV0, iV1, mat, nm);
