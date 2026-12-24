@@ -166,34 +166,26 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     g.translate(W / 2, 0);
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
-    // Title block lifted to open the lower band for a prominent interactive call-to-action button.
-    g.fillStyle = "rgba(201, 166, 107, 0.72)";
-    g.font = '600 52px Montserrat, sans-serif';
-    spaced("RESEARCH LIBRARY", 0, 220, 18);
+    // Billy (t866u): "just have 'International match archives' and click to explore". The board now shows only
+    // a large two-line cream Teko title, "INTERNATIONAL" / "MATCH ARCHIVES", the brass rule and the brass
+    // "CLICK TO EXPLORE" pill (magnifying glass and arrow kept). The small "RESEARCH LIBRARY" eyebrow, the
+    // "WOMEN'S INT'L SOCCER" headline and the "Ratings / Games / Rankings by Date / Teams" subline are gone.
+    // The title + rule + button group is centred vertically inside the brass frame (about 188 px of breathing
+    // room above the title caps and below the button).
     g.fillStyle = "#f4efe6";
-    g.font = '600 250px Teko, sans-serif';
-    g.fillText("WOMEN'S INT'L SOCCER", 0, 520);
+    g.font = '600 290px Teko, sans-serif';
+    g.fillText("INTERNATIONAL", 0, 405);
+    g.fillText("MATCH ARCHIVES", 0, 685);
     g.strokeStyle = "#c9a66b";
     g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(-230, 566);
-    g.lineTo(230, 566);
+    g.moveTo(-230, 740);
+    g.lineTo(230, 740);
     g.stroke();
 
-    // Billy (t723u): "Put 'International Match Archives' on the blackboard of the match archives so users know
-    // to click it to interact with it." A clear cream spaced-caps museum title sits in the open band between
-    // the brass rule under "WOMEN'S INT'L SOCCER" and the brass call-to-action button, with breathing room
-    // above and below.
-    g.fillStyle = "#f4efe6";
-    g.font = '600 84px Montserrat, sans-serif';
-    spaced("INTERNATIONAL MATCH ARCHIVES", 0, 690, 12);
-
-    // Billy (t704u): the default board must make it unmistakable that visitors can click it to explore all the
-    // old match data. A filled warm brushed-brass pill button with a magnifying-glass icon, the call to action
-    // and an arrow replaces the faint hairline "CLICK HERE FOR INT'L MATCHES" cue; a short subline names the
-    // archive's own tabs (Ratings, Games, Rankings by Date, Teams).
+    // Brass call-to-action pill button with a magnifying-glass icon, the call to action and an arrow.
     const ink = "#231a12";
-    const label = "CLICK TO EXPLORE FULL MATCH ARCHIVE";
+    const label = "CLICK TO EXPLORE";
     const labelFont = '700 58px Montserrat, sans-serif';
     const labelSpacing = 6;
     g.font = labelFont;
@@ -205,7 +197,7 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     const padX = 84;
     const btnW = iconW + gapIcon + labelW + gapArrow + arrowW + padX * 2;
     const btnH = 160;
-    const btnTop = 770;
+    const btnTop = 815;
     const btnBottom = btnTop + btnH;
     const btnMid = (btnTop + btnBottom) / 2;
     g.save();
@@ -258,9 +250,6 @@ function makeWallScreenTexture(garbage: { maps: Set<THREE.Texture> }): THREE.Can
     g.lineTo(cursor + arrowW - 30, btnMid + 24);
     g.stroke();
 
-    g.fillStyle = "#d8c39a";
-    g.font = '500 42px Montserrat, sans-serif';
-    g.fillText("Ratings  \u00b7  Games  \u00b7  Rankings by Date  \u00b7  Teams", 0, btnBottom + 72);
     g.restore();
   }, garbage);
   if (typeof document !== "undefined" && document.fonts) {
