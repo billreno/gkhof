@@ -744,44 +744,85 @@ export function inGkWarsBleacherFootprint(x: number, z: number): boolean {
   return x >= B.xMin - B.stairW && x <= B.xMax + B.stairW && z >= B.zFront && z <= B.zBack;
 }
 
+// GKH-244 (Billy, t795u): "the stands are too difficult to walk. i want them easier to walk on".
+//  - Eye height on the bleacher is now one continuous eased ramp in z (0 at the front lip, the
+//    row-centre height on each row, top height on the rear deck), shared by the rows and both end
+//    stairs, instead of 0.30 m / 0.15 m step snaps and a stair/row mismatch.
+//  - The outer side rails of the end stairs had no collision at all (walk straight off the side
+//    from up to 1.5 m), and the 0.12 m back-rail strip could be skipped by one long frame step
+//    (0.2075 m at dt = 0.05 s), dropping 1.5 m behind the stands. Guard bands now sit OUTSIDE the
+//    structure (lawn side), thicker than one max frame step, so the full stair width and rear deck
+//    depth stay walkable.
+//  - The centre channel around the scoreboard is open ground again (walk round the posts / under
+//    the 1.9 m cabinet), separated from the raised wings and rear deck by guard bands.
+export const GK_WARS_BLEACHER_GUARD = 0.3;
+
+const smooth01 = (t: number) => {
+  const u = Math.max(0, Math.min(1, t));
+  return u * u * (3 - 2 * u);
+};
+
+/** Continuous bleacher walking height (m) as a function of outdoor-local z. */
+export function gkWarsBleacherRampY(z: number): number {
+  const B = GK_WARS_BLEACHER;
+  const zr = z - B.zFront;
+  const depth = B.rows * B.tread;
+  if (zr <= 0) return 0;
+  if (zr >= depth) return B.topY;
+  // knots: front lip at ground, centre of each row at that row's tread height, back of rows at top.
+  let a = 0;
+  let ha = 0;
+  for (let k = 0; k <= B.rows; k++) {
+    const b = k < B.rows ? (k + 0.5) * B.tread : depth;
+    const hb = Math.min(k + 1, B.rows) * B.rise;
+    if (zr <= b) return ha + (hb - ha) * smooth01((zr - a) / (b - a));
+    a = b;
+    ha = hb;
+  }
+  return B.topY;
+}
+
 /**
  * Walkable floor height (m) of the bleacher at outdoor-local (x, z), or null when the point is
- * not on a walkable bleacher surface (outside, centre channel, rails, scoreboard gap sides).
+ * not on a walkable bleacher surface (outside, guard bands, rails).
  */
 export function gkWarsBleacherFloorLocal(x: number, z: number): number | null {
   const B: BL = GK_WARS_BLEACHER;
   if (z < B.zFront || z > B.zBack) return null;
-  const railT = 0.12;
-  // back rail strip
-  if (z > B.zBack - railT) return null;
+  const G = GK_WARS_BLEACHER_GUARD;
   const inRearDeck = z >= B.zRowsBack;
-  const rowIdx = Math.min(B.rows - 1, Math.floor((z - B.zFront) / B.tread)); // 0..4
-  const rowY = (rowIdx + 1) * B.rise;
   const gL = B.cx - B.gapHalf;
   const gR = B.cx + B.gapHalf;
-  // end stairs
-  const stair = (x0: number, x1: number) => {
-    if (x < x0 || x > x1) return false;
-    return true;
-  };
-  if (stair(B.xMin - B.stairW, B.xMin) || stair(B.xMax, B.xMax + B.stairW)) {
-    if (inRearDeck) return B.topY;
-    // two steps per row: half-rise steps
-    const u = (z - B.zFront) / B.tread;
-    const half = Math.min(B.rows * B.stairStepsPerRow - 1, Math.floor(u * B.stairStepsPerRow));
-    return (half + 1) * (B.rise / B.stairStepsPerRow);
-  }
+  const y = gkWarsBleacherRampY(z);
+  // end stairs (full width; the side rails are guarded from outside)
+  if ((x >= B.xMin - B.stairW && x <= B.xMin) || (x >= B.xMax && x <= B.xMax + B.stairW)) return y;
   if (x < B.xMin || x > B.xMax) return null;
-  // outer side rails of the wings
-  if (x < B.xMin + railT || x > B.xMax - railT) return null;
   const inGap = x > gL && x < gR;
   if (inGap) {
-    // only the rear deck behind the scoreboard is walkable inside the centre channel
-    return inRearDeck ? B.topY : null;
+    if (inRearDeck) return B.topY;
+    // ground-level centre channel, with guard bands against the raised rear deck and wing edges
+    if (z >= B.zRowsBack - G) return null;
+    if (x < gL + G || x > gR - G) return null;
+    return 0;
   }
-  // inner rails along the centre channel edges (wings only)
-  if ((x >= gL - railT && x <= gL) || (x >= gR && x <= gR + railT)) return inRearDeck ? B.topY : null;
-  return inRearDeck ? B.topY : rowY;
+  return inRearDeck ? B.topY : y;
+}
+
+/**
+ * GKH-244: guard bands on the lawn just outside the bleacher's outer side rails and back rail, and
+ * at the ground-level foot of the rear deck inside the centre channel. Outdoor local.
+ */
+export function inGkWarsBleacherGuard(x: number, z: number): boolean {
+  const B = GK_WARS_BLEACHER;
+  const G = GK_WARS_BLEACHER_GUARD;
+  const oL = B.xMin - B.stairW;
+  const oR = B.xMax + B.stairW;
+  if (z >= B.zFront && z <= B.zBack + G) {
+    if (x >= oL - G && x < oL) return true;
+    if (x > oR && x <= oR + G) return true;
+  }
+  if (x >= oL - G && x <= oR + G && z > B.zBack && z <= B.zBack + G) return true;
+  return false;
 }
 
 export function buildGkWarsBleacher(): THREE.Group {
@@ -1520,7 +1561,15 @@ export function buildGkWarsOutdoor(
     if (extraBuildingBlocked?.(wx, wz)) return false;
 
     // Scoreboard posts / cabinet footprint (behind the far walkway).
-    if (Math.abs(x - GK_WARS_SCOREBOARD.lx) < GK_WARS_SCOREBOARD.cabinetW / 2 + 0.3 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < 0.55) return false;
+    // GKH-244: only the two posts + foot plates are solid at walking height (cabinet bottom 1.9 m),
+    // so the centre channel beside and between the posts is walkable.
+    for (const sx of [-1, 1]) {
+      const px = GK_WARS_SCOREBOARD.lx + sx * GK_WARS_SCOREBOARD.postX;
+      if (Math.abs(x - px) < (0.34 * GK_WARS_SCOREBOARD.scale) / 2 + 0.08 && Math.abs(z - GK_WARS_SCOREBOARD.lz) < (0.34 * GK_WARS_SCOREBOARD.scale) / 2 + 0.08) return false;
+    }
+
+    // GKH-244: outer guard bands beside / behind the far-side bleacher.
+    if (inGkWarsBleacherGuard(x, z)) return false;
 
     // Far-side bleacher: rows, end stairs and rear deck walkable; rails, centre channel and scoreboard not.
     if (inGkWarsBleacherFootprint(x, z)) return gkWarsBleacherFloorLocal(x, z) !== null;
