@@ -3,6 +3,7 @@
 // slim plaster cross reveals, with discreet flush pinhole downlights. Follows the curved
 // hall spline. No dark beams, no brass, no glowing strips. Wired from hall.ts with one call.
 import * as THREE from "three";
+import { foundationsWaveSamples } from "./foundationsGallery";
 
 export type CeilingFrame = {
   s: number;
@@ -18,7 +19,10 @@ export type CeilingFrame = {
 
 const CEILING = 3.68;
 /** Gallery stretch: after the lobby narrows (s 9.2) up to just before the rotunda doorway. */
-const S0 = -5.88; // entrance wall: the gallery ceiling now runs back through the starting lobby
+const S0 = -5.88; // entrance wall
+/** Billy t857u (Option 4): the starting hallway (s -5.88 .. 9.6) now has the full smoked-walnut wood
+ *  ceiling below, so the warm-plaster coffers start at the s = 9.6 gallery transition. */
+const PLASTER_S0 = 9.6;
 const S_GALLERY = 9.6; // where the gallery bays were originally stationed (bay rhythm is kept from here)
 const S1 = 56.9;
 /** Small inset of the entrance-end caps from the entrance wall plane, so they never sit coplanar with it. */
@@ -122,7 +126,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
 
   // Shallow surround bands flanking the centre coffers, running the full gallery length.
   // Longitudinal runs are split at S_GALLERY so the established gallery keeps its exact tessellation.
-  const runs: [number, number][] = [[S0, S_GALLERY], [S_GALLERY, S1]];
+  const runs: [number, number][] = [[PLASTER_S0, S1]];
   for (const sg of [-1, 1]) {
     const a0 = sg < 0 ? -(INNER + BAND) : INNER;
     const a1 = sg < 0 ? -INNER : INNER + BAND;
@@ -137,6 +141,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
 
   const DIV_HALF = 0.045; // slim plaster cross divider half thickness
   for (let i = 0; i < stations.length - 1; i++) {
+    if (stations[i + 1] <= PLASTER_S0 + 1e-6) continue; // starting hallway: wood ceiling instead
     // The bay boundary at S_GALLERY now carries a divider like every other interior station.
     let p0 = i === 0 ? stations[i] : stations[i] + DIV_HALF;
     let p1 = i === stations.length - 2 ? stations[i + 1] : stations[i + 1] - DIV_HALF;
@@ -163,6 +168,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
 
   // Slim plaster cross dividers between coffers, spanning the coffers plus the surround bands.
   for (let i = 1; i < stations.length - 1; i++) {
+    if (stations[i] < PLASTER_S0 - 1e-6) continue; // starting hallway: wood ceiling instead
     const f = frameAt(stations[i]);
     const c = centre(f);
     const u0 = c - INNER - BAND;
@@ -176,7 +182,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
   }
 
   // End caps of the surround bands at the gallery ends.
-  for (const sEnd of [S0 + END_INSET, S1]) {
+  for (const sEnd of [S1]) { // lobby entrance-end caps removed with the lobby plaster coffers
     const f = frameAt(sEnd);
     const c = centre(f);
     for (const sg of [-1, 1]) {
@@ -190,6 +196,7 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
   // Discreet flush pinhole downlights: one centred in each coffer, plus a pair on the
   // side ceiling strips angled toward the portrait walls, in the middle of each bay.
   for (let i = 0; i < stations.length - 1; i++) {
+    if (stations[i + 1] <= PLASTER_S0 + 1e-6) continue; // starting hallway: wood ceiling instead
     const sm = (stations[i] + stations[i + 1]) / 2;
     const f = frameAt(sm);
     const c = centre(f);
@@ -207,4 +214,363 @@ export function placeHallCeiling(scene: THREE.Scene, frameAt: (s: number) => Cei
   }
 
   scene.add(b.mesh("HallCeilingUpgrade"));
+  placeStartingHallWoodCeiling(scene, frameAt);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Starting hallway (Women's GKHOF lobby) ceiling: Billy t857u, Round 3 Option 4.
+// Full edge-to-edge smoked-walnut wide planks from the entrance wall (s = -5.88) to the gallery
+// transition at s = 9.6, across the whole lobby including the recessed Ask the Host alcove and
+// following the wavy Foundations wall. A shallow dropped wood-toned perimeter soffit (~0.42 m wide,
+// 7.5 cm drop) frames the ceiling along the entrance wall, the glass wall, the left foyer wall,
+// the alcove and the wavy wall, open toward the gallery. Discreet warm pinhole downlights.
+// ---------------------------------------------------------------------------------------------
+const WOOD_S0 = -5.88;
+const WOOD_S1 = 9.6; // gallery transition seam (first plaster coffer station of the main hall)
+const WOOD_MAIN_Y = CEILING - 0.012; // 3.668: under the shell ceiling (3.68) and the alcove ceiling (3.676)
+const WOOD_SOFFIT_Y = CEILING - 0.088; // 3.592: dropped perimeter soffit underside
+const SOFFIT_W = 0.42; // soffit width in from the walls
+const WALL_TUCK = 0.025; // run the wood a little into the walls so no slit opens at the edges
+const ALC_S0 = -0.42;
+const ALC_S1 = 2.52;
+const ALC_BACK_LAT = 6.84; // alcove recess ceiling reaches lat ~6.82; tuck past it
+const WOOD_TILE_M = 3.2; // texture tile size in metres
+
+type OP = { x: number; z: number; s: number; lat: number };
+
+/** Smoked-walnut wide-plank texture: planks run across the hall (constant-s joints), ~0.2 m wide. */
+function smokedWalnutTexture(): THREE.CanvasTexture {
+  const N = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = N;
+  canvas.height = N;
+  const g = canvas.getContext("2d")!;
+  let seed = 4177;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  // Canvas y = along the hall (s); planks are horizontal bands stacked along y.
+  const planks = 16; // 3.2 m / 16 = 0.20 m planks
+  const ph = N / planks;
+  const base = [116, 80, 52];
+  for (let i = 0; i < planks; i++) {
+    const tone = 0.9 + rnd() * 0.2;
+    const warm = (rnd() - 0.5) * 8;
+    g.fillStyle = `rgb(${Math.round(base[0] * tone + warm)}, ${Math.round(base[1] * tone + warm * 0.5)}, ${Math.round(base[2] * tone)})`;
+    g.fillRect(0, i * ph, N, ph + 1);
+    // Long grain streaks along the plank (canvas x), wrapped seamlessly in x.
+    for (let k = 0; k < 46; k++) {
+      const y = i * ph + 2 + rnd() * (ph - 4);
+      const dark = rnd() < 0.62;
+      g.strokeStyle = dark ? `rgba(62, 40, 24, ${0.08 + rnd() * 0.16})` : `rgba(168, 124, 84, ${0.06 + rnd() * 0.12})`;
+      g.lineWidth = 0.6 + rnd() * 1.4;
+      const amp = 0.6 + rnd() * 1.8;
+      const freq = 1 + Math.floor(rnd() * 3);
+      const phase = rnd() * Math.PI * 2;
+      g.beginPath();
+      for (let x = 0; x <= N; x += 8) {
+        const yy = y + Math.sin((x / N) * Math.PI * 2 * freq + phase) * amp;
+        if (x === 0) g.moveTo(x, yy);
+        else g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+    // Plank joint (dark hairline) at the top of each plank.
+    g.fillStyle = "rgba(48, 30, 18, 0.55)";
+    g.fillRect(0, i * ph, N, 1.6);
+    // Occasional staggered butt joint across the plank.
+    if (rnd() < 0.55) {
+      const bx = rnd() * N;
+      g.fillStyle = "rgba(48, 30, 18, 0.4)";
+      g.fillRect(bx, i * ph, 1.6, ph);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Left boundary of the lobby ceiling at s: the alcove back inside the recess, the wavy wall, else the left wall. */
+function lobbyLeftLat(wave: { s: number; x: number; z: number }[], frameAt: (s: number) => CeilingFrame, s: number, hL: number): number {
+  if (s > ALC_S0 && s < ALC_S1) return ALC_BACK_LAT;
+  if (s >= 2.52 && s <= 8.2) {
+    let best = Infinity;
+    let lat = hL;
+    for (const q of wave) {
+      if (Math.abs(q.s - s) < best) {
+        best = Math.abs(q.s - s);
+        const f = frameAt(q.s);
+        lat = (q.x - f.x) * f.lx + (q.z - f.z) * f.lz;
+      }
+    }
+    return lat;
+  }
+  return hL;
+}
+
+function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) => CeilingFrame): void {
+  const at = (s: number, lat: number): OP => {
+    const f = frameAt(s);
+    return { x: f.x + f.lx * lat, z: f.z + f.lz * lat, s, lat };
+  };
+  // Boundary polyline of the lobby along its walls, from the gallery-end right corner, back along
+  // the glass wall, across the entrance wall, and forward along the left side (alcove recess and
+  // wavy Foundations wall), ending at the gallery-end left corner. Not closed across s = WOOD_S1.
+  const wall: OP[] = [];
+  const ds = 0.1;
+  const sPush = (arr: number[], a: number, b: number) => {
+    const n = Math.max(1, Math.ceil(Math.abs(b - a) / ds));
+    for (let i = 0; i <= n; i++) arr.push(a + ((b - a) * i) / n);
+  };
+  // Right (glass) wall, s from WOOD_S1 down to WOOD_S0.
+  const rs: number[] = [];
+  sPush(rs, WOOD_S1, WOOD_S0);
+  for (const s of rs) wall.push(at(s, -frameAt(s).hR - WALL_TUCK));
+  // Entrance wall, right corner to left corner.
+  {
+    const f = frameAt(WOOD_S0);
+    const a = -f.hR - WALL_TUCK;
+    const b = f.hL + WALL_TUCK;
+    const n = Math.ceil((b - a) / ds);
+    for (let i = 1; i <= n; i++) wall.push(at(WOOD_S0, a + ((b - a) * i) / n));
+  }
+  // Left side forward: wall, alcove recess, wavy wall, wall.
+  const ls: number[] = [];
+  sPush(ls, WOOD_S0, ALC_S0);
+  for (const s of ls.slice(1)) wall.push(at(s, frameAt(s).hL + WALL_TUCK));
+  // Into the alcove.
+  {
+    const a = frameAt(ALC_S0).hL + WALL_TUCK;
+    const n = Math.ceil((ALC_BACK_LAT - a) / ds);
+    for (let i = 1; i <= n; i++) wall.push(at(ALC_S0, a + ((ALC_BACK_LAT - a) * i) / n));
+    const ss: number[] = [];
+    sPush(ss, ALC_S0, ALC_S1);
+    for (const s of ss.slice(1)) wall.push(at(s, ALC_BACK_LAT));
+    const b = frameAt(ALC_S1).hL;
+    const m = Math.ceil((ALC_BACK_LAT - b) / ds);
+    for (let i = 1; i <= m; i++) wall.push(at(ALC_S1, ALC_BACK_LAT - ((ALC_BACK_LAT - b) * i) / m));
+  }
+  // Wavy Foundations wall.
+  const wave = foundationsWaveSamples(frameAt, 240);
+  for (const q of wave.slice(1)) {
+    const f = frameAt(q.s);
+    // Move WALL_TUCK behind the wave face (away from the foyer).
+    const lat = q.s <= 6.0 ? f.hL - q.o : f.hL - q.o; // q.o = distance from the original wall line
+    wall.push({ x: q.x + f.lx * WALL_TUCK, z: q.z + f.lz * WALL_TUCK, s: q.s, lat: lat + WALL_TUCK });
+  }
+  const ts: number[] = [];
+  sPush(ts, 8.2, WOOD_S1);
+  for (const s of ts.slice(1)) wall.push(at(s, frameAt(s).hL + WALL_TUCK));
+
+  // Closed outline of the whole ceiling footprint = wall polyline + the straight gallery-end seam.
+  const outline = wall;
+  const v2 = (p: OP) => new THREE.Vector2(p.x, p.z);
+  const contour = outline.map(v2);
+
+  const tex = smokedWalnutTexture();
+  const woodMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  const soffitMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9cfc4, side: THREE.DoubleSide });
+  const riserMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xb8a898, side: THREE.DoubleSide });
+
+  const uvOf = (p: OP): [number, number] => {
+    // u across the hall (lat), v along the hall (s): planks run across the hall.
+    void p;
+    return [0, 0];
+  };
+  void uvOf;
+  // UV from world position projected on the local frame is curved; use lat/s stored per vertex, and for
+  // triangulated interior vertices recover (s, lat) from the nearest stored point? Triangulation keeps
+  // only input vertices, so keep a lookup from (x,z) to (s,lat).
+  const key = (x: number, z: number) => `${x.toFixed(4)},${z.toFixed(4)}`;
+  const lookup = new Map<string, OP>();
+  const buildMesh = (verts: OP[], tris: number[][], y: number, mat: THREE.Material, name: string) => {
+    void verts;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    for (const t of tris) {
+      for (const i of t) {
+        const p = verts[i];
+        pos.push(p.x, y, p.z);
+        uv.push(p.lat / WOOD_TILE_M, p.s / WOOD_TILE_M);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, mat);
+    m.name = name;
+    scene.add(m);
+    return m;
+  };
+  void lookup;
+  void key;
+
+  // Main wood plane over the whole footprint.
+  const mainTris = THREE.ShapeUtils.triangulateShape(contour, []);
+  buildMesh(outline, mainTris, WOOD_MAIN_Y, woodMat, "StartingHallWoodCeiling");
+
+  // Dropped perimeter soffit: wall polyline offset inward by SOFFIT_W, built per-station in (s, lat)
+  // so the band follows the alcove and wave exactly. Built as a closed loop: offset line forward, then
+  // back along the wall polyline... use strips between consecutive wall points and their offsets.
+  const soffit = buildSoffitBand(wall, frameAt);
+  buildMesh(soffit.verts, soffit.tris, WOOD_SOFFIT_Y, soffitMat, "StartingHallWoodSoffit");
+  // Vertical step face along the inner edge of the soffit.
+  {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const inner = soffit.inner;
+    for (let i = 0; i < inner.length - 1; i++) {
+      const a = inner[i];
+      const b = inner[i + 1];
+      const quad: [OP, number][] = [
+        [a, WOOD_SOFFIT_Y],
+        [b, WOOD_SOFFIT_Y],
+        [b, WOOD_MAIN_Y],
+        [a, WOOD_SOFFIT_Y],
+        [b, WOOD_MAIN_Y],
+        [a, WOOD_MAIN_Y],
+      ];
+      for (const [p, y] of quad) {
+        pos.push(p.x, y, p.z);
+        uv.push(p.lat / WOOD_TILE_M, p.s / WOOD_TILE_M);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, riserMat);
+    m.name = "StartingHallWoodSoffitStep";
+    scene.add(m);
+  }
+
+  // Discreet warm pinhole downlights.
+  {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rim = new THREE.Color(0x6a4a30);
+    const core = new THREE.Color(0xfff1dc);
+    const disc = (s: number, lat: number, y: number, r: number, c: THREE.Color) => {
+      const cpt = at(s, lat);
+      const n = 18;
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2;
+        const a1 = ((i + 1) / n) * Math.PI * 2;
+        const p0 = at(s + Math.sin(a0) * r, lat + Math.cos(a0) * r);
+        const p1 = at(s + Math.sin(a1) * r, lat + Math.cos(a1) * r);
+        for (const p of [cpt, p0, p1]) {
+          pos.push(p.x, y, p.z);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    };
+    for (let s = -4.6; s < WOOD_S1 - 0.8; s += 2.4) {
+      const f = frameAt(s);
+      const c = centre(f);
+      disc(s, c, WOOD_MAIN_Y - 0.0015, 0.05, rim);
+      disc(s, c, WOOD_MAIN_Y - 0.0025, 0.034, core);
+      const sSide = s + 1.2 < WOOD_S1 - 0.6 ? s + 1.2 : s;
+      const fs = frameAt(sSide);
+      const cs = centre(fs);
+      const leftLimit = lobbyLeftLat(wave, frameAt, sSide, fs.hL);
+      for (const lat of [cs - (fs.hR + cs) * 0.55, cs + (leftLimit - cs) * 0.55]) {
+        disc(sSide, lat, WOOD_MAIN_Y - 0.0015, 0.046, rim);
+        disc(sSide, lat, WOOD_MAIN_Y - 0.0025, 0.031, core);
+      }
+    }
+    // One light inside the alcove.
+    disc(1.05, 6.1, WOOD_MAIN_Y - 0.0015, 0.046, rim);
+    disc(1.05, 6.1, WOOD_MAIN_Y - 0.0025, 0.031, core);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.name = "StartingHallWoodDownlights";
+    scene.add(m);
+  }
+}
+
+/**
+ * Perimeter soffit band. The inner edge is the wall polyline moved SOFFIT_W toward the room interior.
+ * Offset is done in the (s, lat) frame with mitred corners, then converted to world space.
+ */
+function buildSoffitBand(
+  wall: OP[],
+  frameAt: (s: number) => CeilingFrame,
+): { verts: OP[]; tris: number[][]; inner: OP[] } {
+  // Work in a locally flat metric (s, lat): the hall curvature over the lobby is mild.
+  const P2 = wall.map((p) => ({ s: p.s, lat: p.lat }));
+  const n = P2.length;
+  // Interior side: the polyline runs right wall backward, across entrance, left side forward, so the
+  // interior is on the left of travel direction in (s, lat)? Determine per segment by testing toward
+  // the room centre at that s.
+  const normals: { s: number; lat: number }[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = P2[i];
+    const b = P2[i + 1];
+    let ds = b.s - a.s;
+    let dl = b.lat - a.lat;
+    const len = Math.hypot(ds, dl) || 1;
+    ds /= len;
+    dl /= len;
+    let ns = -dl;
+    let nl = ds;
+    const ms = (a.s + b.s) / 2;
+    const ml = (a.lat + b.lat) / 2;
+    const f = frameAt(Math.min(WOOD_S1, Math.max(WOOD_S0, ms)));
+    const cs = ms;
+    let cl = centre(f);
+    // Inside the alcove recess the interior is still toward the foyer (decreasing lat).
+    if (ml > f.hL + 0.05) cl = f.hL - 1.0;
+    let rs = cs;
+    let rl = cl;
+    if (Math.abs(ds) < 0.35 * Math.abs(dl)) {
+      // Transverse wall (entrance wall, alcove cheeks): the interior lies along s.
+      rl = ml;
+      if (ms < WOOD_S0 + 0.05) rs = ms + 1; // entrance wall
+      else if (Math.abs(ms - ALC_S0) < 0.05) rs = ms + 1; // alcove shop-side cheek: alcove is on +s
+      else if (Math.abs(ms - ALC_S1) < 0.05) rs = ms - 1; // alcove drum-side cheek: alcove is on -s
+      else rs = ms + 1;
+    }
+    if ((rs - ms) * ns + (rl - ml) * nl < 0) {
+      ns = -ns;
+      nl = -nl;
+    }
+    normals.push({ s: ns, lat: nl });
+  }
+  const innerSL: { s: number; lat: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const n0 = normals[Math.max(0, i - 1)];
+    const n1 = normals[Math.min(n - 2, i)];
+    let ms = n0.s + n1.s;
+    let ml = n0.lat + n1.lat;
+    const len = Math.hypot(ms, ml) || 1;
+    ms /= len;
+    ml /= len;
+    const cosHalf = Math.max(0.45, ms * n1.s + ml * n1.lat);
+    const d = SOFFIT_W / cosHalf;
+    innerSL.push({ s: P2[i].s + ms * d, lat: P2[i].lat + ml * d });
+  }
+  // Keep the band ends at the gallery seam square: clamp inner end points to s <= WOOD_S1 - nothing.
+  const toWorld = (q: { s: number; lat: number }): OP => {
+    const f = frameAt(q.s);
+    return { x: f.x + f.lx * q.lat, z: f.z + f.lz * q.lat, s: q.s, lat: q.lat };
+  };
+  const inner = innerSL.map(toWorld);
+  const outer = wall;
+  const verts = outer.concat(inner);
+  const tris: number[][] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const o0 = i;
+    const o1 = i + 1;
+    const i0 = n + i;
+    const i1 = n + i + 1;
+    tris.push([o0, o1, i1], [o0, i1, i0]);
+  }
+  return { verts, tris, inner };
 }

@@ -2617,6 +2617,11 @@ function placeFloorPath(
   return coveTex;
 }
 
+/** Starting hallway (Women's GKHOF lobby) ends at the gallery transition s = 9.6. */
+const START_HALL_END_S = 9.6;
+/** Subtle starting-hallway pathway: constant half width (Billy t855u: one width, no widenings). */
+const START_PATH_HALF_W = 0.55;
+
 /** Metres of hallway floor painting continued past lat = -7 for the Research Library cove. */
 export const COVE_FLOOR_TEX_EXTEND = 7;
 
@@ -2659,6 +2664,29 @@ function hallwayFloorTexture(
       const y = rnd() * H;
       g.fillStyle = flecks[Math.floor(rnd() * flecks.length)];
       g.fillRect(x, y, 1.2 + rnd() * 2.6 * (pxPerM / 213), 1.0 + rnd() * 2.2 * (pyPerM / 213));
+    }
+    // Billy t857u / t858u: starting hallway (s -5.88 .. 9.6), Round 3 Option 4.
+    // Calm two-tone split: pale ivory speckled terrazzo on the left (lat > 0), soft light
+    // greige-sandstone terrazzo on the right (lat < 0), meeting at one crisp straight seam on the
+    // hallway centre line lat = 0. Plus one subtle tonal warm-taupe pathway of ONE constant width
+    // (1.10 m, lat -0.55 .. 0.55) centred on the seam. Painted into this same texture, so it is
+    // exactly flush with the floor (no extra geometry, no z-fighting).
+    {
+      const xOfLat = (lat: number) => ((lat - latLo) / (2 * U0)) * 1024;
+      const yOfS = (sv: number) => ((sv - ENTRANCE_S) / FLOOR_S_SPAN) * H;
+      const yA = yOfS(ENTRANCE_S);
+      const yB = yOfS(START_HALL_END_S);
+      const xSeam = xOfLat(0);
+      // Right half: greige-sandstone wash, translucent so the terrazzo flecks carry through.
+      // Only outside the pathway, so the pathway itself is one even tone across the seam.
+      const xP0g = xOfLat(-START_PATH_HALF_W);
+      g.fillStyle = "rgba(196, 184, 162, 0.45)";
+      g.fillRect(0, yA, xP0g, yB - yA);
+      // Subtle pathway: low-contrast warm taupe, readable against both tones.
+      const xP0 = xOfLat(-START_PATH_HALF_W);
+      const xP1 = xOfLat(START_PATH_HALF_W);
+      g.fillStyle = "rgba(150, 132, 104, 0.55)";
+      g.fillRect(xP0, yA, xP1 - xP0, yB - yA);
     }
     if (PAD > 0) {
       // Extension strip for the cove: same fleck statistics from its own stream.
