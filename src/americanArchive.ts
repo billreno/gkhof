@@ -1377,7 +1377,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const cu = (u0 + u1) / 2 + lu * om, cv = (v0 + v1) / 2 + lv * om;
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, Math.abs(y1 - y0), th), mat);
     m.position.set(-cu, (y0 + y1) / 2, cv);
-    m.rotation.y = Math.atan2(-dv, du);
+    m.rotation.y = Math.atan2(-dv, -du); // local +X = -u: a diagonal edge must not be mirrored
     if (name) m.name = name;
     group.add(m);
     return m;
@@ -1419,7 +1419,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       orientedWall(iu0, iv0, iu1, iv1, 0, H, T - 0.01, T + 0.01, archiveWallMat);
       orientedWall(iu0, iv0, iu1, iv1, 0, 0.18, T + 0.01, T + 0.03, archiveWalnutMat);
       orientedWall(su0, sv0, eu1, ev1, 0, 0.16, 0.0, 0.01, extFootingMat);
-      const yawLocal = Math.atan2(-dv, du);
+      const yawLocal = Math.atan2(-dv, -du);
       addWallCollider((u0 + u1) / 2 + (-tv) * (T / 2), (v0 + v1) / 2 + tu * (T / 2), len / 2 + T, T / 2, yawLocal);
     }
   }
