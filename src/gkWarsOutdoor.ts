@@ -1491,11 +1491,11 @@ export function buildGkWarsOutdoor(
     inGoalShell(x, z, 28.0, -1, 13.5) ||
     inGoalShell(x, z, 50.0, 1, 13.5);
   const onMainPitch = (x: number, z: number) => x > -29.375 && x < -0.625 && z > 23.57 && z < 42.43;
-  const onField2 = (x: number, z: number) => {
-    if (!(x > 23.0 && x < 55.0 && z > 3.0 && z < 24.0)) return false;
-    if (inGoalInterior(x, z, 28.0, -1, 13.5) || inGoalInterior(x, z, 50.0, 1, 13.5)) return false;
-    return true;
-  };
+  // Billy (t744u): only Field 2's white-lined playing pitch (goal lines x = 28 / 50, touchlines
+  // z = 4 / 23) is off-limits. The 5 m green apron behind each goal line and the strips outside
+  // the touchlines stay walkable, so both Field 2 goal interiors can be entered around the posts
+  // (goal posts / side and back nets still block via goalBlocked).
+  const onField2 = (x: number, z: number) => x > 28.0 && x < 50.0 && z > 4.0 && z < 23.0;
 
   const walkable = (wx: number, wz: number): boolean => {
     const loc = outFrame.toLocal(wx, wz);
