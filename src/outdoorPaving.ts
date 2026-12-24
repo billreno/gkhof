@@ -10,7 +10,8 @@ import { Mask, smoothOutline, simplifyCollinear, signedArea, pointInLoops, distT
  * pieces overlapped. Here the whole walkway network is rasterised as ONE union
  * footprint; its outline is traced once, so the low 3D stone curb exists only
  * along the true outer grass edges. The surface is a single mesh carrying a
- * tileable honed-limestone ashlar paver texture in world-space UVs.
+ * tileable kiln-mix brick herringbone texture in world-space UVs, meeting the lawn
+ * with no raised curb (GKH-251).
  */
 
 export type PavingSpec = {
@@ -137,100 +138,135 @@ export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
   return false;
 }
 
-function mulberry(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** GKH-251 (Billy t827u/t830u): rich autumn kiln-mix slim brick herringbone.
+ *  One tile = KILN_TILE_M metres square (world-space UVs), 84 x 84 cells of 7 cm.
+ *  Every brick is 3 cells long x 1 cell wide (21 x 7 cm module incl. ~1 cm joints).
+ *  Brick colours are assigned per brick from a deterministic hash, so the colour
+ *  layout only repeats with the whole tile. */
+export const KILN_TILE_M = 5.88;
+const KILN_CELLS = 84;
+const KILN_TEX_PX = 2048;
+const KILN_PALETTE: { name: string; rgb: [number, number, number]; w: number }[] = [
+  { name: "sienna", rgb: [150, 78, 52], w: 0.27 },
+  { name: "rust", rgb: [176, 98, 62], w: 0.25 },
+  { name: "buff", rgb: [198, 146, 90], w: 0.19 },
+  { name: "taupe", rgb: [166, 126, 98], w: 0.17 },
+  { name: "espresso", rgb: [96, 60, 42], w: 0.12 },
+];
+const KILN_MORTAR: [number, number, number] = [196, 160, 124];
+
+function hash2(x: number, y: number, seed: number): number {
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 
-/** Tileable honed limestone / sandstone ashlar pavers. One tile = 4 m x 4 m. */
-export function makePaverTexture(): THREE.CanvasTexture {
-  const S = 1024;
-  const cv = document.createElement("canvas");
-  cv.width = S;
-  cv.height = S;
-  const g = cv.getContext("2d")!;
-  const rnd = mulberry(20261220);
-  // mortar bed
-  g.fillStyle = "#a8987c";
-  g.fillRect(0, 0, S, S);
-  const tones = ["#d9cdb4", "#d2c5aa", "#dfd3bb", "#cbbd9f", "#d6c9ae", "#cfc1a4", "#e1d6c0"];
-  const rows = 8; // 0.5 m courses
-  const rh = S / rows;
-  const joint = 5;
-  for (let r = 0; r < rows; r++) {
-    const y0 = r * rh;
-    // variable slab lengths, periodic across the tile
-    const lens: number[] = [];
-    let total = 0;
-    while (total < 4 - 0.35) {
-      const L = 0.6 + rnd() * 0.75;
-      lens.push(L);
-      total += L;
-    }
-    lens.push(Math.max(0.35, 4 - total));
-    const sum = lens.reduce((a, b) => a + b, 0);
-    const scale = 4 / sum;
-    let xm = (r % 2) * 0.45 + rnd() * 0.3;
-    for (const L0 of lens) {
-      const L = L0 * scale;
-      const tone = tones[Math.floor(rnd() * tones.length)];
-      const x0 = xm * (S / 4);
-      const w = L * (S / 4);
-      for (const ox of [-S, 0, S]) {
-        const px = x0 + ox + joint / 2;
-        g.fillStyle = tone;
-        g.fillRect(px, y0 + joint / 2, w - joint, rh - joint);
-        // honed sheen gradient
-        const grd = g.createLinearGradient(px, y0, px + w, y0 + rh);
-        grd.addColorStop(0, "rgba(255,252,244,0.10)");
-        grd.addColorStop(1, "rgba(90,75,55,0.08)");
-        g.fillStyle = grd;
-        g.fillRect(px, y0 + joint / 2, w - joint, rh - joint);
-        // bevel highlight top/left, shadow bottom/right
-        g.fillStyle = "rgba(255,250,238,0.28)";
-        g.fillRect(px, y0 + joint / 2, w - joint, 2);
-        g.fillRect(px, y0 + joint / 2, 2, rh - joint);
-        g.fillStyle = "rgba(80,66,48,0.20)";
-        g.fillRect(px, y0 + rh - joint / 2 - 2, w - joint, 2);
-        g.fillRect(px + w - joint - 2, y0 + joint / 2, 2, rh - joint);
-        // mineral grain / speckle
-        for (let k = 0; k < w * 0.9; k++) {
-          const sx = px + rnd() * (w - joint);
-          const sy = y0 + joint / 2 + rnd() * (rh - joint);
-          const dark = rnd() < 0.55;
-          g.fillStyle = dark ? `rgba(110,95,72,${0.05 + rnd() * 0.1})` : `rgba(255,252,240,${0.06 + rnd() * 0.12})`;
-          const sz = 1 + rnd() * 2.2;
-          g.fillRect(sx, sy, sz, sz * (0.6 + rnd() * 0.8));
-        }
-        // faint fossil / vein streaks
-        if (rnd() < 0.5) {
-          g.strokeStyle = "rgba(140,122,96,0.16)";
-          g.lineWidth = 1.2;
-          g.beginPath();
-          let vx = px + rnd() * w * 0.5;
-          let vy = y0 + rh * 0.3 + rnd() * rh * 0.4;
-          g.moveTo(vx, vy);
-          for (let q = 0; q < 4; q++) {
-            vx += w * 0.12;
-            vy += (rnd() - 0.5) * 10;
-            g.lineTo(vx, vy);
-          }
-          g.stroke();
-        }
+type Brick = { cells: [number, number][]; orient: "h" | "v" };
+
+/** Herringbone ownership grid: owner[y*N+x] = brick index; bricks are 3x1 cells. */
+export function kilnHerringbone(N = KILN_CELLS, L = 3): { owner: Int32Array; bricks: Brick[] } {
+  const owner = new Int32Array(N * N).fill(-1);
+  const bricks: Brick[] = [];
+  const mod = (v: number) => ((v % N) + N) % N;
+  const at = (x: number, y: number) => owner[mod(y) * N + mod(x)];
+  const cellsFor = (x: number, y: number, o: "h" | "v"): [number, number][] => {
+    const c: [number, number][] = [];
+    for (let i = 0; i < L; i++) c.push(o === "h" ? [x + i, y] : [x, y + i]);
+    return c;
+  };
+  const free = (c: [number, number][]) => c.every(([x, y]) => at(x, y) < 0);
+  for (let s = 0; s < 2 * N; s++) {
+    for (let y = 0; y < N; y++) {
+      const x = mod(s - y);
+      if (owner[y * N + x] >= 0) continue;
+      let o: "h" | "v" = Math.floor((x + y) / L) % 2 === 0 ? "h" : "v";
+      let c = cellsFor(x, y, o);
+      if (!free(c)) {
+        o = o === "h" ? "v" : "h";
+        c = cellsFor(x, y, o);
       }
-      xm += L;
+      if (!free(c)) throw new Error("herringbone placement failed");
+      const id = bricks.length;
+      bricks.push({ cells: c.map(([cx, cy]) => [mod(cx), mod(cy)]), orient: o });
+      for (const [cx, cy] of c) owner[mod(cy) * N + mod(cx)] = id;
     }
   }
-  const t = new THREE.CanvasTexture(cv);
+  return { owner, bricks };
+}
+
+export type KilnTextureData = { data: Uint8Array; size: number; bucket: Int32Array; brickRgb: Float32Array; bricks: number };
+
+export function makeKilnBrickPixels(S = KILN_TEX_PX, N = KILN_CELLS): KilnTextureData {
+  const { owner, bricks } = kilnHerringbone(N);
+  const nb = bricks.length;
+  const bucket = new Int32Array(nb);
+  const brickRgb = new Float32Array(nb * 3);
+  const cum: number[] = [];
+  let acc = 0;
+  for (const p of KILN_PALETTE) {
+    acc += p.w;
+    cum.push(acc);
+  }
+  for (let b = 0; b < nb; b++) {
+    const [cx, cy] = bricks[b].cells[0];
+    const salt = bricks[b].orient === "v" ? 7919 : 0;
+    const r = hash2(cx, cy, 20261224 + salt);
+    let k = cum.findIndex((c) => r < c);
+    if (k < 0) k = KILN_PALETTE.length - 1;
+    bucket[b] = k;
+    const jitter = 1 + (hash2(cx, cy, 555 + salt) - 0.5) * 0.12;
+    const warm = (hash2(cx, cy, 777 + salt) - 0.5) * 8;
+    for (let q = 0; q < 3; q++) brickRgb[b * 3 + q] = KILN_PALETTE[k].rgb[q] * jitter + (q === 0 ? warm : q === 2 ? -warm * 0.5 : 0);
+  }
+  const data = new Uint8Array(S * S * 4);
+  const cell = S / N;
+  const jointPx = (S / 1024) * 2.4; // ~1 cm joint at 2048 px / 5.88 m
+  const jm = jointPx / 2 / cell;
+  for (let py = 0; py < S; py++) {
+    const fy0 = py / cell;
+    const cy = Math.min(N - 1, Math.floor(fy0));
+    const fy = fy0 - cy;
+    for (let px = 0; px < S; px++) {
+      const fx0 = px / cell;
+      const cx = Math.min(N - 1, Math.floor(fx0));
+      const fx = fx0 - cx;
+      const bid = owner[cy * N + cx];
+      let mortar = false;
+      if (fx < jm && owner[cy * N + ((cx - 1 + N) % N)] !== bid) mortar = true;
+      else if (fx > 1 - jm && owner[cy * N + ((cx + 1) % N)] !== bid) mortar = true;
+      else if (fy < jm && owner[((cy - 1 + N) % N) * N + cx] !== bid) mortar = true;
+      else if (fy > 1 - jm && owner[((cy + 1) % N) * N + cx] !== bid) mortar = true;
+      const fine = hash2(px, py, 31) - 0.5;
+      const blot = hash2(px >> 2, py >> 2, 57) - 0.5;
+      const i = (py * S + px) * 4;
+      if (mortar) {
+        const sh = 1 + fine * 0.05 + blot * 0.04;
+        for (let q = 0; q < 3; q++) data[i + q] = Math.max(0, Math.min(255, Math.round(KILN_MORTAR[q] * sh)));
+      } else {
+        // matte weathered clay: fine grain + soft blotches + gentle darkening toward the joint
+        const edge = Math.min(fx, 1 - fx, fy, 1 - fy);
+        const edgeShade = edge < 0.08 ? 0.965 : 1;
+        const sh = (1 + fine * 0.06 + blot * 0.07) * edgeShade;
+        for (let q = 0; q < 3; q++) data[i + q] = Math.max(0, Math.min(255, Math.round(brickRgb[bid * 3 + q] * sh)));
+      }
+      data[i + 3] = 255;
+    }
+  }
+  return { data, size: S, bucket, brickRgb, bricks: nb };
+}
+
+export function makePaverTexture(): THREE.DataTexture {
+  const px = makeKilnBrickPixels();
+  const t = new THREE.DataTexture(px.data, px.size, px.size, THREE.RGBAFormat);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
   t.anisotropy = 16;
+  t.needsUpdate = true;
   return t;
 }
 
@@ -251,7 +287,7 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   // the sub-cell centre was inside) left a stair-stepped paving edge up to ~0.05 m inside the
   // smooth curb outline, so jagged lawn triangles showed between pavers and the curved curb.
   // Triangulating the outline loops makes the paver edge follow the curb curve exactly.
-  const TILE = 4;
+  const TILE = KILN_TILE_M;
   const pos: number[] = [];
   const uv: number[] = [];
   const Y = PAVE_Y;
@@ -304,107 +340,53 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   console.debug("paving verts", pos.length / 3, loops.length);
   group.add(surf);
 
-  // ---- 3D stone curb along the outer outline only ----
-  const curbPos: number[] = [];
-  const curbCol: number[] = [];
-  const top = new THREE.Color(0xd8ccb3);
-  const side = new THREE.Color(0xb6a687);
-  const cw = 0.16;
-  const ch = 0.064;
-  const pushQuad = (a: number[], b: number[], c: number[], d: number[], col: THREE.Color) => {
-    for (const p of [a, b, c, a, c, d]) {
-      curbPos.push(p[0], p[1], p[2]);
-      curbCol.push(col.r, col.g, col.b);
+
+  // ---- GKH-251 (Billy t830u option 1): no raised curb / trim border along the paving ----
+  // The former 0.16 m wide, 4 cm proud stone curb ring ("outdoor-paver-curb") is gone, so the
+  // brick meets the lawn directly along the same smoothed outline (GKH-238 / 270eb39).
+  // Because the paving deck (y 0.024) sits 4.4 cm above the lawn (y -0.02), the open edge would
+  // show a floating slab lip; a thin vertical brick skirt on the outline itself drops from the
+  // deck down to y -0.04 (2 cm into the turf), so the edge reads as brick set flush into the grass.
+  const skirtPos: number[] = [];
+  const skirtCol: number[] = [];
+  const skirtTop = new THREE.Color(0x8f5238);
+  const skirtBot = new THREE.Color(0x6e3e2a);
+  const skirtBottom = -0.04;
+  const pushSkirt = (a: P2, b: P2) => {
+    const quad: [number, number, number, THREE.Color][] = [
+      [a.x, Y, a.z, skirtTop],
+      [b.x, Y, b.z, skirtTop],
+      [b.x, skirtBottom, b.z, skirtBot],
+      [a.x, Y, a.z, skirtTop],
+      [b.x, skirtBottom, b.z, skirtBot],
+      [a.x, skirtBottom, a.z, skirtBot],
+    ];
+    for (const [x, y, z, c] of quad) {
+      skirtPos.push(x, y, z);
+      skirtCol.push(c.r, c.g, c.b);
     }
   };
-  // GKH-238 (Billy t777u): offset the curb with per-EDGE outward normals and miter/bevel joins.
-  // The old per-vertex averaged normal, checked with a 0.25 m probe, flipped inward at the sharp
-  // corners where the diagonal door walk meets the perimeter walkway (the grass wedge there is
-  // narrower than 0.25 m), so the curb folded back over the paving and left a grass notch.
-  const probe = 0.02;
+  let skirtEdges = 0;
   for (const loop of loops) {
     const n = loop.length;
-    const ccw = signedArea(loop) > 0;
-    const en = loop.map((a, i) => {
-      const b = loop[(i + 1) % n];
-      let nx = b.z - a.z;
-      let nz = -(b.x - a.x);
-      if (!ccw) {
-        nx = -nx;
-        nz = -nz;
-      }
-      const l = Math.hypot(nx, nz) || 1;
-      nx /= l;
-      nz /= l;
-      const mx = (a.x + b.x) / 2;
-      const mz = (a.z + b.z) / 2;
-      const plusIn = pointInLoops(mx + nx * probe, mz + nz * probe, loops);
-      const minusIn = pointInLoops(mx - nx * probe, mz - nz * probe, loops);
-      if (plusIn && !minusIn) {
-        nx = -nx;
-        nz = -nz;
-      }
-      return { x: nx, z: nz };
-    });
-    // join points at each vertex for a signed offset distance (positive = outward)
-    const join = (i: number, dist: number): P2[] => {
-      const p = loop[i];
-      const n1 = en[(i + n - 1) % n];
-      const n2 = en[i];
-      const bevel = [
-        { x: p.x + n1.x * dist, z: p.z + n1.z * dist },
-        { x: p.x + n2.x * dist, z: p.z + n2.z * dist },
-      ];
-      let mx = n1.x + n2.x;
-      let mz = n1.z + n2.z;
-      const ml = Math.hypot(mx, mz);
-      if (ml < 1e-6) return bevel;
-      mx /= ml;
-      mz /= ml;
-      const denom = mx * n1.x + mz * n1.z;
-      if (denom < 0.34) return bevel; // very sharp corner: bevel instead of a long spike
-      const len = dist / denom;
-      const q = { x: p.x + mx * len, z: p.z + mz * len };
-      // sanity: the miter point must sit on the requested side of the outline
-      const chk = pointInLoops(q.x, q.z, loops);
-      if (dist > 0 ? chk : !chk) return bevel;
-      return [q];
-    };
-    const outer = loop.map((_, i) => join(i, cw));
-    const inner = loop.map((_, i) => join(i, -0.02));
     for (let i = 0; i < n; i++) {
-      const k = (i + 1) % n;
       const a = loop[i];
-      const b = loop[k];
+      const b = loop[(i + 1) % n];
+      // leave the doorway passage open, as the old curb did
       const mu = doorFrameUV(doorLoc, (a.x + b.x) / 2, (a.z + b.z) / 2);
       if (mu.z < 0.12 && Math.abs(mu.x) < DOOR_PATH_HALF_W + 0.4) continue;
-      const oi = outer[i][outer[i].length - 1];
-      const ok = outer[k][0];
-      const ii = inner[i][inner[i].length - 1];
-      const ik = inner[k][0];
-      pushQuad([ii.x, ch, ii.z], [ik.x, ch, ik.z], [ok.x, ch, ok.z], [oi.x, ch, oi.z], top);
-      pushQuad([oi.x, -0.01, oi.z], [ok.x, -0.01, ok.z], [ok.x, ch, ok.z], [oi.x, ch, oi.z], side);
-      // bevel wedge at vertex k (between this edge and the next), only if the next edge is curbed too
-      if (outer[k].length === 2 && inner[k].length === 2) {
-        const nk = (k + 1) % n;
-        const mu2 = doorFrameUV(doorLoc, (loop[k].x + loop[nk].x) / 2, (loop[k].z + loop[nk].z) / 2);
-        if (mu2.z < 0.12 && Math.abs(mu2.x) < DOOR_PATH_HALF_W + 0.4) continue;
-        const o0 = outer[k][0];
-        const o1 = outer[k][1];
-        const i0 = inner[k][0];
-        const i1 = inner[k][1];
-        pushQuad([i0.x, ch, i0.z], [i1.x, ch, i1.z], [o1.x, ch, o1.z], [o0.x, ch, o0.z], top);
-        pushQuad([o0.x, -0.01, o0.z], [o1.x, -0.01, o1.z], [o1.x, ch, o1.z], [o0.x, ch, o0.z], side);
-      }
+      pushSkirt(a, b);
+      skirtEdges++;
     }
   }
-  const cg = new THREE.BufferGeometry();
-  cg.setAttribute("position", new THREE.Float32BufferAttribute(curbPos, 3));
-  cg.setAttribute("color", new THREE.Float32BufferAttribute(curbCol, 3));
-  cg.computeVertexNormals();
-  const curb = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  curb.name = "outdoor-paver-curb";
-  group.add(curb);
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute("position", new THREE.Float32BufferAttribute(skirtPos, 3));
+  sg.setAttribute("color", new THREE.Float32BufferAttribute(skirtCol, 3));
+  sg.computeVertexNormals();
+  const skirt = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  skirt.name = "outdoor-paver-edge-skirt";
+  group.add(skirt);
+  console.debug("paving skirt edges", skirtEdges);
 
   // The standalone park benches formerly placed along the outer edges (spine path at
   // local (-9.2, 9.3), facing the Hall's glass windows, and the fountain loop at
