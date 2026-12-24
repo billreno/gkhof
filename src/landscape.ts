@@ -186,7 +186,24 @@ function profileRadius(r: number, toe: number): number {
   return HILL_TOE_OLD + ((r - toe) * (HILL_BACK - HILL_TOE_OLD)) / (HILL_BACK - toe);
 }
 
-function hillHeight(a: number, r: number, a0: number, a1: number): number {
+
+// Billy t844u ("clean this up"): the hill and ridge profiles use non-integer angular frequencies
+// (3.1, 6.7, 11.3, 2.3, 5.1, 4.3, 8.0; ridges 2.2, 4.7, 9.1), so they do not repeat every 2*pi and
+// the surface jumped by up to ~4.2 m across the +-180 deg seam behind the complex: the foreground
+// hill tore open into a floating arch with a gap under it, and the ridge bands showed vertical
+// steps. Make any profile periodic: within SEAM_BLEND of +pi, smoothstep-blend it into the same
+// profile evaluated one turn earlier, so both seam edges meet at f(-pi) with matching slope.
+const SEAM_BLEND = 30 * DEG;
+function periodicProfile(a: number, f: (a: number) => number): number {
+  let u = (a + Math.PI) % (2 * Math.PI);
+  if (u < 0) u += 2 * Math.PI;
+  u -= Math.PI; // (-pi, pi]
+  if (u <= Math.PI - SEAM_BLEND) return f(u);
+  const w = smooth((u - (Math.PI - SEAM_BLEND)) / SEAM_BLEND);
+  return lerp(f(u), f(u - 2 * Math.PI), w);
+}
+
+function hillHeightRaw(a: number, r: number, a0: number, a1: number): number {
   const crest =
     7.2 +
     2.6 * Math.sin(a * 3.1 + 0.7) +
@@ -223,6 +240,10 @@ export function scenicHillHeightLocal(x: number, z: number): number {
 /** True where a walker must stop: within HILL_WALK_BUFFER of the hill toe or on the hill itself. */
 export function scenicHillBlocksLocal(x: number, z: number): boolean {
   return Math.hypot(x, z) >= scenicHillToeRadius(Math.atan2(x, z)) - HILL_WALK_BUFFER;
+}
+
+function hillHeight(a: number, r: number, a0: number, a1: number): number {
+  return periodicProfile(a, (q) => hillHeightRaw(q, r, a0, a1));
 }
 
 function buildHills(a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
@@ -268,7 +289,7 @@ type RidgeSpec = {
   sink: number;
 };
 
-function ridgeProfile(a: number, s: RidgeSpec): number {
+function ridgeProfileRaw(a: number, s: RidgeSpec): number {
   const p = s.phase;
   const rolling = 0.55 + 0.25 * Math.sin(a * 2.2 + p) + 0.15 * Math.sin(a * 4.7 + p * 1.7) + 0.08 * Math.sin(a * 9.1 + p * 0.5);
   // a few soft peaks
@@ -280,6 +301,10 @@ function ridgeProfile(a: number, s: RidgeSpec): number {
     peaks += (0.35 + 0.12 * ((k * 7 + Math.round(p * 3)) % 4)) * Math.exp(-d * d);
   }
   return s.base + s.amp * (rolling * 0.7 + peaks * 0.6);
+}
+
+function ridgeProfile(a: number, s: RidgeSpec): number {
+  return periodicProfile(a, (q) => ridgeProfileRaw(q, s));
 }
 
 function buildRidge(s: RidgeSpec, a0: number, a1: number, mat: THREE.Material): THREE.Mesh {
