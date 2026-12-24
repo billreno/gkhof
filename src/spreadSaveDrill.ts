@@ -418,8 +418,8 @@ const POSE_SQUATTING: PoseVec = {
  * FIG. 1 — THE SPREAD SAVE (from public/art/hof-spread-alpha.png):
  * Seated finish (Billy t748u reference photo): the keeper ends sitting flat on the turf.
  *  - leadSide = +1: right leg (+x) extended nearly straight out wide along the ground, toe up;
- *                   left leg (-x) bent sharply with the knee low on the turf and the shin
- *                   swept back beside the hip.
+ *                   left leg (-x) bent with the knee low on the turf and the shin + foot
+ *                   fanned out wide to the side along the grass, sealing the low corner.
  *  - leadSide = -1: mirror image.
  *  - Seat flush on the grass, torso upright with a slight forward lean, both arms flung wide.
  */
@@ -427,9 +427,10 @@ function spreadSavePose(leadSide: 1 | -1): PoseVec {
   // Straight lead leg out wide along the turf, foot rolled so the toe points up.
   const leadThigh: [number, number, number] = [-0.10, 0, leadSide * 1.52];
   const leadShin: [number, number, number] = [0, leadSide * 1.57, 0];
-  // Back leg folded sharply: knee out to the opposite side low on the turf, shin swept back beside the hip.
+  // Back leg: knee out to the opposite side low on the turf, lower leg fanned out wide along the grass.
   const backThigh: [number, number, number] = [0.20, -leadSide * 0.30, -leadSide * 1.35];
-  const backShin: [number, number, number] = [2.00, 0, 0];
+  // Shin + foot fan outward and slightly forward along the turf (Billy t787u), not folded back behind the hip.
+  const backShin: [number, number, number] = [0.40, leadSide * 0.95, -leadSide * 1.20];
   return {
     bodyRx: 0.10,
     bodyRy: 0,
