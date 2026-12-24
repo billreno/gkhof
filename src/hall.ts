@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
 import tekoFont from "./data/teko.typeface.json";
@@ -960,6 +961,24 @@ async function boot(
   window.addEventListener("blur", releaseCrouch, opt);
   document.addEventListener("visibilitychange", () => { if (document.hidden) releaseCrouch(); }, opt);
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) releaseCrouch(); }, opt);
+  // ---- Hold Shift to sprint (desktop, hidden: intentionally not listed on the on-screen key guide) ----
+  // Holding Shift multiplies walking speed by SPRINT_MULTIPLIER; releasing Shift, losing window focus, hiding the
+  // tab, or opening any overlay/exhibit drops straight back to normal speed. Ignored while typing in a field.
+  const sprint = createSprintState();
+  const sprintBlocked = () => isOverlayOpen() || exhibitOpen() || !list.hidden;
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      sprintKeyDown(sprint, event, {
+        blocked: sprintBlocked(),
+        typing: isTypingTarget(event.target) || isTypingTarget(document.activeElement),
+      });
+    },
+    opt,
+  );
+  window.addEventListener("keyup", (event) => sprintKeyUp(sprint, event), opt);
+  window.addEventListener("blur", () => releaseSprint(sprint), opt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseSprint(sprint); }, opt);
   const updateCrouch = (dt: number) => {
     if (crouchCodes.size > 0 && crouchBlocked()) {
       // An overlay opened mid-hold: stand up and stay up until Ctrl is released and pressed again.
@@ -1374,30 +1393,28 @@ async function boot(
     if (keys.has("d") || keys.has("arrowright") || held.r) ix += 1;
     const mag = Math.hypot(ix, iz);
     if (mag === 0) return;
-    const step = (WALK * crouchSpeedScale * dt * Math.min(1, mag)) / mag;
+    const sprinting = sprintActive(sprint, sprintBlocked());
+    const step = (WALK * crouchSpeedScale * (sprinting ? SPRINT_MULTIPLIER : 1) * dt * Math.min(1, mag)) / mag;
     const ox = camera.position.x;
     const oz = camera.position.z;
-    const attempt = (forward: boolean, strafe: boolean) => {
+    // Intended displacement in world XZ for the full move, the forward-only part and the strafe-only part.
+    const probe = (forward: boolean, strafe: boolean) => {
       camera.position.set(ox, EYE, oz);
       camera.updateMatrixWorld();
       if (forward) controls.moveForward(-iz * step);
       if (strafe) controls.moveRight(ix * step);
       camera.position.y = EYE;
-      return canWalk(camera.position.x, camera.position.z);
+      const d = { x: camera.position.x - ox, z: camera.position.z - oz };
+      camera.position.set(ox, EYE, oz);
+      return d;
     };
-    if (attempt(true, true)) return;
-    // Blocked: slide along whatever stopped us (oriented obstacles such as the rotated
-    // Research Library filing cabinets, or room boundaries) instead of freezing.
-    const tx = camera.position.x;
-    const tz = camera.position.z;
-    const slid = slideMove(ox, oz, tx, tz);
-    if (slid) {
-      camera.position.set(slid.x, EYE, slid.z);
-      return;
-    }
-    if (attempt(true, false)) return;
-    if (attempt(false, true)) return;
-    camera.position.set(ox, EYE, oz);
+    const full = probe(true, true);
+    const fwd = iz !== 0 ? probe(true, false) : { x: 0, z: 0 };
+    const str = ix !== 0 ? probe(false, true) : { x: 0, z: 0 };
+    // Collision is resolved in sub-steps of at most MOVE_MAX_SUBSTEP so sprinting can never skip through
+    // walls, doors, monoliths, desks or the scenic hill toe.
+    const res = resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk, slide: slideMove });
+    camera.position.set(res.x, EYE, res.z);
   };
 
   let last = performance.now();
