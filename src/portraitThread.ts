@@ -31,7 +31,9 @@ const ROT_S = 57.6;
  * 58.2, a stub that reaches ~0.28 m into the rotunda. Stopping the band at 57.96 left that stub
  * bare, which read as a gap in the band between the 2000s and the 2010s at the corner.)
  */
-const WALL_END_S = ROT_S + 0.6;
+// GKH-272: the corridor side walls now stop on the rotunda doorway chord (s = ROT_S = 57.6), so the
+// band ends there too and returns straight across the jamb to the rotunda's left doorway edge.
+const WALL_END_S = ROT_S;
 /** How far (m) the band is carried past the corridor-wall stub's free end before wrapping around it. */
 const END_WRAP = 0.03;
 const ROT_R = 8.4;

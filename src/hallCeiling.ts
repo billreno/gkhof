@@ -391,8 +391,11 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   void arcHitS;
   void rightLatEnd;
   void leftLatEnd;
-  const sEndR = WOOD_S1;
-  const sEndL = WOOD_S1;
+  // GKH-272: the corridor side walls now stop on the rotunda doorway chord (s = ROT_DOOR_S = 57.6), so
+  // the walnut ceiling ends on that chord too; carried on to 58.2 its corners jutted past the wall ends
+  // into the rotunda as pointed overhangs.
+  const sEndR = ROT_DOOR_S;
+  const sEndL = ROT_DOOR_S;
   const sPush = (arr: number[], a: number, b: number) => {
     const n = Math.max(1, Math.ceil(Math.abs(b - a) / ds));
     for (let i = 0; i <= n; i++) arr.push(a + ((b - a) * i) / n);
@@ -440,17 +443,53 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   for (const s of ts.slice(1)) wall.push(at(s, frameAt(s).hL + WALL_TUCK));
 
   // Perimeter soffit follows the wall polyline only (open across the rotunda doorway).
-  const soffitWall = wall.slice();
-  // Billy t892u: close the ceiling straight across the hallway end s = WOOD_S1 (58.2), from the left wall
-  // end to the right wall end, so the walnut runs wall to wall all the way to the end of the hallway.
+  // GKH-272: the corridor side walls now stop on the rotunda doorway chord (s = ROT_DOOR_S = 57.6)
+  // instead of carrying on to s = 58.2, so the perimeter soffit ends on that chord too; carried on to
+  // 58.2 its square ends jutted into the rotunda past the wall ends as an overhang with an open lip.
+  const soffitWall = (() => {
+    const w = wall.slice();
+    const lerp = (a: OP, b: OP): OP => {
+      const t = (ROT_DOOR_S - a.s) / (b.s - a.s);
+      return at(ROT_DOOR_S, a.lat + (b.lat - a.lat) * t);
+    };
+    // Polyline starts at the right-wall end (s = 58.2) and finishes at the left-wall end (s = 58.2).
+    while (w.length > 2 && w[0].s > ROT_DOOR_S + 1e-6 && w[1].s > ROT_DOOR_S + 1e-6) w.shift();
+    if (w[0].s > ROT_DOOR_S + 1e-6) w[0] = lerp(w[1], w[0]);
+    while (w.length > 2 && w[w.length - 1].s > ROT_DOOR_S + 1e-6 && w[w.length - 2].s > ROT_DOOR_S + 1e-6) w.pop();
+    if (w[w.length - 1].s > ROT_DOOR_S + 1e-6) w[w.length - 1] = lerp(w[w.length - 2], w[w.length - 1]);
+    return w;
+  })();
+  // Close the ceiling from the left wall end to the right wall end along the rotunda doorway arc
+  // (GKH-272; it used to close straight across the hallway end s = WOOD_S1 = 58.2).
   {
     const a = wall[wall.length - 1];
     const b = wall[0];
     const n = 32;
+    // ...then follow each jamb return out to the rotunda doorway arc, and from each arc end carry the
+    // walnut straight on (radially, in line with the jamb) to the hallway end s = WOOD_S1, closing
+    // straight across there. The crescent and the strip past the arc stay walnut (Billy t892u), while
+    // the old side edges that ran on past the chord outside the jambs (pointed corner overhangs) are gone.
+    const Ra = ROT_DOOR_R + 0.05;
+    const endL = at(WOOD_S1, a.lat);
+    const endR = at(WOOD_S1, b.lat);
+    const radial = (e: OP): OP => {
+      const dx = e.x - RC.x;
+      const dz = e.z - RC.z;
+      const l = Math.hypot(dx, dz);
+      const x = RC.x + (dx / l) * Ra;
+      const z = RC.z + (dz / l) * Ra;
+      return { x, z, s: ROT_DOOR_S, lat: (x - fr.x) * fr.lx + (z - fr.z) * fr.lz };
+    };
+    const arcL = radial(endL);
+    const arcR = radial(endR);
+    wall.push(arcL, endL);
     for (let i = 1; i < n; i++) {
-      const lat = a.lat + ((b.lat - a.lat) * i) / n;
-      wall.push(at(WOOD_S1, lat));
+      const t = i / n;
+      const x = endL.x + (endR.x - endL.x) * t;
+      const z = endL.z + (endR.z - endL.z) * t;
+      wall.push({ x, z, s: WOOD_S1, lat: endL.lat + (endR.lat - endL.lat) * t });
     }
+    wall.push(endR, arcR);
   }
   // Closed outline of the whole ceiling footprint = wall polyline + the straight hallway-end closure.
   const outline = wall;

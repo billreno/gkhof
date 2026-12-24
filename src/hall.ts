@@ -2339,6 +2339,17 @@ function outsideMouth(side: 1 | -1, a: Ring, b: Ring): [Pt, Pt, number] | null {
   return null;
 }
 
+/** Portion of a main-hall side-wall segment that lies before the rotunda doorway chord
+ *  s = ROT_S: null = draw whole, "skip" = entirely past the chord, otherwise the cut point. */
+function rotundaWallCut(a: Ring, b: Ring, side: "left" | "right"): Pt | "skip" | null {
+  if (a.s >= ROT_S - 1e-6) return "skip";
+  if (b.s <= ROT_S + 1e-6) return null;
+  const t = (ROT_S - a.s) / (b.s - a.s);
+  const pa = a[side];
+  const pb = b[side];
+  return { x: pa.x + (pb.x - pa.x) * t, z: pa.z + (pb.z - pa.z) * t };
+}
+
 function addRibbon(
   rings: Ring[],
   floor: number[],
@@ -2362,13 +2373,23 @@ function addRibbon(
     const openL = capEnds && (mouthOpen(1, mid) || shopOpen(1, mid));
     const openR = !capEnds || mouthOpen(-1, mid);
     if (!openL) {
-      band(wall, wallIdx, base, baseIdx, a.left, b.left);
-      paint?.(1, mid);
+      // GKH-272: the corridor side walls used to carry on past the rotunda doorway chord
+      // (s = ROT_S) to the hallway end s = 58.2, leaving ~0.6 m stubs that poked into the
+      // rotunda beside the terracotta jamb returns. Stop both side walls (and baseboards)
+      // exactly where they meet the jamb returns.
+      const cut = capEnds ? rotundaWallCut(a, b, "left") : null;
+      if (cut !== "skip") {
+        band(wall, wallIdx, base, baseIdx, a.left, cut ?? b.left);
+        paint?.(1, mid);
+      }
     }
     const straddle = capEnds && !openR ? outsideMouth(-1, a, b) : null;
     if (!openR && !(capEnds && mid < GLASS_END_S) && !straddle) {
-      band(wall, wallIdx, base, baseIdx, a.right, b.right);
-      paint?.(-1, mid);
+      const cut = capEnds ? rotundaWallCut(a, b, "right") : null;
+      if (cut !== "skip") {
+        band(wall, wallIdx, base, baseIdx, a.right, cut ?? b.right);
+        paint?.(-1, mid);
+      }
     } else if (capEnds) {
       // (Also when the midpoint sits exactly on the jamb, so the segment counts as closed.)
       // The cove mouth is cut on ring boundaries, which do not fall on the jambs, so
@@ -2641,6 +2662,82 @@ function placeFloorPath(
   const floorMesh = new THREE.Mesh(g, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
   floorMesh.name = "HallwayFloorUpgrade";
   scene.add(floorMesh);
+
+  // GKH-272: the corridor side walls used to run on past the rotunda doorway chord to s = 58.2 and
+  // their baseboards hid two small floor pockets beside the terracotta jamb returns. With the walls
+  // stopped on the chord, those pockets (between the hallway floor edge, the jamb return and the
+  // rotunda floor rim) showed the exterior lawn. Fill each with the same hallway floor painting.
+  {
+    const U0 = 7;
+    const span = 60 - ENTRANCE_S;
+    const sOf = (p: Pt): number => {
+      let best = 0;
+      let bd = Infinity;
+      for (let s = 54; s <= 58.6; s += 0.005) {
+        const f = frameAt(s);
+        const d = (p.x - f.x) * f.tx + (p.z - f.z) * f.tz;
+        if (Math.abs(d) < bd) {
+          bd = Math.abs(d);
+          best = s;
+        }
+      }
+      return best;
+    };
+    const latOf = (p: Pt, s: number): number => {
+      const f = frameAt(s);
+      return (p.x - f.x) * f.lx + (p.z - f.z) * f.lz;
+    };
+    // Wound so consecutive corners walk along the hallway floor edge, then back along the jamb
+    // return and the outside of the corner (tucked under the baseboards).
+    const patches: Pt[][] = [
+      // Right-hand jamb (the corner seen at the bottom right of the white corridor wall).
+      [
+        { x: 0.251, z: -58.4565 },
+        { x: 0.1603, z: -58.6669 },
+        { x: 0.1019, z: -58.8371 },
+        { x: 0.1518, z: -58.879 },
+        { x: 0.1723, z: -58.8963 },
+        { x: 0.2, z: -59.0 },
+        { x: 0.33, z: -58.97 },
+        { x: 0.37, z: -58.5 },
+      ],
+      // Left-hand jamb.
+      [
+        { x: -4.125, z: -56.5835 },
+        { x: -4.2067, z: -56.7731 },
+        { x: -4.2875, z: -56.946 },
+        { x: -4.3494, z: -56.9388 },
+        { x: -4.3754, z: -56.936 },
+        { x: -4.42, z: -57.04 },
+        { x: -4.56, z: -57.0 },
+        { x: -4.5, z: -56.62 },
+        { x: -4.2, z: -56.5 },
+      ],
+    ];
+    const pp: number[] = [];
+    const pu: number[] = [];
+    const pi: number[] = [];
+    for (const poly of patches) {
+      const base = pp.length / 3;
+      for (const p of poly) {
+        const s = sOf(p);
+        pp.push(p.x, 0.0016, p.z);
+        pu.push((latOf(p, s) + U0) / (2 * U0), (s - ENTRANCE_S) / span);
+      }
+      const tris = THREE.ShapeUtils.triangulateShape(
+        poly.map((p) => new THREE.Vector2(p.x, p.z)),
+        [],
+      );
+      for (const t of tris) pi.push(base + t[0], base + t[1], base + t[2]);
+    }
+    const pg = trackGeo(new THREE.BufferGeometry());
+    pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3));
+    pg.setAttribute("uv", new THREE.Float32BufferAttribute(pu, 2));
+    pg.setIndex(pi);
+    const pm = new THREE.Mesh(pg, trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+    pm.name = "RotundaDoorwayFloorCornerFill";
+    scene.add(pm);
+  }
 
   // Rotunda doorway: slim flush brass threshold strip across the opening (Billy t821u), separating
   // the pale terrazzo gallery floor from the rotunda's pale honey-oak floor. Sits 1 mm above the
