@@ -1250,7 +1250,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
     // lobby-side Archive wall end facing the opening (right jamb seen from the lobby)
     addBox(L.PORTAL_U_MAX - 0.012, L.PORTAL_U_MAX, 0, H, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-ivory");
-    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.012, 0, 0.18, L.ARCH_V_MAX - T - 0.03, L.ARCH_V_MAX - T, walnutMat);
+    // (Billy t891u/t904u: the baseboard end piece that used to sit here, u 12.92..12.938, v -2.28..-2.25,
+    // protruded into the Archive beside the right reveal as a stray dark vertical notch; removed.)
 
     // Billy t898u: header on the Archive side of the Central Lobby back wall, over the Archive
     // doorway (u 9.35..12.95), from the old 3.68 m ceiling line up to the raised portal ceiling.
@@ -1272,6 +1273,47 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         addBox(ju0, ju1, H, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-portal-jamb-return-raised");
       }
       addBox(PU1 - 0.012, PU1, H, HA, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-raised");
+    }
+
+    // Billy t891u/t904u ("this is unfinished"): on the Archive side of the Central Lobby doorway, the
+    // right-hand jamb return (Archive-facing end of the portal side wall, v = -2.00) sits 0.25 m behind
+    // the interior face of the lobby-side Archive wall (v = -2.25). The reveal between them is the
+    // exposed end face of that Archive wall (u = 13.203), which showed the exterior russet brick plinth
+    // and sandstone ashlar from inside, and the return baseboard stopped short of the wall baseboard
+    // with a stray dark end piece at the seam. Close the reveal with an ivory cheek on that end face,
+    // floor to ceiling, running from the return face to the wall's interior lining, plus a walnut
+    // baseboard that joins the return baseboard to the wall baseboard.
+    {
+      const uEnd = L.PORTAL_U_MAX + T + 0.003; // 13.203: start of the lobby-side Archive wall
+      const vRet = L.PORTAL_V_MIN - 0.012; // -2.012: Archive face of the jamb return skin
+      const vIn = L.ARCH_V_MAX - T - 0.01; // -2.26: inside face of the Archive wall lining
+      addBox(uEnd - 0.012, uEnd + 0.004, 0, HA, vIn, vRet, archiveWallMat, "archive-portal-right-reveal-cheek-ivory");
+      addBox(uEnd - 0.032, uEnd + 0.004, 0, 0.18, vIn - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-right-reveal-cheek-baseboard");
+    }
+
+    // Billy t891u/t904u: left (west) doorway corner. The west Archive wall stops at v = -2.253 while the
+    // left portal jamb side wall ends at u = 9.35, leaving the wall's end face and the 0.05 m slot beside
+    // the jamb open toward the west exterior; from the lobby, sightlines through the doorway slipped
+    // past the left jamb return (which ends at u 9.36) and out to the lawn. Close the slot and line the
+    // exposed end with ivory, floor to the raised ceiling, plus a walnut baseboard joining the return
+    // baseboard line to the west wall baseboard.
+    {
+      const uJ = L.PORTAL_U_MIN; // 9.35
+      const vRet = L.PORTAL_V_MIN - 0.012; // -2.012
+      const vEnd = L.ARCH_V_MAX - T - 0.003; // -2.253: end of the west Archive wall
+      addBox(uJ - 0.004, uJ + 0.054, 0, HA, vEnd - 0.004, vRet, archiveWallMat, "archive-portal-left-reveal-slot-ivory");
+      addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, HA, vEnd - 0.012, vEnd + 0.004, archiveWallMat, "archive-portal-left-reveal-cheek-ivory");
+      addBox(uJ + 0.054, uJ + 0.074, 0, 0.18, vEnd - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-left-reveal-slot-baseboard");
+      addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, 0.18, vEnd - 0.032, vEnd - 0.012, archiveWalnutMat, "archive-portal-left-reveal-cheek-baseboard");
+    }
+
+    // Billy t891u/t904u + t898u: the Archive-side ivory jamb returns (v -2.012..-2.000) stopped at the old
+    // 3.68 m ceiling line, leaving them short of the raised 4.64 m portal ceiling. Carry them up to HA.
+    for (const [ju0, ju1] of [
+      [L.PORTAL_U_MIN - T, L.PORTAL_U_MIN + 0.01],
+      [L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + T],
+    ] as [number, number][]) {
+      addBox(ju0, ju1, H, HA, L.PORTAL_V_MIN - 0.012, L.PORTAL_V_MIN, archiveWallMat, "archive-portal-jamb-return-raised");
     }
 
     const backSign = new THREE.Mesh(
@@ -1375,6 +1417,93 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       return m;
     };
     const RH = ARCHIVE_RUNNER_HALF_W;
+    // Billy t891u/t904u: the walking loop turns tightly where it meets the lobby-portal spur. On the
+    // inside of that turn the centre-line radius (~0.66 m) is smaller than the 0.95 m edge offset, so
+    // the inner edge / lip offsets folded back over themselves into a triangular cusp (self-intersecting
+    // at u 12.91, v -4.97), and the straight spur edge lines ran on past the loop edge to v = -3.6,
+    // crossing it. Build the offset lines as polylines, cut out self-intersection loops, and stop the
+    // spur lines where they meet the loop's outer edge line.
+    type P2 = { u: number; v: number };
+    const offUV = (i: number, d: number): P2 => { const t = tang[i % n]; const p = loop[i % n]; return { u: p.u - t.tv * d, v: p.v + t.tu * d }; };
+    const segInt = (a: P2, b: P2, c: P2, d: P2) => {
+      const rx = b.u - a.u, rv = b.v - a.v, sx = d.u - c.u, sv = d.v - c.v;
+      const den = rx * sv - rv * sx;
+      if (Math.abs(den) < 1e-12) return null;
+      const t = ((c.u - a.u) * sv - (c.v - a.v) * sx) / den;
+      const q = ((c.u - a.u) * rv - (c.v - a.v) * rx) / den;
+      if (t < 0 || t > 1 || q < 0 || q > 1) return null;
+      return { u: a.u + t * rx, v: a.v + t * rv, t, q };
+    };
+    // Remove self-intersection loops from a closed polyline (first point repeated at the end).
+    const unloop = (pts: P2[]): P2[] => {
+      let P = pts.slice(0, -1);
+      for (let guard = 0; guard < 8; guard++) {
+        const m = P.length;
+        let found: { i: number; j: number; p: P2 } | null = null;
+        for (let i = 0; i < m && !found; i++) for (let j = i + 2; j < m; j++) {
+          if (i === 0 && j === m - 1) continue;
+          const h = segInt(P[i], P[(i + 1) % m], P[j], P[(j + 1) % m]);
+          if (h) { found = { i, j, p: { u: h.u, v: h.v } }; break; }
+        }
+        if (!found) break;
+        const { i, j, p } = found;
+        const arcA = P.slice(i + 1, j + 1); // between the two segments, forward
+        const arcB = P.slice(j + 1).concat(P.slice(0, i + 1));
+        const len = (A: P2[]) => A.reduce((s, q, k) => (k ? s + Math.hypot(q.u - A[k - 1].u, q.v - A[k - 1].v) : 0), 0);
+        const keep = len(arcA) >= len(arcB) ? arcA : arcB;
+        P = [p, ...keep];
+      }
+      return [...P, P[0]];
+    };
+    const lineCache = new Map<number, { pts: P2[]; src: number[] }>();
+    // Returns the cleaned offset polyline plus, for each point, the loop index it came from (-1 = inserted point).
+    const offsetLine = (d: number): { pts: P2[]; src: number[] } => {
+      let L = lineCache.get(d);
+      if (!L) {
+        const raw: P2[] = [];
+        for (let i = 0; i <= n; i++) raw.push(offUV(i, d));
+        const pts = unloop(raw);
+        const src = pts.map((p) => { let bi = -1, bd = 1e-6; for (let i = 0; i < n; i++) { const q = raw[i]; const dd = Math.hypot(q.u - p.u, q.v - p.v); if (dd < bd) { bd = dd; bi = i; } } return bi; });
+        L = { pts, src };
+        lineCache.set(d, L);
+      }
+      return L;
+    };
+    // Strip between two offset lines of the same side, matched by source loop index so a cleaned
+    // (unlooped) line stays aligned with its neighbour.
+    const stripOffsets = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
+      const A = offsetLine(d0), B = offsetLine(d1);
+      const aBy = new Map<number, P2>(), bBy = new Map<number, P2>();
+      A.src.forEach((s, i) => { if (s >= 0 && !aBy.has(s)) aBy.set(s, A.pts[i]); });
+      B.src.forEach((s, i) => { if (s >= 0 && !bBy.has(s)) bBy.set(s, B.pts[i]); });
+      const aIns = A.pts.find((_, i) => A.src[i] < 0), bIns = B.pts.find((_, i) => B.src[i] < 0);
+      const pa: P2[] = [], pb: P2[] = [];
+      // Walk every loop index in order (closing back to 0). An index removed by loop-cutting on one
+      // side is replaced by that side's cusp point, so the thin lip/edge strip stays continuous and
+      // closed instead of dropping the doorway-turn span.
+      for (let i = 0; i <= n; i++) {
+        const k = i % n;
+        const a = aBy.get(k) ?? aIns;
+        const b = bBy.get(k) ?? bIns;
+        if (!a || !b) continue;
+        pa.push(a); pb.push(b);
+      }
+      return stripLine(pa, pb, y, mat, name);
+    };
+    const stripLine = (A: P2[], B: P2[], y: number, mat: THREE.Material, name: string) => {
+      const pos: number[] = [], idx: number[] = [];
+      const m = Math.min(A.length, B.length);
+      for (let i = 0; i < m; i++) pos.push(-A[i].u, y, A[i].v, -B[i].u, y, B[i].v);
+      for (let i = 0; i < m - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      group.add(mesh);
+      return mesh;
+    };
     const runnerMat = new THREE.MeshBasicMaterial({ map: archiveRunnerTexture(), side: THREE.DoubleSide });
     strip(-RH, RH, 0.003, runnerMat, "archive-loop-runner");
     const lipMat = new THREE.MeshBasicMaterial({ color: 0xfff4de, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
@@ -1382,9 +1511,22 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const centreMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
     for (const k of [-1, 1]) {
       const e = k * RH;
-      strip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
-      strip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
+      stripOffsets(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
+      stripOffsets(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
     }
+    // Outer edge line of the loop (door side): spur lines stop where they cross it.
+    const outerEdgeLine = offsetLine(-RH).pts;
+    const clipSpurEnd = (u: number): number => {
+      let best = -Infinity;
+      const A = outerEdgeLine;
+      for (let i = 0; i < A.length - 1; i++) {
+        const a = A[i], b = A[i + 1];
+        if ((a.u - u) * (b.u - u) > 0 || Math.abs(b.u - a.u) < 1e-9) continue;
+        const v = a.v + ((u - a.u) / (b.u - a.u)) * (b.v - a.v);
+        if (v > -3.6 && v < -1.7 && v > best) best = v; // nearest crossing to the doorway
+      }
+      return best;
+    };
     strip(-0.012, 0.012, 0.0038, centreMat, "archive-loop-runner-centre");
 
     // Spur from the portal threshold to the loop start.
@@ -1409,10 +1551,24 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       group.add(m);
     };
     spurStrip(-RH, RH, 0.003, runnerMat, "archive-entry-runner");
+    const spurLineStrip = (d0: number, d1: number, vEnd: number, y: number, mat: THREE.Material, name: string) => {
+      const pts = [{ u: 11.15, v: -1.7 }, { u: 11.15, v: vEnd }];
+      const pos: number[] = [], idx: number[] = [];
+      pts.forEach((p) => pos.push(-(p.u + d0), y, p.v, -(p.u + d1), y, p.v));
+      idx.push(0, 1, 3, 0, 3, 2);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name;
+      group.add(m);
+    };
     for (const k of [-1, 1]) {
       const e = k * RH;
-      spurStrip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-entry-runner-lip");
-      spurStrip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-entry-runner-edge");
+      let vEnd = -3.6;
+      for (const d of [e - 0.045, e + 0.045]) { const c = clipSpurEnd(11.15 + d); if (Number.isFinite(c) && c > vEnd) vEnd = c; }
+      spurLineStrip(e - 0.045, e + 0.045, vEnd, 0.0036, lipMat, "archive-entry-runner-lip");
+      spurLineStrip(e - 0.02, e + 0.02, vEnd, 0.004, edgeMat, "archive-entry-runner-edge");
     }
   }
 
