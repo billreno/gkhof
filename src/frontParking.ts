@@ -69,11 +69,15 @@ export const NEAR_RIGHT: Stall[] = [
   { u0: -9.95, u1: -7.35 },
   { u0: -12.55, u1: -9.95 },
 ];
-export const FAR_ROW: Stall[] = (() => {
+// The far row is split into two blocks by the hill access road (GKH-247), which enters the lot
+// through the middle of the far side (|u| <= 3.0). The two centre stalls of the original 10
+// (u -2.6..0 and 0..2.6) are removed so the road runs straight into the drive aisle; the
+// remaining 8 stalls keep their original positions and sizes.
+const farStalls = (i0: number, i1: number): Stall[] => {
   const out: Stall[] = [];
   const w = 2.6;
   const start = -13.0;
-  for (let i = 0; i < 10; i++) {
+  for (let i = i0; i <= i1; i++) {
     const u0 = start + i * w;
     const s: Stall = { u0, u1: u0 + w };
     if (i === 2) s.car = CHARCOAL;
@@ -81,7 +85,12 @@ export const FAR_ROW: Stall[] = (() => {
     out.push(s);
   }
   return out;
-})();
+};
+/** Far row, negative-u block (original stalls 0-3). */
+export const FAR_ROW_A: Stall[] = farStalls(0, 3);
+/** Far row, positive-u block (original stalls 6-9). */
+export const FAR_ROW_B: Stall[] = farStalls(6, 9);
+export const FAR_ROW: Stall[] = [...FAR_ROW_A, ...FAR_ROW_B];
 
 export const carLength = (k: CarKind) => (k.kind === "suv" ? 4.6 : 4.45);
 export const carWidth = (k: CarKind) => (k.kind === "suv" ? 1.86 : 1.8);
@@ -270,7 +279,9 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   };
   drawBlock(NEAR_LEFT, P.NEAR_V0, P.NEAR_V1, true);
   drawBlock(NEAR_RIGHT, P.NEAR_V0, P.NEAR_V1, true);
-  drawBlock(FAR_ROW, P.FAR_V0, P.FAR_V1, false);
+  // Two blocks, so each keeps its own end stripe and the road mouth between them stays clear.
+  drawBlock(FAR_ROW_A, P.FAR_V0, P.FAR_V1, false);
+  drawBlock(FAR_ROW_B, P.FAR_V0, P.FAR_V1, false);
 
   // ---- parked cars ----
   const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: 0.9 });
