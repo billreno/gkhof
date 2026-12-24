@@ -22,10 +22,10 @@ export const COURTYARD_CZ = FOUNTAIN_FZ;
 
 /** Radii (m) from the fountain centre. */
 export const CBP = {
-  rInner: 6.2, // plaza-facing face of the inner seat wall
-  rSeatOuter: 6.76, // back of the walnut seat rim / inner face of the bed
-  rBedOuter: 7.62, // outer face of the bed / inner face of the outer kerb
-  rOuter: 7.8, // outer face of the outer kerb wall
+  rInner: 8.45, // plaza-facing face of the inner seat wall
+  rSeatOuter: 9.01, // back of the walnut seat rim / inner face of the bed
+  rBedOuter: 9.87, // outer face of the bed / inner face of the outer kerb
+  rOuter: 10.05, // outer face of the outer kerb wall
   seatTop: 0.465, // walnut seat surface (seat height ~0.45-0.48 m)
   innerWallTop: 0.41,
   outerWallTop: 0.36,
@@ -36,15 +36,23 @@ export const CBP = {
 
 const DEG = Math.PI / 180;
 
-/** Arc spans (degrees, atan2(z - CZ, x - CX)), one per diagonal quadrant, leaving
+/** Arc spans (degrees, atan2(z - CZ, x - CX)). Billy (t786u/t793u): all four curved
+ *  bench-planters sit on the grass just outside the circular fountain plaza rim
+ *  (plaza edge r 8.20 m; planter inner face r 8.45 m), concentric with the fountain,
+ *  walnut seat rim facing inward. They occupy the west / south-west / south / south-east
+ *  arc of the plaza: the north side is the main pitch (touchline only ~8.1 m from the
+ *  fountain centre), the north-east and west mouths carry walkways, and the olive tree
+ *  at (10.55, 9.29) blocks the east side. With dx = dz = 0 every arc is centred on the
+ *  fountain; the older per-arc offsets below are kept for the walkability test.
+ *  Former layout notes: one per diagonal quadrant, leaving
  *  wide gaps on the four approach axes: Goalkeeper Wars doors (~-16 deg),
  *  fountain -> field connector (~60 deg), fountain -> west perimeter walkway (~124 deg)
  *  and the spine path from the west (~180 deg). */
 export const COURTYARD_BENCH_ARCS: { name: string; a0: number; a1: number; dx: number; dz: number }[] = [
-  { name: "NE (doors / field-connector)", a0: 12 * DEG, a1: 42 * DEG, dx: 5.5, dz: 4.0 },
-  { name: "SE (field-connector / west perimeter walkway)", a0: 80 * DEG, a1: 108 * DEG, dx: 0.0, dz: 3.0 },
-  { name: "SW (west perimeter walkway / spine path)", a0: 140 * DEG, a1: 166 * DEG, dx: -2.0, dz: 5.0 },
-  { name: "NW (spine path / doors, glass-wall side)", a0: -68 * DEG, a1: -36 * DEG, dx: 3.0, dz: -2.5 },
+  { name: "W (west, past the spine path)", a0: 178 * DEG, a1: 202 * DEG, dx: 0, dz: 0 },
+  { name: "SW", a0: 215 * DEG, a1: 241 * DEG, dx: 0, dz: 0 },
+  { name: "S (glass-wall side)", a0: 254 * DEG, a1: 282 * DEG, dx: 0, dz: 0 },
+  { name: "SE (before the olive tree)", a0: 295 * DEG, a1: 325 * DEG, dx: 0, dz: 0 },
 ];
 
 /** Walker keep-out test in the outdoor local frame (planter footprint + margin). */
