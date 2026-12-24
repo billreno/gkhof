@@ -42,6 +42,11 @@ const DROP_DUR = 0.075; // ends at 0.49, just before the ball reaches the seated
 const RECOVER_START = 0.65;
 const RECOVER_DUR = 0.25;
 
+// Tossed ball flight ~2.5x faster (Billy t807u): same arrival at the spread (u = 0.50), later release.
+const TOSS_RELEASE = 0.416;
+const TOSS_SHIFT = TOSS_RELEASE - 0.29; // coach wind-up / release swing delayed to match the later release
+const TOSS_ARC = 0.26;
+
 export const SPREAD_DRILL_STATIONS = [
   {
     name: "spread-station-kneeling",
@@ -427,10 +432,13 @@ function spreadSavePose(leadSide: 1 | -1): PoseVec {
   // Straight lead leg out wide along the turf, foot rolled so the toe points up.
   const leadThigh: [number, number, number] = [-0.10, 0, leadSide * 1.52];
   const leadShin: [number, number, number] = [0, leadSide * 1.57, 0];
-  // Back leg: knee out to the opposite side low on the turf, lower leg fanned out wide along the grass.
-  const backThigh: [number, number, number] = [0.20, -leadSide * 0.30, -leadSide * 1.35];
+  // Back leg: knee out to the opposite side and slightly forward, bent ~98°, lower leg fanned out wide along the grass.
+  // Thigh angled out and forward so the knee sits ahead of the hip and the knee can bend naturally (~98°).
+  const backThigh: [number, number, number] = [-0.465, leadSide * 0.712, -leadSide * 1.295];
   // Shin + foot fan outward and slightly forward along the turf (Billy t787u), not folded back behind the hip.
-  const backShin: [number, number, number] = [0.40, leadSide * 0.95, -leadSide * 1.20];
+  // Shin folds back from the forward knee and fans out to the side along the turf (Billy t787u + t807u):
+  // bent knee, seated, foot out wide rather than a straight-legged split.
+  const backShin: [number, number, number] = [0.782, -leadSide * 1.222, -leadSide * 0.961];
   return {
     bodyRx: 0.10,
     bodyRy: 0,
@@ -553,8 +561,8 @@ export function buildSpreadSaveDrills(parent: THREE.Object3D): SpreadDrillHandle
       // u 0.34..0.72: watch GK make spread save & ball deflect back
       // u 0.72..0.88: step slightly forward, bend to scoop ball at u = 0.84
       // u 0.88..1.00: step back to ready stance holding ball
-      const tossBack = smooth((u - 0.12) / 0.10) * (1 - smooth((u - 0.22) / 0.06));
-      const tossFwd = smooth((u - 0.22) / 0.09) * (1 - smooth((u - 0.36) / 0.14));
+      const tossBack = smooth((u - 0.12 - TOSS_SHIFT) / 0.10) * (1 - smooth((u - 0.22 - TOSS_SHIFT) / 0.06));
+      const tossFwd = smooth((u - 0.22 - TOSS_SHIFT) / 0.09) * (1 - smooth((u - 0.36 - TOSS_SHIFT) / 0.14));
       const scoopStep = smooth((u - 0.70) / 0.12) * (1 - smooth((u - 0.88) / 0.10));
       const scoopBend = smooth((u - 0.76) / 0.08) * (1 - smooth((u - 0.86) / 0.09));
 
@@ -580,7 +588,7 @@ export function buildSpreadSaveDrills(parent: THREE.Object3D): SpreadDrillHandle
       groundRig(coach, group, 0.006);
 
       // ---- Ball trajectory ----
-      const uRelease = 0.29;
+      const uRelease = TOSS_RELEASE;
       const uSave = 0.50;
       const uSettle = 0.72;
       const uScoop = 0.84;
@@ -609,8 +617,8 @@ export function buildSpreadSaveDrills(parent: THREE.Object3D): SpreadDrillHandle
         tmpStart.copy(st.lastTossHandPos);
         tmpEnd.set(saveX, saveY, saveZ);
         ball.position.lerpVectors(tmpStart, tmpEnd, m);
-        // Gentle low-to-medium underhand arc (~0.55 m peak)
-        ball.position.y = lerp(tmpStart.y, tmpEnd.y, m) + Math.sin(m * Math.PI) * 0.48;
+        // Crisp underhand toss arc (quicker, flatter than the old slow lob)
+        ball.position.y = lerp(tmpStart.y, tmpEnd.y, m) + Math.sin(m * Math.PI) * TOSS_ARC;
         ball.rotation.z -= 0.12;
         st.lastSavePos.copy(tmpEnd);
       } else if (u < uSettle) {
