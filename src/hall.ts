@@ -50,6 +50,7 @@ import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith }
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
+import { applyExteriorOption2 } from "./exteriorOption2";
 import { placeHallCeiling } from "./hallCeiling";
 import { applyCutout, cutoutCardMaterial, cutoutSize, emptySlotMaterial, loadCutoutTexture, mountPlaque } from "./plaque3d";
 import { placePortraitThread } from "./portraitThread";
@@ -1526,6 +1527,8 @@ async function boot(
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
+  // Exterior walls clean-up + Option 2 brick & cream finishes (runs once, before the first frame).
+  applyExteriorOption2(scene);
   holder.raf = requestAnimationFrame(loop);
   {
     (window as unknown as { __hall: unknown }).__hall = {
@@ -2748,7 +2751,9 @@ function placeRotunda(
   {
     const ext: number[] = [];
     const extIdx: number[] = [];
-    const R = ROT_R + 0.035;
+    // Exterior clean-up: the interior portrait frames' outer edges reach ROT_R + 0.053 and poked
+    // through the old ROT_R + 0.035 cladding as thin pale vertical slits. Keep >= 2 cm outside them.
+    const R = ROT_R + 0.08;
     const yTop = CEILING + 0.72;
     for (let i = 0; i < N; i++) {
       const t0 = door + ((Math.PI * 2 - 2 * door) * i) / N;
