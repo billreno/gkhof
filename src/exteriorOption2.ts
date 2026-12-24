@@ -694,11 +694,15 @@ function buildOptionB2Front(
       const m = box(a0, a1, y0, y1, v0, v1, mat, nm);
       seal.add(m);
     };
-    // Reveal depth: interior wall face v = 5.75, surround back 5.752, frame front 5.815.
-    const v0 = 5.746, v1 = 5.818;
-    add(DOOR_R + 0.002, DOOR_R + 0.078, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-right");
-    add(DOOR_L - 0.078, DOOR_L - 0.002, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-left");
-    add(DOOR_R + 0.002, DOOR_L - 0.002, 2.47, 2.548, v0, v1, sealMat, "b2-seal-head");
+    // Reveal depth: lobby-side interior olive face v = 5.74 (olive lining 5.74..5.76),
+    // surround back 5.752, bronze door frame front 5.815. Start 4 mm in front of the olive
+    // face (still 37 mm behind the sliding leaves, which end at v 5.699) and end 3 mm
+    // inside the frame so no sliver of the reveal stays open.
+    const v0 = 5.736, v1 = 5.818;
+    add(DOOR_R - 0.002, DOOR_R + 0.078, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-right");
+    add(DOOR_L - 0.078, DOOR_L + 0.002, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-left");
+    // Head runs up to 2.554, 4 mm into the olive header lining that starts at y = 2.55.
+    add(DOOR_R - 0.002, DOOR_L + 0.002, 2.47, 2.554, v0, v1, sealMat, "b2-seal-head");
     // Olive returns on the lobby face beside the surround, hiding any sliver at the wall opening.
   }
   return g;
@@ -797,6 +801,50 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
 
   // 5. Apply Option 3 finishes to all existing exterior wall meshes
   applyFinishes(scene, meshes, { brickMat, stoneMat, sandSolidMat });
+
+  // Billy t886u: the Central Lobby's field-side wall (u = -3.25..-3.00) starts exactly on the
+  // Women's Hall entrance-wall plane v = 0, so its exterior-finished end cap (russet brick plinth +
+  // sandstone ashlar) is coplanar with the cream interior entrance wall and shows as a vertical
+  // brick/sandstone strip inside the Women's Hall beside the lobby doorway. Drop every triangle of
+  // that end cap (all three vertices on v = 0 within the side-wall thickness).
+  if (arch) {
+    arch.updateWorldMatrix(true, false);
+    const invA = arch.matrixWorld.clone().invert();
+    const caps: THREE.Mesh[] = [];
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && /^exterior-wall-opt2-(top|plinth|sandstone)$/.test(m.name)) caps.push(m);
+    });
+    for (const m of caps) {
+      m.updateWorldMatrix(true, false);
+      const g = m.geometry as THREE.BufferGeometry;
+      const pos = g.attributes.position;
+      const idx = g.index;
+      const toL = m.matrixWorld.clone().premultiply(invA);
+      const loc = (vi: number): [number, number] => {
+        const q = new THREE.Vector3().fromBufferAttribute(pos, vi).applyMatrix4(toL);
+        return [-q.x, q.z];
+      };
+      const vid = (i: number) => (idx ? idx.getX(i) : i);
+      const all: [number, number][] = [];
+      for (let i = 0; i < pos.count; i++) all.push(loc(i));
+      const uMin = Math.min(...all.map((q) => q[0])), uMax = Math.max(...all.map((q) => q[0]));
+      const vMin = Math.min(...all.map((q) => q[1])), vMax = Math.max(...all.map((q) => q[1]));
+      if (uMin < -3.3 || uMax > -2.95 || vMin < -0.02 || vMax < 5.5) continue;
+      const n = Math.floor((idx ? idx.count : pos.count) / 3);
+      const keep: number[] = [];
+      let removed = 0;
+      for (let t = 0; t < n; t++) {
+        const ids = [vid(t * 3), vid(t * 3 + 1), vid(t * 3 + 2)];
+        if (ids.every((vi) => Math.abs(loc(vi)[1]) < 0.012)) {
+          removed++;
+          continue;
+        }
+        keep.push(...ids);
+      }
+      if (removed) g.setIndex(keep);
+    }
+  }
 
   // 6. Option 3 cantilevered walnut entrance canopy over the main front entrance doors
   if (arch) {
