@@ -488,25 +488,58 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
     target: Builder,
     hex: number,
     flip = false,
+    containAll = false,
   ) => {
+    // containAll: cells straddling the region edge are subdivided (7x7) and only sub-cells whose
+    // centre AND four corners lie inside the region are kept, so the stair-stepped grid never
+    // pokes past the parapet faces as dark sawtooth triangles (Billy t885u).
+    const SUB = 7;
+    const emit = (x: number, z: number, g: number) => {
+      const p = [
+        [x, yAt(x, z), z],
+        [x + g, yAt(x + g, z), z],
+        [x + g, yAt(x + g, z + g), z + g],
+        [x, yAt(x, z + g), z + g],
+      ];
+      if (!flip) {
+        target.tri(p[0], p[2], p[1], hex);
+        target.tri(p[0], p[3], p[2], hex);
+      } else {
+        target.tri(p[0], p[1], p[2], hex);
+        target.tri(p[0], p[2], p[3], hex);
+      }
+    };
+    const cornersIn = (x: number, z: number, g: number) =>
+      region(x, z) && region(x + g, z) && region(x + g, z + g) && region(x, z + g);
     for (let z = base.z0 - 2; z < base.z0 + base.nz * cell + 2; z += grid) {
       for (let x = base.x0 - 2; x < base.x0 + base.nx * cell + 2; x += grid) {
         const cx = x + grid / 2;
         const cz = z + grid / 2;
-        if (!region(cx, cz)) continue;
-        const p = [
-          [x, yAt(x, z), z],
-          [x + grid, yAt(x + grid, z), z],
-          [x + grid, yAt(x + grid, z + grid), z + grid],
-          [x, yAt(x, z + grid), z + grid],
-        ];
-        if (!flip) {
-          target.tri(p[0], p[2], p[1], hex);
-          target.tri(p[0], p[3], p[2], hex);
-        } else {
-          target.tri(p[0], p[1], p[2], hex);
-          target.tri(p[0], p[2], p[3], hex);
+        const cin = region(cx, cz);
+        if (!containAll) {
+          if (!cin) continue;
+          emit(x, z, grid);
+          continue;
         }
+        if (cin && cornersIn(x, z, grid)) {
+          emit(x, z, grid);
+          continue;
+        }
+        const sg = grid / SUB;
+        let anySub = false;
+        for (let j = 0; j < SUB; j++)
+          for (let i = 0; i < SUB; i++) {
+            const sx = x + i * sg;
+            const sz = z + j * sg;
+            if (region(sx + sg / 2, sz + sg / 2) && cornersIn(sx, sz, sg)) anySub = true;
+          }
+        if (!cin && !anySub) continue;
+        for (let j = 0; j < SUB; j++)
+          for (let i = 0; i < SUB; i++) {
+            const sx = x + i * sg;
+            const sz = z + j * sg;
+            if (region(sx + sg / 2, sz + sg / 2) && cornersIn(sx, sz, sg)) emit(sx, sz, sg);
+          }
       }
     }
   };
@@ -542,13 +575,17 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
     wallStrip(CI, CI, PARAPET_TOP - 0.01, COPING_TOP, COPING);
   });
 
-  // Flat roof gutter strip between parapet inner face and the slate slope foot
+  // Flat roof gutter strip between parapet inner face and the slate slope foot.
+  // Keep it inside the footprint (parapetInnerD is negative and was ignored inside the
+  // footprint, so the dark gutter reached the boundary and its grid cells poked past the
+  // outer parapet faces as dark triangles, Billy t885u).
   addGridSurface(
-    (x, z) => inRegion(x, z, parapetInnerD) && !inRotunda(x, z, ROT_OUT + 0.1),
+    (x, z) => insideFoot(x, z) && distOut(closed, x, z) >= 0.5 && !inRotunda(x, z, ROT_OUT + 0.1),
     () => EAVE_TOP + 0.01,
     b,
     SLATE,
     false,
+    true,
   );
   // shallow standing-seam roof: rises from 1.2 m inside the parapet toward the interior
   const slopeStart = parapetInnerD - 0.9;
@@ -561,10 +598,12 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
     return EAVE_TOP + 0.03 + RIDGE_RISE * t * t * (3 - 2 * t);
   };
   addGridSurface(
-    (x, z) => inRegion(x, z, parapetInnerD) && !inRotunda(x, z, ROT_OUT + 0.1),
+    (x, z) => insideFoot(x, z) && distOut(closed, x, z) >= 0.5 && !inRotunda(x, z, ROT_OUT + 0.1),
     roofY,
     sb,
     0xffffff,
+    false,
+    true,
   );
 
   const mesh = new THREE.Mesh(b.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
@@ -598,8 +637,9 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   // lower drum wall rising from the main roof to above the rotunda oculus
   const drumR = ROT_R + 0.34;
   addCyl(drumR, drumR, EAVE_TOP - 0.02, ROT_H + 1.05, DRUM);
-  // clerestory band (slightly recessed, warm bronze-tinted glass look)
-  addCyl(drumR + 0.02, drumR + 0.02, ROT_H + 0.35, ROT_H + 0.85, 0xb9c6c4);
+  // clerestory band: was a pale blue-gray 0xb9c6c4 ring that read as a sky/roof stripe wrapped
+  // around the sandstone drum (Billy t885u); now warm honed sandstone like the drum.
+  addCyl(drumR + 0.02, drumR + 0.02, ROT_H + 0.35, ROT_H + 0.85, DRUM);
   // bronze string courses
   addCyl(drumR + 0.05, drumR + 0.05, ROT_H + 0.3, ROT_H + 0.36, COPING);
   addCyl(drumR + 0.05, drumR + 0.05, ROT_H + 0.85, ROT_H + 0.91, COPING);
@@ -614,6 +654,25 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   cone.position.set(rotC.x, ROT_H + 1.62 + 0.275, rotC.z);
   cone.raycast = () => {};
   drum.add(cone);
+  // Rotunda frieze infill: over the exposed rotunda arc (~26..36 deg) the roof frieze band is
+  // missing/inset and the cladding (r 8.48) stood proud as a jagged rectangular step (Billy t885u).
+  {
+    const fb = new Builder();
+    const R = ROT_R + 0.08 + 0.012;
+    const a0 = (23 * Math.PI) / 180;
+    const a1 = (39 * Math.PI) / 180;
+    const N = 32;
+    for (let i = 0; i < N; i++) {
+      const t0 = a0 + ((a1 - a0) * i) / N;
+      const t1 = a0 + ((a1 - a0) * (i + 1)) / N;
+      const p = (t: number, y: number) => [rotC.x + Math.cos(t) * R, y, rotC.z + Math.sin(t) * R];
+      fb.quad(p(t0, FRIEZE_BOT), p(t1, FRIEZE_BOT), p(t1, EAVE_TOP - 0.02), p(t0, EAVE_TOP - 0.02), FASCIA, 0.97);
+    }
+    const m = new THREE.Mesh(fb.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.name = "rotunda-frieze-infill";
+    m.raycast = () => {};
+    drum.add(m);
+  }
   addDisc(0.62, ROT_H + 2.17, COPING);
   group.add(drum);
   return group;

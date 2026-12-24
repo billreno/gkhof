@@ -509,9 +509,31 @@ export function buildExteriorBurstBall(wall: ExteriorWallMount): THREE.Group {
     br.cavity,
     new THREE.MeshBasicMaterial({ color: 0x1a1410 }),
   );
-  // Match exterior sandstone tone while keeping crisp 3D faceted shading
-  const plaster = new THREE.Mesh(br.plaster, matte(wall.wallColor, 0.92));
-  const broken = new THREE.Mesh(br.broken, matte(0xb3a48d, 0.96));
+  // Match exterior sandstone tone while keeping crisp 3D faceted shading.
+  // The exterior sandstone walls are unlit MeshBasicMaterial; lit MeshStandard shards were blown
+  // out to pure white by the sun/hemisphere lights (Billy t885u). Use unlit sandstone with a
+  // baked per-facet shade so the burst ring reads as the same warm honed sandstone.
+  const facetMat = (geo: THREE.BufferGeometry, color: number) => {
+    const pos = geo.getAttribute("position");
+    const nrm = geo.getAttribute("normal");
+    const base = new THREE.Color(color);
+    const L = new THREE.Vector3(-0.35, 0.6, 0.72).normalize();
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const d = nrm.getX(i) * L.x + nrm.getY(i) * L.y + nrm.getZ(i) * L.z;
+      const shade = 0.8 + 0.18 * Math.max(0, Math.min(1, d));
+      cols[i * 3] = base.r * shade;
+      cols[i * 3 + 1] = base.g * shade;
+      cols[i * 3 + 2] = base.b * shade;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    return new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  };
+  const plaster = new THREE.Mesh(br.plaster, facetMat(br.plaster, wall.wallColor));
+  const broken = new THREE.Mesh(br.broken, facetMat(br.broken, wall.wallColor));
+  plaster.name = "burstPlaster";
+  broken.name = "burstBroken";
+  cavity.name = "burstCavity";
   burst.add(cavity, plaster, broken);
   root.add(burst);
 
