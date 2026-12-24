@@ -759,6 +759,21 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     return m;
   };
 
+  // Billy t905u: vertical prism over a plan polygon given in archive (u, v), for mitred wall trim.
+  const addPrismUV = (poly: readonly (readonly [number, number])[], y0: number, y1: number, mat: THREE.Material, name?: string) => {
+    const shape = new THREE.Shape();
+    // local (x, z) = (-u, v); extrude along +Z then rotateX(-PI/2): (x, y, z) -> (x, z, -y), so shape y = -v.
+    poly.forEach((p, i) => (i ? shape.lineTo(-p[0], -p[1]) : shape.moveTo(-p[0], -p[1])));
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.y = y0;
+    if (name) m.name = name;
+    group.add(m);
+    return m;
+  };
+
   const obstacles: ArchiveObstacle[] = [];
   const pickables: THREE.Object3D[] = [];
   const monolithSpots: ArchiveMonolithSpot[] = [];
@@ -1201,11 +1216,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
     addBox(L.PORTAL_U_MIN - T, L.PORTAL_U_MIN, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
     addBox(L.PORTAL_U_MIN - 0.01, L.PORTAL_U_MIN + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
-    addBox(L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03, 0, 0.18, L.PORTAL_V_MIN, L.PORTAL_V_MAX, walnutMat);
+    addBox(L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MAX, archiveWalnutMat, "archive-portal-baseboard");
 
     addBox(L.PORTAL_U_MAX, L.PORTAL_U_MAX + T, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
     addBox(L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
-    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01, 0, 0.18, L.PORTAL_V_MIN, L.PORTAL_V_MAX, walnutMat);
+    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MAX, archiveWalnutMat, "archive-portal-baseboard");
 
     // Billy t847u: inside doorway jamb returns are warm ivory plaster + walnut baseboard, never the
     // exterior brick / cream plinth cladding. Thin ivory skins sit just proud of the clad end faces.
@@ -1217,7 +1232,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(ju0, ju1, 0, H, L.PORTAL_V_MAX, L.PORTAL_V_MAX + 0.012, archiveWallMat, "archive-portal-jamb-return-ivory");
       addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MAX + 0.012, L.PORTAL_V_MAX + 0.03, walnutMat);
       addBox(ju0, ju1, 0, H, L.PORTAL_V_MIN - 0.012, L.PORTAL_V_MIN, archiveWallMat, "archive-portal-jamb-return-ivory");
-      addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MIN - 0.012, walnutMat);
+      addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MIN - 0.012, archiveWalnutMat, "archive-portal-baseboard");
       void bu0; void bu1;
     }
     // lobby-side Archive wall end facing the opening (right jamb seen from the lobby)
@@ -1260,7 +1275,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const vRet = L.PORTAL_V_MIN - 0.012; // -2.012: Archive face of the jamb return skin
       const vIn = L.ARCH_V_MAX - T - 0.01; // -2.26: inside face of the Archive wall lining
       addBox(uEnd - 0.012, uEnd + 0.004, 0, HA, vIn, vRet, archiveWallMat, "archive-portal-right-reveal-cheek-ivory");
-      addBox(uEnd - 0.032, uEnd + 0.004, 0, 0.18, vIn - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-right-reveal-cheek-baseboard");
+      // Billy t906u: cheek baseboard ends at the lobby-side wall end (uEnd) so it butts the lobby-side baseboard.
+      addBox(uEnd - 0.032, uEnd, 0, 0.18, vIn - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-right-reveal-cheek-baseboard");
     }
 
     // Billy t891u/t904u: left (west) doorway corner. The west Archive wall stops at v = -2.253 while the
@@ -1275,7 +1291,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const vEnd = L.ARCH_V_MAX - T - 0.003; // -2.253: end of the west Archive wall
       addBox(uJ - 0.004, uJ + 0.054, 0, HA, vEnd - 0.004, vRet, archiveWallMat, "archive-portal-left-reveal-slot-ivory");
       addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, HA, vEnd - 0.012, vEnd + 0.004, archiveWallMat, "archive-portal-left-reveal-cheek-ivory");
-      addBox(uJ + 0.054, uJ + 0.074, 0, 0.18, vEnd - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-left-reveal-slot-baseboard");
+      // Billy t905u/t906u: slot baseboard carried north to the jamb-return face (vRet) so the outside corner
+      // with the return baseboard is wrapped, and south to the cheek baseboard face (vEnd - 0.012) so no 8 mm gap.
+      addBox(uJ + 0.054, uJ + 0.074, 0, 0.18, vEnd - 0.012, vRet, archiveWalnutMat, "archive-portal-left-reveal-slot-baseboard");
       addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, 0.18, vEnd - 0.032, vEnd - 0.012, archiveWalnutMat, "archive-portal-left-reveal-cheek-baseboard");
     }
 
@@ -1587,7 +1605,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
           if (q1 - q0 < 0.01) continue;
           orientedWall(q0, av1, q1, av1, 0, H, -T, 0, extStoneMat, "archive-wall-lobby-side");
           orientedWall(q0, av1, q1, av1, 0, H, -T - 0.01, -T + 0.01, archiveWallMat);
-          orientedWall(q0, av1, q1, av1, 0, 0.18, -T - 0.03, -T - 0.01, archiveWalnutMat);
+          // Billy t905u/t906u: perimeter baseboards rebuilt as mitred prisms below (archive-footer-*).
           orientedWall(q0, av1, q1, av1, 0, 0.16, 0.0, 0.01, extFootingMat);
         }
         // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
@@ -1604,7 +1622,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // interior ivory skin on the inner face
       const iu0 = u0 + tu * 0.0, iv0 = v0, iu1 = u1, iv1 = v1;
       orientedWall(iu0, iv0, iu1, iv1, 0, H, T - 0.01, T + 0.01, archiveWallMat);
-      orientedWall(iu0, iv0, iu1, iv1, 0, 0.18, T + 0.01, T + 0.03, archiveWalnutMat);
+      // Billy t905u/t906u: perimeter baseboards rebuilt as mitred prisms below (archive-footer-*).
       orientedWall(su0, sv0, eu1, ev1, 0, 0.16, 0.0, 0.01, extFootingMat);
       // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
       orientedWall(su0, sv0, eu1, ev1, H, HA, 0.01, T, extStoneMat, "archive-perimeter-wall-raised");
@@ -1625,8 +1643,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(seg.u0, seg.u1, 0, H, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-" + i);
       addBox(seg.u0, seg.u1, H, HA, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-raised-" + i);
       // Walnut baseboards on both faces (hall-facing u0 and room-facing u1)
-      addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
-      addBox(seg.u1, seg.u1 + 0.022, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
+      // Billy t906u: ends that meet the perimeter walls stop at the front of the perimeter baseboard;
+      // opening ends stop at the divider end face (the footer caps close the end faces).
+      const bv0 = i === 0 ? -43.72 : seg.v0;
+      const bv1 = i === ARCHIVE_DIVIDER_WALL_SEGMENTS.length - 1 ? -2.28 : seg.v1;
+      addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
+      addBox(seg.u1, seg.u1 + 0.022, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
       addColliderUV(seg.u0, seg.u1, seg.v0, seg.v1);
     }
 
@@ -1635,8 +1657,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const pw = ARCHIVE_PARTITION_WALLS[i];
       addBox(pw.u0, pw.u1, 0, H, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-" + i);
       addBox(pw.u0, pw.u1, H, HA, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-raised-" + i);
-      addBox(pw.u0, pw.u1, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat);
-      addBox(pw.u0, pw.u1, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat);
+      // Billy t906u: butt into the front faces of the divider-room and east wall baseboards.
+      addBox(43.892, 48.72, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat, "archive-footer-partition-" + i);
+      addBox(43.892, 48.72, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat, "archive-footer-partition-" + i);
       addColliderUV(pw.u0, pw.u1, pw.v0, pw.v1);
     }
 
@@ -2118,6 +2141,132 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     toWorld(u1, v1),
     toWorld(u0, v1),
   ];
+
+
+  // =========================================================================
+  // Billy t905u: "the archives needs header and footer trim on the walls. it's tough to see
+  // where anything is without it." Header (crown) band under the raised 4.64 m Archive ceiling on
+  // every interior Archive wall face, in the same smoked walnut (#4a3424) as the 0.18 m footer
+  // baseboards, with a slim bronze shadow bead under it. Footer caps close the bare divider end
+  // faces at the 4 full-height side-room openings. Every corner is mitred from exact line
+  // intersections; backs are buried 2 mm inside the wall face so no trim face is coplanar with a
+  // wall face (no z-fighting).
+  // =========================================================================
+  {
+    const D = 0.022; // projection into the room (matches divider / partition baseboards)
+    const E = 0.002; // buried into the wall face
+    const CROWN_BOT = 4.506;
+    const BEAD_BOT = 4.492;
+    const TOP = HA; // 4.64, flush with the Archive ceiling
+    type P = [number, number];
+    const crown = (poly: P[], name: string) => {
+      addPrismUV(poly, CROWN_BOT, TOP, archiveWalnutMat, "archive-header-crown-" + name);
+      addPrismUV(poly, BEAD_BOT, CROWN_BOT, bronzeMat, "archive-header-bead-" + name);
+    };
+
+    // --- angled SW wall: interior face offset 0.26 from the outer edge (9.4,-22)->(33,-44)
+    const AL = Math.hypot(23.6, 22);
+    const anx = 22 / AL, anv = 23.6 / AL;
+    const angled = (off: number, other: "u" | "v", val: number): P => {
+      const p: P = [9.4 + off * anx, -22 + off * anv];
+      const d: P = [23.6 / AL, -22 / AL];
+      const t = other === "u" ? (val - p[0]) / d[0] : (val - p[1]) / d[1];
+      return [p[0] + d[0] * t, p[1] + d[1] * t];
+    };
+    const W_FACE = 9.66, S_FACE = -43.74, E_FACE = 48.74, N_FACE = -2.26;
+    // SW corner (west wall / angled wall)
+    const swB = angled(0.26 - E, "u", W_FACE - E);
+    const swF = angled(0.26 + D, "u", W_FACE + D);
+    // S corner (angled wall / south wall)
+    const sB = angled(0.26 - E, "v", S_FACE - E);
+    const sF = angled(0.26 + D, "v", S_FACE + D);
+
+    // West wall, from the SW mitre to the left doorway cheek face (v = -2.265)
+    const CHEEK_L = -2.265;
+    // The west ivory lining (u 9.64..9.66) carries on north past the wall end to v = -2.00, so the
+    // west header and baseboard follow that face to its north end instead of stopping at the cheek.
+    const LINING_N = -2.0;
+    crown([[W_FACE - E, swB[1]], [W_FACE - E, CHEEK_L - D], [W_FACE + D, CHEEK_L + E], [W_FACE + D, swF[1]]], "west");
+    // North of the cheek's north face (v = -2.249) the lining face is exposed again up to v = -2.00.
+    crown([[W_FACE - E, CHEEK_L + E], [W_FACE - E, LINING_N], [W_FACE + D, LINING_N], [W_FACE + D, CHEEK_L + E]], "west-lining-north");
+    // Left doorway: cheek face (south-facing, v = -2.265), slot filler face (u = 9.404), jamb return (v = -2.012)
+    const SLOT_F = 9.404, RET = -2.012;
+    crown([[W_FACE + D, CHEEK_L + E], [W_FACE - E, CHEEK_L - D], [SLOT_F - E, CHEEK_L - D], [SLOT_F + D, CHEEK_L + E]], "left-door-cheek");
+    crown([[SLOT_F + D, CHEEK_L + E], [SLOT_F - E, CHEEK_L - D], [SLOT_F - E, RET - D], [SLOT_F + D, RET + E]], "left-door-slot");
+    crown([[SLOT_F + D, RET + E], [SLOT_F - E, RET - D], [L.PORTAL_U_MIN + 0.01 - E, RET - D], [L.PORTAL_U_MIN + 0.01 + D, RET + E]], "left-jamb-return");
+    // Portal vestibule left wall (u = 9.36) from the return mitre to the lobby end (v = 0)
+    crown([[L.PORTAL_U_MIN + 0.01 - E, RET - D], [L.PORTAL_U_MIN + 0.01 + D, RET + E], [L.PORTAL_U_MIN + 0.01 + D, 0], [L.PORTAL_U_MIN + 0.01 - E, 0]], "portal-left");
+
+    // Angled SW wall between the two mitres
+    crown([swB, sB, sF, swF], "angled-sw");
+    // South wall
+    crown([[sB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - D, S_FACE + D], [sF[0], S_FACE + D]], "south");
+    // East wall (south mitre to NE mitre)
+    crown([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - D, N_FACE - D], [E_FACE - D, S_FACE + D]], "east");
+    // Lobby-side Archive wall (north), from NE mitre to the right reveal cheek (u = 13.191)
+    const CHEEK_R = 13.191;
+    crown([[E_FACE + E, N_FACE + E], [CHEEK_R + E, N_FACE + E], [CHEEK_R + E, N_FACE - D], [E_FACE - D, N_FACE - D]], "lobby-side");
+    // Right doorway: cheek face (west-facing, u = 13.191) and jamb return (v = -2.012)
+    crown([[CHEEK_R + E, N_FACE - D], [CHEEK_R - D, N_FACE + E], [CHEEK_R - D, RET - D], [CHEEK_R + E, RET + E]], "right-door-cheek");
+    crown([[CHEEK_R - D, RET - D], [CHEEK_R + E, RET + E], [L.PORTAL_U_MAX - 0.01 + E, RET + E], [L.PORTAL_U_MAX - 0.01 - D, RET - D]], "right-jamb-return");
+    // Portal vestibule right wall (u = 12.94)
+    crown([[L.PORTAL_U_MAX - 0.01 - D, RET - D], [L.PORTAL_U_MAX - 0.01 + E, RET + E], [L.PORTAL_U_MAX - 0.01 + E, 0], [L.PORTAL_U_MAX - 0.01 - D, 0]], "portal-right");
+
+    // --- Footer (baseboard) rebuild of the perimeter, mitred like the header (Billy t906u). The old
+    // perimeter baseboards ran the full outer edge length, so they crossed at every corner ("+"
+    // overshoots into the walls) and the west one ran past its wall end into the doorway reveal.
+    // Same 0.18 m height, 0.02 m projection and smoked walnut as before.
+    {
+      const FD = 0.02;
+      const foot = (poly: P[], name: string) => addPrismUV(poly, 0, 0.18, archiveWalnutMat, "archive-footer-" + name);
+      const fswB = angled(0.26 - E, "u", W_FACE - E);
+      const fswF = angled(0.26 + FD, "u", W_FACE + FD);
+      const fsB = angled(0.26 - E, "v", S_FACE - E);
+      const fsF = angled(0.26 + FD, "v", S_FACE + FD);
+      // west wall: SW mitre to the left doorway cheek baseboard (v = -2.265)
+      foot([[W_FACE - E, fswB[1]], [W_FACE - E, CHEEK_L], [W_FACE + FD, CHEEK_L], [W_FACE + FD, fswF[1]]], "west");
+      foot([[W_FACE - E, CHEEK_L], [W_FACE - E, LINING_N], [W_FACE + FD, LINING_N], [W_FACE + FD, CHEEK_L]], "west-lining-north");
+      foot([fswB, fsB, fsF, fswF], "angled-sw");
+      foot([[fsB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - FD, S_FACE + FD], [fsF[0], S_FACE + FD]], "south");
+      foot([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - FD, N_FACE - FD], [E_FACE - FD, S_FACE + FD]], "east");
+      foot([[E_FACE + E, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
+      // left doorway: close the gap between the jamb-return baseboard (ends u 9.36) and the slot
+      // filler baseboard (starts u 9.404), along the return baseboard line v -2.03..-2.012.
+      // Start at the jamb-return baseboard end (u 9.36), not the portal baseboard's outer face (u 9.38):
+      // the portal baseboard is buried inside the slot filler here, which left a 20 mm ivory gap.
+      foot([[L.PORTAL_U_MIN + 0.01, RET], [SLOT_F, RET], [SLOT_F, -2.03], [L.PORTAL_U_MIN + 0.01, -2.03]], "left-return-slot-join");
+    }
+
+    // --- Room divider (u 43.65..43.87): header on both faces; footer + header caps on opening ends.
+    const DU0 = 43.65, DU1 = 43.87, BD = 0.022;
+    const segs = ARCHIVE_DIVIDER_WALL_SEGMENTS;
+    for (let i = 0; i < segs.length; i++) {
+      const sg = segs[i];
+      // ends that butt into the perimeter walls run to the front face of that wall's header line
+      const v0 = i === 0 ? S_FACE + D : sg.v0;
+      const v1 = i === segs.length - 1 ? N_FACE - D : sg.v1;
+      crown([[DU0 - BD, v0], [DU0 + E, v0], [DU0 + E, v1], [DU0 - BD, v1]], "divider-" + i + "-hall");
+      crown([[DU1 - E, v0], [DU1 + BD, v0], [DU1 + BD, v1], [DU1 - E, v1]], "divider-" + i + "-room");
+      // opening end caps (the divider's end faces at the full-height room openings)
+      const caps: { v: number; dir: number }[] = [];
+      if (i > 0) caps.push({ v: sg.v0, dir: -1 });
+      if (i < segs.length - 1) caps.push({ v: sg.v1, dir: 1 });
+      for (const c of caps) {
+        const va = c.dir < 0 ? c.v - BD : c.v;
+        const vb = c.dir < 0 ? c.v : c.v + BD;
+        const u0 = DU0 - BD, u1 = DU1 + BD;
+        addBox(u0, u1, 0, 0.18, va, vb, archiveWalnutMat, "archive-footer-cap-divider-" + i);
+        crown([[u0, va], [u1, va], [u1, vb], [u0, vb]], "cap-divider-" + i);
+      }
+    }
+    // --- Partitions between side rooms: header on both faces, butted into the divider-room and east headers.
+    for (let i = 0; i < ARCHIVE_PARTITION_WALLS.length; i++) {
+      const pw = ARCHIVE_PARTITION_WALLS[i];
+      const u0 = DU1 + BD, u1 = E_FACE - D;
+      crown([[u0, pw.v0 - BD], [u1, pw.v0 - BD], [u1, pw.v0 + E], [u0, pw.v0 + E]], "partition-" + i + "-south");
+      crown([[u0, pw.v1 - E], [u1, pw.v1 - E], [u1, pw.v1 + BD], [u0, pw.v1 + BD]], "partition-" + i + "-north");
+    }
+  }
 
   return {
     group,
