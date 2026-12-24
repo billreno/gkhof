@@ -1,4 +1,14 @@
 import * as THREE from "three";
+import {
+  ARCHIVE_DIVIDER_WALL_SEGMENTS,
+  ARCHIVE_MONOLITHS,
+  ARCHIVE_PARTITION_WALLS,
+  ARCHIVE_PATH_BEZIERS,
+  ARCHIVE_PATH_START,
+  ARCHIVE_SIDE_ROOMS,
+  svgToArchiveUV,
+  type ArchiveMonolithSpec,
+} from "./americanArchiveData";
 
 /**
  * Central Everybody Soccer Lobby + American Goalkeeping Archive (Phase 1 architectural shell).
@@ -106,11 +116,22 @@ export const EVERYBODY_SOCCER_PLAQUE_COPY = {
   footer: "Full introductory essay coming soon.",
 } as const;
 
+export interface ArchiveMonolithSpot {
+  id: string;
+  title: string;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}
+
 export interface AmericanArchiveBuild {
   group: THREE.Group;
   /** Animate the automatic sliding main exterior doors from the visitor position. */
   update: (dt: number, pos: { x: number; z: number }) => void;
   obstacles: ArchiveObstacle[];
+  pickables: THREE.Object3D[];
+  monolithSpots: ArchiveMonolithSpot[];
   walkable: (wx: number, wz: number) => boolean;
   blocksExterior: (wx: number, wz: number) => boolean;
   spawnWorld: { x: number; z: number; yaw: number };
@@ -383,6 +404,182 @@ function drawArchivePedestalSign(): THREE.CanvasTexture {
 }
 
 /** Build a flat ribbon geometry along a closed 2D loop in local (x=-u, z=v) at height y. */
+/** High-contrast museum reading plaque texture for an Archive monolith. */
+function drawMonolithPlaque(spec: ArchiveMonolithSpec): THREE.CanvasTexture {
+  const W = 512;
+  const H = 680;
+  const [c, g] = makeCanvas(W, H);
+  const isRed = spec.series === "red";
+  const accentHex = isRed ? "#7c3530" : "#325343";
+  const accentLight = isRed ? "#9e4d47" : "#4a735f";
+
+  // Warm museum parchment reading field
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#f7f2e7");
+  bg.addColorStop(1, "#eee7d8");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  // Top series color header band
+  g.fillStyle = accentHex;
+  g.fillRect(0, 0, W, 86);
+  g.fillStyle = "#b5914f";
+  g.fillRect(0, 86, W, 5);
+
+  // Subtle brass inner hairline frame
+  g.strokeStyle = "rgba(181, 145, 79, 0.55)";
+  g.lineWidth = 3;
+  g.strokeRect(18, 108, W - 36, H - 126);
+
+  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
+  const BODY = '"Georgia", "EB Garamond", serif';
+
+  // Badge inside colored top band
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#f7f2e7";
+  let badgePx = 21;
+  g.font = "700 " + badgePx + "px " + SANS;
+  while (g.measureText(spec.badge).width > W - 44 && badgePx > 14) {
+    badgePx -= 1;
+    g.font = "700 " + badgePx + "px " + SANS;
+  }
+  g.fillText(spec.badge, W / 2, 44);
+
+  // Title
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  g.fillStyle = "#1f1b16";
+  g.font = "700 31px " + SANS;
+  let y = wrapText(g, spec.title, W / 2, 134, W - 68, 39);
+
+  // Subtitle
+  g.fillStyle = accentLight;
+  g.font = "600 18px " + SANS;
+  y = wrapText(g, spec.subtitle.toUpperCase(), W / 2, y + 10, W - 76, 25);
+
+  // Divider rule
+  g.fillStyle = "#b5914f";
+  g.fillRect(W / 2 - 58, y + 14, 116, 2.5);
+  y += 34;
+
+  // Body paragraphs (left-aligned for clean museum reading)
+  g.textAlign = "left";
+  g.fillStyle = "#2b251e";
+  const bodyPx = spec.role === "intro" ? 21 : 22;
+  const bodyLh = spec.role === "intro" ? 31 : 33;
+  g.font = "400 " + bodyPx + "px " + BODY;
+  for (const para of spec.paragraphs) {
+    const words = para.split(" ");
+    let line = "";
+    for (const w of words) {
+      const test = line ? line + " " + w : w;
+      if (g.measureText(test).width > W - 84 && line) {
+        if (y < H - 72) g.fillText(line, 42, y);
+        y += bodyLh;
+        line = w;
+      } else {
+        line = test;
+      }
+    }
+    if (line && y < H - 72) {
+      g.fillText(line, 42, y);
+      y += bodyLh;
+    }
+    y += 14;
+  }
+
+  // Bottom click-to-read cue
+  g.textAlign = "center";
+  g.fillStyle = "#7a6646";
+  g.font = "600 15px " + SANS;
+  g.fillText("CLICK OR TAP TO READ IN FULL", W / 2, H - 46);
+
+  const tex = canvasTex(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Subtle brass-framed doorway header plaque for the 4 left-side Archive rooms. */
+function drawArchiveRoomPlaque(label: string): THREE.CanvasTexture {
+  const W = 640;
+  const H = 128;
+  const [c, g] = makeCanvas(W, H);
+  g.fillStyle = "#4a3424";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#b5914f";
+  g.lineWidth = 6;
+  g.strokeRect(8, 8, W - 16, H - 16);
+  g.fillStyle = "#f4efe4";
+  g.font = '700 34px "Montserrat", "Helvetica Neue", Arial, sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(label, W / 2, H / 2 + 2);
+  const tex = canvasTex(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Flat closed-loop ribbon strip geometry along 2D (localX, localZ) points at height y. */
+function closedRibbonGeo(pts: { x: number; z: number }[], width: number, y: number): THREE.BufferGeometry {
+  const halfW = width / 2;
+  const n = pts.length;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const nx = -tz / len;
+    const nz = tx / len;
+    pos.push(cur.x + nx * halfW, y, cur.z + nz * halfW);
+    pos.push(cur.x - nx * halfW, y, cur.z - nz * halfW);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = i * 2;
+    const b = ((i + 1) % n) * 2;
+    idx.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Flat open-curve ribbon strip geometry along 2D (localX, localZ) points at height y. */
+function openRibbonGeo(pts: { x: number; z: number }[], width: number, y: number): THREE.BufferGeometry {
+  const halfW = width / 2;
+  const n = pts.length;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const cur = pts[i];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const nx = -tz / len;
+    const nz = tx / len;
+    pos.push(cur.x + nx * halfW, y, cur.z + nz * halfW);
+    pos.push(cur.x - nx * halfW, y, cur.z - nz * halfW);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    const b = (i + 1) * 2;
+    idx.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function braidedRibbonGeo(
   centerU: number,
   centerV: number,
@@ -447,7 +644,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   // Materials
   const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0x5a5d45 }); // moody olive-pine lobby walls, softly dimmed (Billy t818u/t821u, Combo B; was 0x8c8273 taupe)
-  const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xe3e0d8 });
+  const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xefe8da }); // Combo B warm ivory gallery walls
+  const archiveWalnutMat = new THREE.MeshBasicMaterial({ color: 0x4a3424 }); // Combo B walnut baseboards & trim
+  const monolithRedMat = new THREE.MeshBasicMaterial({ color: 0x7c3530 }); // muted museum oxblood-crimson (Era A)
+  const monolithGreenMat = new THREE.MeshBasicMaterial({ color: 0x325343 }); // muted museum forest-sage (Era B)
+  const plinthMat = new THREE.MeshBasicMaterial({ color: 0x382e26 }); // recessed dark bronze-walnut plinth
   const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
   const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0x87815f }); // recessed pale-sage central lobby ceiling (Billy t821u; was 0x7d766b)
   const ceilingArchMat = new THREE.MeshBasicMaterial({ color: 0xf0eee8 });
@@ -498,6 +699,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   };
 
   const obstacles: ArchiveObstacle[] = [];
+  const pickables: THREE.Object3D[] = [];
+  const monolithSpots: ArchiveMonolithSpot[] = [];
   const addColliderUV = (u0: number, u1: number, v0: number, v1: number) => {
     const c = toWorld((u0 + u1) / 2, (v0 + v1) / 2);
     obstacles.push({
@@ -930,9 +1133,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const acV = L.ARCH_CENTER_V;
 
   {
+    const archTerrazzo = paleTerrazzoTexture();
+    archTerrazzo.repeat.set(9, 9);
     const archFl = new THREE.Mesh(
       new THREE.PlaneGeometry(au1 - au0 - 2 * T, av1 - av0 - 2 * T),
-      new THREE.MeshBasicMaterial({ map: archiveFloorTexture() }),
+      new THREE.MeshBasicMaterial({ map: archTerrazzo }),
     );
     archFl.rotation.x = -Math.PI / 2;
     archFl.position.set(-acU, 0.001, acV);
@@ -940,45 +1145,57 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     group.add(archFl);
   }
 
-  // Flush inlaid BRAIDED RING floor pattern (6 crossing nodes + 6 opposing bays around skylight core)
+  // Phase 2: Smooth winding serpentine gallery pathway (honed warm limestone + slim brushed-bronze border)
   {
-    const bronzeInlay = new THREE.MeshBasicMaterial({
-      color: 0x9a7b4c,
+    const pathShape = new THREE.Shape();
+    const s0 = svgToArchiveUV(ARCHIVE_PATH_START.x, ARCHIVE_PATH_START.y);
+    // Shape uses 2D (x, y) -> after rotateX(-Math.PI/2), shape.x -> localX (-u), shape.y -> -localZ (-v)
+    pathShape.moveTo(-s0.u, -s0.v);
+    for (const seg of ARCHIVE_PATH_BEZIERS) {
+      const c1 = svgToArchiveUV(seg.x1, seg.y1);
+      const c2 = svgToArchiveUV(seg.x2, seg.y2);
+      const p3 = svgToArchiveUV(seg.x, seg.y);
+      pathShape.bezierCurveTo(-c1.u, -c1.v, -c2.u, -c2.v, -p3.u, -p3.v);
+    }
+    pathShape.closePath();
+
+    const pathFillGeo = new THREE.ShapeGeometry(pathShape, 14);
+    pathFillGeo.rotateX(-Math.PI / 2);
+    const pathFillMat = new THREE.MeshBasicMaterial({
+      color: 0xf4efe4,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const slateInlay = new THREE.MeshBasicMaterial({
-      color: 0x3a5068,
+    const pathFill = new THREE.Mesh(pathFillGeo, pathFillMat);
+    pathFill.position.y = 0.004;
+    pathFill.name = "archive-winding-path-fill";
+    group.add(pathFill);
+
+    // Slim brushed-bronze border inlay tracing the exact serpentine perimeter
+    const borderPts2 = pathShape.getSpacedPoints(360).map((pt) => ({ x: pt.x, z: -pt.y }));
+    borderPts2.pop(); // remove duplicate closing vertex
+    const bronzeBorderMat = new THREE.MeshBasicMaterial({
+      color: 0xb5914f,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    const ringA = new THREE.Mesh(braidedRibbonGeo(acU, acV, 7.2, 1.3, 1, 0.13, 0.004), bronzeInlay);
-    ringA.name = "braided-ring-bronze";
-    group.add(ringA);
-    const ringB = new THREE.Mesh(braidedRibbonGeo(acU, acV, 7.2, 1.3, -1, 0.13, 0.005), slateInlay);
-    ringB.name = "braided-ring-slate";
-    group.add(ringB);
+    const pathBorder = new THREE.Mesh(closedRibbonGeo(borderPts2, 0.085, 0.006), bronzeBorderMat);
+    pathBorder.name = "archive-winding-path-border";
+    group.add(pathBorder);
 
-    for (let k = 0; k < 6; k++) {
-      const th = (k * Math.PI) / 3;
-      const mu = acU + Math.cos(th) * 7.2;
-      const mv = acV + Math.sin(th) * 7.2;
-      const outer = new THREE.Mesh(new THREE.CircleGeometry(0.54, 28), bronzeInlay);
-      outer.rotation.x = -Math.PI / 2;
-      outer.position.set(-mu, 0.006, mv);
-      group.add(outer);
-      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.38, 28), slateInlay);
-      inner.rotation.x = -Math.PI / 2;
-      inner.position.set(-mu, 0.007, mv);
-      group.add(inner);
-    }
-
-    const coreRing = new THREE.Mesh(new THREE.RingGeometry(2.48, 2.64, 48), bronzeInlay);
-    coreRing.rotation.x = -Math.PI / 2;
-    coreRing.position.set(-acU, 0.005, acV);
-    group.add(coreRing);
+    // Subtle inlaid brushed-bronze entrance runner curving from the portal doorway into the winding path
+    const entryCurve = new THREE.CubicBezierCurve(
+      new THREE.Vector2(-11.15, 2.35),
+      new THREE.Vector2(-11.55, 3.65),
+      new THREE.Vector2(-14.6, 3.65),
+      new THREE.Vector2(-18.6, 3.45),
+    );
+    const entryPts = entryCurve.getPoints(32).map((pt) => ({ x: pt.x, z: -pt.y }));
+    const entryRunner = new THREE.Mesh(openRibbonGeo(entryPts, 0.075, 0.005), bronzeBorderMat);
+    entryRunner.name = "archive-entrance-runner";
+    group.add(entryRunner);
   }
 
   // Archive perimeter walls
@@ -1002,16 +1219,157 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   addBox(au1 - T - 0.03, au1 - T - 0.01, 0, 0.18, av0 + T, av1 - T, walnutMat);
   addBox(au1 - 0.01, au1 + 0.01, 0, 0.16, av0, av1, extFootingMat);
 
-  // Slate-navy accent bays & bronze rails along perimeter walls
-  for (const uBay of [16.5, 21.4, 26.3]) {
-    addBox(uBay - 2.0, uBay + 2.0, 0.35, 3.25, av0 + T + 0.01, av0 + T + 0.05, slateAccentMat);
-    addBox(uBay - 2.04, uBay + 2.04, 3.25, 3.3, av0 + T + 0.01, av0 + T + 0.08, bronzeMat);
+  // Phase 2: 4 Left-Side Archive Rooms + Open Walkable Doorways (1.80 m clear)
+  {
+    const DOOR_H = 2.65;
+    const BASE_H = 0.18;
+
+    // Divider wall solid segments (between main Archive hall and the 4 left-side rooms)
+    for (let i = 0; i < ARCHIVE_DIVIDER_WALL_SEGMENTS.length; i++) {
+      const seg = ARCHIVE_DIVIDER_WALL_SEGMENTS[i];
+      addBox(seg.u0, seg.u1, 0, H, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-" + i);
+      // Walnut baseboards on both faces (hall-facing u0 and room-facing u1)
+      addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
+      addBox(seg.u1, seg.u1 + 0.022, 0, BASE_H, seg.v0, seg.v1, archiveWalnutMat);
+      addColliderUV(seg.u0, seg.u1, seg.v0, seg.v1);
+    }
+
+    // 3 partition walls dividing the 4 side rooms
+    for (let i = 0; i < ARCHIVE_PARTITION_WALLS.length; i++) {
+      const pw = ARCHIVE_PARTITION_WALLS[i];
+      addBox(pw.u0, pw.u1, 0, H, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-" + i);
+      addBox(pw.u0, pw.u1, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat);
+      addBox(pw.u0, pw.u1, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat);
+      addColliderUV(pw.u0, pw.u1, pw.v0, pw.v1);
+    }
+
+    // Open doorways: lintels, walnut jamb/header trim, bronze thresholds, and subtle room header plaques
+    const divU0 = ARCHIVE_DIVIDER_WALL_SEGMENTS[0].u0;
+    const divU1 = ARCHIVE_DIVIDER_WALL_SEGMENTS[0].u1;
+    for (const room of ARCHIVE_SIDE_ROOMS) {
+      const dv0 = room.doorCenterV - room.doorWidth / 2;
+      const dv1 = room.doorCenterV + room.doorWidth / 2;
+      // Clean lintel above doorway (y = DOOR_H .. H)
+      addBox(divU0, divU1, DOOR_H, H, dv0, dv1, archiveWallMat, "archive-door-lintel-" + room.id);
+      // Walnut jambs & header casing
+      addBox(divU0 - 0.028, divU1 + 0.028, 0, DOOR_H + 0.04, dv0 - 0.055, dv0 + 0.015, archiveWalnutMat);
+      addBox(divU0 - 0.028, divU1 + 0.028, 0, DOOR_H + 0.04, dv1 - 0.015, dv1 + 0.055, archiveWalnutMat);
+      addBox(divU0 - 0.028, divU1 + 0.028, DOOR_H, DOOR_H + 0.06, dv0 - 0.055, dv1 + 0.055, archiveWalnutMat);
+      // Flush bronze threshold strip
+      addBox(divU0 - 0.02, divU1 + 0.02, 0.002, 0.008, dv0 + 0.02, dv1 - 0.02, brassMat);
+      // Subtle brass-framed room header plaque facing the main hall (-u -> local +X)
+      const plaque = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 0.236),
+        new THREE.MeshBasicMaterial({ map: drawArchiveRoomPlaque(room.label) }),
+      );
+      plaque.rotation.y = Math.PI / 2;
+      plaque.position.set(-(divU0 - 0.012), DOOR_H + 0.28, room.doorCenterV);
+      plaque.name = "archive-room-plaque-" + room.id;
+      group.add(plaque);
+    }
+
+    // Refined walnut ceiling trim beam along the divider wall
+    addBox(divU0 - 0.04, divU1 + 0.04, H - 0.08, H, av0 + T, av1 - T, archiveWalnutMat, "archive-divider-ceiling-beam");
   }
-  for (const vBay of [-8.0, -13.5, -19.0]) {
-    addBox(au1 - T - 0.05, au1 - T - 0.01, 0.35, 3.25, vBay - 2.0, vBay + 2.0, slateAccentMat);
-    addBox(au1 - T - 0.08, au1 - T - 0.01, 3.25, 3.3, vBay - 2.04, vBay + 2.04, bronzeMat);
-    addBox(au0 + T + 0.01, au0 + T + 0.05, 0.35, 3.25, vBay - 2.0, vBay + 2.0, slateAccentMat);
-    addBox(au0 + T + 0.01, au0 + T + 0.08, 3.25, 3.3, vBay - 2.04, vBay + 2.04, bronzeMat);
+
+  // Phase 2: 31 Readable Archive Monoliths (16 crimson Era A + 15 forest-green Era B)
+  {
+    const PLINTH_H = 0.10;
+    const CAP_H = 0.03;
+
+    for (const spec of ARCHIVE_MONOLITHS) {
+      const monoGroup = new THREE.Group();
+      monoGroup.name = "archive-monolith-" + spec.id;
+      monoGroup.position.set(-spec.u, 0, spec.v);
+      const localYaw = Math.atan2(-spec.nu, spec.nv);
+      monoGroup.rotation.y = localYaw;
+
+      const bodyMat = spec.series === "red" ? monolithRedMat : monolithGreenMat;
+      const bodyH = spec.heightM - PLINTH_H - CAP_H;
+
+      // Recessed dark bronze-walnut plinth resting flush at y = 0
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.widthM - 0.04, PLINTH_H, spec.depthM - 0.04),
+        plinthMat,
+      );
+      plinth.position.y = PLINTH_H / 2;
+      monoGroup.add(plinth);
+
+      // Main satin lacquer monolith body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(spec.widthM, bodyH, spec.depthM), bodyMat);
+      body.position.y = PLINTH_H + bodyH / 2;
+      body.userData.exhibit = "archiveMonolith";
+      body.userData.monolithId = spec.id;
+      monoGroup.add(body);
+      pickables.push(body);
+
+      // Slim brushed-brass top cap
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.widthM + 0.016, CAP_H, spec.depthM + 0.016),
+        brassMat,
+      );
+      cap.position.y = PLINTH_H + bodyH + CAP_H / 2;
+      monoGroup.add(cap);
+
+      // Slim vertical brushed-brass edge reveals framing the front face
+      for (const sx of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, bodyH, 0.014), brassMat);
+        rail.position.set(sx * (spec.widthM / 2 - 0.018), PLINTH_H + bodyH / 2, spec.depthM / 2 + 0.002);
+        monoGroup.add(rail);
+      }
+
+      // High-contrast readable info plaque on path-facing side (+localZ)
+      const plaqueW = Math.max(0.76, spec.widthM - 0.14);
+      const plaqueH = Math.min(1.42, plaqueW * (680 / 512));
+      const plaqueY = PLINTH_H + bodyH * 0.56;
+      const plaqueTex = drawMonolithPlaque(spec);
+      const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
+
+      const frontPlaque = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), plaqueMat);
+      frontPlaque.position.set(0, plaqueY, spec.depthM / 2 + 0.006);
+      frontPlaque.userData.exhibit = "archiveMonolith";
+      frontPlaque.userData.monolithId = spec.id;
+      frontPlaque.name = "archive-monolith-plaque-" + spec.id;
+      monoGroup.add(frontPlaque);
+      pickables.push(frontPlaque);
+
+      // Dual-sided plaque for the lone welcome monolith (#30) so visitors approaching from the lobby read it immediately
+      if (spec.dualSided) {
+        const backPlaque = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), plaqueMat);
+        backPlaque.rotation.y = Math.PI;
+        backPlaque.position.set(0, plaqueY, -(spec.depthM / 2 + 0.006));
+        backPlaque.userData.exhibit = "archiveMonolith";
+        backPlaque.userData.monolithId = spec.id;
+        backPlaque.name = "archive-monolith-plaque-back-" + spec.id;
+        monoGroup.add(backPlaque);
+        pickables.push(backPlaque);
+      }
+
+      group.add(monoGroup);
+
+      // Tight OBB collider matching the monolith's actual footprint
+      const wc = toWorld(spec.u, spec.v);
+      obstacles.push({
+        x: wc.x,
+        z: wc.z,
+        hx: spec.widthM / 2,
+        hz: spec.depthM / 2,
+        yaw: groupYaw + localYaw,
+      });
+
+      // Proximity reading prompt spot with world-space normal
+      const wnx = ef.lx * spec.nu - ef.tx * spec.nv;
+      const wnz = ef.lz * spec.nu - ef.tz * spec.nv;
+      const wnl = Math.hypot(wnx, wnz) || 1;
+      monolithSpots.push({
+        id: spec.id,
+        title: spec.title,
+        x: wc.x,
+        z: wc.z,
+        nx: wnx / wnl,
+        nz: wnz / wnl,
+      });
+    }
   }
 
   // Archive ceiling framing the open 8.2 m x 8.2 m central skylight well
@@ -1049,30 +1407,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     skyGlass.position.set(-acU, skTop - 0.02, acV);
     skyGlass.name = "archive-skylight-glass";
     group.add(skyGlass);
-  }
-
-  // Understated Archive entry pedestal
-  {
-    const pu = 14.3;
-    const pv = -4.3;
-    addBox(pu - 0.42, pu + 0.42, 0, 0.96, pv - 0.26, pv + 0.26, walnutMat, "archive-entry-pedestal");
-    addBox(pu - 0.45, pu + 0.45, 0.96, 1.0, pv - 0.29, pv + 0.29, bronzeMat);
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.76, 0.48),
-      new THREE.MeshBasicMaterial({ map: drawArchivePedestalSign() }),
-    );
-    sign.rotation.x = -Math.PI * 0.32;
-    sign.position.set(-pu, 1.06, pv + 0.02);
-    group.add(sign);
-    addColliderUV(pu - 0.48, pu + 0.48, pv - 0.32, pv + 0.32);
-  }
-
-  // Two quiet museum benches in the far Archive corners
-  for (const [bu, bv] of [[13.2, -21.8], [29.6, -21.8]] as [number, number][]) {
-    addBox(bu - 1.1, bu + 1.1, 0.42, 0.48, bv - 0.28, bv + 0.28, walnutMat);
-    addBox(bu - 0.95, bu - 0.85, 0, 0.42, bv - 0.22, bv + 0.22, bronzeMat);
-    addBox(bu + 0.85, bu + 0.95, 0, 0.42, bv - 0.22, bv + 0.22, bronzeMat);
-    addColliderUV(bu - 1.15, bu + 1.15, bv - 0.32, bv + 0.32);
   }
 
   // =========================================================================
@@ -1172,6 +1506,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     group,
     update: (dt: number, pos: { x: number; z: number }) => slidingUpdate(dt, pos.x, pos.z),
     obstacles,
+    pickables,
+    monolithSpots,
     walkable,
     blocksExterior,
     spawnWorld: { x: spawnPos.x, z: spawnPos.z, yaw: Math.atan2(-ef.tx, -ef.tz) },

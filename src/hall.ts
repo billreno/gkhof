@@ -46,6 +46,7 @@ import { createGlassCaseFocus, type GlassCaseFocusController } from "./glassCase
 import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
+import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -67,7 +68,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -276,6 +277,8 @@ async function boot(
   const archive = buildAmericanArchive(frameAt(ENTRANCE_S));
   scene.add(adopt(archive.group, garbage));
   obstacles.push(...archive.obstacles);
+  pickables.push(...archive.pickables);
+  mountArchiveMonolithModal(hall);
   {
     // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
@@ -1161,6 +1164,11 @@ async function boot(
       openKatieMeyerTribute();
       return;
     }
+    if (hit.object.userData.exhibit === "archiveMonolith") {
+      const mid = hit.object.userData.monolithId as string | undefined;
+      if (mid) openArchiveMonolith(mid);
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -1467,6 +1475,18 @@ async function boot(
     else if (!blocked && Math.hypot(library.pre1991PosterSpot.x - camera.position.x, library.pre1991PosterSpot.z - camera.position.z) < 3.6 && facing(camera, library.pre1991PosterSpot) && seen(library.pre1991PosterSpot, 1.62)) spec = { key: "pre1991", text: "Open 1991 Pathway", run: () => openPre1991Overlay(0) };
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (!blocked && Math.hypot(gkOutdoor.organizerPos.x - camera.position.x, gkOutdoor.organizerPos.z - camera.position.z) < 4.8 && facing(camera, gkOutdoor.organizerPos, 0.35)) spec = { key: "gkWars", text: "Play Goalkeeper Wars", run: () => openGkWars() };
+    else if (!blocked) {
+      let bestMono: (typeof archive.monolithSpots)[number] | null = null;
+      let bestD = 3.2;
+      for (const ms of archive.monolithSpots) {
+        const d = Math.hypot(ms.x - camera.position.x, ms.z - camera.position.z);
+        if (d < bestD && facing(camera, ms, 0.55) && seen(ms, 1.45)) {
+          bestD = d;
+          bestMono = ms;
+        }
+      }
+      if (bestMono) spec = { key: "archiveMono-" + bestMono.id, text: "Read " + bestMono.title, run: () => openArchiveMonolith(bestMono!.id) };
+    }
     else if (
       !blocked &&
       !hostTalking &&
