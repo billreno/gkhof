@@ -77,13 +77,13 @@ export const ARCHIVE_LAYOUT = {
   PORTAL_V_MIN: -2.0,
   PORTAL_V_MAX: 0.0,
 
-  // American Goalkeeping Archive outer shell (24.0 m x 23.0 m = 552 m^2)
+  // American Goalkeeping Archive outer shell (39.6 m x 42.0 m, 1403.6 m^2; +20% deeper, kicked left clear of Women's Hall alcove)
   ARCH_U_MIN: 9.4,
-  ARCH_U_MAX: 39.4,
-  ARCH_V_MIN: -37.0,
+  ARCH_U_MAX: 49.0,
+  ARCH_V_MIN: -44.0,
   ARCH_V_MAX: -2.0,
-  ARCH_CENTER_U: 21.4,
-  ARCH_CENTER_V: -13.5,
+  ARCH_CENTER_U: 27.0,
+  ARCH_CENTER_V: -21.0,
 
   // Central skylight well over the Braided Ring core
   SKYLIGHT_HALF: 4.1,
@@ -409,9 +409,9 @@ function drawArchivePedestalSign(): THREE.CanvasTexture {
 
 /** Build a flat ribbon geometry along a closed 2D loop in local (x=-u, z=v) at height y. */
 /** High-contrast museum reading plaque texture for an Archive monolith. */
-function drawMonolithPlaque(spec: ArchiveMonolithSpec): THREE.CanvasTexture {
-  const W = 512;
+function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.15): THREE.CanvasTexture {
   const H = 680;
+  const W = Math.max(512, Math.round(H * aspect));
   const [c, g] = makeCanvas(W, H);
   const isRed = spec.series === "red";
   const accentHex = isRed ? "#7c3530" : "#325343";
@@ -1339,7 +1339,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const spur = [
       { u: 11.15, v: -1.7 },
       { u: 11.15, v: -2.6 },
-      { u: 11.15, v: -3.3 },
+      { u: 11.15, v: -3.6 },
     ];
     const spurStrip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
       const pos: number[] = [], idx: number[] = [], uv: number[] = [];
@@ -1514,11 +1514,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       }
 
       // High-contrast readable info plaque on path-facing side (+localZ)
-      // Plaque keeps its own proportions (never stretched); centred at a comfortable reading height.
-      const plaqueW = Math.max(0.8, Math.min(1.12, spec.widthM - 0.1));
-      const plaqueH = plaqueW * (680 / 512) * 0.92;
-      const plaqueY = 1.62;
-      const plaqueTex = drawMonolithPlaque(spec);
+      // Scaled proportionally for 1.5x wider monoliths with exact 1:1 canvas aspect ratio (never stretched).
+      const plaqueW = Math.max(1.1, Math.min(1.92, spec.widthM - 0.16));
+      const plaqueH = Math.min(1.36, Math.max(1.16, plaqueW * 0.78));
+      const plaqueY = 1.56;
+      const plaqueTex = drawMonolithPlaque(spec, plaqueW / plaqueH);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
 
       const frontPlaque = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), plaqueMat);
