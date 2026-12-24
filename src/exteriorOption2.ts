@@ -488,6 +488,222 @@ function buildEntranceCanopy(
 // and trimmed at end (was [-4.407,-57.229] which poked into the rotunda corridor seam).
 const LEFT_WALL: P2[] = [[-1.474,-6.42],[-1.139,-6.813],[-0.812,-7.203],[-0.494,-7.588],[-0.18,-7.966],[0.201,-8.28],[0.66,-8.525],[0.969,-8.876],[0.979,-9.434],[0.888,-10.04],[0.949,-10.514],[1.358,-10.736],[2.161,-10.701],[3.226,-10.522],[4.078,-10.5],[4.493,-10.745],[4.898,-10.998],[5.295,-11.257],[5.686,-11.522],[5.855,-11.89],[6.013,-12.256],[6.159,-12.619],[6.293,-12.98],[6.416,-13.338],[6.527,-13.695],[6.626,-14.05],[6.715,-14.404],[6.792,-14.756],[6.859,-15.108],[6.914,-15.459],[6.96,-15.81],[6.995,-16.161],[7.019,-16.513],[7.034,-16.865],[7.039,-17.219],[7.034,-17.574],[7.019,-17.93],[6.995,-18.289],[6.961,-18.649],[6.918,-19.012],[6.866,-19.378],[6.805,-19.746],[6.736,-20.117],[6.658,-20.491],[6.571,-20.867],[6.477,-21.246],[6.375,-21.628],[6.266,-22.013],[6.15,-22.4],[6.027,-22.79],[5.898,-23.183],[5.763,-23.578],[5.622,-23.976],[5.476,-24.376],[5.326,-24.779],[5.171,-25.184],[5.013,-25.591],[4.851,-26],[4.687,-26.411],[4.485,-26.811],[4.17,-27.166],[3.752,-27.482],[3.254,-27.766],[2.704,-28.033],[2.136,-28.295],[1.586,-28.569],[1.088,-28.868],[0.669,-29.205],[0.354,-29.587],[0.155,-30.018],[0.075,-30.498],[0.108,-31.021],[0.236,-31.579],[0.434,-32.159],[0.67,-32.747],[0.909,-33.331],[1.116,-33.898],[1.259,-34.437],[1.312,-34.941],[1.255,-35.406],[1.122,-35.845],[0.99,-36.284],[0.862,-36.723],[0.738,-37.162],[0.618,-37.601],[0.502,-38.04],[0.389,-38.478],[0.281,-38.916],[0.176,-39.353],[0.074,-39.789],[-0.024,-40.225],[-0.119,-40.659],[-0.211,-41.093],[-0.3,-41.525],[-0.387,-41.956],[-0.471,-42.386],[-0.554,-42.814],[-0.634,-43.241],[-0.714,-43.667],[-0.792,-44.09],[-0.869,-44.513],[-0.946,-44.933],[-1.022,-45.352],[-1.098,-45.77],[-1.175,-46.185],[-1.253,-46.599],[-1.331,-47.012],[-1.411,-47.422],[-1.492,-47.831],[-1.575,-48.239],[-1.66,-48.645],[-1.747,-49.05],[-1.837,-49.453],[-1.93,-49.855],[-2.026,-50.256],[-2.125,-50.656],[-2.228,-51.055],[-2.335,-51.453],[-2.445,-51.85],[-2.56,-52.247],[-2.679,-52.643],[-2.803,-53.039],[-2.931,-53.434],[-3.064,-53.829],[-3.201,-54.225],[-3.344,-54.62],[-3.492,-55.016],[-3.644,-55.412],[-3.802,-55.808],[-3.965,-56.205],[-4.133,-56.602]];
 
+
+// ------------------------------------------------------------------ Option B2 front
+/**
+ * Option B2 front exterior (Billy t881u): upper dark-bronze clerestory ribbon on the
+ * left and right front wings, thick walnut portal piers flanking the entrance doors,
+ * raised sandstone parapet fascia with brushed-bronze "GOALKEEPER HALL OF FAME"
+ * lettering, sandstone plinth sill caps, and the field-side return-wall bay of vertical
+ * walnut fins bridging the sandstone corner to the curved glass curtain wall.
+ * Everything is built in the archive-local frame (local x = -u, local z = v) and stays
+ * outside the exterior wall faces.
+ */
+function bronzeLetterTexture(): THREE.CanvasTexture {
+  const W = 2048, H = 256;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext("2d")!;
+  ctx.clearRect(0, 0, W, H);
+  const text = "GOALKEEPER HALL OF FAME";
+  let px = 170;
+  const font = (p: number) => `600 ${p}px "Montserrat", "Helvetica Neue", Arial, sans-serif`;
+  ctx.font = font(px);
+  const spacing = 14;
+  const widthOf = () => {
+    let w = 0;
+    for (const ch of text) w += ctx.measureText(ch).width + spacing;
+    return w - spacing;
+  };
+  while (widthOf() > W - 120 && px > 60) {
+    px -= 4;
+    ctx.font = font(px);
+  }
+  const total = widthOf();
+  let x = (W - total) / 2;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  // Brushed-bronze face with a subtle vertical sheen and a dark drop shadow for crisp contrast.
+  const grad = ctx.createLinearGradient(0, H * 0.2, 0, H * 0.8);
+  grad.addColorStop(0, "#8d6a3c");
+  grad.addColorStop(0.45, "#6b4e2a");
+  grad.addColorStop(0.55, "#5a4022");
+  grad.addColorStop(1, "#7a5a32");
+  for (const ch of text) {
+    ctx.fillStyle = "rgba(60,42,24,0.45)";
+    ctx.fillText(ch, x + 5, H / 2 + 6);
+    ctx.fillStyle = grad;
+    ctx.fillText(ch, x, H / 2);
+    x += ctx.measureText(ch).width + spacing;
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function buildOptionB2Front(
+  arch: THREE.Object3D,
+  scene: THREE.Scene,
+  mats: {
+    stone: THREE.Material;
+    walnutMain: THREE.Material;
+    walnutDark: THREE.Material;
+  },
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "option-b2-front";
+  arch.updateWorldMatrix(true, false);
+  g.position.copy(arch.position);
+  g.rotation.copy(arch.rotation);
+  g.scale.copy(arch.scale);
+
+  const bronzeMat = new THREE.MeshBasicMaterial({ color: 0x3b332c });
+  const bronzeDarkMat = new THREE.MeshBasicMaterial({ color: 0x2a2521 });
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0x4a4f4c, side: THREE.DoubleSide });
+  const backingMat = new THREE.MeshBasicMaterial({ color: 0x2e2822, side: THREE.DoubleSide });
+  const sillMat = new THREE.MeshBasicMaterial({ color: SANDSTONE });
+  const letterMat = new THREE.MeshBasicMaterial({ map: bronzeLetterTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const sealMat = new THREE.MeshBasicMaterial({ color: 0x2c2825 });
+
+  const box = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, mat: THREE.Material, name: string) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(u1 - u0), Math.abs(y1 - y0), Math.abs(v1 - v0)), mat);
+    m.position.set(-(u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
+    m.name = name;
+    m.raycast = () => {};
+    g.add(m);
+    return m;
+  };
+
+  // Lobby front wall exterior face v = 6.0. Door frame opening u = 3.675..7.475.
+  const VF = 6.0;
+  const U_MIN = -3.25;
+  const U_MAX = 14.4;
+  const DOOR_R = 3.675; // low-u jamb (screen right)
+  const DOOR_L = 7.475; // high-u jamb (screen left)
+  const PIER_W = 0.44;
+  const PIER_GAP = 0.03;
+  const pierR0 = DOOR_R - PIER_GAP - PIER_W, pierR1 = DOOR_R - PIER_GAP;
+  const pierL0 = DOOR_L + PIER_GAP, pierL1 = DOOR_L + PIER_GAP + PIER_W;
+
+  // --- Plinth sill caps: thin light sandstone cap on the 0.66 m russet brick plinth.
+  const CAP0 = 0.662, CAP1 = 0.706;
+  box(U_MIN - 0.004, pierR0, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-right");
+  box(pierL1, U_MAX + 0.004, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-left");
+  box(pierR1, DOOR_R - 0.004, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-right-jamb");
+  box(DOOR_L + 0.004, pierL0, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-left-jamb");
+  // Return wall (v ~ 0.048 face) sill cap, outside the lobby corner.
+  box(-5.35, -3.256, CAP0, CAP1, 0.052, 0.082, sillMat, "b2-plinth-cap-return");
+
+  // --- Upper clerestory ribbon (dark-bronze frame, recessed tinted glass, warm dark backing).
+  const CY0 = 2.76, CY1 = 3.46;
+  const clerestory = (u0: number, u1: number, name: string) => {
+    const grp = new THREE.Group();
+    grp.name = name;
+    g.add(grp);
+    const add = (a0: number, a1: number, y0: number, y1: number, v0: number, v1: number, mat: THREE.Material, nm: string) => {
+      const m = box(a0, a1, y0, y1, v0, v1, mat, nm);
+      grp.add(m);
+      return m;
+    };
+    const FR = 0.07;
+    // Backing just proud of the sandstone, glass in front of it, frame around.
+    add(u0, u1, CY0, CY1, VF + 0.004, VF + 0.010, backingMat, name + "-backing");
+    add(u0 + FR, u1 - FR, CY0 + FR, CY1 - FR, VF + 0.016, VF + 0.024, glassMat, name + "-glass");
+    add(u0, u1, CY1 - FR, CY1, VF + 0.014, VF + 0.06, bronzeMat, name + "-head");
+    add(u0, u1, CY0, CY0 + FR, VF + 0.014, VF + 0.06, bronzeMat, name + "-sill");
+    add(u0, u0 + FR, CY0 + FR, CY1 - FR, VF + 0.014, VF + 0.06, bronzeMat, name + "-jamb-a");
+    add(u1 - FR, u1, CY0 + FR, CY1 - FR, VF + 0.014, VF + 0.06, bronzeMat, name + "-jamb-b");
+    const inner0 = u0 + FR, inner1 = u1 - FR;
+    const len = inner1 - inner0;
+    const bays = Math.max(2, Math.round(len / 1.15));
+    for (let i = 1; i < bays; i++) {
+      const c = inner0 + (len * i) / bays;
+      add(c - 0.025, c + 0.025, CY0 + FR - 0.004, CY1 - FR + 0.004, VF + 0.024, VF + 0.056, bronzeDarkMat, `${name}-mullion-${i}`);
+    }
+    grp.userData.bays = bays;
+    return bays;
+  };
+  const baysL = clerestory(pierL1 + 0.06, U_MAX - 0.06, "b2-clerestory-left");
+  const baysR = clerestory(U_MIN + 0.06, pierR0 - 0.06, "b2-clerestory-right");
+  g.userData.clerestoryBays = { left: baysL, right: baysR };
+
+  // --- Thick walnut portal piers flanking the entrance frame (outside u = 3.675..7.475).
+  const PIER_TOP = 2.575;
+  box(pierR0, pierR1, -0.02, PIER_TOP, VF + 0.004, VF + 0.40, mats.walnutMain, "b2-portal-pier-right");
+  box(pierL0, pierL1, -0.02, PIER_TOP, VF + 0.004, VF + 0.40, mats.walnutMain, "b2-portal-pier-left");
+  // Slim darker walnut reveal on the outer face edge of each pier.
+  box(pierR0, pierR0 + 0.05, -0.02, PIER_TOP, VF + 0.40, VF + 0.412, mats.walnutDark, "b2-portal-pier-right-edge");
+  box(pierL1 - 0.05, pierL1, -0.02, PIER_TOP, VF + 0.40, VF + 0.412, mats.walnutDark, "b2-portal-pier-left-edge");
+
+  // --- Raised sandstone parapet fascia band above the canopy, carrying the lettering.
+  const BU0 = pierR0 - 0.10, BU1 = pierL1 + 0.10;
+  const BY0 = 3.00, BY1 = 4.34;
+  // Front roof frieze projects to v = 6.08; seat the band just in front of it.
+  box(BU0, BU1, BY0, BY1, VF + 0.086, VF + 0.20, mats.stone, "b2-raised-parapet-fascia");
+  box(BU0 - 0.03, BU1 + 0.03, BY1, BY1 + 0.06, VF + 0.084, VF + 0.23, sillMat, "b2-raised-parapet-coping");
+  {
+    const lw = BU1 - BU0 - 0.5;
+    const lh = lw * (256 / 2048);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), letterMat);
+    sign.position.set(-(BU0 + BU1) / 2, 3.66, VF + 0.206);
+    sign.name = "b2-bronze-lettering";
+    sign.raycast = () => {};
+    g.add(sign);
+  }
+  // Replace the old plaque sign with the B2 bronze lettering.
+  const old = scene.getObjectByName("exterior-goalkeeper-hall-of-fame-sign");
+  if (old) old.visible = false;
+
+  // --- Field-side return wall: framed bay of vertical walnut fins between the lobby
+  // corner (u = -3.25) and the curved glass curtain wall (u = -5.35), on the outdoor face.
+  {
+    const fins = new THREE.Group();
+    fins.name = "b2-return-walnut-fin-bay";
+    g.add(fins);
+    const RV = 0.052; // just outside the return cladding face (v = 0.048)
+    const fu0 = -5.30, fu1 = -3.31;
+    const fy0 = 0.712, fy1 = 3.64;
+    const add = (a0: number, a1: number, y0: number, y1: number, v0: number, v1: number, mat: THREE.Material, nm: string) => {
+      const m = box(a0, a1, y0, y1, v0, v1, mat, nm);
+      fins.add(m);
+    };
+    add(fu0, fu1, fy0, fy1, RV, RV + 0.012, mats.walnutDark, "b2-fin-bay-backing");
+    const FT = 0.08;
+    add(fu0, fu1, fy1 - FT, fy1, RV + 0.016, RV + 0.17, mats.walnutDark, "b2-fin-bay-head");
+    add(fu0, fu1, fy0, fy0 + FT, RV + 0.016, RV + 0.17, mats.walnutDark, "b2-fin-bay-sill");
+    add(fu0, fu0 + FT, fy0 + FT, fy1 - FT, RV + 0.016, RV + 0.17, mats.walnutDark, "b2-fin-bay-jamb-glass");
+    add(fu1 - FT, fu1, fy0 + FT, fy1 - FT, RV + 0.016, RV + 0.17, mats.walnutDark, "b2-fin-bay-jamb-corner");
+    const i0 = fu0 + FT, i1 = fu1 - FT;
+    const n = 9;
+    for (let i = 1; i <= n; i++) {
+      const c = i0 + ((i1 - i0) * i) / (n + 1);
+      add(c - 0.035, c + 0.035, fy0 + FT - 0.004, fy1 - FT + 0.004, RV + 0.016, RV + 0.15, mats.walnutMain, `b2-return-fin-${i}`);
+    }
+    fins.userData.finCount = n;
+  }
+
+  // --- Interior entrance seal (Billy t887u): close the reveal between the lobby-side
+  // surround and the door frame so no daylight or exterior brick shows at the jambs/head.
+  {
+    const seal = new THREE.Group();
+    seal.name = "b2-interior-entrance-seal";
+    g.add(seal);
+    const add = (a0: number, a1: number, y0: number, y1: number, v0: number, v1: number, mat: THREE.Material, nm: string) => {
+      const m = box(a0, a1, y0, y1, v0, v1, mat, nm);
+      seal.add(m);
+    };
+    // Reveal depth: interior wall face v = 5.75, surround back 5.752, frame front 5.815.
+    const v0 = 5.746, v1 = 5.818;
+    add(DOOR_R + 0.002, DOOR_R + 0.078, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-right");
+    add(DOOR_L - 0.078, DOOR_L - 0.002, 0.0, 2.55, v0, v1, sealMat, "b2-seal-jamb-left");
+    add(DOOR_R + 0.002, DOOR_L - 0.002, 2.47, 2.548, v0, v1, sealMat, "b2-seal-head");
+    // Olive returns on the lobby face beside the surround, hiding any sliver at the wall opening.
+  }
+  return g;
+}
+
 // ------------------------------------------------------------------ main
 export function applyExteriorOption2(scene: THREE.Scene): void {
   scene.updateMatrixWorld(true);
@@ -572,7 +788,10 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
       const p = new THREE.Vector3(-u, 0, v).applyMatrix4(arch.matrixWorld);
       return [p.x, p.z];
     };
-    const retLine: P2[] = [toW(-5.36, 0.035), toW(-3.22, 0.035)];
+    // Keep this strip on the OUTDOOR face (v > 0) and stop it at the lobby's exterior
+    // corner (u = -3.25) so it cannot poke through the Women's Hall / lobby interior wall
+    // just left of the lobby doorway (Billy t886u).
+    const retLine: P2[] = [toW(-5.36, 0.048), toW(-3.25, 0.048)];
     scene.add(wingStrips(retLine, wingMats, "entrance-return-wall-cladding"));
   }
 
@@ -582,6 +801,7 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
   // 6. Option 3 cantilevered walnut entrance canopy over the main front entrance doors
   if (arch) {
     scene.add(buildEntranceCanopy(arch, { plank: walnutPlankMat, main: walnutMainMat, dark: walnutDarkMat, glow: downlightMat }));
+    scene.add(buildOptionB2Front(arch, scene, { stone: stoneMat, walnutMain: walnutMainMat, walnutDark: walnutDarkMat }));
 
     // 7. Option 3 vertical walnut timber side louvers on straight solid exterior wing walls
     const toW = (u: number, v: number): P2 => {
