@@ -184,27 +184,68 @@ function archiveFloorTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Warm travertine-limestone floor for the Central Everybody Soccer Lobby. */
-function lobbyFloorTexture(): THREE.CanvasTexture {
-  const [c, g] = makeCanvas(512, 512);
-  g.fillStyle = "#9a9285";
-  g.fillRect(0, 0, 512, 512);
-  let seed = 19;
+/** Smooth medium-walnut wide-plank floor for the plaque side of the Central Everybody Soccer Lobby. */
+function lobbyWalnutFloorTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const Hh = 1024;
+  const [c, g] = makeCanvas(W, Hh);
+  let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  g.strokeStyle = "rgba(70,62,50,0.22)";
-  g.lineWidth = 2;
-  for (let r = 0; r < 4; r++) {
-    const off = r % 2 ? 64 : 0;
-    for (let k = -1; k <= 4; k++) {
-      g.strokeRect(k * 128 + off, r * 128, 128, 128);
+  // Texture spans 4.8 m x 4.8 m: 6 wide planks of 0.80 m, staggered end joints every 2.4 m.
+  const ROWS = 6;
+  const ph = Hh / ROWS;
+  const tones = ["#7a5538", "#80593b", "#75502f", "#7d5739", "#835c3d", "#785334"];
+  for (let r = 0; r < ROWS; r++) {
+    const y0 = r * ph;
+    g.fillStyle = tones[r % tones.length];
+    g.fillRect(0, y0, W, ph);
+    // Soft lengthwise grain: long, low-contrast streaks.
+    for (let i = 0; i < 46; i++) {
+      const y = y0 + 3 + rnd() * (ph - 6);
+      const light = rnd() < 0.45;
+      g.strokeStyle = light ? "rgba(176,132,92," + (0.05 + rnd() * 0.07).toFixed(3) + ")" : "rgba(62,40,24," + (0.05 + rnd() * 0.08).toFixed(3) + ")";
+      g.lineWidth = 0.8 + rnd() * 1.6;
+      g.beginPath();
+      const x0 = rnd() * W;
+      g.moveTo(x0, y);
+      g.bezierCurveTo(x0 + W * 0.3, y + (rnd() - 0.5) * 3, x0 + W * 0.6, y + (rnd() - 0.5) * 3, x0 + W, y);
+      g.stroke();
     }
-  }
-  for (let i = 0; i < 1600; i++) {
-    g.fillStyle = rnd() < 0.5 ? "rgba(96,84,66,0.12)" : "rgba(214,206,192,0.12)";
-    g.fillRect(rnd() * 512, rnd() * 512, 2 + rnd() * 5, 1 + rnd() * 2);
+    // Staggered end joints.
+    const jx = ((r % 2) * 0.5 + 0.25) * W;
+    g.fillStyle = "rgba(48,30,18,0.32)";
+    g.fillRect(jx - 1, y0, 2, ph);
+    // Long seam between planks with a faint lighter lip.
+    g.fillStyle = "rgba(44,28,16,0.38)";
+    g.fillRect(0, y0, W, 1.6);
+    g.fillStyle = "rgba(190,146,104,0.12)";
+    g.fillRect(0, y0 + 1.6, W, 1.2);
   }
   const t = canvasTex(c, true);
-  t.repeat.set(5, 2);
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Airy pale warm-ivory speckled terrazzo (subtle low-contrast flecks, smooth museum finish). */
+export function paleTerrazzoTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const [c, g] = makeCanvas(S, S);
+  g.fillStyle = "#e6e1d6";
+  g.fillRect(0, 0, S, S);
+  let seed = 31;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const flecks = ["rgba(176,168,154,0.34)", "rgba(196,186,170,0.30)", "rgba(250,248,242,0.55)", "rgba(160,156,146,0.22)", "rgba(186,172,150,0.26)"];
+  // Draw across the edges too so the tile repeats seamlessly.
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const w = 1.2 + rnd() * 2.6;
+    const h = 1.0 + rnd() * 2.2;
+    g.fillStyle = flecks[Math.floor(rnd() * flecks.length)];
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) g.fillRect(x + dx, y + dy, w, h);
+  }
+  const t = canvasTex(c, true);
+  t.anisotropy = 8;
   return t;
 }
 
@@ -405,10 +446,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   };
 
   // Materials
-  const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0x8c8273 }); // dim, warm taupe-stone central lobby walls (Billy t805u)
+  const lobbyWallMat = new THREE.MeshBasicMaterial({ color: 0x5a5d45 }); // moody olive-pine lobby walls, softly dimmed (Billy t818u/t821u, Combo B; was 0x8c8273 taupe)
   const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xe3e0d8 });
   const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
-  const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0x7d766b }); // dim central lobby ceiling (Billy t805u)
+  const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0x87815f }); // recessed pale-sage central lobby ceiling (Billy t821u; was 0x7d766b)
   const ceilingArchMat = new THREE.MeshBasicMaterial({ color: 0xf0eee8 });
   const walnutMat = new THREE.MeshBasicMaterial({ color: 0x3b2b20 });
   const bronzeMat = new THREE.MeshBasicMaterial({ color: 0x8f744b });
@@ -474,16 +515,90 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const T = L.WALL_T;
   const H = L.CEILING;
 
+  // Lobby floor (Billy t821u, Combo B): smooth medium-walnut wide planks on the plaque side, sweeping
+  // across a curved slim sage-and-brass inlay into pale speckled terrazzo that leads out through the
+  // Women's Hall doorway (u = 0) into the curved hall. Both floor patches sit at the old floor height
+  // (y = 0.001) and share the curve exactly, so they neither overlap nor leave a gap.
   {
-    const fTex = lobbyFloorTexture();
-    const fl = new THREE.Mesh(
-      new THREE.PlaneGeometry(L.LOBBY_U_MAX - L.LOBBY_U_MIN - 2 * T, L.LOBBY_V_FRONT - 0.01),
-      new THREE.MeshBasicMaterial({ map: fTex, color: 0xd8d2c8 }),
-    );
-    fl.rotation.x = -Math.PI / 2;
-    fl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, 0.001, L.LOBBY_V_FRONT / 2);
-    fl.name = "central-lobby-floor";
-    group.add(fl);
+    const uA = L.LOBBY_U_MIN + T; // -3.00 interior faces
+    const uB = L.LOBBY_U_MAX - T; // 14.15
+    const vA = 0.0;
+    const vB = L.LOBBY_V_FRONT - 0.01; // 5.99
+    // Boundary u(v): terrazzo on the low-u (Women's Hall doorway) side, walnut toward the plaque.
+    const curveU = (v: number) => {
+      const t = (v - vA) / (vB - vA);
+      return 2.62 + 0.5 * Math.sin(Math.PI * Math.pow(t, 0.85)) - 0.42 * t;
+    };
+    const N = 96;
+    const vs: number[] = [];
+    for (let i = 0; i <= N; i++) vs.push(vA + ((vB - vA) * i) / N);
+    const Y = 0.001;
+    const PLANK_M = 4.8; // walnut texture tile (6 planks of 0.8 m)
+    const TERR_M = 2.4; // terrazzo texture tile
+    const buildPatch = (side: "walnut" | "terrazzo") => {
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      for (const v of vs) {
+        const uc = curveU(v);
+        const u0 = side === "terrazzo" ? uA : uc;
+        const u1 = side === "terrazzo" ? uc : uB;
+        const tile = side === "walnut" ? PLANK_M : TERR_M;
+        for (const u of [u0, u1]) {
+          pos.push(-u, Y, v);
+          // Walnut planks run along u (parallel to the plaque wall).
+          if (side === "walnut") uv.push(u / tile, v / tile);
+          else uv.push(u / tile, v / tile);
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshBasicMaterial({
+        map: side === "walnut" ? lobbyWalnutFloorTexture() : paleTerrazzoTexture(),
+        side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.name = side === "walnut" ? "central-lobby-floor-walnut" : "central-lobby-floor-terrazzo";
+      group.add(m);
+    };
+    buildPatch("walnut");
+    buildPatch("terrazzo");
+
+    // Curved inlay strip: muted sage band edged by two slim brass lines, 2 mm above the floor.
+    {
+      const YI = 0.003;
+      const bands: [number, number, number, string][] = [
+        [-0.075, -0.057, 0xb5914f, "lobby-floor-inlay-brass-a"],
+        [-0.057, 0.057, 0x7f8a72, "lobby-floor-inlay-sage"],
+        [0.057, 0.075, 0xb5914f, "lobby-floor-inlay-brass-b"],
+      ];
+      for (const [o0, o1, col, nm] of bands) {
+        const pos: number[] = [];
+        const idx: number[] = [];
+        for (const v of vs) {
+          const uc = curveU(v);
+          pos.push(-(uc + o0), YI, v, -(uc + o1), YI, v);
+        }
+        for (let i = 0; i < N; i++) {
+          const a = i * 2;
+          idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
+        m.name = nm;
+        group.add(m);
+      }
+    }
   }
 
   // Lobby ceiling
@@ -495,6 +610,25 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     cl.rotation.x = Math.PI / 2;
     cl.position.set(-(L.LOBBY_U_MIN + L.LOBBY_U_MAX) / 2, H, L.LOBBY_V_FRONT / 2);
     group.add(cl);
+  }
+
+  // Walnut ceiling beams framing the recessed pale-sage centre plane, and a slim dark track rail
+  // carrying the two plaque spotlights (Billy t821u). All pieces touch the ceiling plane (top at H).
+  {
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x4a3424 });
+    const u0 = L.LOBBY_U_MIN + T;
+    const u1 = L.LOBBY_U_MAX - T;
+    const vF = L.LOBBY_V_FRONT - T; // 5.75 interior face of the front wall
+    const BW = 0.34; // beam width
+    const BD = 0.16; // beam drop below the ceiling
+    const yb = H - BD;
+    addBox(u0, u1, yb, H, 0.12, 0.12 + BW, beamMat, "lobby-ceiling-beam-back");
+    addBox(u0, u1, yb, H, vF - BW, vF, beamMat, "lobby-ceiling-beam-front");
+    addBox(u0, u0 + BW, yb, H, 0.12, vF, beamMat, "lobby-ceiling-beam-left");
+    addBox(u1 - BW, u1, yb, H, 0.12, vF, beamMat, "lobby-ceiling-beam-right");
+    // Slim dark track rail: runs along u in front of the plaque, its top seated into the ceiling.
+    const pU = L.LOBBY_U_CENTER;
+    addBox(pU - 1.75, pU + 1.75, H - 0.045, H, 1.555, 1.605, metalDoorMat, "lobby-track-rail");
   }
 
   // Lobby side walls
@@ -730,7 +864,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     group.add(halo);
   }
 
-  addBox(pU - 1.3, pU + 1.3, H - 0.05, H - 0.02, 1.55, 1.61, metalDoorMat, "plaque-light-track");
+  // (Old short track at H-0.05..H-0.02 floated 2 cm under the ceiling; replaced by lobby-track-rail seated into the ceiling.)
     const target = new THREE.Vector3(-pU, 1.83, 0.205);
     for (const off of [-0.95, 0.95]) {
       const head = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.2, 14), metalDoorMat);
@@ -751,10 +885,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   {
     const fl = new THREE.Mesh(
       new THREE.PlaneGeometry(L.PORTAL_U_MAX - L.PORTAL_U_MIN, L.PORTAL_V_MAX - L.PORTAL_V_MIN + 0.04),
-      new THREE.MeshBasicMaterial({ color: 0xcfc9be }),
+      new THREE.MeshBasicMaterial({ map: paleTerrazzoTexture() }),
     );
     fl.rotation.x = -Math.PI / 2;
     fl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, 0.002, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    fl.name = "archive-portal-floor-terrazzo";
     group.add(fl);
 
     const cl = new THREE.Mesh(

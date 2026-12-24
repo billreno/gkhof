@@ -2111,17 +2111,17 @@ const CEILING_COLOR = 0xf6f1e7;
 /** Matte section wall tones (museum wayfinding): each wing reads as its own room. */
 const WALL_TONES = {
   /** Entrance & Pioneers lobby: warm sandstone / toasted linen. */
-  lobby: 0xe3d5be,
+  lobby: 0xefe8da, // warm-ivory gallery walls (Billy t821u; was 0xe3d5be)
   /** Golden Gloves alcove & 2000s hallway: light sun-washed linen / travertine-ochre. */
-  gloves: 0xd6c7b0,
+  gloves: 0xefe8da, // warm-ivory gallery walls (Billy t821u; was 0xd6c7b0)
   /** Rotunda (round room): its own lighter, sun-washed terracotta / warm sienna clay. */
   rotunda: 0xbe7c65,
   /** Iconic Moments / top saves wall: muted warm slate-stone. */
-  moments: 0x6c7a85,
+  moments: 0xefe8da, // warm-ivory gallery walls (Billy t821u; was 0x6c7a85)
   /** Map cove (map, Int'l Soccer, College book, Today's Stars): warm sun-washed sage-olive. */
-  cove: 0x8a937b,
+  cove: 0xefe8da, // warm-ivory gallery walls (Billy t821u; was 0x8a937b)
   /** Champions wall: warm limestone-taupe. */
-  champions: 0xb3a492,
+  champions: 0xefe8da, // warm-ivory gallery walls (Billy t821u; was 0xb3a492)
 } as const;
 
 /** Wall tone for a main-hall wall segment on one side at path position s. */
@@ -2550,142 +2550,35 @@ function placeFloorPath(
   floorMesh.name = "HallwayFloorUpgrade";
   scene.add(floorMesh);
 
-  // --- Carry the subliminal inlay lines into the rotunda: each line continues
-  // through the doorway and sweeps outward in a smooth curve that meets the
-  // rotunda's outer walnut/brass border ring tangentially, tapering and fading.
-  const RING = 7.98; // just outside the terrazzo ring's outer edge (7.8)
-  const lp: number[] = [];
-  const lc: number[] = [];
-  const li: number[] = [];
-  const base = new THREE.Color(0x9c7546);
-  for (const side of [1, -1] as const) {
-    // Entry: where this inlay line crosses the rotunda edge.
-    let sIn = ROT_S;
-    for (let s = 50; s < 60; s += 0.01) {
-      const { f, center, half } = layout(s);
-      const lat = center + side * half;
-      if (distC({ x: f.x + f.lx * lat, z: f.z + f.lz * lat }) <= ROT_R + 0.02) { sIn = s; break; }
-    }
-    const ptAt = (s: number): Pt => {
-      const { f, center, half } = layout(Math.max(0, s));
-      const lat = center + side * half;
-      return { x: f.x + f.lx * lat, z: f.z + f.lz * lat };
-    };
-    const P0 = ptAt(sIn);
-    const Pa = ptAt(sIn - 0.5);
-    let d0 = { x: P0.x - Pa.x, z: P0.z - Pa.z };
-    const dl = Math.hypot(d0.x, d0.z) || 1;
-    d0 = { x: d0.x / dl, z: d0.z / dl };
-    // Polar angle of the entry around the rotunda centre, and which way is "outward".
-    const a0 = Math.atan2(P0.z - C.z, P0.x - C.x);
-    const sgn = side; // left line sweeps to the left side of the room, right to the right
-    // Determine sweep direction: compare tangent of circle for both senses against d0.
-    const tang = (sg: number) => ({ x: -Math.sin(a0) * sg, z: Math.cos(a0) * sg });
-    const tPlus = tang(1);
-    const sweep = tPlus.x * f_lx(sIn) * side + tPlus.z * f_lz(sIn) * side > 0 ? 1 : -1;
-    // Outward lateral direction (away from the hall centre line) for this side.
-    const out = { x: f_lx(sIn) * side, z: f_lz(sIn) * side };
-    void sweep;
-    // Continue straight into the room, then bow gently outward and fade.
-    const P1 = { x: P0.x + d0.x * 2.0, z: P0.z + d0.z * 2.0 };
-    const P2 = { x: P0.x + d0.x * 3.3 + out.x * 0.35, z: P0.z + d0.z * 3.3 + out.z * 0.35 };
-    const P3 = { x: P0.x + d0.x * 4.0 + out.x * 1.05, z: P0.z + d0.z * 4.0 + out.z * 1.05 };
-    const bez = (t: number): Pt => {
-      const m = 1 - t;
-      return {
-        x: m * m * m * P0.x + 3 * m * m * t * P1.x + 3 * m * t * t * P2.x + t * t * t * P3.x,
-        z: m * m * m * P0.z + 3 * m * m * t * P1.z + 3 * m * t * t * P2.z + t * t * t * P3.z,
-      };
-    };
-    const pts: { p: Pt; t: number }[] = [];
-    // Start slightly before the edge so the curve joins the painted hallway line.
-    for (let s = sIn - 3.2; s < sIn; s += 0.1) pts.push({ p: ptAt(s), t: 0 });
-    const N = 48;
-    for (let i = 0; i <= N; i++) pts.push({ p: bez(i / N), t: i / N });
-    const start = lp.length / 3;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[Math.max(0, i - 1)].p;
-      const b = pts[Math.min(pts.length - 1, i + 1)].p;
-      let tx = b.x - a.x;
-      let tz = b.z - a.z;
-      const l = Math.hypot(tx, tz) || 1;
-      tx /= l;
-      tz /= l;
-      const t = pts[i].t;
-      const w = 0.024 * (1 - 0.6 * Math.min(1, t));
-      const alpha = 0.8 * (1 - Math.pow(Math.min(1, t), 2.2));
-      for (const sg of [1, -1]) {
-        lp.push(pts[i].p.x - tz * w * sg, 0.0032, pts[i].p.z + tx * w * sg);
-        lc.push(base.r, base.g, base.b, alpha);
-      }
-      if (i > 0) {
-        const n = start + (i - 1) * 2;
-        li.push(n, n + 1, n + 3, n, n + 3, n + 2);
-      }
-    }
-  }
-  const lg = trackGeo(new THREE.BufferGeometry());
-  lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-  lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 4));
-  lg.setIndex(li);
-  // Threshold bridge: carry the hallway limestone across the rotunda's dark
-  // outer walnut border inside the doorway, so the floor flows into the
-  // rotunda without a hard dark band across the entrance. Soft edges all round.
+  // Rotunda doorway: slim flush brass threshold strip across the opening (Billy t821u), separating
+  // the pale terrazzo gallery floor from the rotunda's pale honey-oak floor. Sits 1 mm above the
+  // hallway floor (0.0022) and above the rotunda disc edge (0.001); it replaces the old limestone
+  // threshold bridge and the bronze inlay-line continuations.
   {
     const fE = frameAt(ROT_S);
     const aEnt = Math.atan2(fE.z - C.z, fE.x - C.x);
     const doorHalf = Math.asin(Math.min(0.9, (fE.hL + 0.02) / ROT_R)) + 0.012;
     const bp: number[] = [];
-    const bc: number[] = [];
     const bi: number[] = [];
-    const col = new THREE.Color(0xd8bd93);
     const NA = 40;
-    const NR = 8;
-    const r0 = 7.8;
-    const r1 = ROT_R + 0.04;
-    const halfA = doorHalf + 0.2;
+    const r0 = ROT_R - 0.035;
+    const r1 = ROT_R + 0.035;
     for (let i = 0; i <= NA; i++) {
-      const u = -1 + (2 * i) / NA;
-      const a = aEnt + u * halfA;
-      const ea = Math.min(1, (1 - Math.abs(u)) / 0.28);
-      for (let j = 0; j <= NR; j++) {
-        const v = j / NR;
-        const rr = r0 + (r1 - r0) * v;
-        const er = Math.min(1, v / 0.3);
-        const al = Math.min(1, ea) * Math.min(1, er);
-        bp.push(C.x + Math.cos(a) * rr, 0.0026, C.z + Math.sin(a) * rr);
-        bc.push(col.r, col.g, col.b, al * al * (3 - 2 * al) * 0.92);
-      }
+      const a = aEnt + (-1 + (2 * i) / NA) * doorHalf;
+      bp.push(C.x + Math.cos(a) * r0, 0.0034, C.z + Math.sin(a) * r0);
+      bp.push(C.x + Math.cos(a) * r1, 0.0034, C.z + Math.sin(a) * r1);
     }
     for (let i = 0; i < NA; i++) {
-      for (let j = 0; j < NR; j++) {
-        const n = i * (NR + 1) + j;
-        const m = n + NR + 1;
-        bi.push(n, m, m + 1, n, m + 1, n + 1);
-      }
+      const n = i * 2;
+      bi.push(n, n + 2, n + 3, n, n + 3, n + 1);
     }
     const bg = trackGeo(new THREE.BufferGeometry());
     bg.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3));
-    bg.setAttribute("color", new THREE.Float32BufferAttribute(bc, 4));
     bg.setIndex(bi);
-    const bm = new THREE.Mesh(
-      bg,
-      trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })),
-    );
-    bm.name = "RotundaThresholdBridge";
-    bm.renderOrder = 0;
+    const bm = new THREE.Mesh(bg, trackMat(new THREE.MeshBasicMaterial({ color: 0xb5914f, side: THREE.DoubleSide })));
+    bm.name = "RotundaBrassThreshold";
     scene.add(bm);
   }
-  const lm = new THREE.Mesh(
-    lg,
-    trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })),
-  );
-  lm.name = "RotundaInlayContinuation";
-  lm.renderOrder = 1;
-  scene.add(lm);
-
-  function f_lx(s: number) { return frameAt(s).lx; }
-  function f_lz(s: number) { return frameAt(s).lz; }
   return coveTex;
 }
 
@@ -2717,157 +2610,33 @@ function hallwayFloorTexture(
   return canvasTexture((g) => {
     const rnd = rng(23);
     const FLOOR_S_SPAN = 60 - ENTRANCE_S;
-    const X = (lat: number) => ((lat - latLo) / (U0 - latLo)) * W;
-    const Y = (s: number) => ((s - ENTRANCE_S) / FLOOR_S_SPAN) * H;
-    g.fillStyle = "#dcc096";
+    // Airy pale warm-ivory speckled terrazzo (Billy t821u): smooth museum finish, subtle
+    // low-contrast warm stone flecks, no runner, no inlay lines, no slab joints.
+    g.fillStyle = "#e6e1d6";
     g.fillRect(0, 0, W, H);
-    // Soft tonal clouds (honed stone variation).
-    for (let i = 0; i < 260; i++) {
-      const x = PAD + rnd() * (W - PAD);
+    const flecks = ["rgba(176,168,154,0.34)", "rgba(196,186,170,0.30)", "rgba(250,248,242,0.55)", "rgba(160,156,146,0.22)", "rgba(186,172,150,0.26)"];
+    // ~2.4 m tile density: canvas covers 14 m across (plus extension) and ~65.9 m along.
+    const pxPerM = 1024 / (2 * U0);
+    const pyPerM = H / FLOOR_S_SPAN;
+    const count = Math.round((W / pxPerM) * (H / pyPerM) / (2.4 * 2.4) * 1500);
+    for (let i = 0; i < count; i++) {
+      const x = rnd() * W;
       const y = rnd() * H;
-      const r = 60 + rnd() * 220;
-      const light = rnd() > 0.5;
-      const grd = g.createRadialGradient(x, y, 0, x, y, r);
-      grd.addColorStop(0, light ? "rgba(240,224,194,0.16)" : "rgba(176,142,98,0.13)");
-      grd.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = grd;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    // Fine grain.
-    for (let i = 0; i < 90000; i++) {
-      const x = PAD + rnd() * (W - PAD);
-      const y = rnd() * H;
-      g.fillStyle = rnd() > 0.5 ? "rgba(255,246,226,0.10)" : "rgba(140,108,70,0.09)";
-      g.fillRect(x, y, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+      g.fillStyle = flecks[Math.floor(rnd() * flecks.length)];
+      g.fillRect(x, y, 1.2 + rnd() * 2.6 * (pxPerM / 213), 1.0 + rnd() * 2.2 * (pyPerM / 213));
     }
     if (PAD > 0) {
-      // Same cloud / grain statistics over the extension strip (separate stream), clipped to
-      // the strip so the hallway's own area stays pixel-identical to the hallway texture.
+      // Extension strip for the cove: same fleck statistics from its own stream.
       const rndX = rng(1801);
-      g.save();
-      g.beginPath();
-      g.rect(0, 0, PAD, H);
-      g.clip();
-      for (let i = 0; i < Math.ceil((260 * PAD) / 1024) + 6; i++) {
-        const x = rndX() * PAD;
-        const y = rndX() * H;
-        const r = 60 + rndX() * 220;
-        const light = rndX() > 0.5;
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        grd.addColorStop(0, light ? "rgba(240,224,194,0.16)" : "rgba(176,142,98,0.13)");
-        grd.addColorStop(1, "rgba(0,0,0,0)");
-        g.fillStyle = grd;
-        g.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-      for (let i = 0; i < Math.ceil((90000 * PAD) / 1024); i++) {
-        const x = rndX() * PAD;
-        const y = rndX() * H;
-        g.fillStyle = rndX() > 0.5 ? "rgba(255,246,226,0.10)" : "rgba(140,108,70,0.09)";
-        g.fillRect(x, y, 1 + rndX() * 1.5, 1 + rndX() * 1.5);
-      }
-      g.restore();
-    }
-    // Faint large-format slab joints (1.2 m courses, staggered).
-    const pxPerM = W / (2 * U0);
-    const pyPerM = H / FLOOR_S_SPAN;
-    g.lineWidth = 1.4;
-    for (let s = Math.ceil(ENTRANCE_S / 1.2) * 1.2, k = 0; s < 60; s += 1.2, k++) {
-      g.strokeStyle = "rgba(150,116,76,0.13)";
-      g.beginPath();
-      g.moveTo(0, Y(s));
-      g.lineTo(W, Y(s));
-      g.stroke();
-      g.strokeStyle = "rgba(255,246,226,0.12)";
-      g.beginPath();
-      g.moveTo(0, Y(s) + 1.6);
-      g.lineTo(W, Y(s) + 1.6);
-      g.stroke();
-      for (let lat = -7 + (k % 2) * 0.9 - 1.8; lat > latLo; lat -= 1.8) {
-        g.strokeStyle = "rgba(150,116,76,0.11)";
-        g.beginPath();
-        g.moveTo(X(lat), Y(s));
-        g.lineTo(X(lat), Y(s + 1.2));
-        g.stroke();
-      }
-      for (let lat = -7 + (k % 2) * 0.9; lat < 7; lat += 1.8) {
-        g.strokeStyle = "rgba(150,116,76,0.11)";
-        g.beginPath();
-        g.moveTo(X(lat), Y(s));
-        g.lineTo(X(lat), Y(s + 1.2));
-        g.stroke();
+      const countX = Math.round((PAD / pxPerM) * (H / pyPerM) / (2.4 * 2.4) * 1500);
+      for (let i = 0; i < countX; i++) {
+        g.fillStyle = flecks[Math.floor(rndX() * flecks.length)];
+        g.fillRect(rndX() * PAD, rndX() * H, 1.2 + rndX() * 2.6 * (pxPerM / 213), 1.0 + rndX() * 2.2 * (pyPerM / 213));
       }
     }
-    void pxPerM;
-    void pyPerM;
-    // Runner band and inlay lines, following the original runner layout.
-    const ss: number[] = [];
-    for (let s = ENTRANCE_S; s <= 58.4; s += 0.15) ss.push(s);
-    const latOf = (s: number, k: -1 | 0 | 1, off = 0) => {
-      const L = layout(s);
-      return L.center + k * (L.half + off);
-    };
-    const trace = (k: -1 | 1, off: number) => {
-      g.beginPath();
-      ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, k, off)), Y(s)) : g.moveTo(X(latOf(s, k, off)), Y(s))));
-    };
-    // Runner: slightly lighter, warmer sandstone with a faint weave.
-    g.beginPath();
-    ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, 1)), Y(s)) : g.moveTo(X(latOf(s, 1)), Y(s))));
-    for (let i = ss.length - 1; i >= 0; i--) g.lineTo(X(latOf(ss[i], -1)), Y(ss[i]));
-    g.closePath();
-    g.save();
-    g.clip();
-    g.fillStyle = "rgba(236,214,176,0.42)";
-    g.fillRect(0, 0, W, H);
-    g.strokeStyle = "rgba(160,124,80,0.045)";
-    g.lineWidth = 1;
-    for (let y = 0; y < H; y += 5) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(W, y);
-      g.stroke();
-    }
-    g.restore();
-    // Subliminal edge inlays: muted bronze, softened by a faint lighter lip.
-    for (const k of [1, -1] as const) {
-      trace(k, 0.035);
-      g.strokeStyle = "rgba(255,244,222,0.22)";
-      g.lineWidth = 5;
-      g.stroke();
-      trace(k, 0);
-      g.strokeStyle = "rgba(150,110,66,0.55)";
-      g.lineWidth = 3.4;
-      g.stroke();
-    }
-    // Hairline centre line (echo of a pitch centre line), very faint.
-    g.beginPath();
-    ss.forEach((s, i) => (i ? g.lineTo(X(latOf(s, 0)), Y(s)) : g.moveTo(X(latOf(s, 0)), Y(s))));
-    g.strokeStyle = "rgba(150,110,66,0.16)";
-    g.lineWidth = 2;
-    g.stroke();
-
-    // Threshold blend: ease toward the rotunda's warm sandstone near its edge.
-    const img = g.getImageData(0, 0, W, H);
-    const d = img.data;
-    const target = [0xd4, 0xba, 0x90];
-    for (let y = 0; y < H; y++) {
-      const s = ((y + 0.5) / H) * 60;
-      if (s < 48) continue;
-      const f = frameAt(Math.min(s, 58.2));
-      for (let x = 0; x < W; x++) {
-        const lat = ((x + 0.5) / W) * (U0 - latLo) + latLo;
-        const wx = f.x + f.lx * lat;
-        const wz = f.z + f.lz * lat;
-        const dc = Math.hypot(wx - C.x, wz - C.z);
-        const t = Math.min(1, Math.max(0, (11.2 - dc) / 2.8)) * 0.7;
-        if (t <= 0) continue;
-        const o = (y * W + x) * 4;
-        for (let c = 0; c < 3; c++) d[o + c] = d[o + c] + (target[c] - d[o + c]) * t;
-      }
-    }
-    g.putImageData(img, 0, 0);
   }, W, H);
 }
+
 /**
  * Rotunda: a large circular room after the 2000s section holding every 2010s and
  * later inductee, hung in chronological order clockwise from the entrance.
@@ -3153,103 +2922,36 @@ function rng(seed: number): () => number {
 function rotundaFloorTexture(RM: number): THREE.CanvasTexture {
   const S = 2048;
   return canvasTexture((g) => {
-    const c = S / 2;
-    const k = c / RM;
-    const R = (m: number) => m * k;
-    const disc = (r: number, col: string) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(c, c, R(r), 0, Math.PI * 2);
-      g.fill();
-    };
-    const ring = (r0: number, r1: number, col: string) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(c, c, R(r1), 0, Math.PI * 2);
-      g.arc(c, c, R(r0), 0, Math.PI * 2, true);
-      g.fill("evenodd");
-    };
-    const speckle = (r0: number, r1: number, n: number, seed: number) => {
-      const rnd = rng(seed);
-      const cols = ["#c9b48e", "#a88a5e", "#f6eedf", "#9aa58a", "#7c6248", "#d9c49c"];
-      for (let i = 0; i < n; i++) {
-        const a = rnd() * Math.PI * 2;
-        const rr = Math.sqrt(r0 * r0 + rnd() * (r1 * r1 - r0 * r0));
-        g.fillStyle = cols[Math.floor(rnd() * cols.length)];
-        g.globalAlpha = 0.55 + rnd() * 0.4;
+    const k = S / (2 * RM); // px per metre
+    const rnd = rng(57);
+    // Warm pale honey-oak wide planks (Billy t821u): sunlit natural pale oak, smooth, understated.
+    const plankW = 0.19; // m
+    const tones = ["#d9b98c", "#d4b385", "#debf93", "#d1b082", "#dcc08f", "#d7b789"];
+    const pw = plankW * k;
+    let row = 0;
+    for (let y = 0; y < S; y += pw, row++) {
+      g.fillStyle = tones[Math.floor(rnd() * tones.length)];
+      g.fillRect(0, y, S, pw + 1);
+      // Soft lengthwise grain.
+      for (let i = 0; i < 9; i++) {
+        const yy = y + 2 + rnd() * (pw - 4);
+        g.strokeStyle = rnd() < 0.5 ? "rgba(150,112,66,0.07)" : "rgba(250,236,208,0.10)";
+        g.lineWidth = 0.8 + rnd() * 1.4;
         g.beginPath();
-        g.arc(c + Math.cos(a) * R(rr), c + Math.sin(a) * R(rr), 1 + rnd() * 2.6, 0, Math.PI * 2);
-        g.fill();
+        g.moveTo(0, yy);
+        g.bezierCurveTo(S * 0.33, yy + (rnd() - 0.5) * 2.5, S * 0.66, yy + (rnd() - 0.5) * 2.5, S, yy);
+        g.stroke();
       }
-      g.globalAlpha = 1;
-    };
-    const BRASS = "#a8874f";
-    const WALNUT = "#5b4030";
-    disc(RM, "#d4b483");
-    // Outer walnut border with antique-brass hairlines.
-    ring(7.86, 8.28, WALNUT);
-    ring(7.8, 7.86, BRASS);
-    ring(8.28, 8.33, BRASS);
-    // Terrazzo ring.
-    ring(6.32, 7.8, "#e6d6b6");
-    speckle(6.34, 7.78, 9000, 7);
-    ring(6.04, 6.32, WALNUT);
-    // Two-tone sandstone compass ring with brass radial dividers.
-    const SEG = 32;
-    for (let i = 0; i < SEG; i++) {
-      const a0 = (i / SEG) * Math.PI * 2;
-      const a1 = ((i + 1) / SEG) * Math.PI * 2;
-      g.fillStyle = i % 2 ? "#d8bc8a" : "#caa874";
-      g.beginPath();
-      g.arc(c, c, R(6.04), a0, a1);
-      g.arc(c, c, R(3.3), a1, a0, true);
-      g.closePath();
-      g.fill();
+      // Staggered end joints (~2.2 m boards).
+      const step = 2.2 * k;
+      for (let x = ((row * 0.37) % 1) * step; x < S; x += step) {
+        g.fillStyle = "rgba(140,104,60,0.22)";
+        g.fillRect(x, y, 1.4, pw);
+      }
+      // Hairline seam between planks.
+      g.fillStyle = "rgba(138,102,58,0.26)";
+      g.fillRect(0, y, S, 1.3);
     }
-    g.strokeStyle = BRASS;
-    g.lineWidth = R(0.025);
-    for (let i = 0; i < SEG; i++) {
-      const a = (i / SEG) * Math.PI * 2;
-      g.beginPath();
-      g.moveTo(c + Math.cos(a) * R(3.3), c + Math.sin(a) * R(3.3));
-      g.lineTo(c + Math.cos(a) * R(6.04), c + Math.sin(a) * R(6.04));
-      g.stroke();
-    }
-    ring(4.66, 4.72, "#8f9c7a");
-    ring(3.28, 3.34, BRASS);
-    ring(2.98, 3.28, WALNUT);
-    ring(2.94, 2.98, BRASS);
-    // Inner terrazzo field.
-    disc(2.94, "#ebdfc4");
-    speckle(0.6, 2.92, 4200, 11);
-    // 8-point compass star, faceted (light / dark halves).
-    const star = (len: number, w: number, a: number, light: string, dark: string) => {
-      const tip = { x: c + Math.cos(a) * R(len), y: c + Math.sin(a) * R(len) };
-      const l = { x: c + Math.cos(a - Math.PI / 2) * R(w), y: c + Math.sin(a - Math.PI / 2) * R(w) };
-      const r2 = { x: c + Math.cos(a + Math.PI / 2) * R(w), y: c + Math.sin(a + Math.PI / 2) * R(w) };
-      g.fillStyle = light;
-      g.beginPath();
-      g.moveTo(c, c);
-      g.lineTo(l.x, l.y);
-      g.lineTo(tip.x, tip.y);
-      g.closePath();
-      g.fill();
-      g.fillStyle = dark;
-      g.beginPath();
-      g.moveTo(c, c);
-      g.lineTo(r2.x, r2.y);
-      g.lineTo(tip.x, tip.y);
-      g.closePath();
-      g.fill();
-    };
-    for (let i = 0; i < 4; i++) star(1.95, 0.42, Math.PI / 4 + (i * Math.PI) / 2, "#d9bf8f", "#8a6a48");
-    for (let i = 0; i < 4; i++) star(2.85, 0.5, (i * Math.PI) / 2, "#c9a46a", WALNUT);
-    // Centre medallion.
-    disc(0.62, BRASS);
-    disc(0.57, "#4a3324");
-    disc(0.4, BRASS);
-    disc(0.37, "#d9bf8f");
-    disc(0.09, BRASS);
   }, S, S);
 }
 
@@ -3373,7 +3075,8 @@ let teko: Font | null = null;
 /** Era lettering tone in the main hall: dark bronze on the light sandstone, linen, taupe and sage walls; warm cream on the muted slate. */
 function eraLetterTone(side: 1 | -1, s: number): "dark" | "light" {
   const c = mainWallColor(side, s);
-  return c === WALL_TONES.moments ? "light" : "dark";
+  void c;
+  return "dark"; // moments wall is warm ivory now (Billy t821u); dark bronze reads on every light wall
 }
 
 /** Top of the 2000, 2010 and 2020 stacks: centres the four digits on the portrait centre line (about eye level). */
