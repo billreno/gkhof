@@ -113,14 +113,186 @@ export function inRectLoop(x: number, z: number, r: { x0: number; x1: number; z0
   return distToRectOutline(x, z, r) <= halfW;
 }
 
-export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
+// ---- GKH-298: softened walkway corner fillets (Billy t948u) ----
+const FOUNTAIN_CX = 1.5;
+const FOUNTAIN_CZ = 12.5;
+const FOUNTAIN_OUTER_R = 8.2;
+
+type LineFillet = { J: P2; C: P2; T1: P2; T2: P2; R: number };
+
+function makeLineFillet(p1: P2, d1: P2, n1: P2, p2: P2, d2: P2, n2: P2, R: number): LineFillet {
+  const o1 = { x: p1.x + n1.x * R, z: p1.z + n1.z * R };
+  const o2 = { x: p2.x + n2.x * R, z: p2.z + n2.z * R };
+  const det = d1.x * -d2.z - d1.z * -d2.x;
+  const intersect = (a: P2, da: P2, b: P2, db: P2): P2 => {
+    const rx = b.x - a.x;
+    const rz = b.z - a.z;
+    const t = (rx * -db.z - rz * -db.x) / det;
+    return { x: a.x + da.x * t, z: a.z + da.z * t };
+  };
+  const proj = (a: P2, da: P2, q: P2): P2 => {
+    const t = (q.x - a.x) * da.x + (q.z - a.z) * da.z;
+    return { x: a.x + da.x * t, z: a.z + da.z * t };
+  };
+  const J = intersect(p1, d1, p2, d2);
+  const C = intersect(o1, d1, o2, d2);
+  const T1 = proj(p1, d1, C);
+  const T2 = proj(p2, d2, C);
+  return { J, C, T1, T2, R };
+}
+
+function cross2(a: P2, b: P2, x: number, z: number): number {
+  return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+}
+
+function inLineFillet(f: LineFillet, x: number, z: number): boolean {
+  const c1 = cross2(f.T1, f.T2, x, z);
+  const c2 = cross2(f.T2, f.J, x, z);
+  const c3 = cross2(f.J, f.T1, x, z);
+  const inTri = (c1 >= -1e-6 && c2 >= -1e-6 && c3 >= -1e-6) || (c1 <= 1e-6 && c2 <= 1e-6 && c3 <= 1e-6);
+  if (!inTri) return false;
+  return Math.hypot(x - f.C.x, z - f.C.z) >= f.R;
+}
+
+/** Axis-aligned concave fillet in quadrant (sx, sz) from inner corner (cx, cz). */
+function inAxisConcaveFillet(x: number, z: number, cx: number, cz: number, sx: number, sz: number, R: number): boolean {
+  const qx = (x - cx) * sx;
+  const qz = (z - cz) * sz;
+  if (qx < 0 || qx > R || qz < 0 || qz > R) return false;
+  const Qx = cx + sx * R;
+  const Qz = cz + sz * R;
+  return Math.hypot(x - Qx, z - Qz) >= R;
+}
+
+/** Convex outer corner trim: true when (x, z) is in the trimmed corner outside radius R from Q. */
+function inOuterCornerCut(x: number, z: number, Qx: number, Qz: number, sx: number, sz: number, R: number): boolean {
+  const qx = (x - Qx) * sx;
+  const qz = (z - Qz) * sz;
+  if (qx < 0 || qz < 0 || qx > R + 1.5 || qz > R + 1.5) return false;
+  return Math.hypot(x - Qx, z - Qz) > R;
+}
+
+// 8 inner loop corners (#1-#8): 5.0 m fillets
+const INNER_FILLETS: readonly [number, number, number, number, number][] = [
+  [MAIN_LOOP.x0 + PATH_HALF_W, MAIN_LOOP.z0 + PATH_HALF_W, 1, 1, 5.0],
+  [MAIN_LOOP.x1 - PATH_HALF_W, MAIN_LOOP.z0 + PATH_HALF_W, -1, 1, 5.0],
+  [MAIN_LOOP.x1 - PATH_HALF_W, MAIN_LOOP.z1 - PATH_HALF_W, -1, -1, 5.0],
+  [MAIN_LOOP.x0 + PATH_HALF_W, MAIN_LOOP.z1 - PATH_HALF_W, 1, -1, 5.0],
+  [FIELD2_LOOP.x0 + PATH_HALF_W, FIELD2_LOOP.z0 + FIELD2_SOUTH_HALF_W, 1, 1, 5.0],
+  [FIELD2_LOOP.x1 - PATH_HALF_W, FIELD2_LOOP.z0 + FIELD2_SOUTH_HALF_W, -1, 1, 5.0],
+  [FIELD2_LOOP.x1 - PATH_HALF_W, FIELD2_LOOP.z1 - PATH_HALF_W, -1, -1, 5.0],
+  [FIELD2_LOOP.x0 + PATH_HALF_W, FIELD2_LOOP.z1 - PATH_HALF_W, 1, -1, 5.0],
+];
+
+// 4 connector T-junction corners (#9-#12): 3.0 m fillets
+const T_FILLETS: readonly [number, number, number, number, number][] = [
+  [MAIN_LOOP.x1 + PATH_HALF_W, FIELD2_CONNECTOR.z - PATH_HALF_W, 1, -1, 3.0],
+  [MAIN_LOOP.x1 + PATH_HALF_W, FIELD2_CONNECTOR.z + PATH_HALF_W, 1, 1, 3.0],
+  [FIELD2_LOOP.x0 - PATH_HALF_W, FIELD2_CONNECTOR.z - PATH_HALF_W, -1, -1, 3.0],
+  [FIELD2_LOOP.x0 - PATH_HALF_W, FIELD2_CONNECTOR.z + PATH_HALF_W, -1, 1, 3.0],
+];
+
+// Outer corners a-e (3.6 m) and Field 2 south outer corners f-g (2.6 m, keeping z >= 1.3 Research Library clearance)
+const OUTER_CUTS: readonly [number, number, number, number, number][] = [
+  // a-e: R = 3.6 m, tangent to outer edges (offset 1.4 m from centerline)
+  [MAIN_LOOP.x0 + (3.6 - PATH_HALF_W), MAIN_LOOP.z0 + (3.6 - PATH_HALF_W), -1, -1, 3.6],
+  [MAIN_LOOP.x0 + (3.6 - PATH_HALF_W), MAIN_LOOP.z1 - (3.6 - PATH_HALF_W), -1, 1, 3.6],
+  [MAIN_LOOP.x1 - (3.6 - PATH_HALF_W), MAIN_LOOP.z1 - (3.6 - PATH_HALF_W), 1, 1, 3.6],
+  [FIELD2_LOOP.x0 + (3.6 - PATH_HALF_W), FIELD2_LOOP.z1 - (3.6 - PATH_HALF_W), -1, 1, 3.6],
+  [FIELD2_LOOP.x1 - (3.6 - PATH_HALF_W), FIELD2_LOOP.z1 - (3.6 - PATH_HALF_W), 1, 1, 3.6],
+  // f-g: R = 2.6 m, tangent to south outer edge z = 1.3 and west/east outer edges
+  [FIELD2_LOOP.x0 + (2.6 - PATH_HALF_W), FIELD2_LOOP.z0 - FIELD2_SOUTH_HALF_W + 2.6, -1, -1, 2.6],
+  [FIELD2_LOOP.x1 - (2.6 - PATH_HALF_W), FIELD2_LOOP.z0 - FIELD2_SOUTH_HALF_W + 2.6, 1, -1, 2.6],
+];
+
+// Exact fountain plaza west cusp fillet (#15): R = 2.0 m externally tangent to fountain circle and z = 15.0
+const PLAZA_W_R = 2.0;
+const PLAZA_W_Z = MAIN_LOOP.z0 - PATH_HALF_W; // 15.0
+const PLAZA_W_C: P2 = {
+  x: FOUNTAIN_CX - Math.sqrt((FOUNTAIN_OUTER_R + PLAZA_W_R) ** 2 - (PLAZA_W_Z - PLAZA_W_R - FOUNTAIN_CZ) ** 2),
+  z: PLAZA_W_Z - PLAZA_W_R,
+};
+
+function inPlazaWestFillet(x: number, z: number): boolean {
+  if (z > PLAZA_W_Z || x < PLAZA_W_C.x || x > FOUNTAIN_CX) return false;
+  // Below the ray from fountain centre through T2 (and C)
+  if (cross2({ x: FOUNTAIN_CX, z: FOUNTAIN_CZ }, PLAZA_W_C, x, z) > 1e-6) return false;
+  if (Math.hypot(x - PLAZA_W_C.x, z - PLAZA_W_C.z) < PLAZA_W_R) return false;
+  // Preserve >= 0.25 m clearance from the west courtyard bench-planter (r 8.45..10.05, a 178..202 deg)
+  const dx = x - FOUNTAIN_CX;
+  const dz = z - FOUNTAIN_CZ;
+  const r = Math.hypot(dx, dz);
+  const aDeg = ((Math.atan2(dz, dx) * 180) / Math.PI + 360) % 360;
+  const da = aDeg < 178 ? 178 - aDeg : aDeg > 325 ? aDeg - 325 : 0;
+  const dr = Math.max(8.45 - r, r - 10.05, 0);
+  if (Math.hypot(dr, ((da * Math.PI) / 180) * r) < 0.26) return false;
+  return true;
+}
+
+// Exact fountain plaza east cusp + notch fillet (#16): R = 2.0 m externally tangent to fountain circle
+// and the main loop's NE outer corner arc (centre (8.4, 16.4), radius 1.4).
+const PLAZA_E_R = 2.0;
+const PLAZA_E_C: P2 = (() => {
+  const c1x = FOUNTAIN_CX;
+  const c1z = FOUNTAIN_CZ;
+  const c2x = MAIN_LOOP.x1;
+  const c2z = MAIN_LOOP.z0;
+  const dx = c2x - c1x;
+  const dz = c2z - c1z;
+  const d = Math.hypot(dx, dz);
+  const ux = dx / d;
+  const uz = dz / d;
+  const R1 = FOUNTAIN_OUTER_R + PLAZA_E_R;
+  const R2 = PATH_HALF_W + PLAZA_E_R;
+  const a = (R1 * R1 - R2 * R2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, R1 * R1 - a * a));
+  // East/north perpendicular: (+uz, -ux)
+  return { x: c1x + a * ux + h * uz, z: c1z + a * uz - h * ux };
+})();
+
+function inPlazaEastFillet(x: number, z: number): boolean {
+  if (x < MAIN_LOOP.x1 || x > PLAZA_E_C.x || z < FOUNTAIN_CZ || z > MAIN_LOOP.z0 + PATH_HALF_W) return false;
+  const c1 = { x: FOUNTAIN_CX, z: FOUNTAIN_CZ };
+  const c2 = { x: MAIN_LOOP.x1, z: MAIN_LOOP.z0 };
+  // Inside triangle (c1, c2, PLAZA_E_C) and outside the fillet circle
+  const s1 = cross2(c1, c2, x, z);
+  const s2 = cross2(c2, PLAZA_E_C, x, z);
+  const s3 = cross2(PLAZA_E_C, c1, x, z);
+  const inTri = (s1 >= -1e-6 && s2 >= -1e-6 && s3 >= -1e-6) || (s1 <= 1e-6 && s2 <= 1e-6 && s3 <= 1e-6);
+  if (!inTri) return false;
+  return Math.hypot(x - PLAZA_E_C.x, z - PLAZA_E_C.z) >= PLAZA_E_R;
+}
+
+let cachedDoorKey = "";
+let cachedDoorFillets: [LineFillet, LineFillet] | null = null;
+function getDoorFillets(doorLoc: P2): [LineFillet, LineFillet] {
+  const key = `${doorLoc.x},${doorLoc.z}`;
+  if (cachedDoorFillets && cachedDoorKey === key) return cachedDoorFillets;
+  const nearZ = MAIN_LOOP.z0 - PATH_HALF_W; // 15.0
+  const l1p = { x: 0, z: nearZ };
+  const l1d = { x: 1, z: 0 };
+  const l1n = { x: 0, z: -1 };
+  const pw = { x: doorLoc.x - DOOR_PATH_HALF_W * DOOR_WALL_DIR.x, z: doorLoc.z - DOOR_PATH_HALF_W * DOOR_WALL_DIR.z };
+  const pe = { x: doorLoc.x + DOOR_PATH_HALF_W * DOOR_WALL_DIR.x, z: doorLoc.z + DOOR_PATH_HALF_W * DOOR_WALL_DIR.z };
+  const nw = { x: -DOOR_WALL_DIR.x, z: -DOOR_WALL_DIR.z };
+  const ne = { x: DOOR_WALL_DIR.x, z: DOOR_WALL_DIR.z };
+  // #13 west: 3.0 m fillet, #14 east: 2.5 m fillet (threshold stays square)
+  cachedDoorFillets = [
+    makeLineFillet(l1p, l1d, l1n, pw, DOOR_OUT_DIR, nw, 3.0),
+    makeLineFillet(l1p, l1d, l1n, pe, DOOR_OUT_DIR, ne, 2.5),
+  ];
+  cachedDoorKey = key;
+  return cachedDoorFillets;
+}
+
+function basePavingContains(doorLoc: P2, x: number, z: number): boolean {
   // Straight stone walkway leaving the doors dead-centre and square to the doorway,
   // ending on the centre-line of the field's near-side perimeter walkway.
   const q = doorFrameUV(doorLoc, x, z);
   if (Math.abs(q.x) <= DOOR_PATH_HALF_W && q.z >= DOOR_PATH_V0 && q.z <= doorPathVEnd(doorLoc)) return true;
   // Fountain plaza ring (fountain basin covers the middle).
-  const dp = Math.hypot(x - 1.5, z - 12.5);
-  if (dp >= 2.3 && dp <= 8.2) return true;
+  const dp = Math.hypot(x - FOUNTAIN_CX, z - FOUNTAIN_CZ);
+  if (dp >= 2.3 && dp <= FOUNTAIN_OUTER_R) return true;
   // Main field loop, set well back from the touchlines / endlines.
   if (inRectLoop(x, z, MAIN_LOOP)) return true;
   // Full loop around the second field on the left.
@@ -135,6 +307,31 @@ export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
     const c = FIELD2_CONNECTOR;
     if (distToSegP(x, z, c.x0, c.z, c.x1, c.z) <= hw) return true;
   }
+  return false;
+}
+
+export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
+  // Outer convex corner trims (a-e: 3.6 m, f-g: 2.6 m keeping z >= 1.3 Research Library clearance)
+  for (let i = 0; i < OUTER_CUTS.length; i++) {
+    const [Qx, Qz, sx, sz, R] = OUTER_CUTS[i];
+    if (inOuterCornerCut(x, z, Qx, Qz, sx, sz, R)) return false;
+  }
+  if (basePavingContains(doorLoc, x, z)) return true;
+  // 8 inner loop corners (#1-#8): 5.0 m fillets
+  for (let i = 0; i < INNER_FILLETS.length; i++) {
+    const [cx, cz, sx, sz, R] = INNER_FILLETS[i];
+    if (inAxisConcaveFillet(x, z, cx, cz, sx, sz, R)) return true;
+  }
+  // 4 connector T-junction corners (#9-#12): 3.0 m fillets
+  for (let i = 0; i < T_FILLETS.length; i++) {
+    const [cx, cz, sx, sz, R] = T_FILLETS[i];
+    if (inAxisConcaveFillet(x, z, cx, cz, sx, sz, R)) return true;
+  }
+  // Door walkway joins (#13 west 3.0 m, #14 east 2.5 m)
+  const [dfW, dfE] = getDoorFillets(doorLoc);
+  if (inLineFillet(dfW, x, z) || inLineFillet(dfE, x, z)) return true;
+  // Fountain plaza cusps (#15 west 2.0 m, #16 east 2.0 m + notch)
+  if (inPlazaWestFillet(x, z) || inPlazaEastFillet(x, z)) return true;
   return false;
 }
 
