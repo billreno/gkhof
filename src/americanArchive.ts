@@ -1974,11 +1974,17 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const oa: readonly [number, number] = isAfterPortal ? [au0, av1 - T] : a;
       // Watertight mitered wall prism sharing exact corner vertices with adjacent walls (0 mm corner gaps)
       addPrismUV([oa, b, ib, ia], -0.05, H, extStoneMat, "archive-perimeter-wall");
-      // Interior ivory skin strictly along the inner polygon edge (never reaches exterior corner faces)
-      orientedWall(ia[0], ia[1], ib[0], ib[1], 0, H, -0.01, 0.01, archiveWallMat);
+      // Interior ivory skin strictly along the inner polygon edge (never reaches exterior corner faces).
+      // GKH-307: on the west wall edge starting at the portal (au0, av1) the inner corner ia sits at
+      // v = av1 - T, but origin/main's skin ran from the outer start vertex (v = av1), covering the
+      // doorway reveal side. Carry the skin back to v = av1 there so the left-jamb baseboard blocks
+      // behind it stay hidden (GKH-316 look). It stays on the interior face, so no exterior corner changes.
+      const lu = -tv, lv = tu;
+      const sa: readonly [number, number] = isAfterPortal ? [a[0] + lu * T, a[1] + lv * T] : ia;
+      orientedWall(sa[0], sa[1], ib[0], ib[1], 0, H, -0.01, 0.01, archiveWallMat);
       // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
       orientedWall(oa[0], oa[1], b[0], b[1], H, HA, 0.01, T, extStoneMat, "archive-perimeter-wall-raised");
-      orientedWall(ia[0], ia[1], ib[0], ib[1], H, HA, -0.01, 0.01, archiveWallMat, "archive-lining-raised");
+      orientedWall(sa[0], sa[1], ib[0], ib[1], H, HA, -0.01, 0.01, archiveWallMat, "archive-lining-raised");
       const yawLocal = Math.atan2(-dv, -du);
       addWallCollider((u0 + u1) / 2 + (-tv) * (T / 2), (v0 + v1) / 2 + tu * (T / 2), len / 2 + T, T / 2, yawLocal);
     }

@@ -935,6 +935,25 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
     // added, so the smooth cream limestone reads continuously around the whole building.
     louvers.userData.omittedForOption2 = true;
   }
+
+  // GKH-307: Lobby back-left exterior corner. Between the Archive portal's left side wall
+  // (outer face u = 13.201, ending at v = 0) and the Lobby left side wall (u 14.151..14.401,
+  // starting at v = 0) the Lobby back wall's outdoor face (v = 0) had no Option 2 cladding, so
+  // the sage interior back lining (#5a5d45, v = 0.02) showed through from outside as a vertical
+  // strip. Close u 13.201..14.151 on v = 0 with the matching dark-bronze plinth and cream
+  // sandstone, seated y -0.05..3.68 like the neighbouring exterior-wall-opt2-* panels. The panel
+  // runs 20 mm inward (v 0..0.02) up to the lining face and overlaps 4 mm into each neighbour so
+  // the joints stay closed.
+  if (arch) {
+    const panel = (u0: number, u1: number, y0: number, y1: number, mat: THREE.Material, name: string) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(u1 - u0, y1 - y0, 0.02), mat);
+      m.position.set(-(u0 + u1) / 2, (y0 + y1) / 2, 0.01);
+      m.name = name;
+      arch.add(m);
+    };
+    panel(13.197, 14.155, Y_BOT, PLINTH_TOP, brickMat, "exterior-wall-opt2-plinth");
+    panel(13.197, 14.155, PLINTH_TOP, 3.68, stoneMat, "exterior-wall-opt2-sandstone");
+  }
 }
 
 function verticalEnds(mesh: THREE.Mesh): P2[] {
