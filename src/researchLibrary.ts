@@ -13,6 +13,7 @@ import { mountMilestonePosters3D } from "./milestonePosters";
 import { buildBookcaseCatalog, type BookVolume } from "./bookcaseCatalog";
 import { buildLibrarySearchSign } from "./librarySearchSign";
 import { INTL_MATCH_NATIONS } from "./intlMatchNations";
+import { buildResearchLibraryCeiling } from "./researchLibraryCeiling";
 
 type Pt = { x: number; z: number };
 type RingLike = { s: number; x: number; z: number; tx: number; tz: number; lx: number; lz: number; left: Pt; right: Pt };
@@ -30,8 +31,6 @@ const JAMB_S = 37.95;
 // Warm contemporary museum palette (matches GKHOF hall, walnut, brushed bronze, sandstone).
 const WALL_COLOR = 0xdcd0be; // warm sandstone-parchment library plaster
 const CEIL_COLOR = 0xf6f1e7; // warm alabaster ceiling
-const COFFER_COLOR = 0xfaf7f0;
-const REVEAL_COLOR = 0xe5dccb;
 const BRONZE = 0x2d241e; // architectural dark bronze / espresso
 const BRASS = 0xb89254; // brushed antique brass pulls & accents
 const WALNUT = 0x5c3c24; // rich warm walnut joinery
@@ -644,46 +643,8 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     group.add(cMesh);
   }
 
-  // Subtle recessed contemporary ceiling coffers & flush pinhole downlights (matching hallCeiling.ts)
-  {
-    const cofferMat = trackMat(new THREE.MeshBasicMaterial({ color: COFFER_COLOR, side: THREE.DoubleSide }));
-    const revMat = trackMat(new THREE.MeshBasicMaterial({ color: REVEAL_COLOR, side: THREE.DoubleSide }));
-    const pinMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide }));
-    const rimMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xd9d0c0, side: THREE.DoubleSide }));
-
-    // Two clean longitudinal coffer bays centered in the library
-    for (const bayV of [2.6, 6.8]) {
-      const bw = 6.2, bd = 3.2;
-      const bu = width * 0.45;
-      const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(bw, bd)), cofferMat);
-      panel.rotation.order = "YXZ";
-      panel.rotation.x = Math.PI / 2;
-      placeLocal(panel, bu, CEILING - 0.012, bayV);
-      panel.raycast = () => {};
-
-      // Thin surround shadow strips
-      for (const side of [-1, 1]) {
-        const s1 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(bw, 0.025)), revMat);
-        placeLocal(s1, bu, CEILING - 0.014, bayV + side * (bd / 2));
-        s1.raycast = () => {};
-      }
-    }
-    // Flush pinhole downlights grid
-    for (const lu of [1.5, 4.2, 6.8]) {
-      for (const lv of [1.8, 4.8, 7.8]) {
-        const rim = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.068, 18)), rimMat);
-        rim.rotation.order = "YXZ";
-        rim.rotation.x = Math.PI / 2;
-        placeLocal(rim, lu, CEILING - 0.016, lv);
-        rim.raycast = () => {};
-        const core = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.044, 16)), pinMat);
-        core.rotation.order = "YXZ";
-        core.rotation.x = Math.PI / 2;
-        placeLocal(core, lu, CEILING - 0.018, lv);
-        core.raycast = () => {};
-      }
-    }
-  }
+  // Ceiling detail (coffered walnut beams) is built by buildResearchLibraryCeiling near the end of
+  // this function, once the chalkboard and screen picture lights exist so their wall mounts can be added.
 
   // Helper to build a solid wall strip + baseboard between two local (u, v) points
   const wallPos: number[] = [];
@@ -3456,6 +3417,20 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     }
     console.debug("earps quote wall", { eL, eR, mid, nu, nv, wallLen, flip });
   }
+
+  // Coffered walnut beam ceiling (approved Option 1): crown, plaster band, 3x3 beams, downlights,
+  // plus the chalkboard / screen picture-light wall mounts.
+  buildResearchLibraryCeiling({
+    group,
+    width,
+    depth,
+    leftChainLocal,
+    leftWallU,
+    toWorld,
+    roomYaw,
+    trackGeo,
+    trackMat,
+  });
 
   // ---- 8. Walkable bounds check for player collision ----
   const walkable = (x: number, z: number): boolean => {
