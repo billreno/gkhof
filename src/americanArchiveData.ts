@@ -89,6 +89,22 @@ export const ARCHIVE_RUNNER_HALF_W = 0.95;
  *  ending at the exit tail toward #31 (17.97, -6.30). The exit fade itself is a separate change. */
 export const ARCHIVE_RUNNER_CONTROLS: readonly (readonly [number, number])[] = [[11.15,-3.5],[12.4,-6.2],[12.879150855,-9.9489819575],[13.055984257728511,-11.287350347622635],[16.616314684682767,-14.052061897368079],[16.64826049424191,-14.870132727028428],[17.12162444351477,-18.24076097691252],[13.701520584229053,-20.853560425823236],[16.567943637693315,-24.363590116003028],[17.291988081148233,-24.394236485998153],[20.677092858236335,-22.840878439471865],[23.32082451583112,-24.965538386062224],[23.77118565790021,-25.466888675306087],[23.900960457371113,-31.22681177449656],[25.541935625,-32.37271187499999],[26.42114552220161,-33.39715804570041],[32.21976763003318,-36.38919256211607],[33.462639943732555,-36.91622995342675],[34.70551225743193,-37.44326734473743],[37.35788029696745,-31.90572159512923],[37.072968209260864,-30.250221786931007],[36.9450430098624,-28.67620049753976],[40.44074636796102,-24.996040749698068],[40.3043380175,-23.652950000000004],[40.16792966703898,-22.30985925030194],[37.44358584402703,-16.149322067389225],[37.302243915000005,-14.806741545],[37.160901985972984,-13.464161022610776],[39.05592261989268,-7.385853342372082],[38.483404055126904,-6.1632649026269055],[37.91088549036113,-4.940676462881729],[31.48930322362511,-8.413106345073148],[30.141611269746193,-8.492013869746192],[28.793919315867274,-8.570921394419235],[23.367755235269044,-5.568148727089715],[22.02242471,-5.68033508],[17.973507,-6.301713]];
 
+/** GKH-295 exit-tail fade. Arc length s (m) is measured along the v3 runner centre-line from the
+ *  lobby-portal spur join. Measured on the rendered sampling (28 per segment, total 110.908 m):
+ *  #29 footprint spans s 104.34-106.89, #30 footprint spans s 106.66-108.56, and the tail tip
+ *  (s 110.908) is the runner point nearest the welcome monolith #31 (1.38 m from its footprint).
+ *  The runner stays solid until just past #30's downstream end, then fades to 0 at the tip. */
+export const ARCHIVE_RUNNER_EXIT_FADE_START = 108.6;
+
+/** Opacity multiplier of the exit tail at centre-line arc length s: 1 up to the fade start, then a
+ *  smootherstep (6t^5 - 15t^4 + 10t^3) fall to 0 at the tail tip (zero slope at both ends). */
+export function archiveRunnerExitFade(s: number, total: number): number {
+  if (s <= ARCHIVE_RUNNER_EXIT_FADE_START) return 1;
+  if (s >= total) return 0;
+  const t = (s - ARCHIVE_RUNNER_EXIT_FADE_START) / (total - ARCHIVE_RUNNER_EXIT_FADE_START);
+  return 1 - t * t * t * (t * (t * 6 - 15) + 10);
+}
+
 /** Sample the open v3 runner centre-line (centripetal Catmull-Rom, alpha 0.5, reflected end tangents). */
 export function archiveRunnerPoints(perSeg = 24): { u: number; v: number }[] {
   const P = ARCHIVE_RUNNER_CONTROLS;

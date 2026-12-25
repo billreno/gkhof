@@ -6,6 +6,8 @@ import {
   ARCHIVE_INNER_POLY,
   ARCHIVE_OUTER_POLY,
   ARCHIVE_RUNNER_HALF_W,
+  ARCHIVE_RUNNER_EXIT_FADE_START,
+  archiveRunnerExitFade,
   ARCHIVE_SIDE_ROOMS,
   archiveRunnerPoints,
   ARCHIVE_GLASS_CASES,
@@ -1369,8 +1371,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // slightly lighter warm sandstone band, subliminal muted-bronze edge inlays with a faint lighter
   // lip, and a hairline centre line. An open serpentine centre-line starts at the lobby-portal spur
   // join (u 11.15, v -3.5), threads between #5 and #6, and ends at the exit tail toward #31. The
-  // exit fade is a separate change, so the tail is drawn solid here. A short runner spur links the
-  // lobby portal to the start.
+  // GKH-295: the exit tail fades out past #29/#30 and reaches zero at the tip near the welcome
+  // monolith #31. A short runner spur links the lobby portal to the start.
   {
     const loop = archiveRunnerPoints(28);
     const n = loop.length;
@@ -1383,18 +1385,21 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     for (let i = 1; i < n; i++) { const a = loop[i - 1], b = loop[i]; cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v)); }
     type P2 = { u: number; v: number };
     const offUV = (i: number, d: number): P2 => { const t = tang[i]; const p = loop[i]; return { u: p.u - t.tv * d, v: p.v + t.tu * d }; };
-    const mkStrip = (A: P2[], B: P2[], y: number, mat: THREE.Material, name: string, vOf?: (i: number) => number) => {
-      const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const mkStrip = (A: P2[], B: P2[], y: number, mat: THREE.Material, name: string, sOf?: number[], alphaOf?: (s: number) => number) => {
+      const pos: number[] = [], uv: number[] = [], idx: number[] = [], col: number[] = [];
       const m = Math.min(A.length, B.length);
       for (let i = 0; i < m; i++) {
         pos.push(-A[i].u, y, A[i].v, -B[i].u, y, B[i].v);
-        const vv = vOf ? vOf(i) : cum[Math.min(i, n - 1)];
+        const vv = sOf ? sOf[i] : cum[Math.min(i, n - 1)];
         uv.push(0, vv, 1, vv);
+        if (alphaOf) { const a = alphaOf(vv); col.push(1, 1, 1, a, 1, 1, 1, a); }
       }
       for (let i = 0; i < m - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      // GKH-295: 4-component vertex colours carry the exit-tail alpha (three multiplies diffuse alpha by it).
+      if (alphaOf) geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
@@ -1403,20 +1408,51 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       return mesh;
     };
     const offsetLine = (d: number): P2[] => { const out: P2[] = []; for (let i = 0; i < n; i++) out.push(offUV(i, d)); return out; };
-    const strip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) =>
-      mkStrip(offsetLine(d0), offsetLine(d1), y, mat, name);
+    // GKH-295: split every runner strip at the exit-fade start. The solid head keeps the original
+    // materials; the tail shares the cut cross-section exactly (same offset points, same heights) and
+    // carries a per-vertex alpha that eases from 1 at the cut to 0 at the tail tip.
+    const fadeS = ARCHIVE_RUNNER_EXIT_FADE_START;
+    const total = cum[n - 1];
+    let cutI = 0;
+    while (cutI < n - 2 && cum[cutI + 1] < fadeS) cutI++;
+    const cutT = (fadeS - cum[cutI]) / (cum[cutI + 1] - cum[cutI]);
+    const onSample = cutT < 1e-9;
+    const lerp2 = (a: P2, b: P2, t: number): P2 => ({ u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t });
+    const headOf = (L: P2[]): { pts: P2[]; s: number[] } => {
+      if (onSample) return { pts: L.slice(0, cutI + 1), s: cum.slice(0, cutI + 1) };
+      return { pts: [...L.slice(0, cutI + 1), lerp2(L[cutI], L[cutI + 1], cutT)], s: [...cum.slice(0, cutI + 1), fadeS] };
+    };
+    const tailOf = (L: P2[]): { pts: P2[]; s: number[] } => {
+      if (onSample) return { pts: L.slice(cutI), s: cum.slice(cutI) };
+      return { pts: [lerp2(L[cutI], L[cutI + 1], cutT), ...L.slice(cutI + 1)], s: [fadeS, ...cum.slice(cutI + 1)] };
+    };
+    const fadeAlpha = (sv: number) => archiveRunnerExitFade(sv, total);
+    const splitStrip = (d0: number, d1: number, y: number, solidMat: THREE.Material, tailMat: THREE.Material, name: string) => {
+      const A = offsetLine(d0), B = offsetLine(d1);
+      const hA = headOf(A), hB = headOf(B), tA = tailOf(A), tB = tailOf(B);
+      mkStrip(hA.pts, hB.pts, y, solidMat, name, hA.s);
+      mkStrip(tA.pts, tB.pts, y, tailMat, name + "-exit-fade", tA.s, fadeAlpha);
+    };
     const RH = ARCHIVE_RUNNER_HALF_W;
     const runnerMat = new THREE.MeshBasicMaterial({ map: archiveRunnerTexture(), side: THREE.DoubleSide });
-    strip(-RH, RH, 0.003, runnerMat, "archive-loop-runner");
+    // Tail fill: transparent, no depth writes, vertex alpha. Same height as the solid head (0.003).
+    const runnerTailMat = runnerMat.clone();
+    runnerTailMat.transparent = true;
+    runnerTailMat.depthWrite = false;
+    runnerTailMat.vertexColors = true;
+    splitStrip(-RH, RH, 0.003, runnerMat, runnerTailMat, "archive-loop-runner");
     const lipMat = new THREE.MeshBasicMaterial({ color: 0xfff4de, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
     const centreMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const lipTailMat = lipMat.clone(); lipTailMat.vertexColors = true;
+    const edgeTailMat = edgeMat.clone(); edgeTailMat.vertexColors = true;
+    const centreTailMat = centreMat.clone(); centreTailMat.vertexColors = true;
     for (const k of [-1, 1]) {
       const e = k * RH;
-      strip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
-      strip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
+      splitStrip(e - 0.045, e + 0.045, 0.0036, lipMat, lipTailMat, "archive-loop-runner-lip");
+      splitStrip(e - 0.02, e + 0.02, 0.004, edgeMat, edgeTailMat, "archive-loop-runner-edge");
     }
-    strip(-0.012, 0.012, 0.0038, centreMat, "archive-loop-runner-centre");
+    splitStrip(-0.012, 0.012, 0.0038, centreMat, centreTailMat, "archive-loop-runner-centre");
 
     // Spur from the portal threshold to the runner start. The v3 centre-line leaves the start
     // (11.15, -3.5) heading slightly toward +u, so the straight spur edge lines meet the runner's
