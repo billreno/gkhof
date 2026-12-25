@@ -15,6 +15,7 @@ import {
   archivePointInPoly,
   type ArchiveMonolithSpec,
 } from "./americanArchiveData";
+import { applyArchivePalette, readArchivePaletteParam } from "./archivePalette";
 import { buildArchiveRoom1, type Room1Spot } from "./archiveRoom1";
 import { buildArchiveRoom2, type Room2Spot } from "./archiveRoom2";
 import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
@@ -2847,6 +2848,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       crown([[u0, pw.v1 - E], [u1, pw.v1 - E], [u1, pw.v1 + BD], [u0, pw.v1 + BD]], "partition-" + i + "-north");
     }
   }
+
+  applyArchivePalette(group, readArchivePaletteParam());
 
   const { spots: room1Spots } = buildArchiveRoom1({
     group,
