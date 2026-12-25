@@ -123,6 +123,20 @@ function lathe(geo: Geo, key: string, pts: [number, number][], seg = 22): THREE.
 
 // ---------------------------------------------------------------- figure
 
+let guestWalnut: THREE.MeshLambertMaterial | null = null;
+function guestWalnutMaterial(): THREE.MeshLambertMaterial {
+  if (!guestWalnut) guestWalnut = new THREE.MeshLambertMaterial({ color: gkWarsWoodMaterial().color.clone() });
+  return guestWalnut;
+}
+
+// Booklet carry pose: upper arm hangs slightly forward, elbow bent so the forearm
+// angles up and across toward the centre of the chest.
+export const BOOKLET_SHOULDER_X = -0.35;
+export const BOOKLET_ELBOW_X = -1.25;
+export const BOOKLET_ELBOW_Y = 0;
+// Rolls the forearm inward so the hand and booklet sit in front of the chest.
+export const BOOKLET_ELBOW_Z = 0.45;
+
 export interface Rig {
   root: THREE.Group;
   body: THREE.Group;
@@ -157,9 +171,11 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
   const headC = neckTop + headR * 0.92;
   const wide = 1.0; // every person shares the same wooden architectural build
 
-  // Unified hairless turned-wood finish for head, neck, hands and bare legs, in the same
+  // Unified turned-walnut finish for head, neck, hands and bare legs, in the exact
   // 10%-darker Goalkeeper Wars player tone (Billy: guests were too light vs the players).
-  const skinM: THREE.Material = gkWarsWoodMaterial();
+  // Smooth and matte (no grain map): the shared wood grain pinched into harsh vertical
+  // streaks across spherical heads and tapered legs.
+  const skinM: THREE.Material = guestWalnutMaterial();
   const topM = mat(look.topColor);
   const innerM = mat(look.inner);
   const botM = mat(look.bottomColor);
@@ -173,7 +189,8 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
   // Hips / pelvis block, rounded.
   const hipW = H * 0.082 * wide;
   const pelvis = new THREE.Mesh(sphere(geo), botM);
-  pelvis.scale.set(hipW, H * 0.06, hipW * 0.72);
+  // Kept inside the torso hem / skirt waist so the pelvis never bulges out of the clothing.
+  pelvis.scale.set(hipW * 0.86, H * 0.055, hipW * 0.6);
   pelvis.position.y = H * 0.005;
   torso.add(pelvis);
 
@@ -222,10 +239,7 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
     hood.scale.set(H * 0.075, H * 0.05, H * 0.05);
     hood.position.set(0, th * 0.97, -H * 0.04);
     torso.add(hood);
-    const pocket = new THREE.Mesh(sphere(geo), topM);
-    pocket.scale.set(H * 0.06, H * 0.035, H * 0.012);
-    pocket.position.set(0, th * 0.22, waist * 0.68);
-    torso.add(pocket);
+    // No kangaroo-pocket disc: the flattened sphere still read as a round bulge on the belly.
   }
 
   // Neck and head.
@@ -304,7 +318,7 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
     const sh = new THREE.Group();
     sh.position.set(sx * chest * 0.56, shoulderY - hipY - H * 0.045, 0);
     torso.add(sh);
-    limb(sh, geo, topM, armR * 1.05, armR * 0.8, armLen + H * 0.025, armR * 0.5);
+    const holdsBooklet = look.acc === "booklet" && sx === -1;
     const el = new THREE.Group();
     el.position.y = -upperArm;
     sh.add(el);
@@ -312,8 +326,20 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
     const hand = new THREE.Mesh(sphere(geo), skinM);
     hand.scale.set(armR * 0.8, armR * 1.3, armR * 0.62);
     hand.position.y = -(armLen - upperArm) - armR * 0.55;
-    sh.add(hand);
-    sh.rotation.z = sx * 0.07;
+    if (!holdsBooklet) {
+      limb(sh, geo, topM, armR * 1.05, armR * 0.8, armLen + H * 0.025, armR * 0.5);
+      sh.add(hand);
+    } else {
+      // Booklet arm: separate upper arm and forearm hinged at the elbow, so the forearm
+      // can bend up and inward and hold the booklet in front of the chest. Previously the
+      // sleeve was one straight piece swung forward from the shoulder, which (seen from
+      // behind / three-quarter) read as a detached arm sticking straight out sideways.
+      const foreLen = armLen - upperArm;
+      limb(sh, geo, topM, armR * 1.05, armR * 0.9, upperArm, armR * 0.5);
+      limb(el, geo, topM, armR * 0.92, armR * 0.78, foreLen + H * 0.02, armR * 0.85);
+      el.add(hand);
+    }
+    sh.rotation.z = sx * 0.18;
     shoulders.push(sh);
     elbows.push(el);
 
@@ -326,9 +352,18 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
       band.scale.set(H * 0.11, H * 0.03, H * 0.009);
       band.position.y = H * 0.045;
       bk.add(band);
-      bk.position.set(0, -(armLen - upperArm) - armR * 0.3, armR * 1.0);
-      bk.rotation.x = -0.35;
-      sh.add(bk);
+      // Hold the booklet just outside the palm: shifted along its own outward normal so the
+      // whole hand (and the sleeve cuff) sits behind the back cover and nothing pokes
+      // through the cream/orange front face.
+      bk.position.set(0, -(armLen - upperArm) - armR * 0.2 - H * 0.0650, armR * 1.05 - H * 0.0259);
+      // Stand the booklet upright, face outward, resting against the palm.
+      bk.rotation.x = 1.95;
+      el.add(bk);
+      // Resting carry pose (animation keeps this pose every frame).
+      sh.rotation.x = BOOKLET_SHOULDER_X;
+      el.rotation.x = BOOKLET_ELBOW_X;
+      el.rotation.y = BOOKLET_ELBOW_Y;
+      el.rotation.z = BOOKLET_ELBOW_Z;
     }
   }
 
@@ -365,10 +400,12 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
     kn.position.y = -thigh;
     hp.add(kn);
     if (skirt) {
-      // socks
-      const sock = new THREE.Mesh(geo.get("cyl", () => new THREE.CylinderGeometry(1, 1, 1, 10)), mat(0xefe4cf));
-      sock.scale.set(lr * 0.74, shin * 0.3, lr * 0.74);
-      sock.position.y = -thigh - shin + shin * 0.15 + H * 0.02;
+      // Socks: a touch wider than the bare leg and finely segmented, so the leg never
+      // pokes through the sock wall in jagged slivers (it did with a 10-sided cylinder
+      // whose radius nearly matched the leg). Bottom tucked down into the shoe.
+      const sock = new THREE.Mesh(geo.get("sock", () => new THREE.CylinderGeometry(1, 1, 1, 28)), mat(0xefe4cf));
+      sock.scale.set(lr * 0.9, shin * 0.3 + H * 0.02, lr * 0.9);
+      sock.position.y = -thigh - shin + shin * 0.15 + H * 0.02 - H * 0.01;
       hp.add(sock);
     }
     const shoe = new THREE.Mesh(sphere(geo), shoeM);
@@ -969,8 +1006,10 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
       r.elbows[1].rotation.x = 0;
       // Holding a booklet: left arm bent up in front while walking and standing.
       if (r.look.acc === "booklet") {
-        r.shoulders[0].rotation.x = -0.8;
-        r.elbows[0].rotation.x = 0;
+        r.shoulders[0].rotation.x = BOOKLET_SHOULDER_X;
+        r.elbows[0].rotation.x = BOOKLET_ELBOW_X;
+        r.elbows[0].rotation.y = BOOKLET_ELBOW_Y;
+        r.elbows[0].rotation.z = BOOKLET_ELBOW_Z;
       }
       // Bob twice per stride, torso twist.
       const bob = (1 - Math.cos(ph * 2)) * 0.012 * w * (r.look.height / 1.75);

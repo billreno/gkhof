@@ -10,7 +10,7 @@
 // walkability rules the player uses (library bounds + furniture keep-outs, the outdoor
 // walkable region that excludes the live pitch, fountain basin and bench-planters).
 import * as THREE from "three";
-import { Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
+import { BOOKLET_ELBOW_X, BOOKLET_ELBOW_Y, BOOKLET_ELBOW_Z, BOOKLET_SHOULDER_X, Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
 import { clearField2Guests, registerField2Guest } from "./field2ShankBridge";
 
 type Pt = { x: number; z: number };
@@ -925,8 +925,10 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
       r.elbows[0].rotation.x = 0;
       r.elbows[1].rotation.x = 0;
       if (r.look.acc === "booklet") {
-        r.shoulders[0].rotation.x = -0.8;
-        r.elbows[0].rotation.x = 0;
+        r.shoulders[0].rotation.x = BOOKLET_SHOULDER_X;
+        r.elbows[0].rotation.x = BOOKLET_ELBOW_X;
+        r.elbows[0].rotation.y = BOOKLET_ELBOW_Y;
+        r.elbows[0].rotation.z = BOOKLET_ELBOW_Z;
       }
       const bob = (1 - Math.cos(ph * 2)) * 0.012 * w * (r.look.height / 1.75);
       const breathe = Math.sin(time * 1.6 + a.idle) * 0.004 * (1 - w);
