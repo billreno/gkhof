@@ -12,7 +12,8 @@
  *    "NCAA Tournament Seeds" sections). 1980–81 are AIAW seasons (src/bookcaseCatalog.ts:
  *    yr <= 1981 ? "AIAW" : "NCAA"), so they are not loaded.
  *  - Women entries for schools the same local source marks as not Division I are held back
- *    (see ROOM1_D1_HELD_BACK).
+ *    (see ROOM1_D1_HELD_BACK). Colorado College women's soccer is NCAA Division I (verified
+ *    Dec 25 2026), so its entries are loaded; only CC's other sports are Division III / SCAC.
  * No scores, conferences, All-Region labels or other fields are invented; none are structured
  * fields in the sources.
  *
@@ -498,13 +499,16 @@ const ROWS: readonly Row[] = [
   ["women", 1985, "National Champion", "Kim Maslin", "George Mason"],
   ["women", 1985, "Runner-Up", "Kathleen O’Dell", "UNC"],
   ["women", 1985, "Semifinalist", "Jan Holland", "UMass"],
+  ["women", 1985, "Semifinalist", "Janine Szpara", "Colorado College"],
   ["women", 1985, "1st Seed", "Jan Holland", "UMass"],
   ["women", 1985, "2nd Seed", "Kathleen O’Dell", "UNC"],
   ["women", 1985, "4th Seed", "Leslie Moore", "Cortland State"],
   ["women", 1986, "National Champion", "Gretchen Gegg", "UNC"],
+  ["women", 1986, "Runner-Up", "Janine Szpara", "Colorado College"],
   ["women", 1986, "Semifinalist", "Kim Maslin", "George Mason"],
   ["women", 1986, "Semifinalist", "Carla DeSantis", "UMass"],
   ["women", 1986, "1st Seed", "Gretchen Gegg", "UNC"],
+  ["women", 1986, "2nd Seed", "Janine Szpara", "Colorado College"],
   ["women", 1986, "3rd Seed", "Carla DeSantis", "UMass"],
   ["women", 1986, "4th Seed", "Kim Maslin", "George Mason"],
   ["women", 1987, "National Champion", "Anne Sherow", "UNC"],
@@ -521,15 +525,19 @@ const ROWS: readonly Row[] = [
   ["women", 1988, "Semifinalist", "Heather Taggart", "Wisconsin"],
   ["women", 1988, "1st Seed", "Merridee Proost", "UNC"],
   ["women", 1988, "2nd Seed", "Lindsay Brecher", "NC State"],
+  ["women", 1988, "3rd Seed", "Janine Szpara", "Colorado College"],
   ["women", 1988, "4th Seed", "Heather Taggart", "Wisconsin"],
   ["women", 1989, "National Champion", "Lori Walker", "UNC"],
+  ["women", 1989, "Runner-Up", "Kris Ziets", "Colorado College"],
   ["women", 1989, "Semifinalist", "Lindsay Brecher", "NC State"],
   ["women", 1989, "Semifinalist", "Wendy Johanson", "Santa Clara"],
   ["women", 1989, "1st Seed", "Lori Walker", "UNC"],
+  ["women", 1989, "2nd Seed", "Kris Ziets", "Colorado College"],
   ["women", 1989, "3rd Seed", "Wendy Johanson", "Santa Clara"],
   ["women", 1989, "4th Seed", "Kathy Carter", "William & Mary"],
   ["women", 1990, "National Champion", "Merridee Proost", "UNC"],
   ["women", 1990, "Runner-Up", "Wendy Logan", "UConn"],
+  ["women", 1990, "Semifinalist", "Kris Ziets", "Colorado College"],
   ["women", 1990, "Semifinalist", "Sue Wall", "Santa Clara"],
   ["women", 1990, "1st Seed", "Merridee Proost", "UNC"],
   ["women", 1990, "2nd Seed", "Andrea Rippe", "Virginia"],
@@ -537,8 +545,10 @@ const ROWS: readonly Row[] = [
   ["women", 1990, "4th Seed", "Heather Taggart", "Wisconsin"],
   ["women", 1991, "National Champion", "Shelley Finger", "UNC"],
   ["women", 1991, "Runner-Up", "Heather Taggart", "Wisconsin"],
+  ["women", 1991, "Semifinalist", "Kris Ziets", "Colorado College"],
   ["women", 1991, "Semifinalist", "Sandra Kwitnieski", "Virginia"],
   ["women", 1991, "1st Seed", "Shelley Finger", "UNC"],
+  ["women", 1991, "2nd Seed", "Kris Ziets", "Colorado College"],
   ["women", 1991, "3rd Seed", "Heather Taggart", "Wisconsin"],
   ["women", 1991, "4th Seed", "Sandra Kwitnieski", "Virginia"],
   ["women", 1992, "National Champion", "Shelley Finger", "UNC"],
@@ -866,16 +876,7 @@ export interface Room1HeldBack {
 export const ROOM1_D1_HELD_BACK: readonly Room1HeldBack[] = [
   { gender: "women", year: 1982, role: "Semifinalist", keeper: "Ruth Harker", school: "Missouri-St. Louis", reason: "Missouri-St. Louis women: \"never Division I\" (gap-board note)" },
   { gender: "women", year: 1982, role: "3rd Seed", keeper: "Ruth Harker", school: "Missouri-St. Louis", reason: "Missouri-St. Louis women: \"never Division I\" (gap-board note)" },
-  { gender: "women", year: 1985, role: "Semifinalist", keeper: "Janine Szpara", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
   { gender: "women", year: 1985, role: "3rd Seed", keeper: "Raquel Zuniga", school: "Cal State-Hayward", reason: "Cal State-Hayward: on GAP_OFF_BOARD (not D1)" },
-  { gender: "women", year: 1986, role: "Runner-Up", keeper: "Janine Szpara", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1986, role: "2nd Seed", keeper: "Janine Szpara", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1988, role: "3rd Seed", keeper: "Janine Szpara", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1989, role: "Runner-Up", keeper: "Kris Ziets", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1989, role: "2nd Seed", keeper: "Kris Ziets", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1990, role: "Semifinalist", keeper: "Kris Ziets", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1991, role: "Semifinalist", keeper: "Kris Ziets", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
-  { gender: "women", year: 1991, role: "2nd Seed", keeper: "Kris Ziets", school: "Colorado College", reason: "Colorado College: grouped under SCAC (Division III conference) in the source chart conference list" },
 ];
 
 export const ROOM1_D1_COVERAGE = {
@@ -890,7 +891,7 @@ export const ROOM1_D1_COVERAGE = {
     "Records list the goalkeeper, school, season and tournament role exactly as recorded; match scores are not part of these sources.",
   heldBackNote:
     "Held back as not Division I per the local source: women's 1980–81 AIAW national titles, and women's entries for " +
-    "Missouri-St. Louis (never Division I), Cal State-Hayward (off the D1 gap board) and Colorado College (SCAC, Division III). " +
+    "Missouri-St. Louis (never Division I) and Cal State-Hayward (off the D1 gap board). " +
     "Men's 1959–1973 NCAA tournament seasons predate the division split and are not loaded.",
 } as const;
 
