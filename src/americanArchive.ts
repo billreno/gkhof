@@ -2791,15 +2791,15 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // GKH-316: the join above sits on the archive side of the slot's north face (v -2.030..-2.012),
       // inside the slot filler, so from the doorway the portal baseboard and the slot baseboard stay
       // separated by bare ivory. Put the visible connector on the portal side of that face.
-      addBox(L.PORTAL_U_MIN + 0.01, 9.424, 0, 0.18, RET, -1.980, archiveWalnutMat, "archive-footer-left-slot-north-return");
+      addBox(L.PORTAL_U_MIN + 0.01, 9.424, 0, 0.18, RET, -2.000, archiveWalnutMat, "archive-footer-left-slot-north-return");
       // West lining north end (v = -2.00) and the recess between the slot filler and the lining:
       // the lining baseboard stops at the lining's north end, and the cheek baseboard sits behind
       // the cheek, so the recess reads as a broken baseboard. Line the recess and wrap the lining end.
       addBox(9.620, 9.640, 0, 0.18, -2.249, -2.000, archiveWalnutMat, "archive-footer-left-recess-lining");
-      addBox(9.620, 9.680, 0, 0.18, -2.000, -1.980, archiveWalnutMat, "archive-footer-left-lining-north-cap");
+      addBox(9.620, 9.680, 0, 0.18, -2.000, -1.998, archiveWalnutMat, "archive-footer-left-lining-north-cap");
       addBox(9.424, 9.620, 0, 0.18, -2.249, -2.229, archiveWalnutMat, "archive-footer-left-recess-cheek");
       // Close the north mouth of the left reveal recess so the slot baseboard meets the lining end cap.
-      addBox(9.424, 9.620, 0, 0.18, -2.000, -1.980, archiveWalnutMat, "archive-footer-left-recess-mouth");
+      addBox(9.424, 9.620, 0, 0.18, -2.000, -1.998, archiveWalnutMat, "archive-footer-left-recess-mouth");
       addBox(9.424, 9.640, 0.18, 3.68, -2.000, -1.980, archiveWallMat, "archive-left-recess-mouth-ivory");
       // Right doorway: the portal baseboard ends on the portal face, and the reveal face of the
       // portal wall (u 12.938..12.950) has no baseboard, so the run breaks at the jamb corner
@@ -2807,7 +2807,15 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(12.950, 12.970, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-reveal-return");
       // Archive-facing / portal-facing jamb face u = 12.938 had no baseboard, leaving an ivory gap.
       addBox(12.918, 12.938, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-jamb-face");
-      addBox(12.918, 12.970, 0, 0.18, -2.270, -2.250, archiveWalnutMat, "archive-footer-right-jamb-south-cap");
+      // GKH-316 follow-up: the south cap stopped at u 12.970, leaving a ~20 cm ivory gap to the cheek
+      // baseboard (u 13.171) and its south face (v -2.270) sat 10 mm behind the cheek / lobby-side
+      // baseboard front (v -2.280): a sawtooth break. Carry it east into the cheek baseboard and
+      // south to the same front plane.
+      addBox(12.918, 13.203, 0, 0.18, -2.280, -2.250, archiveWalnutMat, "archive-footer-right-jamb-south-cap");
+      // GKH-316 finisher: the reveal pocket u 12.970..13.171, v -2.250..-2.012 between the reveal
+      // return baseboard and the cheek baseboard had no baseboard, so the floor showed as a bright
+      // terrazzo patch framed by walnut. Fill it flush with the surrounding baseboard tops.
+      addBox(12.970, 13.171, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-reveal-fill");
     }
 
     // --- Room divider (u 43.65..43.87): header on both faces; footer + header caps on opening ends.
