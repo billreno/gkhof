@@ -1,5 +1,5 @@
 {
- "voice": "Chatterbox-Nano (ResembleAI/chatterbox-nano rev 71ccd1d0, built-in voice, temperature 0.9)",
+ "voice": "Chatterbox-Nano (ResembleAI/chatterbox-nano rev 71ccd1d0, built-in voice, '[dramatic]' style tag, temperature 1.0, seed 11; a few clips re-seeded where seed 11 dropped, repeated or garbled words)",
  "clips": {
   "taking-pitch": "Here come the teams, taking the pitch in one on one on one formation!",
   "kickoff": "Kickoff! First to five, Goalkeeper Wars!",
@@ -105,5 +105,5 @@
   "score-7-6": "Seven to six.",
   "score-7-7": "Seven to seven."
  },
- "processing": "horn_clean chain baked in: rubberband pitch 0.9645, horn EQ (HP 350 Hz, LP 3.4 kHz, +6 dB @ 1.8 kHz), tanh grit, 4:1 compression, lookahead limiter -1.7 dBTP, -16.5 LUFS; no reverb/echo"
+ "processing": "light stadium chain baked in: HP 220 Hz, LP 6.5 kHz, +3 dB presence @ 2.5 kHz, gentle tanh drive 1.3, light 2:1 compression, lookahead limiter -1.7 dBTP, -16.5 LUFS, mono 24 kHz 96 kbps MP3; no pitch shift, no reverb/echo"
 }
