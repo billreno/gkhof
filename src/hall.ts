@@ -51,6 +51,8 @@ import { buildParkingHillRoad, clearScenicTreesFromHillRoad, hillRoadBlocksWorld
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
 import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
 import { isArchiveRoom1ModalOpen, mountArchiveRoom1Modal, openArchiveRoom1 } from "./archiveRoom1Modal";
+import { isArchiveRoom2MapOpen, mountArchiveRoom2Modal, openArchiveRoom2Map } from "./archiveRoom2Modal";
+import type { Room2AtlasPanelId, Room2RegionFilter } from "./archiveRoom2Data";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -74,7 +76,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -309,6 +311,7 @@ async function boot(
   pickables.push(...archive.pickables);
   mountArchiveMonolithModal(hall);
   mountArchiveRoom1Modal();
+  mountArchiveRoom2Modal();
   {
     // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
@@ -1252,6 +1255,17 @@ async function boot(
       openArchiveRoom1("overview");
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom2Map") {
+      const region = hit.object.userData.region as Room2RegionFilter | undefined;
+      const placeKey = hit.object.userData.placeKey as string | undefined;
+      openArchiveRoom2Map({ region, placeKey });
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom2Atlas") {
+      const panelId = hit.object.userData.panelId as Room2AtlasPanelId | undefined;
+      openArchiveRoom2Map({ region: panelId ?? "all" });
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -1578,6 +1592,25 @@ async function boot(
           }
         }
         if (bestR1) spec = { key: "r1-" + bestR1.id, text: "Explore " + bestR1.title, run: () => openArchiveRoom1(bestR1!.tab) };
+        else {
+          let bestR2: (typeof archive.room2Spots)[number] | null = null;
+          let bestR2D = 3.2;
+          for (const rs of archive.room2Spots) {
+            const d = Math.hypot(rs.x - camera.position.x, rs.z - camera.position.z);
+            if (d < bestR2D && facing(camera, rs, 0.5) && seen(rs, 1.35)) {
+              bestR2D = d;
+              bestR2 = rs;
+            }
+          }
+          if (bestR2) {
+            const chosen = bestR2;
+            spec = {
+              key: "r2-" + chosen.id,
+              text: "Explore " + chosen.title,
+              run: () => openArchiveRoom2Map({ region: chosen.panelId ?? "all" }),
+            };
+          }
+        }
       }
     }
     else if (
