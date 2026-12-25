@@ -1724,7 +1724,6 @@ varying vec3 vPlasterPos;
     <a class="brand" href="#/hall">Hall of Fame</a>
     <nav>
       <a href="#/hall" data-view="hall">Hall</a>
-      <a href="#/cards" data-view="cards">Cards</a>
       <button type="button" class="fs-btn" data-fullscreen aria-pressed="false" title="Full screen" aria-label="Full screen">
         <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
