@@ -112,6 +112,10 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".r3-overlay")) add(el, () => clickIn(el, "[data-r3-close]"));
   for (const el of visibleAll(".r4-modal-overlay")) add(el, () => clickIn(el, "[data-close]"));
   for (const el of visibleAll(".r4-game-overlay")) add(el, () => clickIn(el, "[data-close]"));
+  // Museum Shop tee preview (closed by its own x; not previously counted, so Escape could leave full screen).
+  for (const el of visibleAll(".hof-tee-modal")) add(el, () => clickIn(el, ".hof-tee-close"), 800);
+  // Goalkeeper Wars post-match stats card.
+  for (const el of visibleAll(".gkw-stats-layer")) add(el, () => clickIn(el, "[data-stats-dismiss]"), 50);
 
   // Goalkeeper Wars live match (HUD only): no key opens the bracket (Q keeps turning the
   // visitor's head, like the host speech bubble); the bracket is opened by clicking the
@@ -158,9 +162,12 @@ function swallow(event: KeyboardEvent): void {
   event.stopImmediatePropagation();
 }
 
+let escapeClaimedByLayer = false;
+
 window.addEventListener(
   "keydown",
   (event) => {
+    if (event.key === "Escape") escapeClaimedByLayer = false;
     if (event.defaultPrevented && event.key !== "Escape") return;
     const key = event.key;
     const isEsc = key === "Escape";
@@ -186,20 +193,22 @@ window.addEventListener(
     // Escape
     if (layers.length) {
       const top = layers[0];
-      if (top.closeOnEscape) {
-        if (!event.repeat) {
-          event.preventDefault();
-          top.close();
-        }
+      const liveHudOnly =
+        layers.length === 1 && top.escapeHandledBySelf === true && top.noBackKey === true && top.el.classList.contains("gkw-hud");
+      if (liveHudOnly) {
+        // Live match HUD is not a reading overlay: leave Escape alone.
         return;
       }
-      if (top.escapeHandledBySelf && !event.repeat) {
-        // Bookcase browser / live match: their own capture handlers run next and do the right
-        // thing (close the volume card first, stand up to the bracket, exit the shelves).
+      escapeClaimedByLayer = true;
+      if (top.escapeHandledBySelf) {
+        // Bookcase browser / search panel / host bubble: their own capture handlers run next.
+        // The bubble-phase guard below swallows the key if they close without stopping it.
         return;
       }
-      // Leave the key alone: the overlay's own Escape handler closes it. With Escape locked,
-      // the browser keeps full screen.
+      // Close the top layer here and swallow Escape so it cannot reach the immersive
+      // full-screen exit handler (or any overlay handler that closes without stopping the key).
+      swallow(event);
+      if (!event.repeat) top.close();
       return;
     }
 
@@ -230,3 +239,20 @@ window.addEventListener(
 );
 
 export {};
+
+// Bubble-phase guard, registered at startup before main.ts's immersive-exit listener.
+// If a layer was open when Escape was pressed but its own handler closed it without stopping
+// the key, swallow it here so the same press never leaves full-screen mode.
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !escapeClaimedByLayer) return;
+  escapeClaimedByLayer = false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+});
+
+/** True when a reading overlay / board / panel is open and should take Escape first. */
+export function escapeLayerOpen(): boolean {
+  return openLayers().some(
+    (l) => !(l.escapeHandledBySelf && l.noBackKey && l.el.classList.contains("gkw-hud")),
+  );
+}

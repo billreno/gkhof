@@ -1,6 +1,6 @@
 import { startLoadingProgress } from "./loadingProgress";
 startLoadingProgress();
-import "./backOut";
+import { escapeLayerOpen } from "./backOut";
 import "@fontsource/teko/600.css";
 import "@fontsource/teko/700.css";
 import "@fontsource/montserrat/500.css";
@@ -188,7 +188,7 @@ document.addEventListener("fullscreenchange", syncFs);
 document.addEventListener("webkitfullscreenchange", syncFs);
 
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && gameOn && !fsElement()) exitGame();
+  if (e.key === "Escape" && gameOn && !fsElement() && !escapeLayerOpen()) exitGame();
 });
 
 // Keep the renderer crisp through rotation and mobile browser-chrome collapse.
