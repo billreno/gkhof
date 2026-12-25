@@ -15,6 +15,7 @@ import {
   archivePointInPoly,
   type ArchiveMonolithSpec,
 } from "./americanArchiveData";
+import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
 
 /**
  * Central Everybody Soccer Lobby + American Goalkeeping Archive (Phase 1 architectural shell).
@@ -133,6 +134,7 @@ export interface AmericanArchiveBuild {
   obstacles: ArchiveObstacle[];
   pickables: THREE.Object3D[];
   monolithSpots: ArchiveMonolithSpot[];
+  room3Spots: Room3InteractiveSpot[];
   walkable: (wx: number, wz: number) => boolean;
   blocksExterior: (wx: number, wz: number) => boolean;
   spawnWorld: { x: number; z: number; yaw: number };
@@ -2365,12 +2367,18 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
   }
 
+  // Archive Room 3 ("The Top 100 & Top 15 / Year" — Combined Ranking Archive)
+  const room3 = buildArchiveRoom3({ toWorld, addColliderUV });
+  group.add(room3.group);
+  pickables.push(...room3.pickables);
+
   return {
     group,
     update: (dt: number, pos: { x: number; z: number }) => slidingUpdate(dt, pos.x, pos.z),
     obstacles,
     pickables,
     monolithSpots,
+    room3Spots: room3.spots,
     walkable,
     blocksExterior,
     spawnWorld: { x: spawnPos.x, z: spawnPos.z, yaw: Math.atan2(-ef.tx, -ef.tz) },
