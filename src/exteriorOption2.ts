@@ -32,7 +32,10 @@ const WALNUT_BACK = 0x2a1d14;
 const DOWNLIGHT_GLOW = 0xfff3d8;
 const Y_BOT = -0.05;
 const Y_TOP = 4.4;
-const PLINTH_TOP = 0.66; // continuous Option 3 russet brick plinth height
+const PLINTH_TOP = 0.66; // continuous Option 2 matte dark-bronze base band height
+const BRONZE_BASE = 0x3b332c; // Option 3 roofline bronze (option3Roofline BRONZE)
+const LIMESTONE = 0xe2d6bf;
+const RETURN_FINS = false; // smooth warm cream limestone
 
 // ------------------------------------------------------------------ textures
 function hash2(x: number, y: number, seed: number): number {
@@ -587,7 +590,10 @@ function buildOptionB2Front(
   const pierR0 = DOOR_R - PIER_GAP - PIER_W, pierR1 = DOOR_R - PIER_GAP;
   const pierL0 = DOOR_L + PIER_GAP, pierL1 = DOOR_L + PIER_GAP + PIER_W;
 
-  // --- Plinth sill caps: thin light sandstone cap on the 0.66 m russet brick plinth.
+  // --- Plinth sill caps: thin light sandstone cap on the old 0.66 m russet brick plinth.
+  // Option 2 (Billy t909u) drops them so the matte dark-bronze base meets the smooth limestone cleanly.
+  const PLINTH_CAPS = false;
+  if (PLINTH_CAPS) {
   const CAP0 = 0.662, CAP1 = 0.706;
   box(U_MIN - 0.004, pierR0, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-right");
   box(pierL1, U_MAX + 0.004, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-left");
@@ -595,6 +601,7 @@ function buildOptionB2Front(
   box(DOOR_L + 0.004, pierL0, CAP0, CAP1, VF + 0.004, VF + 0.034, sillMat, "b2-plinth-cap-front-left-jamb");
   // Return wall (v ~ 0.048 face) sill cap, outside the lobby corner.
   box(-5.35, -3.256, CAP0, CAP1, 0.052, 0.082, sillMat, "b2-plinth-cap-return");
+  }
 
   // --- Upper clerestory ribbon (dark-bronze frame, recessed tinted glass, warm dark backing).
   const CY0 = 2.76, CY1 = 3.46;
@@ -661,7 +668,8 @@ function buildOptionB2Front(
   {
     const fins = new THREE.Group();
     fins.name = "b2-return-walnut-fin-bay";
-    g.add(fins);
+    // Option 2 (Billy t909u): return-wall walnut fin bay omitted for a coherent smooth limestone wall.
+    if (RETURN_FINS) g.add(fins);
     const RV = 0.052; // just outside the return cladding face (v = 0.048)
     const fu0 = -5.30, fu1 = -3.31;
     const fy0 = 0.712, fy1 = 3.64;
@@ -725,8 +733,13 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
   const plank = walnutPlankTexture();
   plank.repeat.set(2, 2);
 
-  const brickMat = new THREE.MeshBasicMaterial({ map: brick, side: THREE.DoubleSide });
-  const stoneMat = new THREE.MeshBasicMaterial({ map: stone, side: THREE.DoubleSide });
+  // Option 2 calm exterior (Billy t909u): matte dark-bronze base band (same 0x3b332c as the
+  // Option 3 fascia, clerestory mullions and rotunda crown) + smooth warm cream limestone,
+  // with no brick courses and no ashlar block seams.
+  const brickMat = new THREE.MeshBasicMaterial({ color: BRONZE_BASE, side: THREE.DoubleSide });
+  const stoneMat = new THREE.MeshBasicMaterial({ color: LIMESTONE, side: THREE.DoubleSide });
+  void brick;
+  void stone;
   const sandSolidMat = new THREE.MeshBasicMaterial({ color: SANDSTONE, side: THREE.DoubleSide });
   const walnutMainMat = new THREE.MeshBasicMaterial({ color: WALNUT_MAIN });
   const walnutDarkMat = new THREE.MeshBasicMaterial({ color: WALNUT_DARK });
@@ -779,7 +792,9 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
   {
     const wall: P2[] = [[9.041, -28.335], [9.1, -28.19], [9.27, -27.76]];
     const line = offsetPolyline(wall, [15, -28], 0.045);
-    extendEnd(line, true, 0.22);
+    // GKH-288: 0.22 left the strip end (9.00, -28.56) ~0.19 m short of the Research Library
+    // exterior wall end (9.115, -28.706); carry it on to meet that wall line.
+    extendEnd(line, true, 0.62);
     extendEnd(line, false, 0.012);
     scene.add(wingStrips(line, wingMats, "return-strip-cladding"));
   }
@@ -916,7 +931,9 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
       louvers.add(buildLouverBay([pA[0] + dx * f0, pA[1] + dz * f0], [pA[0] + dx * f1, pA[1] + dz * f1], [nx, nz], 0.72, 2.94, louverMats, "louver-gift-shop-back"));
     }
 
-    scene.add(louvers);
+    // Option 2 calm exterior (Billy t909u): the Option 3 vertical walnut louver bays are not
+    // added, so the smooth cream limestone reads continuously around the whole building.
+    louvers.userData.omittedForOption2 = true;
   }
 }
 
@@ -1077,6 +1094,70 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
         if (nm) scene.add(nm);
       } else {
         m.material = M.brickMat;
+      }
+    }
+  }
+
+  // Archive portal threshold underlay (terrazzo, y 0.001) ran to Archive-local u 13.50 / 8.80 and
+  // v -2.70, past the outer faces of the portal side walls (u 13.20, u 9.10) and the Archive
+  // lobby-side wall (v -2.25), so a pale strip showed on the lawn under the exterior dark-bronze
+  // base. Drop only the parts outside those outer faces; the doorway/vestibule stays covered.
+  {
+    const archU = scene.getObjectByName("american-goalkeeping-archive");
+    archU?.updateWorldMatrix(true, false);
+    const invArch = archU ? archU.matrixWorld.clone().invert() : null;
+    const under = scene.getObjectByName("archive-threshold-underlay-terrazzo") as THREE.Mesh | undefined;
+    if (under && invArch) {
+      under.updateWorldMatrix(true, false);
+      const toLocal = under.matrixWorld.clone().invert();
+      const uvOf = (p: V3): [number, number] => {
+        const q = new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(invArch);
+        return [-q.x, q.z];
+      };
+      const clipUV = (poly: V3[], axis: 0 | 1, limit: number, keepBelow: boolean): V3[] => {
+        const out: V3[] = [];
+        if (!poly.length) return out;
+        const val = (p: V3) => (keepBelow ? limit - uvOf(p)[axis] : uvOf(p)[axis] - limit);
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length];
+          const va = val(a), vb = val(b);
+          if (va >= -1e-9) out.push(a);
+          if ((va >= -1e-9) !== (vb >= -1e-9)) {
+            const t = va / (va - vb);
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+          }
+        }
+        return out;
+      };
+      const s = sink();
+      const emit = (poly: V3[]) => {
+        if (poly.length < 3) return;
+        const local = poly.map((p) => { const q = new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(toLocal); return [q.x, q.y, q.z] as V3; });
+        emitPoly(s, local, () => [0, 0]);
+      };
+      for (const t of worldTriangles(under)) {
+        // outside the Archive lobby-side wall (v < -2.25): keep only u within 9.10..13.20
+        emit(clipUV(clipUV(clipUV(t, 1, -2.25, true), 0, 13.2, true), 0, 9.1, false));
+        // v >= -2.25: keep only u within 9.10..13.20 (portal side walls' outer faces)
+        emit(clipUV(clipUV(clipUV(t, 1, -2.25, false), 0, 13.2, true), 0, 9.1, false));
+      }
+      const g = sinkMesh(s, under.material as THREE.Material, "archive-threshold-underlay-terrazzo-clipped");
+      if (g) {
+        const src = under.geometry as THREE.BufferGeometry;
+        if (src.attributes.uv) {
+          // preserve planar uv mapping (world x/z / 2.4 as built)
+          const pos = g.geometry.attributes.position;
+          const uvs: number[] = [];
+          for (let i = 0; i < pos.count; i++) {
+            uvs.push(pos.getX(i) / 2.4, pos.getZ(i) / 2.4);
+          }
+          g.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        }
+        g.position.copy(under.position);
+        g.quaternion.copy(under.quaternion);
+        g.scale.copy(under.scale);
+        under.parent?.add(g);
+        under.removeFromParent();
       }
     }
   }
