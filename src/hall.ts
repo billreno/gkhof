@@ -53,6 +53,8 @@ import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith }
 import { isArchiveRoom1ModalOpen, mountArchiveRoom1Modal, openArchiveRoom1 } from "./archiveRoom1Modal";
 import { isArchiveRoom2MapOpen, mountArchiveRoom2Modal, openArchiveRoom2Map } from "./archiveRoom2Modal";
 import type { Room2AtlasPanelId, Room2RegionFilter } from "./archiveRoom2Data";
+import { isArchiveRoom3Open, mountArchiveRoom3Modal, openArchiveRoom3Modal } from "./archiveRoom3Modal";
+import type { Room3OpenTarget } from "./archiveRoom3";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -76,7 +78,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || isArchiveRoom3Open() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -312,6 +314,7 @@ async function boot(
   mountArchiveMonolithModal(hall);
   mountArchiveRoom1Modal();
   mountArchiveRoom2Modal();
+  mountArchiveRoom3Modal(hall);
   {
     // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
@@ -1266,6 +1269,12 @@ async function boot(
       openArchiveRoom2Map({ region: panelId ?? "all" });
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom3") {
+      const target = hit.object.userData.room3Target as Room3OpenTarget | undefined;
+      const themeId = hit.object.userData.room3ThemeId as number | undefined;
+      openArchiveRoom3Modal({ target, themeId });
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -1609,6 +1618,17 @@ async function boot(
               text: "Explore " + chosen.title,
               run: () => openArchiveRoom2Map({ region: chosen.panelId ?? "all" }),
             };
+          } else {
+            let bestR3: (typeof archive.room3Spots)[number] | null = null;
+            let bestR3D = Infinity;
+            for (const rs of archive.room3Spots) {
+              const d = Math.hypot(rs.x - camera.position.x, rs.z - camera.position.z);
+              if (d < rs.radius && d < bestR3D && facing(camera, rs, 0.45) && seen(rs, rs.y)) {
+                bestR3D = d;
+                bestR3 = rs;
+              }
+            }
+            if (bestR3) spec = { key: "archiveR3-" + bestR3.id, text: bestR3.label, run: () => openArchiveRoom3Modal({ target: bestR3!.target, themeId: bestR3!.themeId }) };
           }
         }
       }
