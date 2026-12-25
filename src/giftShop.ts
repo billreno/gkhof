@@ -2913,8 +2913,8 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
   // Clad them with the warm travertine/limestone sandstone used on the other exterior walls.
   {
     const extStone = new THREE.MeshBasicMaterial({ color: 0xdccfb8, side: THREE.DoubleSide });
-    const backExt = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.12, H), extStone);
-    backExt.position.set(L / 2, H / 2, -0.03);
+    const backExt = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.15, H), extStone);
+    backExt.position.set(L / 2 + 0.015, H / 2, -0.03);
     backExt.name = "gift-shop-exterior-back";
     shell.add(backExt);
     // Runs from 0.03 m behind the back wall to the facade's outer face (z = DEPTH + 0.05), and up to the 3.68 m

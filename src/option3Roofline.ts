@@ -106,6 +106,36 @@ function isRoofMesh(m: THREE.Mesh): boolean {
 
 export function applyOption3Roofline(scene: THREE.Scene): void {
   scene.updateMatrixWorld(true);
+  // Remove legacy Map Cove parapet/coping roof (y = 3.68..4.27): hof-roof-assembly + option3-roofline
+  // cover the Map Cove completely, and the old overhang protruded +49 mm past the bronze fascia.
+  scene.getObjectByName("exterior-roof-cove")?.removeFromParent();
+  // Lift Archive/Lobby/Portal cream frieze bottoms (y = 3.67) flush to SIDE_WALNUT_BOT (3.70)
+  // so no 30 mm cream lip shows underneath the walnut soffit band.
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !/^(lobby-roof-frieze-ring|archive-portal-roof-frieze|archive-roof-frieze)$/.test(m.name)) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+    if (g !== m.geometry) m.geometry = g;
+    const pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const mw = m.matrixWorld;
+    const inv = mw.clone().invert();
+    const v = new THREE.Vector3();
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
+      if (v.y > 3.6 && v.y < SIDE_WALNUT_BOT + 0.005) {
+        v.y = SIDE_WALNUT_BOT + 0.005;
+        v.applyMatrix4(inv);
+        pos.setXYZ(i, v.x, v.y, v.z);
+        changed = true;
+      }
+    }
+    if (changed) {
+      pos.needsUpdate = true;
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+    }
+  });
   const roofs: THREE.Mesh[] = [];
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -262,12 +292,15 @@ export function applyOption3Roofline(scene: THREE.Scene): void {
         inTriList(wingDeckTris, mx + ox * 0.65, mz + oz * 0.65) ||
         inTriList(wingDeckTris, mx - ox * 0.25, mz - oz * 0.25)
       ) continue;
-      // Exclude edges along the interior Lobby/Main-Hall junction (v ~ 0) whose outward or soffit side enters the Central Lobby
+      // Exclude edges along the interior Lobby/Main-Hall junction (v ~ 0) whose outward side enters
+      // the Central Lobby, or whose inward soffit enters the Lobby across the interior Main Hall / Portal
+      // span (-3.0 < u < 13.2). Keep the exterior Lobby back wall (u >= 13.2, v <= 0.02) intact!
       if (invA) {
         const lpOut = new THREE.Vector3(mx + ox * 0.25, 0, mz + oz * 0.25).applyMatrix4(invA);
         const lpIn = new THREE.Vector3(mx - ox * 0.22, 0, mz - oz * 0.22).applyMatrix4(invA);
         const inLobby = (p: THREE.Vector3) => -p.x > -3.0 && -p.x < 14.0 && p.z > 0.05 && p.z < 5.5;
-        if (inLobby(lpOut) || inLobby(lpIn)) continue;
+        const outInHallOrPortal = -lpOut.x > -3.0 && -lpOut.x < 13.2 && lpOut.z < 0.05;
+        if (inLobby(lpOut) || (inLobby(lpIn) && outInHallOrPortal)) continue;
       }
       const front = isFront(mx, mz) || isFront(mx + ox * 0.3, mz + oz * 0.3);
       extSegs.push({ a, b, ox, oz, front });
