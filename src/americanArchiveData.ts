@@ -1361,16 +1361,11 @@ export interface ArchiveGlassCaseSpec {
 const DIAG_N = (() => { const L = Math.hypot(23.6, 22); return { nu: 22 / L, nv: 23.6 / L }; })();
 const DIAG_T = (() => { const L = Math.hypot(23.6, 22); return { tu: 23.6 / L, tv: -22 / L }; })();
 
-/** Approved flush-wall glass cases (GKH-306 spots): six national-team jersey shadow boxes and two
+/** Flush-wall glass cases: the six empty J1-J6 national-team jersey shadow boxes were removed
+ *  (Billy approved, t1011s4327) once Room 4 became the US NT goalkeeper jersey gallery. Remaining:
  *  Joe Machnik educational binder vitrines. Alternates J7 / J8 are intentionally not placed.
  *  Every case is an empty forthcoming display: no jersey, binder, name, year or quote is shown. */
 export const ARCHIVE_GLASS_CASES: readonly ArchiveGlassCaseSpec[] = [
-  { id: "J1", kind: "jersey", wall: "back", planU: 38.40, planV: -43.59, widthM: 1.2, depthM: 0.32, tu: 1, tv: 0, nu: 0, nv: 1, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
-  { id: "J2", kind: "jersey", wall: "diagonal", planU: 30.135432253394555, planV: -40.76908914440124, widthM: 1.2, depthM: 0.32, tu: DIAG_T.tu, tv: DIAG_T.tv, nu: DIAG_N.nu, nv: DIAG_N.nv, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
-  { id: "J3", kind: "jersey", wall: "diagonal", planU: 19.82172613278697, planV: -31.154648648057123, widthM: 1.2, depthM: 0.32, tu: DIAG_T.tu, tv: DIAG_T.tv, nu: DIAG_N.nu, nv: DIAG_N.nv, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
-  { id: "J4", kind: "jersey", wall: "west", planU: 9.81, planV: -18.6913, widthM: 1.2, depthM: 0.32, tu: 0, tv: 1, nu: 1, nv: 0, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
-  { id: "J5", kind: "jersey", wall: "entry", planU: 28.60, planV: -2.41, widthM: 1.2, depthM: 0.32, tu: 1, tv: 0, nu: 0, nv: -1, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
-  { id: "J6", kind: "jersey", wall: "divider", planU: 43.49, planV: -12.60, widthM: 1.2, depthM: 0.32, tu: 0, tv: 1, nu: -1, nv: 0, liningProudM: 0, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
   { id: "B1", kind: "binder", wall: "entry", planU: 15.30, planV: -2.475, widthM: 0.85, depthM: 0.45, tu: 1, tv: 0, nu: 0, nv: -1, liningProudM: 0.01, label: "Joe Machnik's Educational Binder", sublabel: "Forthcoming" },
   { id: "B2", kind: "binder", wall: "divider", planU: 43.425, planV: -3.85, widthM: 0.85, depthM: 0.45, tu: 0, tv: 1, nu: -1, nv: 0, liningProudM: 0, label: "Joe Machnik's Educational Binder", sublabel: "Forthcoming" },
 ];

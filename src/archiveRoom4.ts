@@ -1,10 +1,9 @@
 import * as THREE from "three";
+import { buildArchiveRoom4Jerseys } from "./archiveRoom4Jerseys";
 import {
   ROOM4_ENTRY_PLAQUES,
   ROOM4_GAMES,
   ROOM4_LEDGER_PANELS,
-  ROOM4_PLAYABLE_MOMENTS,
-  ROOM4_PODIUM,
   ROOM4_SOURCE_POST,
   ROOM4_TOP10_PLAQUES,
   ROOM4_WALL_HEADERS,
@@ -298,14 +297,14 @@ function drawEntryPlaqueTexture(kind: "intro" | "playable-guide"): THREE.CanvasT
   g.fillStyle = "#d9b773";
   g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
   g.fillText(
-    kind === "intro" ? "ARCHIVE ROOM 4 · GREATEST MATCHES GALLERY" : "INTERACTIVE CENTERPIECE · STEP INTO THE CREASE",
+    kind === "intro" ? "ARCHIVE ROOM 4 · JERSEYS & GREATEST MATCHES" : "US NATIONAL TEAM GOALKEEPER JERSEY GALLERY",
     58,
     64,
   );
   g.fillStyle = "#f6efe2";
   g.font = "700 32px Georgia, 'Times New Roman', serif";
   g.fillText(
-    kind === "intro" ? ROOM4_SOURCE_POST.title : "Three Iconic US National Team Moments",
+    kind === "intro" ? ROOM4_SOURCE_POST.title : "12 Verified USWNT & USMNT Goalkeeper Kits (1994–2023)",
     58,
     106,
   );
@@ -327,102 +326,26 @@ function drawEntryPlaqueTexture(kind: "intro" | "playable-guide"): THREE.CanvasT
     g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
     g.fillText("EAST & SOUTH WALLS: Top 10 Feature Plaques (#1–#10)", 58, 452);
     g.fillText("NORTH WALL: Best of the Rest Archival Ledger (#11–#42)", 58, 492);
-    g.fillText("CENTER CONSOLE: Playable 3-Moment Crease Experience", 58, 532);
+    g.fillText("CENTER VITRINES: 12 Verified USWNT & USMNT Goalkeeper Jerseys", 58, 532);
   } else {
-    let y = 166;
-    for (const pm of ROOM4_PLAYABLE_MOMENTS) {
-      g.fillStyle = "#7c3530";
-      g.font = "700 24px Georgia, 'Times New Roman', serif";
-      g.fillText("#" + pm.rank + " · " + pm.shortTitle + " — " + pm.scoreline, 58, y);
-      g.fillStyle = "#4b3e30";
-      g.font = "600 19px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-      g.fillText(pm.dateDisplay + " · " + pm.venue + " · Target: " + pm.targetSaves + (pm.targetSaves === 1 ? " clutch save" : " saves"), 58, y + 34);
-      y += 108;
-    }
-
+    g.fillStyle = "#261d16";
+    g.font = "400 23px Georgia, 'Times New Roman', serif";
+    wrapText(g, "Paired with the Top 10 & Best of the Rest wall plaques, these twin museum vitrine islands preserve 12 verified goalkeeper jerseys worn by USWNT and USMNT keepers from 1994 through 2023.", 58, 174, W - 116, 34, 4);
+    g.fillStyle = "#3d2c20";
+    g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText("NORTH ISLAND: USWNT (Scurry '99/'03 · Solo '07/'11 · Naeher '23)", 58, 336);
+    g.fillText("SOUTH ISLAND: USMNT (Meola '94 · Keller '98/'06 · Friedel '02 · Howard '14 · Turner '22)", 58, 378);
+    g.fillStyle = "#6c563a";
+    g.font = "600 19px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText("Looking for the interactive 3-moment game? Visit the Miniature Stadium in the Main Hall.", 58, 434);
     g.fillStyle = "#3d2c20";
     g.fillRect(58, H - 104, W - 116, 56);
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillStyle = "#f4ebd8";
     g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("CLICK HERE OR APPROACH THE CENTER CONSOLE TO PLAY →", W / 2, H - 76);
+    g.fillText("CLICK ANY JERSEY VITRINE TO INSPECT VERIFIED KIT RECORDS", W / 2, H - 76);
   }
-
-  return toTexture(c);
-}
-
-function drawPodiumScreenTexture(): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 640;
-  const [c, g] = makeCanvas(W, H);
-
-  // Deep museum slate-walnut display
-  const grad = g.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "#1c2630");
-  grad.addColorStop(1, "#2a2018");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, W, H);
-
-  // Subtle brass frame
-  g.strokeStyle = "#cfa95d";
-  g.lineWidth = 8;
-  g.strokeRect(20, 20, W - 40, H - 40);
-
-  // Stylized goal-frame watermark
-  g.strokeStyle = "rgba(207, 169, 93, 0.22)";
-  g.lineWidth = 5;
-  g.strokeRect(212, 180, 600, 250);
-  g.beginPath();
-  g.moveTo(212, 430);
-  g.lineTo(812, 430);
-  g.stroke();
-
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#d9b773";
-  g.font = "700 26px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("INTERACTIVE ARCHIVE EXPERIENCE", W / 2, 86);
-
-  g.fillStyle = "#faf3e4";
-  g.font = "700 54px Georgia, 'Times New Roman', serif";
-  g.fillText("STEP INTO THE CREASE", W / 2, 152);
-
-  g.fillStyle = "#e6d8bd";
-  g.font = "600 26px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("3 ICONIC US NATIONAL TEAM MOMENTS", W / 2, 214);
-
-  // Three cards
-  const labels = [
-    ["1999 WWC FINAL", "Briana Scurry", "vs. Liu Ying"],
-    ["1998 GOLD CUP", "Kasey Keller", "10 Saves vs. Brazil"],
-    ["2014 WORLD CUP", "Tim Howard", "15 Saves vs. Belgium"],
-  ];
-  labels.forEach(([yr, name, sub], i) => {
-    const cx = 198 + i * 314;
-    g.fillStyle = "rgba(246, 239, 226, 0.08)";
-    g.fillRect(cx - 134, 266, 268, 178);
-    g.strokeStyle = "rgba(207, 169, 93, 0.55)";
-    g.lineWidth = 2.5;
-    g.strokeRect(cx - 134, 266, 268, 178);
-
-    g.fillStyle = "#d9b773";
-    g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText(yr, cx, 304);
-    g.fillStyle = "#faf3e4";
-    g.font = "700 28px Georgia, 'Times New Roman', serif";
-    g.fillText(name, cx, 354);
-    g.fillStyle = "#d7cbb4";
-    g.font = "600 19px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText(sub, cx, 404);
-  });
-
-  // Launch button bar
-  g.fillStyle = "#b5914f";
-  g.fillRect(262, 488, 500, 82);
-  g.fillStyle = "#1f1710";
-  g.font = "700 26px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("CLICK OR PRESS ENTER TO PLAY", W / 2, 529);
 
   return toTexture(c);
 }
@@ -487,15 +410,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
 
   // Approved espresso screening-gallery reskin: dark walnut frames with antique brass trim.
   const walnutMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.darkWalnutFrame });
-  const darkPlinthMat = new THREE.MeshBasicMaterial({ color: 0x1a1614 });
   const brassMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.antiqueBrass });
-  const consoleMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.espressoConsole });
-  const warmGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xe6c680,
-    transparent: true,
-    opacity: 0.14,
-    depthWrite: false,
-  });
 
   const spots: Room4Spot[] = [];
   const toWorldNormal = (nu: number, nv: number) => {
@@ -575,100 +490,8 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     }
   }
 
-  // 5. Centerpiece Interactive 3-Moment Playable Console Podium
-  {
-    const P = ROOM4_PODIUM;
-    const podGroup = new THREE.Group();
-    podGroup.name = P.id;
-    podGroup.position.set(-P.u, 0, P.v);
-    r4Group.add(podGroup);
-
-    // Recessed dark-bronze plinth (y 0..0.14)
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(P.depthU - 0.1, 0.14, P.widthV - 0.1),
-      darkPlinthMat,
-    );
-    plinth.position.set(0, 0.07, 0);
-    plinth.name = "r4-podium-plinth";
-    podGroup.add(plinth);
-
-    // Warm walnut pedestal body (y 0.14..0.92)
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(P.depthU, 0.78, P.widthV),
-      consoleMat,
-    );
-    body.position.set(0, 0.53, 0);
-    body.name = "r4-podium-body";
-    podGroup.add(body);
-
-    // Brushed brass reveal collar (y 0.92..0.96)
-    const collar = new THREE.Mesh(
-      new THREE.BoxGeometry(P.depthU + 0.02, 0.04, P.widthV + 0.02),
-      brassMat,
-    );
-    collar.position.set(0, 0.94, 0);
-    collar.name = "r4-podium-collar";
-    podGroup.add(collar);
-
-    // Angled walnut console top housing (tilted toward entering visitor on -u => +x)
-    const topDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(P.depthU - 0.04, 0.12, P.widthV - 0.04),
-      consoleMat,
-    );
-    topDeck.position.set(-0.02, 1.03, 0);
-    topDeck.rotation.z = -0.34;
-    topDeck.name = "r4-podium-deck";
-    podGroup.add(topDeck);
-
-    // Illuminated museum screen mounted flush on the angled console top
-    const screenTex = drawPodiumScreenTexture();
-    const screenMat = new THREE.MeshBasicMaterial({ map: screenTex });
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(P.widthV - 0.16, 0.74), screenMat);
-    // PlaneGeometry faces +z; rotate so it lies on the tilted top deck facing +x/+y (toward entering visitor)
-    screenMesh.rotation.order = "YXZ";
-    screenMesh.rotation.y = Math.PI / 2;
-    screenMesh.rotation.x = -(Math.PI / 2 - 0.34);
-    screenMesh.position.set(0.015, 1.095, 0);
-    screenMesh.name = "r4-podium-screen";
-    podGroup.add(screenMesh);
-
-    // Subtle brass bezel & warm ambient halo around screen
-    const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(P.widthV - 0.08, 0.82), warmGlowMat);
-    glowPlane.rotation.order = "YXZ";
-    glowPlane.rotation.y = Math.PI / 2;
-    glowPlane.rotation.x = -(Math.PI / 2 - 0.34);
-    glowPlane.position.set(0.01, 1.09, 0);
-    glowPlane.name = "r4-podium-glow";
-    podGroup.add(glowPlane);
-
-    // Make podium meshes clickable
-    for (const m of [body, topDeck, screenMesh]) {
-      m.userData.exhibit = "archiveRoom4Playable";
-      pickables.push(m);
-    }
-
-    // Tight OBB collider matching podium footprint
-    const wc = toWorld(P.u, P.v);
-    obstacles.push({
-      x: wc.x,
-      z: wc.z,
-      hx: P.depthU / 2 + 0.02,
-      hz: P.widthV / 2 + 0.02,
-      yaw: groupYaw,
-    });
-
-    const wn = toWorldNormal(P.nu, P.nv);
-    spots.push({
-      id: P.id,
-      kind: "playable",
-      title: "Step Into the Crease: 3 Iconic Moments",
-      x: wc.x,
-      z: wc.z,
-      nx: wn.nx,
-      nz: wn.nz,
-    });
-  }
-
+  // 5. Twin-Island US National Team Goalkeeper Jersey Vitrines (12 verified kits)
+  buildArchiveRoom4Jerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
 
   // =========================================================================
   // 6. Approved dark espresso screening-gallery shell: espresso wall + ceiling skins, slate-travertine

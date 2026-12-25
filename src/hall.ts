@@ -60,6 +60,7 @@ import {
   mountArchiveRoom4Modal,
   openArchiveRoom4Game,
   openArchiveRoom4Ledger,
+  openArchiveRoom4Jersey,
   setRoom4PlayableLauncher,
 } from "./archiveRoom4Modal";
 import { isArchiveRoom4GameOpen, openArchiveRoom4GamePlayable } from "./archiveRoom4Game";
@@ -1298,6 +1299,11 @@ async function boot(
     }
     if (hit.object.userData.exhibit === "archiveRoom4Playable") {
       openArchiveRoom4GamePlayable();
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom4Jersey") {
+      const jid = hit.object.userData.jerseyId as string | undefined;
+      if (jid) openArchiveRoom4Jersey(jid);
       return;
     }
     const year = hit.object.userData.year as number | undefined;

@@ -1,3 +1,4 @@
+import { findRoom4Jersey } from "./archiveRoom4Jerseys";
 import {
   ROOM4_GAMES,
   ROOM4_SOURCE_POST,
@@ -606,5 +607,41 @@ export function openArchiveRoom4Ledger(panelIndex?: number): void {
   if (!overlayEl) return;
   void panelIndex;
   renderLedger("rest");
+  overlayEl.hidden = false;
+}
+
+export function openArchiveRoom4Jersey(jerseyId: string): void {
+  mountArchiveRoom4Modal();
+  const j = findRoom4Jersey(jerseyId);
+  if (!j || !overlayEl || !bodyEl || !titleEl || !subEl) return;
+  titleEl.textContent = j.keeper + " · #" + j.number + " (" + j.year + ")";
+  subEl.textContent = j.team + " · " + j.tournament + " · " + j.brand;
+  bodyEl.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "display:grid;gap:14px;padding:6px 2px;";
+  const meta = document.createElement("div");
+  meta.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;";
+  const items: [string, string][] = [
+    ["National Team", j.team],
+    ["Year & Tournament", j.year + " " + j.tournament],
+    ["Manufacturer", j.brand],
+    ["Verified Colors", j.colorsLabel],
+    ["Design", j.designLabel],
+    ["Squad Number", "#" + j.number],
+  ];
+  for (const [k, v] of items) {
+    const box = document.createElement("div");
+    box.style.cssText = "background:rgba(61,44,32,0.06);border:1px solid rgba(181,145,79,0.4);padding:10px 12px;border-radius:4px;";
+    box.innerHTML = '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#7a5f3b;margin-bottom:4px;">' + k + '</div><div style="font-size:14px;font-weight:600;color:#241c15;">' + v + '</div>';
+    meta.appendChild(box);
+  }
+  const note = document.createElement("p");
+  note.style.cssText = "margin:0;font-size:15px;line-height:1.55;color:#2a211a;";
+  note.textContent = j.notes;
+  const src = document.createElement("div");
+  src.style.cssText = "font-size:12px;color:#6b5842;border-top:1px solid rgba(181,145,79,0.35);padding-top:10px;";
+  src.textContent = "Verified archival source: " + j.verifiedSource;
+  wrap.append(meta, note, src);
+  bodyEl.appendChild(wrap);
   overlayEl.hidden = false;
 }
