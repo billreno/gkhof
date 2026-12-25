@@ -423,7 +423,36 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   }
   for (const s of rsAdj) {
     const inMouth = s >= MOUTH_S0 - 1e-6 && s <= MOUTH_S1 + 1e-6;
-    wall.push(at(s, -frameAt(s).hR - (inMouth ? 0 : WALL_TUCK)));
+    // GKH-300 (RL side): past the Research Library jamb (s < 37.95) the boundary follows the angled
+    // cove side wall, and the 25 mm outward tuck there starts right at the jamb: the edge jumped 25 mm
+    // off the wall line immediately past the jamb point, so the ceiling edge and the soffit edge stuck
+    // out past the cream corner as two small stepped tabs. Keep the boundary on the wall line for the
+    // first stretch past that jamb, then ease the tuck back in over the next stretch (both transitions
+    // lie inside the solid cove side wall), so the edge leaves the jamb flush with the corner.
+    const RL_FLUSH = 0.45;
+    const RL_EASE = 0.6;
+    let tuck = inMouth ? 0 : WALL_TUCK;
+    if (!inMouth && s < MOUTH_S0) {
+      const d = MOUTH_S0 - s;
+      if (d <= RL_FLUSH) tuck = 0;
+      else if (d < RL_FLUSH + RL_EASE) tuck = WALL_TUCK * (d - RL_FLUSH) / RL_EASE;
+    }
+    // GKH-300 (RL header end): the mouth-side boundary runs on the hall wall line and lands on the
+    // jamb (u = 0), but the Research Library header beam extends 30 mm past that jamb to u = -0.03,
+    // and the wall line itself is already ~39 mm to the +u side of the header end where it crosses
+    // the header's front face. From the cove the walnut edge therefore runs ~20 px left of the
+    // header end and reads as a stepped tab. Shift the boundary toward the header end (negative
+    // tuck) for a short stretch on the mouth side of the RL jamb, then ease back to the wall line
+    // well before the world-map jamb.
+    if (inMouth && s >= MOUTH_S0 - 1e-6) {
+      const d = s - MOUTH_S0;
+      const RL_END_SHIFT = 0.066;
+      const RL_END_HOLD = 0.18;
+      const RL_END_EASE = 0.55;
+      if (d <= RL_END_HOLD) tuck = -RL_END_SHIFT;
+      else if (d < RL_END_HOLD + RL_END_EASE) tuck = -RL_END_SHIFT * (1 - (d - RL_END_HOLD) / RL_END_EASE);
+    }
+    wall.push(at(s, -frameAt(s).hR - tuck));
   }
   // Entrance wall, right corner to left corner.
   {
