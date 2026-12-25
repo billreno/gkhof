@@ -2975,7 +2975,9 @@ function hallwayFloorTexture(
       const xP1 = xOfLat(START_PATH_HALF_W);
       // Billy t869u: "have the subtle walkway more subtle" - same warm-taupe hue at 0.22 opacity
       // (was 0.55): ~#d4cdbe, contrast ~1.22 against the ivory terrazzo (was ~1.68).
-      g.fillStyle = "rgba(150, 132, 104, 0.22)";
+      // Billy t962u (GKH-297): approved Option 1 Warm Travertine - same 0.22 translucent wash over the
+      // speckled terrazzo, warmer travertine hue: ~#dacbba (was warm taupe ~#d4cdbe).
+      g.fillStyle = "rgba(175.45, 125, 86.73, 0.22)";
       g.fillRect(xP0, yA, xP1 - xP0, yB - yA);
     }
     if (PAD > 0) {
