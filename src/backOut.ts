@@ -107,6 +107,7 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".hd-overlay")) add(el, () => clickIn(el, "[data-hd-close]"));
   for (const el of visibleAll(".rotunda-modal")) add(el, () => clickIn(el, ".rotunda-modal-close"));
   for (const el of visibleAll(".gkw-overlay")) add(el, () => clickIn(el, "[data-close]"));
+  for (const el of visibleAll(".r1-modal-overlay")) add(el, () => clickIn(el, "[data-close]"));
 
   // Goalkeeper Wars live match (HUD only): no key opens the bracket (Q keeps turning the
   // visitor's head, like the host speech bubble); the bracket is opened by clicking the
