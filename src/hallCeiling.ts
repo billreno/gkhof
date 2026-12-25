@@ -403,7 +403,28 @@ function placeStartingHallWoodCeiling(scene: THREE.Scene, frameAt: (s: number) =
   // Right (glass) wall, s from WOOD_S1 down to WOOD_S0.
   const rs: number[] = [];
   sPush(rs, sEndR, WOOD_S0);
-  for (const s of rs) wall.push(at(s, -frameAt(s).hR - WALL_TUCK));
+  // GKH-300: across the map cove mouth (right wall, s 37.95-43.05) there is no wall to tuck into, so the
+  // 25 mm outward tuck carried the walnut ceiling edge and the soffit's outer edge ~25 mm into the cove.
+  // At each cove jamb the cove side wall leaves the hall wall line, and that tucked edge crossed the cove
+  // wall plane a few cm inside the cove, so the ceiling edge and the soffit edge poked past the cream
+  // corner as small tabs. Run the boundary on the hall wall line across the mouth, landing exactly on
+  // both jambs; the short diagonals from the tucked line to each jamb lie inside the solid hall wall.
+  const MOUTH_S0 = 40.5 - 2.55;
+  const MOUTH_S1 = 40.5 + 2.55;
+  const rsAdj: number[] = [];
+  for (const s of rs) {
+    rsAdj.push(s);
+    for (const m of [MOUTH_S1, MOUTH_S0]) {
+      if (s > m + 1e-6 && !rs.includes(m) && !rsAdj.includes(m)) {
+        const next = rs[rs.indexOf(s) + 1];
+        if (next !== undefined && next < m - 1e-6) rsAdj.push(m);
+      }
+    }
+  }
+  for (const s of rsAdj) {
+    const inMouth = s >= MOUTH_S0 - 1e-6 && s <= MOUTH_S1 + 1e-6;
+    wall.push(at(s, -frameAt(s).hR - (inMouth ? 0 : WALL_TUCK)));
+  }
   // Entrance wall, right corner to left corner.
   {
     const f = frameAt(WOOD_S0);
