@@ -443,6 +443,45 @@ function schoolLink(name: string): string {
  * WebP thumbnails in public/art/college-portraits/. Keys are folded keeper names.
  */
 const PORTRAIT_DIR = (import.meta.env.BASE_URL || "./") + "art/college-portraits/";
+/*
+ * Full-size copies (long side up to 1200 px, never upscaled) of the portraits above, used only
+ * by the enlarged photo view. The grid keeps the small 300 px thumbnails. Slugs missing here
+ * (no larger original was found) simply keep showing their thumbnail, so nothing 404s.
+ */
+const PORTRAIT_FULL_DIR = (import.meta.env.BASE_URL || "./") + "art/college-portraits-full/";
+const PORTRAIT_FULL: ReadonlySet<string> = new Set([
+  "abby-smith", "adelaide-gay", "adrianna-franch", "aline-reis", "alison-jahansouz", "aly-winget",
+  "alyssa-naeher", "amy-allman", "angelina-anderson", "anna-leat", "anna-picarelli", "anna-rodenbough",
+  "arianna-criscione", "arielle-schechtman", "ashley-thompson", "ashlyn-harris", "aubrey-kingsbury", "beth-huber",
+  "bianca-henninger", "briana-scurry", "bridgette-skiba", "britt-eckerstrom", "carla-desantis", "caroline-birkel",
+  "casey-murphy", "cassie-miller", "catalina-perez", "chante-sandiford", "cheryl-loveless", "christiane-endler",
+  "claudia-dickey", "courtney-brosnan", "cristina-roque", "crystal-gordon", "dayle-colpitts", "didi-haracic",
+  "ej-proctor", "ella-dederick", "emily-alvarado", "emily-boyd", "emily-oleksiuk", "emily-oliver",
+  "erika-bohn", "erin-fahey", "erin-mcleod", "erin-mcnulty", "gretchen-gegg", "heather-taggart",
+  "hillary-beall", "hope-solo", "ingrid-sternhoff", "izzy-lee", "jaime-pagliarulo", "jane-campbell",
+  "janine-szpara", "jen-mead", "jen-renola", "jenni-branam", "jillian-loyden", "jillian-mastroianni",
+  "jo-fletcher", "joan-schockow", "jordan-nytes", "jordyn-bloomer", "kailen-sheridan", "karen-bardsley",
+  "karen-romero", "karina-leblanc", "katelyn-rowland", "katie-markesbery", "katie-meyer", "kelsey-davis",
+  "kelsey-wys", "kim-maslin", "kim-wyant", "kira-maker", "kris-ziets", "kristin-luckenbill",
+  "kristin-olsen", "lainey-burdett", "lakeysia-beene", "laurel-ivory", "lauren-brzykcy", "lauren-kozal",
+  "leah-freeman", "lindsay-brecher", "lysianne-proulx", "macy-enneking", "mandy-mcglynn", "marianne-johnson",
+  "mary-harvey", "meagan-mcclelland", "merridee-proost", "molly-vapensky", "morgan-stearns", "neeku-purcell",
+  "nicole-barnhart", "nicole-mcclure", "pauline-nelles", "rachel-brown-finnis", "ruth-harker", "ruthie-jones",
+  "ryann-torrero", "rylee-foster", "sabrina-dangelo", "samantha-leshnak", "sammy-jo-prudhomme", "sandy-maciver",
+  "saskia-webber", "shelley-finger", "siri-mullinix", "skye-eddy", "stephanie-labbe", "sue-ohare",
+  "sue-wall", "sydney-schneider", "teagan-micah", "thora-helgadottir", "tracee-whitley", "tracy-noonan",
+  "valentina-amaral", "valerie-henderson", "vera-varis", "victoria-esson", "yewande-balogun",
+]);
+
+/** Full-size URL for a grid thumbnail URL, or null when no larger copy exists. */
+function fullPortraitSrc(thumbSrc: string): string | null {
+  const marker = "/college-portraits/";
+  const at = thumbSrc.lastIndexOf(marker);
+  if (at < 0) return null;
+  const file = thumbSrc.slice(at + marker.length);
+  const slug = file.replace(/\.webp$/, "");
+  return PORTRAIT_FULL.has(slug) ? PORTRAIT_FULL_DIR + file : null;
+}
 const KEEPER_PORTRAITS: Record<string, string> = {
   "abby smith": "abby-smith.webp",
   "adelaide gay": "adelaide-gay.webp",
@@ -1176,6 +1215,26 @@ function photoLightboxOpen(): boolean {
   return !!back && !back.hidden;
 }
 
+let lightboxFullToken = 0;
+
+/**
+ * Swap the enlarged view from the 300 px thumbnail to the full-size copy, fetched only now
+ * (on click or when stepping to another photo). The thumbnail stays up until the larger
+ * image has loaded, and stays for good if there is no larger copy or it fails to load.
+ */
+function showFullPortrait(img: HTMLImageElement, thumbSrc: string): void {
+  const token = ++lightboxFullToken;
+  const full = fullPortraitSrc(thumbSrc);
+  if (!full) return;
+  const hi = new Image();
+  hi.decoding = "async";
+  hi.onload = () => {
+    if (token !== lightboxFullToken || !photoLightboxOpen()) return;
+    if (img.getAttribute("src") === thumbSrc) img.src = full;
+  };
+  hi.src = full;
+}
+
 function renderPhotoLightbox(): void {
   if (!root || !lightboxPhotos.length) return;
   const p = lightboxPhotos[lightboxIdx];
@@ -1187,6 +1246,7 @@ function renderPhotoLightbox(): void {
   const nextBtn = root.querySelector<HTMLElement>("[data-lightbox-next]")!;
   img.src = p.src;
   img.alt = p.name;
+  showFullPortrait(img, p.src);
   nameEl.textContent = p.name;
   metaEl.innerHTML = esc(p.school) + (p.years ? " · <b>" + esc(p.years) + "</b>" : "");
   const multi = lightboxPhotos.length > 1;
@@ -1224,6 +1284,7 @@ function closePhotoLightbox(): void {
   const back = root?.querySelector<HTMLElement>("[data-lightbox-back]");
   if (!back || back.hidden) return;
   back.hidden = true;
+  lightboxFullToken++;
   lightboxTrigger?.focus({ preventScroll: true });
   lightboxTrigger = null;
 }
