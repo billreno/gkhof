@@ -1865,66 +1865,60 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
     splitStrip(-0.012, 0.012, 0.0038, centreMat, centreTailMat, "archive-loop-runner-centre");
 
-    // Spur from the portal threshold to the runner start. The v3 centre-line leaves the start
-    // (11.15, -3.5) heading slightly toward +u, so the straight spur edge lines meet the runner's
-    // near edge; stop each spur line where it crosses that edge line.
-    const startEdgeLine = (() => {
-      // edge of the runner band facing the doorway: whichever offset side has the larger v near the start
-      const a = offsetLine(RH), b = offsetLine(-RH);
-      const va = a.slice(0, 12).reduce((s, p) => s + p.v, 0), vb = b.slice(0, 12).reduce((s, p) => s + p.v, 0);
-      return va > vb ? a : b;
-    })();
-    const clipSpurEnd = (u: number): number => {
-      let best = -Infinity;
-      const A = startEdgeLine;
-      for (let i = 0; i < A.length - 1; i++) {
-        const a = A[i], b = A[i + 1];
-        if ((a.u - u) * (b.u - u) > 0 || Math.abs(b.u - a.u) < 1e-9) continue;
-        const v = a.v + ((u - a.u) / (b.u - a.u)) * (b.v - a.v);
-        if (v > -4.6 && v < -1.7 && v > best) best = v;
+    // Spur from the portal threshold to the runner start.
+    // The v3 centre-line leaves (11.15, -3.5) heading about 25 deg toward +u, while the doorway
+    // spur is axis-aligned. A straight spur ending on a constant-v line therefore crosses the
+    // loop's square start cap: it overlaps on one side and falls short on the other, leaving a
+    // triangular floor gap, a kinked border, and no centre line. Blend with a cubic Hermite that
+    // leaves the threshold heading straight into the Archive and arrives at the loop start with
+    // the loop's own tangent, ending exactly on the loop's start cross-section.
+    const blend: P2[] = (() => {
+      const P0 = { u: 11.15, v: -1.7 };
+      const P1 = { u: loop[0].u, v: loop[0].v };
+      const T1 = tang[0];
+      const chord = Math.hypot(P1.u - P0.u, P1.v - P0.v) || 1;
+      const k = 1.3;
+      const m0 = { u: 0, v: -chord * k };
+      const m1 = { u: T1.tu * chord * k, v: T1.tv * chord * k };
+      const N = 48;
+      const pts: P2[] = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i / N, t2 = t * t, t3 = t2 * t;
+        const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+        pts.push({
+          u: h00 * P0.u + h10 * m0.u + h01 * P1.u + h11 * m1.u,
+          v: h00 * P0.v + h10 * m0.v + h01 * P1.v + h11 * m1.v,
+        });
       }
-      return best;
+      pts[0] = { u: P0.u, v: P0.v };
+      pts[N] = { u: P1.u, v: P1.v };
+      return pts;
+    })();
+    const blendTang = blend.map((p, i) => {
+      const a = blend[Math.max(0, i - 1)], b = blend[Math.min(blend.length - 1, i + 1)];
+      const tu = b.u - a.u, tv = b.v - a.v, l = Math.hypot(tu, tv) || 1;
+      return { tu: tu / l, tv: tv / l };
+    });
+    // Match the loop start tangent exactly so the shared cross-section offsets coincide.
+    blendTang[blendTang.length - 1] = { tu: tang[0].tu, tv: tang[0].tv };
+    blendTang[0] = { tu: 0, tv: -1 };
+    const blendOff = (i: number, d: number): P2 => {
+      const t = blendTang[i];
+      const p = blend[i];
+      return { u: p.u - t.tv * d, v: p.v + t.tu * d };
     };
-    const spur = [
-      { u: 11.15, v: -1.7 },
-      { u: 11.15, v: -2.6 },
-      { u: 11.15, v: -3.6 },
-    ];
-    const spurStrip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
-      const pos: number[] = [], idx: number[] = [], uv: number[] = [];
-      spur.forEach((p, i) => {
-        pos.push(-(p.u + d0), y, p.v, -(p.u + d1), y, p.v);
-        uv.push(0, i, 1, i);
-      });
-      for (let i = 0; i < spur.length - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      const m = new THREE.Mesh(geo, mat);
-      m.name = name;
-      group.add(m);
+    const blendStrip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
+      const A = blend.map((_, i) => blendOff(i, d0));
+      const B = blend.map((_, i) => blendOff(i, d1));
+      mkStrip(A, B, y, mat, name);
     };
-    spurStrip(-RH, RH, 0.003, runnerMat, "archive-entry-runner");
-    const spurLineStrip = (d0: number, d1: number, vEnd: number, y: number, mat: THREE.Material, name: string) => {
-      const pts = [{ u: 11.15, v: -1.7 }, { u: 11.15, v: vEnd }];
-      const pos: number[] = [], idx: number[] = [];
-      pts.forEach((p) => pos.push(-(p.u + d0), y, p.v, -(p.u + d1), y, p.v));
-      idx.push(0, 1, 3, 0, 3, 2);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      const m = new THREE.Mesh(geo, mat);
-      m.name = name;
-      group.add(m);
-    };
+    blendStrip(-RH, RH, 0.003, runnerMat, "archive-entry-runner");
     for (const k of [-1, 1]) {
       const e = k * RH;
-      let vEnd = -3.6;
-      for (const d of [e - 0.045, e + 0.045]) { const c = clipSpurEnd(11.15 + d); if (Number.isFinite(c) && c > vEnd) vEnd = c; }
-      spurLineStrip(e - 0.045, e + 0.045, vEnd, 0.0036, lipMat, "archive-entry-runner-lip");
-      spurLineStrip(e - 0.02, e + 0.02, vEnd, 0.004, edgeMat, "archive-entry-runner-edge");
+      blendStrip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-entry-runner-lip");
+      blendStrip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-entry-runner-edge");
     }
+    blendStrip(-0.012, 0.012, 0.0038, centreMat, "archive-entry-runner-centre");
   }
 
   // Archive perimeter walls following the expanded footprint polygon (Billy t840u: extend much
@@ -2794,6 +2788,26 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // Start at the jamb-return baseboard end (u 9.36), not the portal baseboard's outer face (u 9.38):
       // the portal baseboard is buried inside the slot filler here, which left a 20 mm ivory gap.
       foot([[L.PORTAL_U_MIN + 0.01, RET], [SLOT_F, RET], [SLOT_F, -2.03], [L.PORTAL_U_MIN + 0.01, -2.03]], "left-return-slot-join");
+      // GKH-316: the join above sits on the archive side of the slot's north face (v -2.030..-2.012),
+      // inside the slot filler, so from the doorway the portal baseboard and the slot baseboard stay
+      // separated by bare ivory. Put the visible connector on the portal side of that face.
+      addBox(L.PORTAL_U_MIN + 0.01, 9.424, 0, 0.18, RET, -1.980, archiveWalnutMat, "archive-footer-left-slot-north-return");
+      // West lining north end (v = -2.00) and the recess between the slot filler and the lining:
+      // the lining baseboard stops at the lining's north end, and the cheek baseboard sits behind
+      // the cheek, so the recess reads as a broken baseboard. Line the recess and wrap the lining end.
+      addBox(9.620, 9.640, 0, 0.18, -2.249, -2.000, archiveWalnutMat, "archive-footer-left-recess-lining");
+      addBox(9.620, 9.680, 0, 0.18, -2.000, -1.980, archiveWalnutMat, "archive-footer-left-lining-north-cap");
+      addBox(9.424, 9.620, 0, 0.18, -2.249, -2.229, archiveWalnutMat, "archive-footer-left-recess-cheek");
+      // Close the north mouth of the left reveal recess so the slot baseboard meets the lining end cap.
+      addBox(9.424, 9.620, 0, 0.18, -2.000, -1.980, archiveWalnutMat, "archive-footer-left-recess-mouth");
+      addBox(9.424, 9.640, 0.18, 3.68, -2.000, -1.980, archiveWallMat, "archive-left-recess-mouth-ivory");
+      // Right doorway: the portal baseboard ends on the portal face, and the reveal face of the
+      // portal wall (u 12.938..12.950) has no baseboard, so the run breaks at the jamb corner
+      // before the return / cheek baseboards.
+      addBox(12.950, 12.970, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-reveal-return");
+      // Archive-facing / portal-facing jamb face u = 12.938 had no baseboard, leaving an ivory gap.
+      addBox(12.918, 12.938, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-jamb-face");
+      addBox(12.918, 12.970, 0, 0.18, -2.270, -2.250, archiveWalnutMat, "archive-footer-right-jamb-south-cap");
     }
 
     // --- Room divider (u 43.65..43.87): header on both faces; footer + header caps on opening ends.
