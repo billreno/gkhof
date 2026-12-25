@@ -1602,9 +1602,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const bv0 = i === 0 ? -43.72 : seg.v0;
       const bv1 = i === ARCHIVE_DIVIDER_WALL_SEGMENTS.length - 1 ? -2.28 : seg.v1;
       // GKH-296: the B2 binder vitrine stands flush on this pier, so the hall-face baseboard stops at its sides.
+      // The walnut pedestal is inset 0.05 m from the 0.85 m case width. The bronze plinth is only 0.08 m tall
+      // while the baseboard is 0.18 m, so ending the notch on the plinth sides (half-width 0.405 m) still left
+      // an ivory slot beside the pedestal above the plinth. End the notch on the pedestal sides (0.375 m);
+      // the wider plinth covers the buried baseboard ends below 0.08 m.
       if (i === ARCHIVE_DIVIDER_WALL_SEGMENTS.length - 1) {
-        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, -3.85 - 0.425, archiveWalnutMat, "archive-footer-divider-" + i);
-        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, -3.85 + 0.425, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
+        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, -3.85 - 0.375, archiveWalnutMat, "archive-footer-divider-" + i);
+        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, -3.85 + 0.375, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
       } else {
         addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
       }
@@ -2325,8 +2329,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       foot([[fsB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - FD, S_FACE + FD], [fsF[0], S_FACE + FD]], "south");
       foot([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - FD, N_FACE - FD], [E_FACE - FD, S_FACE + FD]], "east");
       // GKH-296: the B1 binder vitrine stands flush on the entry wall, so the baseboard stops at its sides.
-      foot([[E_FACE + E, N_FACE + E], [15.30 + 0.425, N_FACE + E], [15.30 + 0.425, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
-      foot([[15.30 - 0.425, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [15.30 - 0.425, N_FACE - FD]], "lobby-side-west");
+      // The walnut pedestal is inset 0.05 m from the 0.85 m case width. The bronze plinth is only 0.08 m tall
+      // while the baseboard is 0.18 m, so ending the notch on the plinth sides (half-width 0.405 m) still left
+      // an ivory slot beside the pedestal above the plinth. End the notch on the pedestal sides (0.375 m);
+      // the wider plinth covers the buried baseboard ends below 0.08 m.
+      foot([[E_FACE + E, N_FACE + E], [15.30 + 0.375, N_FACE + E], [15.30 + 0.375, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
+      foot([[15.30 - 0.375, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [15.30 - 0.375, N_FACE - FD]], "lobby-side-west");
       // left doorway: close the gap between the jamb-return baseboard (ends u 9.36) and the slot
       // filler baseboard (starts u 9.404), along the return baseboard line v -2.03..-2.012.
       // Start at the jamb-return baseboard end (u 9.36), not the portal baseboard's outer face (u 9.38):
