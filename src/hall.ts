@@ -55,6 +55,14 @@ import { isArchiveRoom2MapOpen, mountArchiveRoom2Modal, openArchiveRoom2Map } fr
 import type { Room2AtlasPanelId, Room2RegionFilter } from "./archiveRoom2Data";
 import { isArchiveRoom3Open, mountArchiveRoom3Modal, openArchiveRoom3Modal } from "./archiveRoom3Modal";
 import type { Room3OpenTarget } from "./archiveRoom3";
+import {
+  isArchiveRoom4ModalOpen,
+  mountArchiveRoom4Modal,
+  openArchiveRoom4Game,
+  openArchiveRoom4Ledger,
+  setRoom4PlayableLauncher,
+} from "./archiveRoom4Modal";
+import { isArchiveRoom4GameOpen, openArchiveRoom4GamePlayable } from "./archiveRoom4Game";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -78,7 +86,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || isArchiveRoom3Open() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || isArchiveRoom3Open() || isArchiveRoom4ModalOpen() || isArchiveRoom4GameOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -315,6 +323,8 @@ async function boot(
   mountArchiveRoom1Modal();
   mountArchiveRoom2Modal();
   mountArchiveRoom3Modal(hall);
+  mountArchiveRoom4Modal();
+  setRoom4PlayableLauncher((momentId) => openArchiveRoom4GamePlayable(momentId));
   {
     // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
@@ -1275,6 +1285,20 @@ async function boot(
       openArchiveRoom3Modal({ target, themeId });
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom4Game") {
+      const rank = hit.object.userData.rank as number | undefined;
+      if (rank) openArchiveRoom4Game(rank);
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom4Ledger") {
+      const idx = hit.object.userData.panelIndex as number | undefined;
+      openArchiveRoom4Ledger(idx);
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom4Playable") {
+      openArchiveRoom4GamePlayable();
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -1629,6 +1653,27 @@ async function boot(
               }
             }
             if (bestR3) spec = { key: "archiveR3-" + bestR3.id, text: bestR3.label, run: () => openArchiveRoom3Modal({ target: bestR3!.target, themeId: bestR3!.themeId }) };
+            else {
+              let bestR4: (typeof archive.room4Spots)[number] | null = null;
+              let bestR4D = 3.2;
+              for (const rs of archive.room4Spots) {
+                const d = Math.hypot(rs.x - camera.position.x, rs.z - camera.position.z);
+                if (d < bestR4D && facing(camera, rs, 0.5) && seen(rs, 1.35)) {
+                  bestR4D = d;
+                  bestR4 = rs;
+                }
+              }
+              if (bestR4) {
+                if (bestR4.kind === "playable") {
+                  spec = { key: "r4-" + bestR4.id, text: "Play: " + bestR4.title, run: () => openArchiveRoom4GamePlayable() };
+                } else if (bestR4.kind === "ledger") {
+                  spec = { key: "r4-" + bestR4.id, text: "Explore " + bestR4.title, run: () => openArchiveRoom4Ledger(bestR4!.panelIndex) };
+                } else if (bestR4.rank) {
+                  const r = bestR4.rank;
+                  spec = { key: "r4-" + bestR4.id, text: "Read " + bestR4.title, run: () => openArchiveRoom4Game(r) };
+                }
+              }
+            }
           }
         }
       }

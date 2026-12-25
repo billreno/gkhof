@@ -18,6 +18,7 @@ import {
 import { buildArchiveRoom1, type Room1Spot } from "./archiveRoom1";
 import { buildArchiveRoom2, type Room2Spot } from "./archiveRoom2";
 import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
+import { buildArchiveRoom4, type Room4Spot } from "./archiveRoom4";
 
 /**
  * Central Everybody Soccer Lobby + American Goalkeeping Archive (Phase 1 architectural shell).
@@ -139,6 +140,7 @@ export interface AmericanArchiveBuild {
   room1Spots: Room1Spot[];
   room2Spots: Room2Spot[];
   room3Spots: Room3InteractiveSpot[];
+  room4Spots: Room4Spot[];
   walkable: (wx: number, wz: number) => boolean;
   blocksExterior: (wx: number, wz: number) => boolean;
   spawnWorld: { x: number; z: number; yaw: number };
@@ -2845,6 +2847,14 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const room3 = buildArchiveRoom3({ toWorld, addColliderUV });
   group.add(room3.group);
   pickables.push(...room3.pickables);
+  const { spots: room4Spots } = buildArchiveRoom4({
+    group,
+    toWorld,
+    ef,
+    groupYaw,
+    obstacles,
+    pickables,
+  });
 
   return {
     group,
@@ -2855,6 +2865,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     room1Spots,
     room2Spots,
     room3Spots: room3.spots,
+    room4Spots,
     walkable,
     blocksExterior,
     spawnWorld: { x: spawnPos.x, z: spawnPos.z, yaw: Math.atan2(-ef.tx, -ef.tz) },
