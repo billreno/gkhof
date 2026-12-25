@@ -8,6 +8,12 @@ import {
   ROOM4_SOURCE_POST,
   ROOM4_TOP10_PLAQUES,
   ROOM4_WALL_HEADERS,
+  ROOM4_PALETTE,
+  ROOM4_WALL_SKINS,
+  ROOM4_CEILING_SKIN,
+  ROOM4_FLOOR,
+  ROOM4_SPOTLIGHTS,
+  room4CreaseLines,
   findRoom4Game,
   type Room4GameEntry,
   type Room4WallFixture,
@@ -479,9 +485,11 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
   r4Group.name = "archive-room-4-gallery";
   group.add(r4Group);
 
-  const walnutMat = new THREE.MeshBasicMaterial({ color: 0x4a3424 });
-  const darkPlinthMat = new THREE.MeshBasicMaterial({ color: 0x332820 });
-  const brassMat = new THREE.MeshBasicMaterial({ color: 0xb5914f });
+  // Approved espresso screening-gallery reskin: dark walnut frames with antique brass trim.
+  const walnutMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.darkWalnutFrame });
+  const darkPlinthMat = new THREE.MeshBasicMaterial({ color: 0x1a1614 });
+  const brassMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.antiqueBrass });
+  const consoleMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.espressoConsole });
   const warmGlowMat = new THREE.MeshBasicMaterial({
     color: 0xe6c680,
     transparent: true,
@@ -587,7 +595,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     // Warm walnut pedestal body (y 0.14..0.92)
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(P.depthU, 0.78, P.widthV),
-      walnutMat,
+      consoleMat,
     );
     body.position.set(0, 0.53, 0);
     body.name = "r4-podium-body";
@@ -605,7 +613,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     // Angled walnut console top housing (tilted toward entering visitor on -u => +x)
     const topDeck = new THREE.Mesh(
       new THREE.BoxGeometry(P.depthU - 0.04, 0.12, P.widthV - 0.04),
-      walnutMat,
+      consoleMat,
     );
     topDeck.position.set(-0.02, 1.03, 0);
     topDeck.rotation.z = -0.34;
@@ -659,6 +667,181 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       nx: wn.nx,
       nz: wn.nz,
     });
+  }
+
+
+  // =========================================================================
+  // 6. Approved dark espresso screening-gallery shell: espresso wall + ceiling skins, slate-travertine
+  //    border with pitch-moss crease floor and ivory 6-yard-box inlay, ceiling pin-spots and washes.
+  //    Decorative only (no colliders, not pickable); every layer has its own y so nothing z-fights.
+  // =========================================================================
+  {
+    const hex = (h: string) => new THREE.Color(h).getHex();
+    const box = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, mat: THREE.Material, name: string) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(u1 - u0), Math.abs(y1 - y0), Math.abs(v1 - v0)), mat);
+      m.position.set(-(u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
+      m.name = name;
+      r4Group.add(m);
+      return m;
+    };
+    const flat = (u0: number, u1: number, v0: number, v1: number, y: number, mat: THREE.Material, name: string) => {
+      const g = new THREE.PlaneGeometry(Math.abs(u1 - u0), Math.abs(v1 - v0));
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, mat);
+      m.position.set(-(u0 + u1) / 2, y, (v0 + v1) / 2);
+      m.name = name;
+      r4Group.add(m);
+      return m;
+    };
+
+    // Espresso wall skins (2 mm proud; hidden behind baseboards below 0.18 m and crown above 4.49 m)
+    const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall) });
+    for (const sk of ROOM4_WALL_SKINS) box(sk.rect.u0, sk.rect.u1, sk.y0, sk.y1, sk.rect.v0, sk.rect.v1, wallMat, sk.id);
+
+    // Espresso ceiling skin
+    const ceilMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoCeiling), side: THREE.DoubleSide });
+    const C = ROOM4_CEILING_SKIN;
+    flat(C.rect.u0, C.rect.u1, C.rect.v0, C.rect.v1, C.y, ceilMat, "r4-ceiling-espresso");
+
+    // Floor: slate-travertine border slab, pitch-moss crease inset, ivory crease lines
+    const borderMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine) });
+    const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss) });
+    const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine) });
+    const FB = ROOM4_FLOOR.border.rect, FM = ROOM4_FLOOR.moss.rect;
+    flat(FB.u0, FB.u1, FB.v0, FB.v1, ROOM4_FLOOR.border.y, borderMat, "r4-floor-slate-travertine-border");
+    flat(FM.u0, FM.u1, FM.v0, FM.v1, ROOM4_FLOOR.moss.y, mossMat, "r4-floor-pitch-moss");
+
+    const LY = ROOM4_FLOOR.lineY, LW = ROOM4_FLOOR.lineW;
+    const crease = room4CreaseLines();
+    for (const sg of crease.segs) {
+      const u0 = Math.min(sg.u0, sg.u1), u1 = Math.max(sg.u0, sg.u1);
+      const v0 = Math.min(sg.v0, sg.v1), v1 = Math.max(sg.v0, sg.v1);
+      const alongV = v1 - v0 > u1 - u0;
+      flat(
+        alongV ? u0 - LW / 2 : u0,
+        alongV ? u1 + LW / 2 : u1,
+        alongV ? v0 : v0 - LW / 2,
+        alongV ? v1 : v1 + LW / 2,
+        LY,
+        lineMat,
+        "r4-crease-" + sg.id,
+      );
+    }
+    for (let i = 0; i + 1 < crease.arc.length; i++) {
+      const a = crease.arc[i], b = crease.arc[i + 1];
+      const len = Math.hypot(b.u - a.u, b.v - a.v) + LW * 0.6;
+      const g = new THREE.PlaneGeometry(len, LW);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, lineMat);
+      // After rotateX(-PI/2) the plane's local +x is world +x (= -u). rotation.y = t maps local +x to
+      // (cos t, 0, -sin t), i.e. direction (u, v) = (-cos t, -sin t); solving gives t = atan2(-dv, -du).
+      m.rotation.y = Math.atan2(-(b.v - a.v), -(b.u - a.u));
+      m.position.set(-(a.u + b.u) / 2, LY, (a.v + b.v) / 2);
+      m.name = "r4-crease-arc-" + i;
+      r4Group.add(m);
+    }
+    {
+      const g = new THREE.CircleGeometry(0.09, 20);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, lineMat);
+      m.position.set(-crease.spot.u, LY, crease.spot.v);
+      m.name = "r4-crease-penalty-spot";
+      r4Group.add(m);
+    }
+
+    // Ceiling pin-spots / washes: dark housings with brass ring and warm lens, plus soft translucent
+    // light cones (the Archive uses unlit materials, so light is painted, never a real light source).
+    const housingMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotHousing) });
+    const ringMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.antiqueBrass) });
+    const lensMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotWarm) });
+    const coneTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 128;
+      const g = c.getContext("2d")!;
+      const grad = g.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, "rgba(255,217,160,0.55)");
+      grad.addColorStop(1, "rgba(255,217,160,0.0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const poolTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 128; c.height = 128;
+      const g = c.getContext("2d")!;
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      grad.addColorStop(0, "rgba(255,217,160,0.42)");
+      grad.addColorStop(0.6, "rgba(255,217,160,0.16)");
+      grad.addColorStop(1, "rgba(255,217,160,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const coneMat = (opacity: number) => new THREE.MeshBasicMaterial({
+      map: coneTex, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const poolMat = (opacity: number) => new THREE.MeshBasicMaterial({
+      map: poolTex, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ceilY = ROOM4_CEILING_SKIN.y;
+    for (const sp of ROOM4_SPOTLIGHTS) {
+      const pin = sp.kind === "pin";
+      const rOut = pin ? 0.075 : 0.1;
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(rOut, rOut * 0.92, 0.16, 20), housingMat);
+      housing.position.set(-sp.u, ceilY - 0.08, sp.v);
+      housing.name = sp.id + "-housing";
+      r4Group.add(housing);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(rOut + 0.008, rOut + 0.008, 0.018, 20), ringMat);
+      ring.position.set(-sp.u, ceilY - 0.15, sp.v);
+      ring.name = sp.id + "-brass-ring";
+      r4Group.add(ring);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(rOut * 0.7, 20), lensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(-sp.u, ceilY - 0.161, sp.v);
+      lens.name = sp.id + "-lens";
+      r4Group.add(lens);
+
+      // Cone from the lens toward the lit target
+      const top = new THREE.Vector3(-sp.u, ceilY - 0.17, sp.v);
+      const tgt = new THREE.Vector3(-sp.targetU, sp.targetY, sp.targetV);
+      const dir = tgt.clone().sub(top);
+      const len = dir.length();
+      const radius = pin ? 1.05 : 1.45;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, len, 28, 1, true), coneMat(pin ? 0.16 : 0.09));
+      // ConeGeometry apex at +y/2; move apex to origin then orient +y toward -dir
+      cone.geometry.translate(0, -len / 2, 0);
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
+      cone.position.copy(top);
+      cone.renderOrder = 2;
+      cone.name = sp.id + "-cone";
+      r4Group.add(cone);
+
+      // Soft warm pool on the lit surface: on the wall for frames/ledgers, on the floor for the console
+      if (sp.id === "r4-wash-console") {
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), poolMat(0.55));
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(-sp.targetU, ROOM4_FLOOR.lineY + 0.002, sp.targetV);
+        pool.name = sp.id + "-floor-pool";
+        r4Group.add(pool);
+      } else {
+        const du = sp.targetU - sp.u, dv = sp.targetV - sp.v;
+        const l = Math.hypot(du, dv) || 1;
+        const nu = du / l, nv = dv / l;
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(pin ? 1.25 : 1.5, 32), poolMat(pin ? 0.7 : 0.45));
+        // orient the disc to face into the room (opposite of the wall direction)
+        const normal = new THREE.Vector3(nu, 0, nv); // wall is in +normal direction from the spot
+        pool.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().negate());
+        pool.position.set(-(sp.targetU - nu * 0.004), sp.targetY, sp.targetV - nv * 0.004);
+        pool.renderOrder = 1;
+        pool.name = sp.id + "-wall-pool";
+        r4Group.add(pool);
+      }
+    }
   }
 
   return { spots };

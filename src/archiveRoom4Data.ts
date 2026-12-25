@@ -1225,3 +1225,120 @@ export const ROOM4_PLAYABLE_MOMENTS: readonly PlayableMomentMeta[] = [
     ],
   },
 ];
+
+// =========================================================================
+// Approved dark espresso screening-gallery reskin (Billy V, Dec 25 2026 concept board).
+// Swatches from /workspace/gkhof-mockups/rooms-concepts/common.py Room 4:
+//   Espresso #2C2623 · Antique brass #9A7B4A · Pitch-moss #3C5040 · Travertine #E0D5C1 · Slate #5E5A55
+// Pure data so the Node audit verifies the exact shell, floor and inlay geometry.
+// =========================================================================
+export const ROOM4_PALETTE = {
+  espressoWall: "#2c2623",
+  espressoWallDeep: "#26201b",
+  espressoCeiling: "#26211e",
+  espressoConsole: "#2c2623",
+  darkWalnutFrame: "#3a2c22",
+  antiqueBrass: "#9a7b4a",
+  pitchMoss: "#3c5040",
+  slateTravertine: "#b8b0a1",
+  creaseLine: "#e8ddc4",
+  spotWarm: "#ffd9a0",
+  spotHousing: "#0f0d0c",
+} as const;
+
+export interface Room4Rect { u0: number; u1: number; v0: number; v1: number }
+
+/** Finished-face interior rectangle of Room 4. */
+export const ROOM4_FINISHED_RECT: Room4Rect = {
+  u0: ROOM4_BOUNDS.faces.westU,
+  u1: ROOM4_BOUNDS.faces.eastU,
+  v0: ROOM4_BOUNDS.faces.southV,
+  v1: ROOM4_BOUNDS.faces.northV,
+};
+
+/** Espresso wall skins: 2 mm proud of each finished face (behind the 20-22 mm baseboards and crown). */
+export const ROOM4_SKIN_PROUD = 0.002;
+export const ROOM4_WALL_SKINS: readonly { id: string; wall: "east" | "south" | "north" | "west-north" | "west-south"; rect: Room4Rect; y0: number; y1: number }[] = (() => {
+  const F = ROOM4_BOUNDS.faces, P = ROOM4_SKIN_PROUD, B = ROOM4_BOUNDS;
+  const y1 = B.ceilingY;
+  return [
+    { id: "r4-skin-east", wall: "east", rect: { u0: F.eastU - P, u1: F.eastU, v0: F.southV, v1: F.northV }, y0: 0, y1 },
+    { id: "r4-skin-south", wall: "south", rect: { u0: F.westU, u1: F.eastU, v0: F.southV, v1: F.southV + P }, y0: 0, y1 },
+    { id: "r4-skin-north", wall: "north", rect: { u0: F.westU, u1: F.eastU, v0: F.northV - P, v1: F.northV }, y0: 0, y1 },
+    // West entry wall piers only; the doorway opening (v -39.94..-37.34) and its jamb reveals stay warm ivory.
+    { id: "r4-skin-west-south", wall: "west-south", rect: { u0: F.westU, u1: F.westU + P, v0: F.southV, v1: B.doorVMin }, y0: 0, y1 },
+    { id: "r4-skin-west-north", wall: "west-north", rect: { u0: F.westU, u1: F.westU + P, v0: B.doorVMax, v1: F.northV }, y0: 0, y1 },
+  ];
+})();
+
+/** Espresso ceiling skin, 3 mm below the 4.64 m Archive ceiling, inset behind the crown bands. */
+export const ROOM4_CEILING_SKIN = { rect: { u0: 43.872, u1: 53.618, v0: -43.738, v1: -33.542 } as Room4Rect, y: 4.637 };
+
+/** Floor layers (Archive floor is y 0.001): slate-travertine border slab, moss crease inset, ivory crease lines. */
+export const ROOM4_FLOOR = {
+  border: { rect: { u0: 43.87, u1: 53.62, v0: -43.74, v1: -33.54 } as Room4Rect, y: 0.003 },
+  mossInsetM: 0.7,
+  moss: { rect: { u0: 44.57, u1: 52.92, v0: -43.04, v1: -34.24 } as Room4Rect, y: 0.005 },
+  lineY: 0.007,
+  lineW: 0.05,
+  /** Goal line near the back (east) wall; boxes open toward the doorway (-u), centred on the doorway axis. */
+  goalLineU: 52.77,
+  axisV: -38.64,
+  scale: 0.4,
+} as const;
+
+export interface Room4LineSeg { id: string; u0: number; v0: number; u1: number; v1: number }
+
+/** Scaled pitch-crease line diagram (goal area, penalty area clipped to the moss inset, goal line, arc, spot). */
+export function room4CreaseLines(): { segs: Room4LineSeg[]; arc: { u: number; v: number }[]; spot: { u: number; v: number } } {
+  const F = ROOM4_FLOOR, k = F.scale, gl = F.goalLineU, vc = F.axisV, m = F.moss.rect;
+  const gaW = 18.32 * k, gaD = 5.5 * k, paW = 40.32 * k, paD = 16.5 * k;
+  const segs: Room4LineSeg[] = [];
+  const clampV = (v: number) => Math.min(Math.max(v, m.v0), m.v1);
+  // goal line across the moss inset
+  segs.push({ id: "goal-line", u0: gl, v0: m.v0, u1: gl, v1: m.v1 });
+  // goal area (6-yard box)
+  segs.push({ id: "ga-front", u0: gl - gaD, v0: vc - gaW / 2, u1: gl - gaD, v1: vc + gaW / 2 });
+  segs.push({ id: "ga-side-s", u0: gl - gaD, v0: vc - gaW / 2, u1: gl, v1: vc - gaW / 2 });
+  segs.push({ id: "ga-side-n", u0: gl - gaD, v0: vc + gaW / 2, u1: gl, v1: vc + gaW / 2 });
+  // penalty area (side lines clipped by the moss inset)
+  const paFront = gl - paD;
+  segs.push({ id: "pa-front", u0: paFront, v0: clampV(vc - paW / 2), u1: paFront, v1: clampV(vc + paW / 2) });
+  if (vc - paW / 2 > m.v0) segs.push({ id: "pa-side-s", u0: paFront, v0: vc - paW / 2, u1: gl, v1: vc - paW / 2 });
+  if (vc + paW / 2 < m.v1) segs.push({ id: "pa-side-n", u0: paFront, v0: vc + paW / 2, u1: gl, v1: vc + paW / 2 });
+  const spotU = gl - 11.0 * k;
+  const R = 9.15 * k;
+  const arc: { u: number; v: number }[] = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = -0.93 + (1.86 * i) / 40;
+    const u = spotU - R * Math.cos(t);
+    const v = vc + R * Math.sin(t);
+    if (u > m.u0 && v > m.v0 && v < m.v1) arc.push({ u, v });
+  }
+  return { segs, arc, spot: { u: spotU, v: vc } };
+}
+
+export interface Room4SpotLight { id: string; u: number; v: number; targetU: number; targetV: number; targetY: number; kind: "pin" | "wash" }
+
+/** Ceiling pin-spots over each Top 10 frame and gentle washes over the ledger rail, console and entry piers. */
+export const ROOM4_SPOTLIGHTS: readonly Room4SpotLight[] = [
+  ...ROOM4_TOP10_PLAQUES.map((p) => ({
+    id: "r4-pin-" + p.rank,
+    u: p.centerU + p.nu * 1.25,
+    v: p.centerV + p.nv * 1.25,
+    targetU: p.centerU + p.nu * p.depthM,
+    targetV: p.centerV + p.nv * p.depthM,
+    targetY: p.centerY,
+    kind: "pin" as const,
+  })),
+  ...ROOM4_LEDGER_PANELS.map((p, i) => ({
+    id: "r4-wash-ledger-" + (i + 1),
+    u: p.centerU,
+    v: p.centerV + p.nv * 1.35,
+    targetU: p.centerU,
+    targetV: p.centerV + p.nv * p.depthM,
+    targetY: p.centerY,
+    kind: "wash" as const,
+  })),
+  { id: "r4-wash-console", u: ROOM4_PODIUM.u - 0.2, v: ROOM4_PODIUM.v, targetU: ROOM4_PODIUM.u, targetV: ROOM4_PODIUM.v, targetY: 1.1, kind: "wash" },
+];
