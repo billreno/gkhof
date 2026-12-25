@@ -12,6 +12,7 @@
 import * as THREE from "three";
 import { BOOKLET_ELBOW_X, BOOKLET_ELBOW_Y, BOOKLET_ELBOW_Z, BOOKLET_SHOULDER_X, Geo, buildFigure, mulberry, type Look, type Rig } from "./visitors";
 import { clearField2Guests, registerField2Guest } from "./field2ShankBridge";
+import { restyleOutdoorGuest } from "./guestClothesMock";
 
 type Pt = { x: number; z: number };
 type TrackGeo = <T extends THREE.BufferGeometry>(geo: T) => T;
@@ -434,6 +435,7 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
   const agents: Agent[] = [];
   const buildAgent = (zone: "library" | "outdoor", stops: Stop[], startS: number, dir: 1 | -1, speed: number, child: boolean): Agent => {
     const rig = buildFigure(child ? childLook() : adultLook(), geo, mat, shadowMat);
+    if (zone === "outdoor") restyleOutdoorGuest(rig, geo);
     group.add(rig.root);
     const cum = [0];
     for (let i = 1; i < stops.length; i++) cum.push(cum[i - 1] + Math.hypot(stops[i].p.x - stops[i - 1].p.x, stops[i].p.z - stops[i - 1].p.z));
