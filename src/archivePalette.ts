@@ -1,67 +1,22 @@
 import * as THREE from "three";
-
 /**
- * GKH-315 preview: darker main-Archive corridor palettes, selected with ?archPal=1|2|3.
- * Default (0 / absent) leaves the live bright baseline untouched.
+ * Main Archive corridor palette (approved Option C2, Billy t1008u): warm taupe walls with a subtle
+ * limewash, a soft muted warm plaster ceiling with no beams, a stone-taupe floor and runner, and
+ * dark walnut trim.
  * Only the MAIN Archive corridor changes: side-room faces, side-room trim, exterior faces,
- * monoliths, cases and benches are left alone.
+ * monoliths, cases and benches are left alone. Meshes shared with the side rooms (divider trim,
+ * perimeter linings, the shared floor and ceiling) are split exactly at the divider line so the
+ * side-room part keeps its original material.
  */
-export interface ArchivePalette {
-  name: string;
-  wall: string;
-  ceiling: string;
-  floor: string;
-  floorFlecks: string[];
-  runner: string;
-  runnerBorder: string;
-  trim: string;
-}
-
-export const ARCHIVE_PALETTES: Record<number, ArchivePalette> = {
-  1: {
-    name: "Warm Pewter Stone",
-    wall: "#746e66",
-    ceiling: "#4a453f",
-    floor: "#5e5952",
-    floorFlecks: ["rgba(132,126,116,0.34)", "rgba(120,112,100,0.30)", "rgba(168,160,148,0.40)", "rgba(60,57,52,0.30)", "rgba(140,126,104,0.28)"],
-    runner: "#bdac91",
-    runnerBorder: "#7d6a53",
-    trim: "#2f241c",
-  },
-  2: {
-    name: "Deep Warm Slate",
-    wall: "#4c4e51",
-    ceiling: "#303337",
-    floor: "#3e4144",
-    floorFlecks: ["rgba(96,92,84,0.36)", "rgba(120,110,94,0.30)", "rgba(140,136,128,0.34)", "rgba(34,35,37,0.34)", "rgba(110,100,86,0.28)"],
-    runner: "#afa289",
-    runnerBorder: "#5a4d3d",
-    trim: "#231f1c",
-  },
-  3: {
-    name: "Smoked Umber Gallery",
-    wall: "#5a4c40",
-    ceiling: "#372d25",
-    floor: "#483e35",
-    floorFlecks: ["rgba(112,98,82,0.36)", "rgba(150,132,108,0.30)", "rgba(184,166,138,0.34)", "rgba(40,33,27,0.34)", "rgba(124,104,82,0.28)"],
-    runner: "#b9aa92",
-    runnerBorder: "#6e563f",
-    trim: "#261c15",
-  },
+const ARCHIVE_CORRIDOR_PALETTE = {
+  wall: "#aa9b89",
+  ceiling: "#cfc4b4",
+  floor: "#776b5e",
+  floorFlecks: ["rgba(146,134,118,0.30)", "rgba(166,152,132,0.26)", "rgba(190,176,154,0.26)", "rgba(84,74,64,0.26)", "rgba(150,134,112,0.24)"],
+  runner: "#d4c7b3",
+  runnerBorder: "#5a4634",
+  trim: "#3a2a1e",
 };
-
-export function readArchivePaletteParam(): number {
-  try {
-    const fromSearch = new URLSearchParams(window.location.search).get("archPal");
-    const hash = window.location.hash;
-    const qi = hash.indexOf("?");
-    const fromHash = qi >= 0 ? new URLSearchParams(hash.slice(qi + 1)).get("archPal") : null;
-    const n = Number(fromSearch ?? fromHash ?? "0");
-    return n === 1 || n === 2 || n === 3 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
@@ -85,7 +40,7 @@ function finish(c: HTMLCanvasElement, like?: THREE.Texture | null): THREE.Canvas
   return t;
 }
 
-function floorTexture(p: ArchivePalette, like: THREE.Texture | null): THREE.CanvasTexture {
+function floorTexture(p: typeof ARCHIVE_CORRIDOR_PALETTE, like: THREE.Texture | null): THREE.CanvasTexture {
   const S = 512;
   const [c, g] = makeCanvas(S, S);
   g.fillStyle = p.floor;
@@ -103,7 +58,7 @@ function floorTexture(p: ArchivePalette, like: THREE.Texture | null): THREE.Canv
   return t;
 }
 
-function runnerTexture(p: ArchivePalette, like: THREE.Texture | null): THREE.CanvasTexture {
+function runnerTexture(p: typeof ARCHIVE_CORRIDOR_PALETTE, like: THREE.Texture | null): THREE.CanvasTexture {
   const S = 512;
   const [c, g] = makeCanvas(S, S);
   g.fillStyle = p.runner;
@@ -122,44 +77,117 @@ function runnerTexture(p: ArchivePalette, like: THREE.Texture | null): THREE.Can
 
 const DIV_U = 43.65; // hall face of the side-room divider wall
 
-/** Split a trim prism into hall (u < DIV_U) and side-room (u >= DIV_U) parts by triangle centroid. */
-function splitByDivider(mesh: THREE.Mesh): { hall: THREE.BufferGeometry; room: THREE.BufferGeometry } {
+/**
+ * Clip a mesh's triangles at the side-room divider line u = DIV_U (group-local x = -u) and return the
+ * hall part (u <= DIV_U) and the side-room part (u >= DIV_U). Works in group-local space, so rotated
+ * meshes are handled; the returned geometries are in the mesh's own local space.
+ * (Splitting by triangle centroid failed on the long south-wall trim prisms, whose face triangles run
+ * the full wall length, so whole faces landed on one side.)
+ */
+function splitByDivider(mesh: THREE.Mesh, group: THREE.Group): { hall: THREE.BufferGeometry; room: THREE.BufferGeometry } {
   const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+  const toGroup = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(group.matrixWorld).invert(), mesh.matrixWorld);
+  const fromGroup = new THREE.Matrix4().copy(toGroup).invert();
+  const attrs = Object.keys(src.attributes);
   const pos = src.attributes.position as THREE.BufferAttribute;
-  const hallIdx: number[] = [], roomIdx: number[] = [];
+  type V = { a: Record<string, number[]>; x: number };
+  const vert = (i: number): V => {
+    const a: Record<string, number[]> = {};
+    for (const n of attrs) {
+      const at = src.attributes[n] as THREE.BufferAttribute;
+      a[n] = [];
+      for (let c = 0; c < at.itemSize; c++) a[n].push(at.getComponent(i, c));
+    }
+    const p = new THREE.Vector3(a.position[0], a.position[1], a.position[2]).applyMatrix4(toGroup);
+    a.position = [p.x, p.y, p.z];
+    return { a, x: p.x };
+  };
+  const lerp = (p: V, q: V, t: number): V => {
+    const a: Record<string, number[]> = {};
+    for (const n of attrs) a[n] = p.a[n].map((x, i) => x + (q.a[n][i] - x) * t);
+    return { a, x: a.position[0] };
+  };
+  const X = -DIV_U;
+  const hall: V[] = [], room: V[] = [];
   for (let i = 0; i < pos.count; i += 3) {
-    const cu = -(pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3; // local x = -u
-    (cu < DIV_U ? hallIdx : roomIdx).push(i, i + 1, i + 2);
+    const tri = [vert(i), vert(i + 1), vert(i + 2)];
+    const clip = (keepHall: boolean) => {
+      // hall: x >= X (u <= DIV_U); room: x <= X
+      const inside = (v: V) => (keepHall ? v.x >= X - 1e-9 : v.x <= X + 1e-9);
+      const out: V[] = [];
+      for (let k = 0; k < 3; k++) {
+        const a = tri[k], b = tri[(k + 1) % 3];
+        const ia = inside(a), ib = inside(b);
+        if (ia) out.push(a);
+        if (ia !== ib) {
+          const t = (X - a.x) / (b.x - a.x);
+          const q = lerp(a, b, t);
+          q.a.position[0] = X; q.x = X;
+          out.push(q);
+        }
+      }
+      const dst = keepHall ? hall : room;
+      for (let k = 1; k + 1 < out.length; k++) dst.push(out[0], out[k], out[k + 1]);
+    };
+    clip(true); clip(false);
   }
-  const pick = (ids: number[]) => {
+  const build = (vs: V[]) => {
     const g = new THREE.BufferGeometry();
-    for (const name of Object.keys(src.attributes)) {
-      const a = src.attributes[name] as THREE.BufferAttribute;
-      const arr = new Float32Array(ids.length * a.itemSize);
-      ids.forEach((id, k) => { for (let c = 0; c < a.itemSize; c++) arr[k * a.itemSize + c] = a.getComponent(id, c); });
-      g.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+    for (const n of attrs) {
+      const size = (src.attributes[n] as THREE.BufferAttribute).itemSize;
+      const arr = new Float32Array(vs.length * size);
+      vs.forEach((v, k) => {
+        let vals = v.a[n];
+        if (n === "position") {
+          const p = new THREE.Vector3(vals[0], vals[1], vals[2]).applyMatrix4(fromGroup);
+          vals = [p.x, p.y, p.z];
+        }
+        for (let c = 0; c < size; c++) arr[k * size + c] = vals[c];
+      });
+      g.setAttribute(n, new THREE.BufferAttribute(arr, size));
     }
     return g;
   };
-  return { hall: pick(hallIdx), room: pick(roomIdx) };
+  return { hall: build(hall), room: build(room) };
 }
 
-export function applyArchivePalette(group: THREE.Group, option: number): void {
-  const p = ARCHIVE_PALETTES[option];
-  if (!p) return;
+/** Perimeter lining shared by the corridor and a side room: corridor part gets the palette wall, room part stays ivory. */
+function splitLiningAtDivider(m: THREE.Mesh, wallMat: THREE.Material, group: THREE.Group): void {
+  const { hall, room } = splitByDivider(m, group);
+  const hallMesh = new THREE.Mesh(hall, wallMat);
+  const roomMesh = new THREE.Mesh(room, m.material);
+  for (const nm of [hallMesh, roomMesh]) {
+    nm.position.copy(m.position);
+    nm.rotation.copy(m.rotation);
+    nm.scale.copy(m.scale);
+  }
+  hallMesh.name = m.name;
+  roomMesh.name = "archive-pal-sideroom-lining-original";
+  m.parent!.add(hallMesh, roomMesh);
+  m.visible = false;
+}
+
+export function applyArchivePalette(group: THREE.Group): void {
+  const p = ARCHIVE_CORRIDOR_PALETTE;
   group.updateMatrixWorld(true);
   const wallMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.wall) });
+  wallMat.map = limewashTexture();
+  wallMat.color.multiplyScalar(1.035); // compensate the texture's slightly sub-white average
   const ceilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.ceiling), side: THREE.DoubleSide });
   const trimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.trim) });
 
   const meshes: THREE.Mesh[] = [];
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  const origFloorMesh = meshes.find((m) => m.name === "archive-main-floor");
+  const origCeilMesh = meshes.find((m) => m.name === "archive-ceiling");
+  const origFloorMat = origFloorMesh ? (origFloorMesh.material as THREE.Material).clone() : null;
+  const origCeilMat = origCeilMesh ? (origCeilMesh.material as THREE.Material).clone() : null;
 
   const centerUV = (m: THREE.Mesh) => {
     m.geometry.computeBoundingBox();
     const bb = m.geometry.boundingBox!;
     // group-local coordinates: local x = -u, local z = v (the group itself is rotated into the world)
-    const c = bb.getCenter(new THREE.Vector3()).applyMatrix4(m.matrix).applyMatrix4(new THREE.Matrix4().copy(group.matrixWorld).invert());
+    const c = bb.getCenter(new THREE.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(group.matrixWorld).invert());
     const s = bb.getSize(new THREE.Vector3());
     return { u: -c.x, v: c.z, y: c.y, sx: s.x, sy: s.y, sz: s.z };
   };
@@ -210,7 +238,7 @@ export function applyArchivePalette(group: THREE.Group, option: number): void {
     }
     // ---- trim split across the divider (south wall + lobby-side north wall run into the side rooms)
     if (SPLIT_TRIM.has(name)) {
-      const { hall, room } = splitByDivider(m);
+      const { hall, room } = splitByDivider(m, group);
       const hallMesh = new THREE.Mesh(hall, name.includes("bead") ? mat : trimMat);
       hallMesh.position.copy(m.position);
       hallMesh.rotation.copy(m.rotation);
@@ -258,6 +286,19 @@ export function applyArchivePalette(group: THREE.Group, option: number): void {
       }
       // perimeter interior linings: the east lining (u ~ 53.6) faces the side rooms -> keep
       if (c.u > 53.0) continue;
+      // south + north (lobby-side) linings run on past the divider into side rooms 4 / 1:
+      // recolor only the corridor part (u < divider) and keep the side-room part original ivory.
+      m.geometry.computeBoundingBox();
+      const lb = m.geometry.boundingBox!;
+      const lu: number[] = [];
+      for (const x of [lb.min.x, lb.max.x]) for (const z of [lb.min.z, lb.max.z]) {
+        const q = new THREE.Vector3(x, lb.min.y, z).applyMatrix4(m.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(group.matrixWorld).invert());
+        lu.push(-q.x);
+      }
+      if (Math.min(...lu) < DIV_U && Math.max(...lu) > 43.87) {
+        splitLiningAtDivider(m, wallMat, group);
+        continue;
+      }
       m.material = wallMat;
       continue;
     }
@@ -265,7 +306,17 @@ export function applyArchivePalette(group: THREE.Group, option: number): void {
 
   // Side-room floors/ceilings sit over the shared archive floor/ceiling; the shared floor is one mesh
   // across the whole footprint, so mask the side-room area back to the original pale terrazzo.
-  maskSideRooms(group, meshes);
+  splitSideRooms(group, meshes, origFloorMat, origCeilMat);
+  const groupInv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const seen = new Set<THREE.Mesh>();
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || seen.has(m)) return;
+    const mm = m.material;
+    if (mm === wallMat || (Array.isArray(mm) && mm.includes(wallMat))) { applyWallUV(m, groupInv); seen.add(m); }
+  });
+  closeWallSeams(meshes, groupInv);
+
 }
 
 function recolorDividerHallFace(m: THREE.Mesh, wallMat: THREE.Material): void {
@@ -276,57 +327,160 @@ function recolorDividerHallFace(m: THREE.Mesh, wallMat: THREE.Material): void {
   m.material = [wallMat, base, base, base, base, base];
 }
 
-function maskSideRooms(group: THREE.Group, meshes: THREE.Mesh[]): void {
-  const floor = meshes.find((m) => m.name === "archive-main-floor");
-  const ceil = meshes.find((m) => m.name === "archive-ceiling");
-  // Restore original pale surfaces over the side-room footprint (u >= divider room face) with thin overlays.
-  const U0 = 43.87, U1 = 53.63, V0 = -43.75, V1 = -2.25;
-  if (floor) {
-    const src = floor.material as THREE.MeshBasicMaterial;
-    // original map was replaced; rebuild the original pale texture
-    const pale = originalPale();
-    const g = new THREE.PlaneGeometry(U1 - U0, V1 - V0);
-    g.rotateX(-Math.PI / 2);
-    const pos = g.attributes.position as THREE.BufferAttribute;
-    const uv = new Float32Array(pos.count * 2);
-    for (let i = 0; i < pos.count; i++) {
-      const wx = pos.getX(i) - (U0 + U1) / 2, wz = pos.getZ(i) + (V0 + V1) / 2;
-      uv[i * 2] = wx / 2.4; uv[i * 2 + 1] = wz / 2.4;
+/**
+ * Side-room floors/ceilings: the shared archive floor/ceiling is one mesh across the whole footprint.
+ * Instead of overlay planes (which can z-fight), split the triangles at the side-room line and give the
+ * side-room part the original pale material. Side rooms are built after this and cover most of it.
+ */
+function splitSideRooms(group: THREE.Group, meshes: THREE.Mesh[], floorMat: THREE.Material | null, ceilMatOrig: THREE.Material | null): void {
+  const U_SPLIT = 43.87;
+  const X_SPLIT = -U_SPLIT; // local x = -u; side rooms are x <= X_SPLIT
+  const split = (m: THREE.Mesh | undefined, roomMat: THREE.Material | null, label: string) => {
+    if (!m || !roomMat) return;
+    const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    const pos = src.attributes.position as THREE.BufferAttribute;
+    type V = number[];
+    const attrs = Object.keys(src.attributes);
+    const vert = (i: number): V => { const o: V = []; for (const n of attrs) { const a = src.attributes[n] as THREE.BufferAttribute; for (let c = 0; c < a.itemSize; c++) o.push(a.getComponent(i, c)); } return o; };
+    const lerp = (a: V, b: V, t: number) => a.map((x, i) => x + (b[i] - x) * t);
+    const hall: V[] = [], room: V[] = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      const tri = [vert(i), vert(i + 1), vert(i + 2)];
+      // clip against x >= X_SPLIT (hall) and x <= X_SPLIT (room)
+      const clip = (keepHall: boolean) => {
+        const inside = (v: V) => (keepHall ? v[0] >= X_SPLIT - 1e-9 : v[0] <= X_SPLIT + 1e-9);
+        const out: V[] = [];
+        for (let k = 0; k < 3; k++) {
+          const a = tri[k], b = tri[(k + 1) % 3];
+          const ia = inside(a), ib = inside(b);
+          if (ia) out.push(a);
+          if (ia !== ib) { const t = (X_SPLIT - a[0]) / (b[0] - a[0]); const q = lerp(a, b, t); q[0] = X_SPLIT; out.push(q); }
+        }
+        const dst = keepHall ? hall : room;
+        for (let k = 1; k + 1 < out.length; k++) dst.push(out[0], out[k], out[k + 1]);
+      };
+      clip(true); clip(false);
     }
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: pale }));
-    o.position.set(-(U0 + U1) / 2, 0.0016, (V0 + V1) / 2);
-    o.name = "archive-pal-sideroom-floor-restore";
-    group.add(o);
-    void src;
-  }
-  if (ceil) {
-    const g = new THREE.PlaneGeometry(53.88 - 43.65, 44 - 2);
-    g.rotateX(Math.PI / 2);
-    const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf0eee8, side: THREE.DoubleSide }));
-    o.position.set(-(43.65 + 53.88) / 2, 4.6385, -23);
-    o.name = "archive-pal-sideroom-ceiling-restore";
-    group.add(o);
-  }
+    const build = (vs: V[]) => {
+      const g = new THREE.BufferGeometry();
+      let off = 0;
+      for (const n of attrs) {
+        const a = src.attributes[n] as THREE.BufferAttribute;
+        const arr = new Float32Array(vs.length * a.itemSize);
+        vs.forEach((v, k) => { for (let c = 0; c < a.itemSize; c++) arr[k * a.itemSize + c] = v[off + c]; });
+        g.setAttribute(n, new THREE.BufferAttribute(arr, a.itemSize));
+        off += a.itemSize;
+      }
+      return g;
+    };
+    const hallMesh = new THREE.Mesh(build(hall), m.material);
+    hallMesh.name = m.name;
+    const roomMesh = new THREE.Mesh(build(room), roomMat);
+    roomMesh.name = "archive-pal-sideroom-" + label + "-original";
+    for (const nm of [hallMesh, roomMesh]) { nm.position.copy(m.position); nm.rotation.copy(m.rotation); nm.scale.copy(m.scale); }
+    m.parent!.add(hallMesh, roomMesh);
+    m.visible = false;
+  };
+  split(meshes.find((m) => m.name === "archive-main-floor"), floorMat, "floor");
+  split(meshes.find((m) => m.name === "archive-ceiling"), ceilMatOrig, "ceiling");
+  void group;
 }
 
-function originalPale(): THREE.CanvasTexture {
+/** Subtle warm limewash mottling, near-white so it multiplies the wall colour. */
+function limewashTexture(): THREE.CanvasTexture {
   const S = 512;
   const [c, g] = makeCanvas(S, S);
-  g.fillStyle = "#e6e1d6";
+  g.fillStyle = "#f6f3ee";
   g.fillRect(0, 0, S, S);
-  let seed = 31;
+  let seed = 1234;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const flecks = ["rgba(176,168,154,0.34)", "rgba(196,186,170,0.30)", "rgba(250,248,242,0.55)", "rgba(160,156,146,0.22)", "rgba(186,172,150,0.26)"];
-  for (let i = 0; i < 1500; i++) {
-    const x = rnd() * S, y = rnd() * S;
-    const w = 1.2 + rnd() * 2.6, h = 1.0 + rnd() * 2.2;
-    g.fillStyle = flecks[Math.floor(rnd() * flecks.length)];
-    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) g.fillRect(x + dx, y + dy, w, h);
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 18 + rnd() * 70;
+    const light = rnd() > 0.45;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      grd.addColorStop(0, light ? "rgba(255,252,246,0.10)" : "rgba(120,100,80,0.055)");
+      grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd;
+      g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+    }
+  }
+  // fine plaster grain
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(90,72,56,0.035)";
+    g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
   return t;
+}
+
+/** World-scaled UVs on a wall box so the limewash has a consistent plaster scale. */
+function applyWallUV(m: THREE.Mesh, groupInv: THREE.Matrix4): void {
+  const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const mtx = new THREE.Matrix4().multiplyMatrices(groupInv, m.matrixWorld);
+  const uv = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i).applyMatrix4(mtx);
+    b.fromBufferAttribute(pos, i + 1).applyMatrix4(mtx);
+    c.fromBufferAttribute(pos, i + 2).applyMatrix4(mtx);
+    n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+    const flat = Math.abs(n.y) > 0.5;
+    // horizontal coordinate along the wall face (group local x = -u, z = v)
+    const useZ = Math.abs(n.x) >= Math.abs(n.z);
+    for (let k = 0; k < 3; k++) {
+      const v = k === 0 ? a : k === 1 ? b : c;
+      if (flat) { uv[(i + k) * 2] = v.x / 3.2; uv[(i + k) * 2 + 1] = v.z / 3.2; }
+      else { uv[(i + k) * 2] = (useZ ? v.z : v.x) / 3.2; uv[(i + k) * 2 + 1] = v.y / 3.2; }
+    }
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  m.geometry = g;
+}
+
+/**
+ * Close the hairline joint between the lower wall skin (top at 3.68 m) and the raised skin above it,
+ * which shows as a faint dotted line on darker palettes. The raised skin is dropped 3 cm to overlap
+ * the lower one and nudged 1.5 mm toward the corridor so the overlap is never coplanar.
+ * Divider walls are nudged on the hall face only, so the side-room faces do not move.
+ */
+function closeWallSeams(meshes: THREE.Mesh[], groupInv: THREE.Matrix4): void {
+  for (const m of meshes) {
+    const name = m.name || "";
+    const isRaised = name === "archive-lining-raised" || name.startsWith("archive-room-divider-raised-") || name === "archive-portal-lining-raised";
+    if (!isRaised || !m.visible) continue;
+    const g = m.geometry.clone();
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    g.computeBoundingBox();
+    const bb = g.boundingBox!;
+    const size = bb.getSize(new THREE.Vector3());
+    const thinX = size.x < size.z; // thin axis in geometry space
+    const divider = name.startsWith("archive-room-divider-raised-");
+    // corridor direction in geometry space: find which side of the thin axis faces smaller u
+    const mtx = new THREE.Matrix4().multiplyMatrices(groupInv, m.matrixWorld);
+    const c0 = bb.getCenter(new THREE.Vector3());
+    const probe = c0.clone(); if (thinX) probe.x += 1; else probe.z += 1;
+    const u0 = -c0.clone().applyMatrix4(mtx).x, u1 = -probe.applyMatrix4(mtx).x;
+    const plusIsHall = divider ? true : (u1 < u0); // divider hall face is +x local
+    const yMin = bb.min.y;
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i);
+      if (y < yMin + size.y / 2) y -= 0.03;
+      pos.setY(i, y);
+      const t = thinX ? pos.getX(i) : pos.getZ(i);
+      const mid = thinX ? (bb.min.x + bb.max.x) / 2 : (bb.min.z + bb.max.z) / 2;
+      const isPlus = t > mid;
+      let nt = t;
+      if (divider) { if (isPlus) nt = t + 0.0015; }
+      else nt = t + (isPlus ? 0.0015 : -0.0015);
+      if (thinX) pos.setX(i, nt); else pos.setZ(i, nt);
+    }
+    void plusIsHall;
+    pos.needsUpdate = true;
+    m.geometry = g;
+  }
 }
