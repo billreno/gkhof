@@ -382,99 +382,502 @@ function drawArchivePedestalSign(): THREE.CanvasTexture {
 }
 
 /** Build a flat ribbon geometry along a closed 2D loop in local (x=-u, z=v) at height y. */
-/** High-contrast museum reading plaque texture for an Archive monolith. */
-function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.15): THREE.CanvasTexture {
-  const H = 680;
-  const W = Math.max(512, Math.round(H * aspect));
+/** Build a watertight curved vertical slab centered at y=0, facing +localZ.
+ *  bendDeg > 0 curves concavely toward the reader (+Z); bendDeg < 0 curves convexly. */
+export function curvedSlabGeo(
+  arcWidth: number,
+  height: number,
+  depth: number,
+  bendDeg: number,
+  segments = 18,
+): THREE.BufferGeometry {
+  if (Math.abs(bendDeg) < 0.05) {
+    return new THREE.BoxGeometry(arcWidth, height, depth);
+  }
+  const sign = bendDeg > 0 ? 1 : -1;
+  const theta = (Math.abs(bendDeg) * Math.PI) / 180;
+  const R = arcWidth / theta;
+  const sag = R * (1 - Math.cos(theta / 2));
+  const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
+  const rFront = sign > 0 ? R - depth / 2 : R + depth / 2;
+  const rBack = sign > 0 ? R + depth / 2 : R - depth / 2;
+  const y0 = -height / 2;
+  const y1 = height / 2;
+
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+
+  const pushV = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) => {
+    const k = pos.length / 3;
+    pos.push(x, y, z);
+    norm.push(nx, ny, nz);
+    uv.push(u, v);
+    return k;
+  };
+
+  const fx: number[] = [], fz: number[] = [], bx: number[] = [], bz: number[] = [];
+  const sinA: number[] = [], cosA: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments - 0.5) * theta;
+    const s = Math.sin(a), c = Math.cos(a);
+    sinA.push(s);
+    cosA.push(c);
+    fx.push(rFront * s);
+    fz.push(zCenter - sign * rFront * c);
+    bx.push(rBack * s);
+    bz.push(zCenter - sign * rBack * c);
+  }
+
+  // 1. Front curved face (+localZ)
+  const fBase = pos.length / 3;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const nx = -sign * sinA[i], nz = cosA[i];
+    pushV(fx[i], y0, fz[i], nx, 0, nz, t, 0);
+    pushV(fx[i], y1, fz[i], nx, 0, nz, t, 1);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = fBase + i * 2;
+    idx.push(a, a + 2, a + 3, a, a + 3, a + 1);
+  }
+
+  // 2. Back curved face (-localZ)
+  const bBase = pos.length / 3;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const nx = sign * sinA[i], nz = -cosA[i];
+    pushV(bx[i], y0, bz[i], nx, 0, nz, 1 - t, 0);
+    pushV(bx[i], y1, bz[i], nx, 0, nz, 1 - t, 1);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = bBase + i * 2;
+    idx.push(a + 2, a, a + 1, a + 2, a + 1, a + 3);
+  }
+
+  // 3. Top cap (+Y)
+  const tBase = pos.length / 3;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    pushV(fx[i], y1, fz[i], 0, 1, 0, t, 0);
+    pushV(bx[i], y1, bz[i], 0, 1, 0, t, 1);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = tBase + i * 2;
+    idx.push(a, a + 2, a + 3, a, a + 3, a + 1);
+  }
+
+  // 4. Bottom cap (-Y)
+  const btBase = pos.length / 3;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    pushV(fx[i], y0, fz[i], 0, -1, 0, t, 0);
+    pushV(bx[i], y0, bz[i], 0, -1, 0, t, 1);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = btBase + i * 2;
+    idx.push(a, a + 3, a + 2, a, a + 1, a + 3);
+  }
+
+  // 5. Left end cap (i = 0)
+  {
+    const nx = -cosA[0], nz = -sign * sinA[0];
+    const b0 = pushV(bx[0], y0, bz[0], nx, 0, nz, 0, 0);
+    const f0 = pushV(fx[0], y0, fz[0], nx, 0, nz, 1, 0);
+    const f1 = pushV(fx[0], y1, fz[0], nx, 0, nz, 1, 1);
+    const b1 = pushV(bx[0], y1, bz[0], nx, 0, nz, 0, 1);
+    idx.push(b0, f0, f1, b0, f1, b1);
+  }
+
+  // 6. Right end cap (i = segments)
+  {
+    const n = segments;
+    const nx = cosA[n], nz = sign * sinA[n];
+    const f0 = pushV(fx[n], y0, fz[n], nx, 0, nz, 0, 0);
+    const b0 = pushV(bx[n], y0, bz[n], nx, 0, nz, 1, 0);
+    const b1 = pushV(bx[n], y1, bz[n], nx, 0, nz, 1, 1);
+    const f1 = pushV(fx[n], y1, fz[n], nx, 0, nz, 0, 1);
+    idx.push(f0, b0, b1, f0, b1, f1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+/** Concentric curved arc plaque surface sitting proudOffset outward from a curved slab's front or back face. */
+function curvedArcFaceGeo(
+  plaqueArcWidth: number,
+  plaqueHeight: number,
+  slabArcWidth: number,
+  slabDepth: number,
+  bendDeg: number,
+  side: "front" | "back",
+  proudOffset: number,
+  segments = 18,
+): THREE.BufferGeometry {
+  if (Math.abs(bendDeg) < 0.05) {
+    const g = new THREE.PlaneGeometry(plaqueArcWidth, plaqueHeight);
+    if (side === "back") g.rotateY(Math.PI);
+    g.translate(0, 0, side === "front" ? slabDepth / 2 + proudOffset : -(slabDepth / 2 + proudOffset));
+    return g;
+  }
+  const sign = bendDeg > 0 ? 1 : -1;
+  const thetaSlab = (Math.abs(bendDeg) * Math.PI) / 180;
+  const R = slabArcWidth / thetaSlab;
+  const sag = R * (1 - Math.cos(thetaSlab / 2));
+  const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
+  const rFace =
+    side === "front"
+      ? sign > 0
+        ? R - slabDepth / 2 - proudOffset
+        : R + slabDepth / 2 + proudOffset
+      : sign > 0
+        ? R + slabDepth / 2 + proudOffset
+        : R - slabDepth / 2 - proudOffset;
+  const thetaPlaque = plaqueArcWidth / rFace;
+  const y0 = -plaqueHeight / 2;
+  const y1 = plaqueHeight / 2;
+
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = (t - 0.5) * thetaPlaque;
+    const s = Math.sin(a), c = Math.cos(a);
+    const x = rFace * s;
+    const z = zCenter - sign * rFace * c;
+    const nx = side === "front" ? -sign * s : sign * s;
+    const nz = side === "front" ? c : -c;
+    const u = side === "front" ? t : 1 - t;
+    pos.push(x, y0, z, x, y1, z);
+    norm.push(nx, 0, nz, nx, 0, nz);
+    uv.push(u, 0, u, 1);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = i * 2;
+    if (side === "front") {
+      idx.push(a, a + 2, a + 3, a, a + 3, a + 1);
+    } else {
+      idx.push(a + 2, a, a + 1, a + 2, a + 1, a + 3);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+/** Word-wrap helper returning line strings without drawing, for exact height measurement and zero overflow. */
+function measureWrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? cur + " " + w : w;
+    if (g.measureText(test).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/** High-contrast museum reading plaque texture for an Archive monolith (1024px tall, aspect-matched, zero overflow). */
+function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.CanvasTexture {
+  const H = 1024;
+  const W = Math.max(880, Math.round(H * aspect));
   const [c, g] = makeCanvas(W, H);
   const isRed = spec.series === "red";
   const accentHex = isRed ? "#7c3530" : "#325343";
-  const accentLight = isRed ? "#9e4d47" : "#4a735f";
+  const accentLight = isRed ? "#96463f" : "#3f6a56";
+  const walkLabel = archiveWalkLabel(spec.id);
 
   // Warm museum parchment reading field
   const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#f7f2e7");
-  bg.addColorStop(1, "#eee7d8");
+  bg.addColorStop(0, "#f8f3e9");
+  bg.addColorStop(1, "#efe8d9");
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
   // Top series color header band
+  const BAND_H = 78;
   g.fillStyle = accentHex;
-  g.fillRect(0, 0, W, 86);
+  g.fillRect(0, 0, W, BAND_H);
   g.fillStyle = "#b5914f";
-  g.fillRect(0, 86, W, 5);
+  g.fillRect(0, BAND_H, W, 5);
 
   // Subtle brass inner hairline frame
   g.strokeStyle = "rgba(181, 145, 79, 0.55)";
   g.lineWidth = 3;
-  g.strokeRect(18, 108, W - 36, H - 126);
+  g.strokeRect(20, BAND_H + 18, W - 40, H - BAND_H - 36);
 
   const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
   const BODY = '"Georgia", "EB Garamond", serif';
 
-  // Badge inside colored top band
+  // Header band: walk number + pair theme badge
+  const headerText = (walkLabel ? walkLabel + "  ·  " : "") + spec.badge;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = "#f7f2e7";
-  let badgePx = 21;
+  g.fillStyle = "#f8f3e9";
+  let badgePx = 23;
   g.font = "700 " + badgePx + "px " + SANS;
-  while (g.measureText(spec.badge).width > W - 44 && badgePx > 14) {
+  while (g.measureText(headerText).width > W - 56 && badgePx > 15) {
     badgePx -= 1;
     g.font = "700 " + badgePx + "px " + SANS;
   }
-  g.fillText(spec.badge, W / 2, 44);
+  g.fillText(headerText, W / 2, BAND_H / 2 + 1);
 
-  // Title
+  const PAD_X = 52;
+  const contentW = W - PAD_X * 2;
+  let y = BAND_H + 34;
+
+  // Eyebrow / era
   g.textAlign = "center";
   g.textBaseline = "top";
-  g.fillStyle = "#1f1b16";
-  g.font = "700 31px " + SANS;
-  let y = wrapText(g, spec.title, W / 2, 134, W - 68, 39);
-
-  // Subtitle
   g.fillStyle = accentLight;
-  g.font = "600 18px " + SANS;
-  y = wrapText(g, spec.subtitle.toUpperCase(), W / 2, y + 10, W - 76, 25);
+  g.font = "600 17px " + SANS;
+  const eyeLines = measureWrapLines(g, spec.subtitle.toUpperCase(), contentW);
+  for (const l of eyeLines) {
+    g.fillText(l, W / 2, y);
+    y += 23;
+  }
+  y += 6;
 
-  // Divider rule
+  // Title
+  g.fillStyle = "#1c1813";
+  let titlePx = 37;
+  g.font = "700 " + titlePx + "px " + SANS;
+  let titleLines = measureWrapLines(g, spec.title, contentW);
+  while (titleLines.length > 2 && titlePx > 26) {
+    titlePx -= 2;
+    g.font = "700 " + titlePx + "px " + SANS;
+    titleLines = measureWrapLines(g, spec.title, contentW);
+  }
+  for (const l of titleLines) {
+    g.fillText(l, W / 2, y);
+    y += Math.round(titlePx * 1.22);
+  }
+
+  // Brass divider rule
+  y += 6;
   g.fillStyle = "#b5914f";
-  g.fillRect(W / 2 - 58, y + 14, 116, 2.5);
-  y += 34;
+  g.fillRect(W / 2 - 64, y, 128, 3);
+  y += 22;
 
-  // Body paragraphs (left-aligned for clean museum reading)
-  g.textAlign = "left";
-  g.fillStyle = "#2b251e";
-  const bodyPx = spec.role === "intro" ? 21 : 22;
-  const bodyLh = spec.role === "intro" ? 31 : 33;
-  g.font = "400 " + bodyPx + "px " + BODY;
-  for (const para of spec.paragraphs) {
-    const words = para.split(" ");
-    let line = "";
-    for (const w of words) {
-      const test = line ? line + " " + w : w;
-      if (g.measureText(test).width > W - 84 && line) {
-        if (y < H - 72) g.fillText(line, 42, y);
-        y += bodyLh;
-        line = w;
-      } else {
-        line = test;
+  // Reserve bottom space for footer cue + optional footnote + featured keepers strip
+  const bottomLimit = H - 50;
+  const footnoteH = spec.wallFootnote ? 24 : 0;
+
+  // Pick the largest crisp body/quote typography scale that fits completely with zero clipping
+  const scales = [
+    { bodyPx: 25, bodyLh: 35, qPx: 21, qLh: 29, citePx: 15, featPx: 15, featLh: 21, gap: 18 },
+    { bodyPx: 23, bodyLh: 32, qPx: 19, qLh: 26, citePx: 14, featPx: 15, featLh: 20, gap: 15 },
+    { bodyPx: 21, bodyLh: 29, qPx: 18, qLh: 24, citePx: 13.5, featPx: 14, featLh: 19, gap: 13 },
+    { bodyPx: 19.5, bodyLh: 26.5, qPx: 16.5, qLh: 22, citePx: 13, featPx: 13.5, featLh: 18, gap: 11 },
+    { bodyPx: 18, bodyLh: 24, qPx: 15.5, qLh: 20.5, citePx: 12.5, featPx: 13, featLh: 17, gap: 10 },
+  ];
+
+  const featuredText =
+    spec.featured && spec.featured.length > 0 ? "FEATURED  ·  " + spec.featured.join("  ·  ") : "";
+
+  type LayoutPlan = {
+    s: (typeof scales)[number];
+    paraLines: string[][];
+    quoteLayouts: { textLines: string[]; citeLines: string[]; boxH: number }[];
+    featLines: string[];
+    totalH: number;
+  };
+
+  let chosen: LayoutPlan | null = null;
+  for (const s of scales) {
+    g.font = "400 " + s.bodyPx + "px " + BODY;
+    const paraLines = spec.paragraphs.map((p) => measureWrapLines(g, p, contentW));
+    let h = 0;
+    for (let i = 0; i < paraLines.length; i++) {
+      h += paraLines[i].length * s.bodyLh + (i < paraLines.length - 1 ? 10 : 0);
+    }
+
+    const quoteLayouts: { textLines: string[]; citeLines: string[]; boxH: number }[] = [];
+    if (spec.quotes && spec.quotes.length > 0) {
+      h += s.gap;
+      for (const q of spec.quotes) {
+        g.font = "italic 400 " + s.qPx + "px " + BODY;
+        const textLines = measureWrapLines(g, "“" + q.text + "”", contentW - 36);
+        g.font = "600 " + s.citePx + "px " + SANS;
+        const citeLines = measureWrapLines(g, "— " + q.cite, contentW - 36);
+        const boxH = 16 + textLines.length * s.qLh + 6 + citeLines.length * (s.citePx + 4) + 12;
+        quoteLayouts.push({ textLines, citeLines, boxH });
+        h += boxH + 10;
       }
+      h -= 10;
     }
-    if (line && y < H - 72) {
-      g.fillText(line, 42, y);
-      y += bodyLh;
+
+    let featLines: string[] = [];
+    if (featuredText) {
+      g.font = "600 " + s.featPx + "px " + SANS;
+      featLines = measureWrapLines(g, featuredText, contentW);
+      h += s.gap + 14 + featLines.length * s.featLh;
     }
-    y += 14;
+    if (footnoteH) h += 10 + footnoteH;
+
+    const plan: LayoutPlan = { s, paraLines, quoteLayouts, featLines, totalH: h };
+    chosen = plan;
+    if (y + h <= bottomLimit) break;
+  }
+
+  const plan = chosen!;
+  const s = plan.s;
+
+  // Draw body paragraphs
+  g.textAlign = "left";
+  g.textBaseline = "top";
+  g.fillStyle = "#262019";
+  g.font = "400 " + s.bodyPx + "px " + BODY;
+  for (let pIdx = 0; pIdx < plan.paraLines.length; pIdx++) {
+    for (const line of plan.paraLines[pIdx]) {
+      g.fillText(line, PAD_X, y);
+      y += s.bodyLh;
+    }
+    if (pIdx < plan.paraLines.length - 1) y += 10;
+  }
+
+  // Draw verbatim quote card(s)
+  if (plan.quoteLayouts.length > 0) {
+    y += s.gap;
+    for (const ql of plan.quoteLayouts) {
+      g.fillStyle = "rgba(181, 145, 79, 0.13)";
+      g.fillRect(PAD_X, y, contentW, ql.boxH);
+      g.fillStyle = accentHex;
+      g.fillRect(PAD_X, y, 5, ql.boxH);
+
+      let qy = y + 14;
+      g.fillStyle = "#1d1710";
+      g.font = "italic 400 " + s.qPx + "px " + BODY;
+      for (const line of ql.textLines) {
+        g.fillText(line, PAD_X + 20, qy);
+        qy += s.qLh;
+      }
+      qy += 6;
+      g.fillStyle = "#5b4a33";
+      g.font = "600 " + s.citePx + "px " + SANS;
+      for (const line of ql.citeLines) {
+        g.fillText(line, PAD_X + 20, qy);
+        qy += s.citePx + 4;
+      }
+      y += ql.boxH + 10;
+    }
+    y -= 10;
+  }
+
+  // Draw featured keeper strip
+  if (plan.featLines.length > 0) {
+    y += s.gap;
+    g.fillStyle = "rgba(181, 145, 79, 0.45)";
+    g.fillRect(PAD_X, y, contentW, 2);
+    y += 12;
+    g.fillStyle = "#4d3f2d";
+    g.font = "600 " + s.featPx + "px " + SANS;
+    for (const line of plan.featLines) {
+      g.fillText(line, PAD_X, y);
+      y += s.featLh;
+    }
+  }
+
+  // Subtle museum footnote (only when a contemporary newspaper clipping is pending)
+  if (spec.wallFootnote) {
+    y += 8;
+    g.fillStyle = "#7a6646";
+    g.font = "italic 400 14.5px " + BODY;
+    g.fillText(spec.wallFootnote, PAD_X, y);
   }
 
   // Bottom click-to-read cue
   g.textAlign = "center";
+  g.textBaseline = "bottom";
   g.fillStyle = "#7a6646";
-  g.font = "600 15px " + SANS;
-  g.fillText("CLICK OR TAP TO READ IN FULL", W / 2, H - 46);
+  g.font = "700 15px " + SANS;
+  g.fillText("CLICK OR TAP FOR FULL SOURCES & NOTES", W / 2, H - 26);
 
   const tex = canvasTex(c);
   tex.anisotropy = 8;
+  return tex;
+}
+
+/** Finished back-face museum medallion for single-sided Archive monoliths (#1-#30). */
+function drawMonolithBackMedallion(spec: ArchiveMonolithSpec): THREE.CanvasTexture {
+  const W = 512;
+  const H = 384;
+  const [c, g] = makeCanvas(W, H);
+  const isRed = spec.series === "red";
+  const accentHex = isRed ? "#7c3530" : "#325343";
+  const walkLabel = archiveWalkLabel(spec.id);
+
+  // Subtle matte warm mineral-parchment backing framed in hairline brass
+  g.fillStyle = isRed ? "#6b2d29" : "#2a4739";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgba(181, 145, 79, 0.72)";
+  g.lineWidth = 4;
+  g.strokeRect(14, 14, W - 28, H - 28);
+  g.strokeStyle = "rgba(181, 145, 79, 0.35)";
+  g.lineWidth = 1.5;
+  g.strokeRect(24, 24, W - 48, H - 48);
+
+  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
+  const BODY = '"Georgia", "EB Garamond", serif';
+
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+
+  // Top label
+  g.fillStyle = "rgba(244, 236, 220, 0.78)";
+  g.font = "600 17px " + SANS;
+  g.fillText("AMERICAN GOALKEEPING ARCHIVE", W / 2, 74);
+
+  // Hairline brass divider
+  g.fillStyle = "#b5914f";
+  g.fillRect(W / 2 - 54, 102, 108, 2);
+
+  // Large serif walk number
+  g.fillStyle = "#f7f1e3";
+  g.font = "700 84px " + BODY;
+  g.fillText(walkLabel || "#" + (spec.index + 1), W / 2, 178);
+
+  // Pair theme badge
+  g.fillStyle = "#e6d8bd";
+  let px = 20;
+  g.font = "700 " + px + "px " + SANS;
+  while (g.measureText(spec.badge).width > W - 80 && px > 13) {
+    px -= 1;
+    g.font = "700 " + px + "px " + SANS;
+  }
+  g.fillText(spec.badge, W / 2, 260);
+
+  // Accent pill at bottom
+  g.fillStyle = accentHex;
+  g.fillRect(W / 2 - 90, 294, 180, 34);
+  g.strokeStyle = "rgba(181, 145, 79, 0.65)";
+  g.lineWidth = 1.5;
+  g.strokeRect(W / 2 - 90, 294, 180, 34);
+  g.fillStyle = "#f4ecdc";
+  g.font = "600 14px " + SANS;
+  g.fillText("PAIR " + spec.pairLabel, W / 2, 312);
+
+  const tex = canvasTex(c);
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -1644,11 +2047,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
   }
 
-  // Phase 2: 25 Readable Archive Monoliths, approved v3 layout (original walk numbers kept;
-  // #13-#16 and #25-#26 removed)
+  // Phase 2: 25 Widened, Gently Curved Readable Archive Monoliths (GKH-310; approved v3 layout
+  // with original walk numbers kept; #13-#16 and #25-#26 remain removed)
   {
-    const PLINTH_H = 0.135;
+    const PLINTH_H = 0.13;
     const CAP_H = 0.04;
+    const CURVE_SEGS = 18;
 
     for (const spec of ARCHIVE_MONOLITHS) {
       const monoGroup = new THREE.Group();
@@ -1659,104 +2063,146 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
       const bodyMat = spec.series === "red" ? monolithRedMat : monolithGreenMat;
       const bodyH = spec.heightM - PLINTH_H - CAP_H;
+      const bend = spec.bendDeg ?? 0;
 
-      // Recessed dark bronze-walnut plinth resting flush at y = 0
+      // Matching curved dark bronze-walnut plinth resting flush at y = 0
       const plinth = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.widthM - 0.04, PLINTH_H, spec.depthM - 0.04),
+        curvedSlabGeo(spec.widthM - 0.04, PLINTH_H, spec.depthM - 0.04, bend, CURVE_SEGS),
         plinthMat,
       );
       plinth.position.y = PLINTH_H / 2;
+      plinth.name = "archive-monolith-plinth-" + spec.id;
       monoGroup.add(plinth);
 
-      // Main satin lacquer monolith body
-      const body = new THREE.Mesh(new THREE.BoxGeometry(spec.widthM, bodyH, spec.depthM), bodyMat);
+      // Main curved satin lacquer monolith body
+      const body = new THREE.Mesh(
+        curvedSlabGeo(spec.widthM, bodyH, spec.depthM, bend, CURVE_SEGS),
+        bodyMat,
+      );
       body.position.y = PLINTH_H + bodyH / 2;
       body.userData.exhibit = "archiveMonolith";
       body.userData.monolithId = spec.id;
+      body.name = "archive-monolith-body-" + spec.id;
       monoGroup.add(body);
       pickables.push(body);
 
-      // Slim brushed-brass top cap
+      // Crisp curved brushed-brass top cap overhanging slightly for clean shadow reveal
       const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.widthM + 0.016, CAP_H, spec.depthM + 0.016),
+        curvedSlabGeo(spec.widthM + 0.02, CAP_H, spec.depthM + 0.02, bend, CURVE_SEGS),
         brassMat,
       );
       cap.position.y = PLINTH_H + bodyH + CAP_H / 2;
+      cap.name = "archive-monolith-cap-" + spec.id;
       monoGroup.add(cap);
 
-      // Slim vertical brushed-brass edge reveals framing the front face
-      for (const sx of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, bodyH, 0.014), brassMat);
-        rail.position.set(sx * (spec.widthM / 2 - 0.018), PLINTH_H + bodyH / 2, spec.depthM / 2 + 0.002);
-        monoGroup.add(rail);
+      // Slim vertical brushed-brass edge reveals hugging the curved front left/right edges
+      {
+        const sign = bend >= 0 ? 1 : -1;
+        const theta = (Math.abs(bend) * Math.PI) / 180;
+        const R = theta > 1e-4 ? spec.widthM / theta : 0;
+        const sag = theta > 1e-4 ? R * (1 - Math.cos(theta / 2)) : 0;
+        const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
+        const rFront = theta > 1e-4 ? (sign > 0 ? R - spec.depthM / 2 : R + spec.depthM / 2) : 0;
+        for (const sx of [-1, 1]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, bodyH, 0.014), brassMat);
+          if (theta > 1e-4) {
+            const a = sx * (theta / 2 - 0.018 / rFront);
+            const rx = rFront * Math.sin(a);
+            const rz = zCenter - sign * rFront * Math.cos(a);
+            rail.position.set(rx, PLINTH_H + bodyH / 2, rz + 0.002);
+            rail.rotation.y = -sign * a;
+          } else {
+            rail.position.set(sx * (spec.widthM / 2 - 0.018), PLINTH_H + bodyH / 2, spec.depthM / 2 + 0.002);
+          }
+          monoGroup.add(rail);
+        }
       }
 
-      // High-contrast readable info plaque on path-facing side (+localZ)
-      // Scaled proportionally for 1.5x wider monoliths with exact 1:1 canvas aspect ratio (never stretched).
-      const plaqueW = Math.max(1.1, Math.min(1.92, spec.widthM - 0.16));
-      const plaqueH = Math.min(1.36, Math.max(1.16, plaqueW * 0.78));
-      const plaqueY = 1.56;
+      // High-contrast arc-length-mapped readable plaque on path-facing side (+localZ)
+      const plaqueW = Math.max(1.56, spec.widthM - 0.14);
+      const plaqueH = 1.84;
+      const plaqueY = 1.40;
       const plaqueTex = drawMonolithPlaque(spec, plaqueW / plaqueH);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
 
-      const frontPlaque = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), plaqueMat);
-      frontPlaque.position.set(0, plaqueY, spec.depthM / 2 + 0.006);
+      const frontPlaque = new THREE.Mesh(
+        curvedArcFaceGeo(plaqueW, plaqueH, spec.widthM, spec.depthM, bend, "front", 0.006, CURVE_SEGS),
+        plaqueMat,
+      );
+      frontPlaque.position.y = plaqueY;
       frontPlaque.userData.exhibit = "archiveMonolith";
       frontPlaque.userData.monolithId = spec.id;
       frontPlaque.name = "archive-monolith-plaque-" + spec.id;
       monoGroup.add(frontPlaque);
       pickables.push(frontPlaque);
 
-      // Dual-sided plaque for the lone welcome monolith (#30) so visitors approaching from the lobby read it immediately
+      // Finished back face: full dual-sided plaque on #31 (lone exit monolith), or matte brass-framed medallion on #1-#30
       if (spec.dualSided) {
-        const backPlaque = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), plaqueMat);
-        backPlaque.rotation.y = Math.PI;
-        backPlaque.position.set(0, plaqueY, -(spec.depthM / 2 + 0.006));
+        const backPlaque = new THREE.Mesh(
+          curvedArcFaceGeo(plaqueW, plaqueH, spec.widthM, spec.depthM, bend, "back", 0.006, CURVE_SEGS),
+          plaqueMat,
+        );
+        backPlaque.position.y = plaqueY;
         backPlaque.userData.exhibit = "archiveMonolith";
         backPlaque.userData.monolithId = spec.id;
         backPlaque.name = "archive-monolith-plaque-back-" + spec.id;
         monoGroup.add(backPlaque);
         pickables.push(backPlaque);
-      }
-
-      // TEMPORARY walk-number badges (Billy t853u): large on the front crown above the plaque,
-      // and on the back upper face (above the back plaque on the double-sided welcome monolith).
-      {
-        const label = archiveWalkLabel(spec.id);
-        const plaqueTop = plaqueY + plaqueH / 2;
-        const frontBadgeH = Math.min(0.3, Math.max(0.2, 2.63 - plaqueTop - 0.03));
-        const frontBadgeW = frontBadgeH * (512 / 300);
-        const badgeMat = new THREE.MeshBasicMaterial({ map: drawArchiveNumberBadge(label), transparent: true });
-        const fb = new THREE.Mesh(new THREE.PlaneGeometry(frontBadgeW, frontBadgeH), badgeMat);
-        fb.position.set(0, plaqueTop + 0.015 + frontBadgeH / 2, spec.depthM / 2 + 0.008);
-        fb.name = "archive-monolith-number-front-" + spec.id;
-        fb.userData.walkNumber = label;
-        monoGroup.add(fb);
-        const backBadgeH = spec.dualSided ? frontBadgeH : 0.34;
-        const bb = new THREE.Mesh(
-          new THREE.PlaneGeometry(backBadgeH * (512 / 300), backBadgeH),
-          new THREE.MeshBasicMaterial({ map: drawArchiveNumberBadge(label), transparent: true }),
+      } else {
+        const backMat = new THREE.MeshBasicMaterial({ map: drawMonolithBackMedallion(spec) });
+        const backMedallion = new THREE.Mesh(
+          curvedArcFaceGeo(0.86, 0.64, spec.widthM, spec.depthM, bend, "back", 0.005, 10),
+          backMat,
         );
-        bb.rotation.y = Math.PI;
-        bb.position.set(0, spec.dualSided ? plaqueTop + 0.015 + backBadgeH / 2 : 2.36, -(spec.depthM / 2 + 0.008));
-        bb.name = "archive-monolith-number-back-" + spec.id;
-        bb.userData.walkNumber = label;
-        monoGroup.add(bb);
+        backMedallion.position.y = 1.62;
+        backMedallion.userData.exhibit = "archiveMonolith";
+        backMedallion.userData.monolithId = spec.id;
+        backMedallion.name = "archive-monolith-back-medallion-" + spec.id;
+        monoGroup.add(backMedallion);
+        pickables.push(backMedallion);
       }
 
       group.add(monoGroup);
 
-      // Tight OBB collider matching the monolith's actual footprint
-      const wc = toWorld(spec.u, spec.v);
-      obstacles.push({
-        x: wc.x,
-        z: wc.z,
-        hx: spec.widthM / 2,
-        hz: spec.depthM / 2,
-        yaw: groupYaw + localYaw,
-      });
+      // Multi-segment OBB colliders (3 segments along the curved arc) for accurate walk-up collision
+      const COLL_SEGS = 3;
+      const theta = (Math.abs(bend) * Math.PI) / 180;
+      const sign = bend >= 0 ? 1 : -1;
+      const tu = -spec.nv;
+      const tv = spec.nu;
+      if (theta > 1e-4) {
+        const R = spec.widthM / theta;
+        const sag = R * (1 - Math.cos(theta / 2));
+        const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
+        const segW = spec.widthM / COLL_SEGS;
+        for (let k = 0; k < COLL_SEGS; k++) {
+          const a = ((k + 0.5) / COLL_SEGS - 0.5) * theta;
+          const lx = R * Math.sin(a);
+          const lz = zCenter - sign * R * Math.cos(a);
+          const su = spec.u + tu * lx + spec.nu * lz;
+          const sv = spec.v + tv * lx + spec.nv * lz;
+          const sc = toWorld(su, sv);
+          obstacles.push({
+            x: sc.x,
+            z: sc.z,
+            hx: segW / 2 + 0.01,
+            hz: spec.depthM / 2,
+            yaw: groupYaw + localYaw - sign * a,
+          });
+        }
+      } else {
+        const wc = toWorld(spec.u, spec.v);
+        obstacles.push({
+          x: wc.x,
+          z: wc.z,
+          hx: spec.widthM / 2,
+          hz: spec.depthM / 2,
+          yaw: groupYaw + localYaw,
+        });
+      }
 
       // Proximity reading prompt spot with world-space normal
+      const wc = toWorld(spec.u, spec.v);
       const wnx = ef.lx * spec.nu - ef.tx * spec.nv;
       const wnz = ef.lz * spec.nu - ef.tz * spec.nv;
       const wnl = Math.hypot(wnx, wnz) || 1;
