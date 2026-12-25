@@ -50,6 +50,7 @@ import { buildFrontParking } from "./frontParking";
 import { buildParkingHillRoad, clearScenicTreesFromHillRoad, hillRoadBlocksWorld } from "./parkingHillRoad";
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
 import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
+import { isArchiveRoom1ModalOpen, mountArchiveRoom1Modal, openArchiveRoom1 } from "./archiveRoom1Modal";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
 import { buildHofRoof } from "./hofRoof";
@@ -73,7 +74,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -307,6 +308,7 @@ async function boot(
   obstacles.push(...archive.obstacles);
   pickables.push(...archive.pickables);
   mountArchiveMonolithModal(hall);
+  mountArchiveRoom1Modal();
   {
     // Front-door parking lot and paved approach walkway shifted cleanly outside the new Central Everybody Soccer Lobby doors.
     const ef = frameAt(ENTRANCE_S);
@@ -1238,6 +1240,18 @@ async function boot(
       if (mid) openArchiveMonolith(mid);
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom1College") {
+      openArchiveRoom1("college");
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom1Usoc") {
+      openArchiveRoom1("usoc");
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom1Overview") {
+      openArchiveRoom1("overview");
+      return;
+    }
     const year = hit.object.userData.year as number | undefined;
     if (year) openKeeper(year, cardScreenRect(hit.object, camera));
   };
@@ -1553,6 +1567,18 @@ async function boot(
         }
       }
       if (bestMono) spec = { key: "archiveMono-" + bestMono.id, text: "Read " + bestMono.title, run: () => openArchiveMonolith(bestMono!.id) };
+      else {
+        let bestR1: (typeof archive.room1Spots)[number] | null = null;
+        let bestR1D = 3.4;
+        for (const rs of archive.room1Spots) {
+          const d = Math.hypot(rs.x - camera.position.x, rs.z - camera.position.z);
+          if (d < bestR1D && facing(camera, rs, 0.45) && seen(rs, 1.35)) {
+            bestR1D = d;
+            bestR1 = rs;
+          }
+        }
+        if (bestR1) spec = { key: "r1-" + bestR1.id, text: "Explore " + bestR1.title, run: () => openArchiveRoom1(bestR1!.tab) };
+      }
     }
     else if (
       !blocked &&
