@@ -4070,12 +4070,16 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
       return Array.from({ length: n }, (_, i) => (n > 1 ? margin + w / 2 + step * i : len / 2));
     };
     // Every pennant in the shop uses the size of the back-wall (above the bookcase / keeper gloves) pennants: 1.7x.
-    const UW = pw * 1.7;
-    const UH = ph * 1.7;
+    // 1.55x pennants (Billy t1009u, Option 3B) so the high rows clear the 6 cm four-wall crown.
+    const PSCALE = 1.55;
+    const UW = pw * PSCALE;
+    const UH = ph * PSCALE;
     // Back-wall zig-zag moved 25 mm up the wall (high tops 2.895 m, 25 mm under the 2.92 m ceiling).
     const PENNANT_UP = 0.025;
-    const yHigh = 2.6575 + PENNANT_UP;
+    let yHigh = 2.6575 + PENNANT_UP;
     const yLow = 2.2225 + PENNANT_UP;
+    // Lower only the high zig-zag rows by 3.2 cm so they clear the 6 cm four-wall crown.
+    yHigh -= 0.032;
     // Single-row walls line up with the back wall's high row, but never rise into the 2.86 m facade crown strip.
     const yRow = Math.min(yHigh, 2.845 - UH / 2);
     for (const r of runs) {
@@ -4127,6 +4131,154 @@ export function buildEntranceGiftShop(place: GiftShopPlacement): GiftShop {
 
 
   group.add(P.build(solid));
+
+  // Gift Shop ceiling: Billy t1009u approved Option 3B. The starting hall / lobby smoked-walnut wide-plank
+  // ceiling (hallCeiling.ts) continues into the shop, with its plank lines and scale aligned to the hall ceiling
+  // outside the shop glass, a matched 6 cm walnut crown on all four walls with mitered corners, and three
+  // recessed downlights with dark rims. The high pennant rows are lowered 3.2 cm and scaled 1.55x so they
+  // clear the crown.
+  {
+      const detail = shell.getObjectByName("gift-shop-ceiling");
+      if (detail) detail.visible = false;
+      const root = new THREE.Group();
+      root.name = "gift-shop-ceiling-wood";
+      shell.add(root);
+      const M = (color: number) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+      const ivory = M(0xf7f1e5);
+      const walnutDark = M(C.walnutDark);
+      const lens = M(0xffe6bd);
+      const x0 = meetsFront ? END_FACE_X + 0.001 : 0.005;
+      const x1 = L - 0.005;
+      const z0 = 0.005;
+      const z1 = fz - 0.006;
+      const add = (m: THREE.Mesh) => { m.raycast = () => {}; root.add(m); return m; };
+      const downlight = (x: number, z: number, faceY: number, r: number, rim: THREE.Material) => {
+        const a = new THREE.Mesh(new THREE.CircleGeometry(r, 28), rim); a.rotation.x = Math.PI / 2; a.position.set(x, faceY - 0.0015, z); add(a);
+        const b = new THREE.Mesh(new THREE.CircleGeometry(r * 0.68, 28), lens); b.rotation.x = Math.PI / 2; b.position.set(x, faceY - 0.003, z); add(b);
+      };
+      ceil.material = ivory;
+
+      const crownStrip = (wall: "back" | "front" | "left" | "right", y0: number, y1: number, d: number, mat: THREE.Material) => {
+        let pts: [number, number][];
+        if (wall === "back") pts = [[x0, z0], [x1, z0], [x1 - d, z0 + d], [x0 + d, z0 + d]];
+        else if (wall === "front") pts = [[x0, z1], [x1, z1], [x1 - d, z1 - d], [x0 + d, z1 - d]];
+        else if (wall === "left") pts = [[x0, z0], [x0, z1], [x0 + d, z1 - d], [x0 + d, z0 + d]];
+        else pts = [[x1, z0], [x1, z1], [x1 - d, z1 - d], [x1 - d, z0 + d]];
+        const pos: number[] = [];
+        const quad = (a: number[], b: number[], c: number[], e: number[]) => { pos.push(...a, ...b, ...c, ...a, ...c, ...e); };
+        for (let k = 0; k < 4; k++) {
+          const p = pts[k], q = pts[(k + 1) % 4];
+          quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]);
+        }
+        quad([pts[0][0], y0, pts[0][1]], [pts[1][0], y0, pts[1][1]], [pts[2][0], y0, pts[2][1]], [pts[3][0], y0, pts[3][1]]);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat);
+        m.name = "gift-shop-crown-" + wall;
+        add(m);
+      };
+
+      const coverFrontCrown = () => {
+        // Hide the lone original front-wall walnut crown by pushing its vertices back to the liner plane
+        // and recolouring them as interior plaster. Avoids a proud cover block and its bottom seam.
+        const plaster = new THREE.Color(0xf4ecdf);
+        group.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.geometry) return;
+          const pos = mesh.geometry.getAttribute("position");
+          const col = mesh.geometry.getAttribute("color");
+          if (!pos || !col) return;
+          let changed = false;
+          for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i), z = pos.getZ(i);
+            if (y < IN_H - 0.065 || y > IN_H + 0.006) continue;
+            if (z < fz - 0.016 || z > fz + 0.003) continue;
+            const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+            // walnutDark 0x33231a in linear or sRGB; accept dark brown vertices only.
+            if (r > 0.25 || g > 0.18 || b > 0.14) continue;
+            if (z < fz - 0.0055) pos.setZ(i, fz - 0.006);
+            col.setXYZ(i, plaster.r, plaster.g, plaster.b);
+            changed = true;
+          }
+          if (changed) { pos.needsUpdate = true; col.needsUpdate = true; }
+        });
+      };
+
+      const crown6 = () => {
+        coverFrontCrown();
+        const CH = 0.06, d = 0.018;
+        for (const w of ["back", "front", "left", "right"] as const) crownStrip(w, IN_H - CH, IN_H + 0.001, d, walnutDark);
+      };
+      crown6();
+      const o = [x0, x1, z0, z1];
+        // 3B: the starting hall / lobby smoked-walnut wide-plank ceiling texture (hallCeiling.ts),
+        // with UVs continued from the hall ceiling outside the shop glass so plank lines and scale carry through.
+        const N = 1024;
+        const canvas = document.createElement("canvas");
+        canvas.width = N; canvas.height = N;
+        const g = canvas.getContext("2d")!;
+        let seed = 4177;
+        const rnd = () => {
+          seed = (seed + 0x6d2b79f5) >>> 0;
+          let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+          return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+        };
+        const planks = 16, ph = N / planks;
+        const base = [116, 80, 52];
+        for (let i = 0; i < planks; i++) {
+          const tone = 0.9 + rnd() * 0.2;
+          const warm = (rnd() - 0.5) * 8;
+          g.fillStyle = "rgb(" + Math.round(base[0] * tone + warm) + ", " + Math.round(base[1] * tone + warm * 0.5) + ", " + Math.round(base[2] * tone) + ")";
+          g.fillRect(0, i * ph, N, ph + 1);
+          for (let k = 0; k < 46; k++) {
+            const y = i * ph + 2 + rnd() * (ph - 4);
+            const dark = rnd() < 0.62;
+            g.strokeStyle = dark ? "rgba(62, 40, 24, " + (0.08 + rnd() * 0.16) + ")" : "rgba(168, 124, 84, " + (0.06 + rnd() * 0.12) + ")";
+            g.lineWidth = 0.6 + rnd() * 1.4;
+            const amp = 0.6 + rnd() * 1.8;
+            const freq = 1 + Math.floor(rnd() * 3);
+            const phase = rnd() * Math.PI * 2;
+            g.beginPath();
+            for (let x = 0; x <= N; x += 8) {
+              const yy = y + Math.sin((x / N) * Math.PI * 2 * freq + phase) * amp;
+              if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+            }
+            g.stroke();
+          }
+          g.fillStyle = "rgba(48, 30, 18, 0.55)";
+          g.fillRect(0, i * ph, N, 1.6);
+          if (rnd() < 0.55) {
+            const bx = rnd() * N;
+            g.fillStyle = "rgba(48, 30, 18, 0.4)";
+            g.fillRect(bx, i * ph, 1.6, ph);
+          }
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 8;
+        const geo = new THREE.PlaneGeometry(o[1] - o[0], o[3] - o[2]);
+        const pos = geo.getAttribute("position");
+        const uv = geo.getAttribute("uv");
+        const cx = (o[0] + o[1]) / 2, cz = (o[2] + o[3]) / 2;
+        for (let i = 0; i < pos.count; i++) {
+          const lx = cx + pos.getX(i), lz = cz + pos.getY(i); // plane local +y -> shop +z after rotation.x = PI/2
+          uv.setXY(i, -0.013885 * lx - 0.312086 * lz + 2.72782, 0.221293 * lx - 0.012204 * lz - 1.79629);
+        }
+        uv.needsUpdate = true;
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+        m.rotation.x = Math.PI / 2;
+        m.position.set(cx, IN_H - 0.002, cz);
+        m.name = "gift-shop-wood-plank-ceiling";
+        add(m);
+      const faceY = IN_H - 0.002;
+      const mz = (z0 + z1) / 2;
+      const rim = M(0x2e2016);
+      for (const fx of [0.2, 0.5, 0.8]) downlight(x0 + (x1 - x0) * fx, mz, faceY, 0.075, rim);
+  }
 
   // Invisible click target over the shop front.
   const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(L, 2.6, 0.2), new THREE.MeshBasicMaterial({ visible: false }));
