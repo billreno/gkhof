@@ -59,8 +59,9 @@ export interface ArchiveBezierSeg {
   y: number;
 }
 
-/** Expanded Archive footprint (outer faces), archive-local (u, v). */
-export const ARCHIVE_OUTER_POLY: readonly (readonly [number, number])[] = [[9.4,-2],[49,-2],[49,-44],[33,-44],[9.4,-22]];
+/** Expanded Archive footprint (outer faces), archive-local (u, v). GKH-290: left outer wall moved
+ *  +4.88 m (u 49.00 -> 53.88) so the four side rooms double in depth, 4.88 m -> 9.76 m. */
+export const ARCHIVE_OUTER_POLY: readonly (readonly [number, number])[] = [[9.4,-2],[53.88,-2],[53.88,-44],[33,-44],[9.4,-22]];
 export const ARCHIVE_WALL_T = 0.25;
 /** Interior floor polygon: outer footprint offset inward by the wall thickness. */
 export const ARCHIVE_INNER_POLY: readonly (readonly [number, number])[] = (() => {
@@ -110,7 +111,7 @@ export const ARCHIVE_SIDE_ROOMS: readonly ArchiveSideRoomSpec[] = [
     "id": "room-1",
     "label": "ARCHIVE ROOM 1",
     "uMin": 43.87,
-    "uMax": 48.75,
+    "uMax": 53.63,
     "vMin": -12.46,
     "vMax": -2.25,
     "doorCenterV": -7.36,
@@ -120,7 +121,7 @@ export const ARCHIVE_SIDE_ROOMS: readonly ArchiveSideRoomSpec[] = [
     "id": "room-2",
     "label": "ARCHIVE ROOM 2",
     "uMin": 43.87,
-    "uMax": 48.75,
+    "uMax": 53.63,
     "vMin": -22.89,
     "vMax": -12.68,
     "doorCenterV": -17.79,
@@ -130,7 +131,7 @@ export const ARCHIVE_SIDE_ROOMS: readonly ArchiveSideRoomSpec[] = [
     "id": "room-3",
     "label": "ARCHIVE ROOM 3",
     "uMin": 43.87,
-    "uMax": 48.75,
+    "uMax": 53.63,
     "vMin": -33.32,
     "vMax": -23.11,
     "doorCenterV": -28.21,
@@ -140,7 +141,7 @@ export const ARCHIVE_SIDE_ROOMS: readonly ArchiveSideRoomSpec[] = [
     "id": "room-4",
     "label": "ARCHIVE ROOM 4",
     "uMin": 43.87,
-    "uMax": 48.75,
+    "uMax": 53.63,
     "vMin": -43.75,
     "vMax": -33.54,
     "doorCenterV": -38.64,
@@ -182,19 +183,19 @@ export const ARCHIVE_DIVIDER_WALL_SEGMENTS: readonly ArchiveWallRect[] = [
 export const ARCHIVE_PARTITION_WALLS: readonly ArchiveWallRect[] = [
   {
     "u0": 43.87,
-    "u1": 48.75,
+    "u1": 53.63,
     "v0": -12.68,
     "v1": -12.46
   },
   {
     "u0": 43.87,
-    "u1": 48.75,
+    "u1": 53.63,
     "v0": -23.11,
     "v1": -22.89
   },
   {
     "u0": 43.87,
-    "u1": 48.75,
+    "u1": 53.63,
     "v0": -33.54,
     "v1": -33.32
   }

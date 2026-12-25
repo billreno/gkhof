@@ -79,7 +79,7 @@ export const ARCHIVE_LAYOUT = {
 
   // American Goalkeeping Archive outer shell (39.6 m x 42.0 m, 1403.6 m^2; +20% deeper, kicked left clear of Women's Hall alcove)
   ARCH_U_MIN: 9.4,
-  ARCH_U_MAX: 49.0,
+  ARCH_U_MAX: 53.88,
   ARCH_V_MIN: -44.0,
   ARCH_V_MAX: -2.0,
   ARCH_CENTER_U: 27.0,
@@ -1658,8 +1658,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(pw.u0, pw.u1, 0, H, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-" + i);
       addBox(pw.u0, pw.u1, H, HA, pw.v0, pw.v1, archiveWallMat, "archive-room-partition-raised-" + i);
       // Billy t906u: butt into the front faces of the divider-room and east wall baseboards.
-      addBox(43.892, 48.72, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat, "archive-footer-partition-" + i);
-      addBox(43.892, 48.72, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat, "archive-footer-partition-" + i);
+      // Outer end butts into the front face of the left outer wall baseboard (lining face 1 cm
+      // inside the wall's inner face, baseboard projecting 0.02 m). Follows the room depth (GKH-290).
+      const partFootU1 = pw.u1 - 0.01 - 0.02;
+      addBox(43.892, partFootU1, 0, BASE_H, pw.v0 - 0.022, pw.v0, archiveWalnutMat, "archive-footer-partition-" + i);
+      addBox(43.892, partFootU1, 0, BASE_H, pw.v1, pw.v1 + 0.022, archiveWalnutMat, "archive-footer-partition-" + i);
       addColliderUV(pw.u0, pw.u1, pw.v0, pw.v1);
     }
 
@@ -2173,7 +2176,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const t = other === "u" ? (val - p[0]) / d[0] : (val - p[1]) / d[1];
       return [p[0] + d[0] * t, p[1] + d[1] * t];
     };
-    const W_FACE = 9.66, S_FACE = -43.74, E_FACE = 48.74, N_FACE = -2.26;
+    // E_FACE: visible ivory lining face of the left outer wall, 1 cm proud of its inner face (GKH-290: 53.62).
+    const W_FACE = 9.66, S_FACE = -43.74, E_FACE = +(ARCHIVE_PARTITION_WALLS[0].u1 - 0.01).toFixed(4), N_FACE = -2.26;
     // SW corner (west wall / angled wall)
     const swB = angled(0.26 - E, "u", W_FACE - E);
     const swF = angled(0.26 + D, "u", W_FACE + D);
