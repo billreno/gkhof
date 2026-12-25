@@ -117,6 +117,10 @@ function openLayers(): Layer[] {
     add(hud, () => {}, 0, { escapeHandledBySelf: true, noBackKey: true });
   }
 
+  // Research Library "Can't find what you're looking for?" search panel (closes itself on Escape;
+  // counted, and ranked above the bookcase browser, so Escape never leaves full screen instead).
+  for (const el of visibleAll(".hof-search-overlay")) add(el, () => clickIn(el, "button.close"), 900, { escapeHandledBySelf: true });
+
   // Research Library bookcase browser.
   for (const hud of visibleAll(".bk-hud.is-on")) add(hud, () => clickIn(hud, "[data-bk-exit]"), 0, { escapeHandledBySelf: true });
 

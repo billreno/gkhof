@@ -310,6 +310,22 @@ export function mountLibrarySearch(parent: HTMLElement, a: LibrarySearchActions)
   input = modal.body.querySelector<HTMLInputElement>(".hs-input");
   results = modal.body.querySelector<HTMLElement>(".hs-results");
   entries = buildBaseEntries(a);
+  // Escape backs out of the search panel (also while typing in the search box). Window capture
+  // runs before the shared modal's document-capture Escape handler, which closes the panel but does
+  // not stop the key, so the same press could carry on to handlers underneath (e.g. leaving the
+  // immersive full-screen mode). Close it here and swallow the key.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || !modal?.isOpen()) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (!event.repeat) modal.close();
+    },
+    true,
+  );
   input?.addEventListener("input", () => render(input!.value));
   input?.addEventListener("keydown", (ev) => {
     if (ev.key === "ArrowDown") {

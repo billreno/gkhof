@@ -9,6 +9,7 @@ import type { BookVolume } from "./bookcaseCatalog";
 import { openCollegeBook, isCollegeBookOpen, loadCollegeBookData } from "./collegeBook";
 import { TOURNAMENTS, openChampions, isChampionsOpen } from "./champions";
 import { openIntlSoccer, isIntlSoccerOpen } from "./intlSoccer";
+import { isLibrarySearchOpen } from "./librarySearch";
 
 export interface BookcaseBrowserDeps {
   scene: THREE.Scene;
@@ -566,7 +567,7 @@ export function createBookcaseBrowser(deps: BookcaseBrowserDeps): BookcaseBrowse
   const tmpShoulder = new THREE.Vector3();
   const tmpMat = new THREE.Matrix4();
 
-  const isChildModalOpen = () => cardOpen || isCollegeBookOpen() || isChampionsOpen() || isIntlSoccerOpen();
+  const isChildModalOpen = () => cardOpen || isCollegeBookOpen() || isChampionsOpen() || isIntlSoccerOpen() || isLibrarySearchOpen();
 
   function updateHud(): void {
     const slot = bookcase.slots[selectedIndex];
