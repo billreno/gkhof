@@ -313,6 +313,7 @@ async function boot(
   placeRotunda(scene, pickables, spots, trackGeo, trackMat);
   const rotundaCaseInfo = placeRotundaCase({ scene, center: rotundaCenter(), frame: frameAt(ROT_S), obstacles, pickables, root: hall, camera });
   placeHallCeiling(scene, frameAt);
+  trimWoodCeilingAtRotundaArc(scene);
   reportBuildProgress(0.17);
   if (!(await yieldBuild())) return;
   const archive = buildAmericanArchive(frameAt(ENTRANCE_S));
@@ -3003,6 +3004,107 @@ const ROT_H = 5.7;
 function rotundaCenter(): Pt {
   const f = frameAt(ROT_S);
   return { x: f.x + f.tx * ROT_R, z: f.z + f.tz * ROT_R };
+}
+
+/** GKH-304: the starting-hall walnut ceiling (src/hallCeiling.ts, owned elsewhere) carries its
+ *  doorway closure past the rotunda doorway arc out to s = 58.2, so a flat walnut slab with
+ *  straight corners stands proud of the curved terracotta drum inside the 2010 Rotunda.
+ *  Trim only that rotunda-opening end at runtime: drop the part of StartingHallWoodCeiling
+ *  inside the rotunda circle (r < ROT_R), so the walnut ends flush on the doorway arc. */
+function trimWoodCeilingAtRotundaArc(scene: THREE.Scene): void {
+  const mesh = scene.getObjectByName("StartingHallWoodCeiling") as THREE.Mesh | undefined;
+  if (mesh && mesh.isMesh) trimMeshInsideRotunda(mesh);
+  trimCreamShellCeilingAtRotundaArc(scene);
+}
+
+function trimCreamShellCeilingAtRotundaArc(scene: THREE.Scene): void {
+  const C = rotundaCenter();
+  const targets: THREE.Mesh[] = [];
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.name) return;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    if (!mat || Array.isArray(m.material) || !mat.color || mat.color.getHex() !== 0xf6f1e7) return;
+    const p = (m.geometry as THREE.BufferGeometry).getAttribute("position");
+    if (!p) return;
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(p.getY(i) - 3.68) < 0.02 && Math.hypot(p.getX(i) - C.x, p.getZ(i) - C.z) < ROT_R - 0.01) {
+        targets.push(m);
+        break;
+      }
+    }
+  });
+  for (const m of targets) {
+    const g = m.geometry as THREE.BufferGeometry;
+    if (g.index) m.geometry = g.toNonIndexed();
+    trimMeshInsideRotunda(m);
+  }
+}
+
+function trimMeshInsideRotunda(mesh: THREE.Mesh): void {
+  const g = mesh.geometry as THREE.BufferGeometry;
+  if (g.index) mesh.geometry = g.toNonIndexed();
+  const g2 = mesh.geometry as THREE.BufferGeometry;
+  const pos = g2.getAttribute("position");
+  const uv = g2.getAttribute("uv");
+  const C = rotundaCenter();
+  const RCLIP = ROT_R + 0.002;
+  const NSEG = 192;
+  const Rp = RCLIP / Math.cos(Math.PI / NSEG);
+  type V = { x: number; y: number; z: number; u: number; v: number };
+  const poly: [number, number][] = [];
+  for (let i = 0; i < NSEG; i++) {
+    const a = (2 * Math.PI * i) / NSEG;
+    poly.push([C.x + Rp * Math.cos(a), C.z + Rp * Math.sin(a)]);
+  }
+  const hp = poly.map((a, i) => {
+    const b = poly[(i + 1) % NSEG];
+    const ex = b[0] - a[0], ez = b[1] - a[1];
+    const s = Math.sign(ex * (C.z - a[1]) - ez * (C.x - a[0])) || 1;
+    return (p: V) => s * (ex * (p.z - a[1]) - ez * (p.x - a[0]));
+  });
+  const outP: number[] = [];
+  const outU: number[] = [];
+  const emit = (p: V) => { outP.push(p.x, p.y, p.z); outU.push(p.u, p.v); };
+  let clipped = 0;
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const tri: V[] = [0, 1, 2].map((k) => ({
+      x: pos.getX(i + k), y: pos.getY(i + k), z: pos.getZ(i + k),
+      u: uv ? uv.getX(i + k) : 0, v: uv ? uv.getY(i + k) : 0,
+    }));
+    const near = tri.some((p) => Math.hypot(p.x - C.x, p.z - C.z) < Rp + 2);
+    if (!near || !hp.every((f) => tri.some((p) => f(p) > 1e-7))) {
+      tri.forEach(emit);
+      continue;
+    }
+    clipped++;
+    let rest: V[] = tri;
+    const kept: V[][] = [];
+    for (const f of hp) {
+      if (rest.length < 3) break;
+      const inside: V[] = [], outside: V[] = [];
+      for (let k = 0; k < rest.length; k++) {
+        const a = rest[k], b = rest[(k + 1) % rest.length];
+        const fa = f(a), fb = f(b);
+        (fa >= 0 ? inside : outside).push(a);
+        if ((fa >= 0) !== (fb >= 0)) {
+          const t = fa / (fa - fb);
+          const m: V = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t };
+          inside.push(m);
+          outside.push(m);
+        }
+      }
+      if (outside.length >= 3) kept.push(outside);
+      rest = inside;
+    }
+    for (const pg of kept) for (let k = 1; k + 1 < pg.length; k++) { emit(pg[0]); emit(pg[k]); emit(pg[k + 1]); }
+  }
+  if (!clipped) return;
+  g2.setAttribute("position", new THREE.Float32BufferAttribute(outP, 3));
+  if (uv) g2.setAttribute("uv", new THREE.Float32BufferAttribute(outU, 2));
+  g2.computeVertexNormals();
+  g2.computeBoundingSphere();
+  mesh.userData.rotundaTrimmedTris = clipped;
 }
 
 function placeRotunda(

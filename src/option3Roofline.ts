@@ -594,6 +594,79 @@ export function applyOption3Roofline(scene: THREE.Scene): void {
     group.userData.lobbyClippedTris = clippedTris;
   }
 
+  // GKH-304: straight exterior roofline chords (bronze fascia, walnut strip, walnut reveal,
+  // soffit returns) run beside the curved 2010 rotunda and dip inside its curved interior wall
+  // (r < 8.4), showing as dark charcoal / walnut slabs and bars high on the terracotta drum.
+  // Cut every Option 3 triangle against the rotunda interior cylinder and drop the part inside;
+  // the cut sits a few cm outside the inner wall face, hidden inside the drum wall thickness.
+  {
+    const drum0 = scene.getObjectByName("hof-rotunda-drum");
+    let rcx = NaN, rcz = NaN;
+    drum0?.children.forEach((c) => {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || m.geometry.type !== "CylinderGeometry") return;
+      const bb = new THREE.Box3().setFromObject(m);
+      if (bb.min.y < 5.0 && bb.max.y > 6.5) {
+        rcx = (bb.min.x + bb.max.x) / 2;
+        rcz = (bb.min.z + bb.max.z) / 2;
+      }
+    });
+    if (Number.isFinite(rcx)) {
+      const RCLIP = 8.44; // inner wall face 8.40, exterior cladding outer face ~8.48
+      const NSEG = 128;
+      const Rp = RCLIP / Math.cos(Math.PI / NSEG); // circumscribed polygon contains the disk r < RCLIP
+      type P3 = [number, number, number];
+      const poly: [number, number][] = [];
+      for (let i = 0; i < NSEG; i++) {
+        const a = (2 * Math.PI * i) / NSEG;
+        poly.push([rcx + Rp * Math.cos(a), rcz + Rp * Math.sin(a)]);
+      }
+      // half-planes: f(p) >= 0 means inside that edge's half-plane
+      const hp = poly.map((a, i) => {
+        const b = poly[(i + 1) % NSEG];
+        const ex = b[0] - a[0], ez = b[1] - a[1];
+        const s = Math.sign(ex * (rcz - a[1]) - ez * (rcx - a[0])) || 1;
+        return (p: P3) => s * (ex * (p[2] - a[1]) - ez * (p[0] - a[0]));
+      });
+      let clipped = 0;
+      for (const keyName of Object.keys(positions)) {
+        const src = positions[keyName];
+        const dst: number[] = [];
+        for (let i = 0; i + 8 < src.length; i += 9) {
+          const tri: P3[] = [0, 1, 2].map((k) => [src[i + 3 * k], src[i + 3 * k + 1], src[i + 3 * k + 2]] as P3);
+          const near = tri.some((p) => Math.hypot(p[0] - rcx, p[2] - rcz) < Rp + 3);
+          if (!near || !hp.every((f) => tri.some((p) => f(p) > 1e-7))) {
+            dst.push(...src.slice(i, i + 9));
+            continue;
+          }
+          clipped++;
+          let rest: P3[] = tri;
+          const kept: P3[][] = [];
+          for (const f of hp) {
+            if (rest.length < 3) break;
+            const inside: P3[] = [], outside: P3[] = [];
+            for (let k = 0; k < rest.length; k++) {
+              const a = rest[k], b = rest[(k + 1) % rest.length];
+              const fa = f(a), fb = f(b);
+              (fa >= 0 ? inside : outside).push(a);
+              if ((fa >= 0) !== (fb >= 0)) {
+                const t = fa / (fa - fb);
+                const m: P3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+                inside.push(m);
+                outside.push(m);
+              }
+            }
+            if (outside.length >= 3) kept.push(outside);
+            rest = inside;
+          }
+          for (const pg of kept) for (let k = 1; k + 1 < pg.length; k++) dst.push(...pg[0], ...pg[k], ...pg[k + 1]);
+        }
+        positions[keyName] = dst;
+      }
+      group.userData.rotundaClippedTris = clipped;
+    }
+  }
+
   const mk = (arr: number[], mat: THREE.Material, name: string) => {
     if (!arr.length) return;
     const g = new THREE.BufferGeometry();
