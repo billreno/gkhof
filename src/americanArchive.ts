@@ -610,8 +610,8 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
   const W = Math.max(880, Math.round(H * aspect));
   const [c, g] = makeCanvas(W, H);
   const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#325343";
-  const accentLight = isRed ? "#96463f" : "#3f6a56";
+  const accentHex = isRed ? "#7c3530" : "#34485e";
+  const accentLight = isRed ? "#96463f" : "#3f5872";
   const walkLabel = archiveWalkLabel(spec.id);
 
   // Warm museum parchment reading field
@@ -831,11 +831,11 @@ function drawMonolithBackMedallion(spec: ArchiveMonolithSpec): THREE.CanvasTextu
   const H = 384;
   const [c, g] = makeCanvas(W, H);
   const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#325343";
+  const accentHex = isRed ? "#7c3530" : "#34485e";
   const walkLabel = archiveWalkLabel(spec.id);
 
   // Subtle matte warm mineral-parchment backing framed in hairline brass
-  g.fillStyle = isRed ? "#6b2d29" : "#2a4739";
+  g.fillStyle = isRed ? "#6b2d29" : "#2a3b50";
   g.fillRect(0, 0, W, H);
   g.strokeStyle = "rgba(181, 145, 79, 0.72)";
   g.lineWidth = 4;
@@ -1113,7 +1113,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const archiveWallMat = new THREE.MeshBasicMaterial({ color: 0xefe8da }); // Combo B warm ivory gallery walls
   const archiveWalnutMat = new THREE.MeshBasicMaterial({ color: 0x4a3424 }); // Combo B walnut baseboards & trim
   const monolithRedMat = new THREE.MeshBasicMaterial({ color: 0x7c3530 }); // muted museum oxblood-crimson (Era A)
-  const monolithGreenMat = new THREE.MeshBasicMaterial({ color: 0x325343 }); // muted museum forest-sage (Era B)
+  const monolithGreenMat = new THREE.MeshBasicMaterial({ color: 0x34485e }); // muted dusty slate-navy blue (Era B; series key stays "green")
   const plinthMat = new THREE.MeshBasicMaterial({ color: 0x382e26 }); // recessed dark bronze-walnut plinth
   const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
   const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0x87815f }); // recessed pale-sage central lobby ceiling (Billy t821u; was 0x7d766b)

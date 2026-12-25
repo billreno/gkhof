@@ -29,13 +29,13 @@ export function mountArchiveMonolithModal(parent: HTMLElement): void {
 function renderMonolith(spec: ArchiveMonolithSpec): void {
   if (!modal) return;
   const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#325343";
-  const accentSoft = isRed ? "rgba(124, 53, 48, 0.09)" : "rgba(50, 83, 67, 0.09)";
+  const accentHex = isRed ? "#7c3530" : "#34485e";
+  const accentSoft = isRed ? "rgba(124, 53, 48, 0.09)" : "rgba(52, 72, 94, 0.09)";
   const walkNum = archiveWalkLabel(spec.id);
   const seriesLabel =
     spec.pairLabel === "31"
       ? "Exit Monolith · #31"
-      : (isRed ? "Crimson Face" : "Forest Face") + " · Pair " + spec.pairLabel;
+      : (isRed ? "Brick Red Face" : "Slate-Navy Face") + " · Pair " + spec.pairLabel;
 
   if (titleEl) titleEl.textContent = (walkNum ? walkNum + "  " : "") + spec.title;
   if (subEl) subEl.textContent = spec.badge;
@@ -214,7 +214,7 @@ function renderMonolith(spec: ArchiveMonolithSpec): void {
       btn.type = "button";
       const compNum = archiveWalkLabel(comp.id);
       btn.textContent = (compNum ? compNum + " " : "") + comp.title + " →";
-      const compAccent = comp.series === "red" ? "#7c3530" : "#325343";
+      const compAccent = comp.series === "red" ? "#7c3530" : "#34485e";
       btn.style.cssText =
         "cursor:pointer;border:1px solid " +
         compAccent +
