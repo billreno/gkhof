@@ -84,6 +84,42 @@ export const ARCHIVE_INNER_POLY: readonly (readonly [number, number])[] = (() =>
 export const ARCHIVE_LOOP_CONTROLS: readonly (readonly [number, number])[] = [[11.15,-3.5],[12.4,-6.2],[13,-11.5],[13.3,-17.5],[14.6,-22.2],[19.2,-26.5],[24.5,-31.4],[29.8,-36.3],[34.2,-39.5],[38.5,-39.6],[40.1,-36.5],[40.3,-30.5],[40.3,-24],[40.3,-17.5],[40.2,-11],[39.4,-6.8],[35.5,-5.8],[29.5,-5.7],[23.5,-5.6],[17.5,-5.5]];
 export const ARCHIVE_RUNNER_HALF_W = 0.95;
 
+/** Approved v3 Archive floor-runner centre-line (GKH-296): open centripetal Catmull-Rom control points,
+ *  from the lobby-portal spur join (u 11.15, v -3.5) through the serpentine that threads between #5 and #6,
+ *  ending at the exit tail toward #31 (17.97, -6.30). The exit fade itself is a separate change. */
+export const ARCHIVE_RUNNER_CONTROLS: readonly (readonly [number, number])[] = [[11.15,-3.5],[12.4,-6.2],[12.879150855,-9.9489819575],[13.055984257728511,-11.287350347622635],[16.616314684682767,-14.052061897368079],[16.64826049424191,-14.870132727028428],[17.12162444351477,-18.24076097691252],[13.701520584229053,-20.853560425823236],[16.567943637693315,-24.363590116003028],[17.291988081148233,-24.394236485998153],[20.677092858236335,-22.840878439471865],[23.32082451583112,-24.965538386062224],[23.77118565790021,-25.466888675306087],[23.900960457371113,-31.22681177449656],[25.541935625,-32.37271187499999],[26.42114552220161,-33.39715804570041],[32.21976763003318,-36.38919256211607],[33.462639943732555,-36.91622995342675],[34.70551225743193,-37.44326734473743],[37.35788029696745,-31.90572159512923],[37.072968209260864,-30.250221786931007],[36.9450430098624,-28.67620049753976],[40.44074636796102,-24.996040749698068],[40.3043380175,-23.652950000000004],[40.16792966703898,-22.30985925030194],[37.44358584402703,-16.149322067389225],[37.302243915000005,-14.806741545],[37.160901985972984,-13.464161022610776],[39.05592261989268,-7.385853342372082],[38.483404055126904,-6.1632649026269055],[37.91088549036113,-4.940676462881729],[31.48930322362511,-8.413106345073148],[30.141611269746193,-8.492013869746192],[28.793919315867274,-8.570921394419235],[23.367755235269044,-5.568148727089715],[22.02242471,-5.68033508],[17.973507,-6.301713]];
+
+/** Sample the open v3 runner centre-line (centripetal Catmull-Rom, alpha 0.5, reflected end tangents). */
+export function archiveRunnerPoints(perSeg = 24): { u: number; v: number }[] {
+  const P = ARCHIVE_RUNNER_CONTROLS;
+  const ext: (readonly [number, number])[] = [
+    [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]],
+    ...P,
+    [2 * P[P.length - 1][0] - P[P.length - 2][0], 2 * P[P.length - 1][1] - P[P.length - 2][1]],
+  ];
+  const out: { u: number; v: number }[] = [];
+  const tj = (ti: number, a: readonly [number, number], b: readonly [number, number]) =>
+    ti + Math.sqrt(Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), 1e-6));
+  const lp = (a: readonly [number, number], b: readonly [number, number], ta: number, tb: number, t: number): [number, number] => {
+    if (tb === ta) return [a[0], a[1]];
+    const w = (t - ta) / (tb - ta);
+    return [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w];
+  };
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = ext[i], p1 = ext[i + 1], p2 = ext[i + 2], p3 = ext[i + 3];
+    const t0 = 0, t1 = tj(t0, p0, p1), t2 = tj(t1, p1, p2), t3 = tj(t2, p2, p3);
+    for (let sN = 0; sN < perSeg; sN++) {
+      const t = t1 + ((t2 - t1) * sN) / perSeg;
+      const a1 = lp(p0, p1, t0, t1, t), a2 = lp(p1, p2, t1, t2, t), a3 = lp(p2, p3, t2, t3, t);
+      const b1 = lp(a1, a2, t0, t2, t), b2 = lp(a2, a3, t1, t3, t);
+      const c = lp(b1, b2, t1, t2, t);
+      out.push({ u: c[0], v: c[1] });
+    }
+  }
+  out.push({ u: P[P.length - 1][0], v: P[P.length - 1][1] });
+  return out;
+}
+
 export function archiveLoopPoints(perSeg = 24): { u: number; v: number }[] {
   const P = ARCHIVE_LOOP_CONTROLS; const n = P.length; const out: { u: number; v: number }[] = [];
   for (let i = 0; i < n; i++) {
@@ -265,8 +301,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 398,
     "svgY": 922,
     "svgRotDeg": 90,
-    "u": 14.8015,
-    "v": -15.8443,
+    "u": 18.3015,
+    "v": -14.8443,
     "widthM": 1.567,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -292,8 +328,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 422,
     "svgY": 842,
     "svgRotDeg": -34,
-    "u": 11.7126,
-    "v": -18.0513,
+    "u": 15.2126,
+    "v": -17.0513,
     "widthM": 1.972,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -324,10 +360,10 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "widthM": 1.567,
     "depthM": 0.28,
     "heightM": 2.7,
-    "du": 0.59289,
-    "dv": -0.80528,
-    "nu": -0.80528,
-    "nv": -0.59289,
+    "du": 0.28171237692046275,
+    "dv": -0.959495996442832,
+    "nu": -0.959495996442832,
+    "nv": -0.28171237692046275,
     "badge": "PAIRING 02 · ERA A",
     "title": "Era A — Pairing 02",
     "subtitle": "Archive Entry Forthcoming",
@@ -373,8 +409,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 390,
     "svgY": 290,
     "svgRotDeg": 90,
-    "u": 20.9531,
-    "v": -25.8759,
+    "u": 23.78152712474619,
+    "v": -23.04747287525381,
     "widthM": 1.615,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -400,8 +436,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 426,
     "svgY": 198,
     "svgRotDeg": -38,
-    "u": 20.1061,
-    "v": -29.5883,
+    "u": 21.520313562373097,
+    "v": -25.345659312880713,
     "widthM": 2.055,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -481,15 +517,15 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 904,
     "svgY": 248,
     "svgRotDeg": 90,
-    "u": 30.9401,
-    "v": -35.1025,
+    "u": 33.44225342499464,
+    "v": -35.07897983039691,
     "widthM": 1.473,
     "depthM": 0.28,
     "heightM": 2.7,
-    "du": 0.76569,
-    "dv": -0.64321,
-    "nu": -0.64321,
-    "nv": -0.76569,
+    "du": 0.9060747439316691,
+    "dv": -0.42311799608284245,
+    "nu": -0.42311799608284245,
+    "nv": -0.9060747439316691,
     "badge": "PAIRING 05 · ERA A",
     "title": "Era A — Pairing 05",
     "subtitle": "Archive Entry Forthcoming",
@@ -508,128 +544,20 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 882,
     "svgY": 304,
     "svgRotDeg": -22,
-    "u": 30.2636,
-    "v": -38.8605,
+    "u": 33.76144657500536,
+    "v": -38.88402016960309,
     "widthM": 2.088,
     "depthM": 0.28,
     "heightM": 2.7,
-    "du": 0.7654,
-    "dv": -0.64356,
-    "nu": 0.64356,
-    "nv": 0.7654,
+    "du": 0.905885212107831,
+    "dv": -0.42353112764512346,
+    "nu": 0.42353112764512346,
+    "nv": 0.905885212107831,
     "badge": "PAIRING 05 · ERA B",
     "title": "Era B — Pairing 05",
     "subtitle": "Archive Entry Forthcoming",
     "paragraphs": [
       "This forest-green monolith is reserved for the Era B entry of Pairing 05 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, comparing a second era of the position against its Era A counterpart."
-    ]
-  },
-  {
-    "id": "mono-12",
-    "index": 12,
-    "series": "red",
-    "role": "pairing",
-    "pairingNumber": 6,
-    "companionId": "mono-13",
-    "svgX": 898,
-    "svgY": 498,
-    "svgRotDeg": 90,
-    "u": 35.8751,
-    "v": -38.2341,
-    "widthM": 1.567,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": 0.98864,
-    "dv": -0.1503,
-    "nu": -0.1503,
-    "nv": -0.98864,
-    "badge": "PAIRING 06 · ERA A",
-    "title": "Era A — Pairing 06",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This crimson monolith is reserved for the Era A entry of Pairing 06 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, placed in conversation with the companion Era B monolith beside it."
-    ]
-  },
-  {
-    "id": "mono-13",
-    "index": 13,
-    "series": "green",
-    "role": "pairing",
-    "pairingNumber": 6,
-    "companionId": "mono-12",
-    "svgX": 868,
-    "svgY": 560,
-    "svgRotDeg": -24,
-    "u": 37.7624,
-    "v": -41.5201,
-    "widthM": 2.071,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": 0.98919,
-    "dv": 0.14666,
-    "nu": -0.14666,
-    "nv": 0.98919,
-    "badge": "PAIRING 06 · ERA B",
-    "title": "Era B — Pairing 06",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This forest-green monolith is reserved for the Era B entry of Pairing 06 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, comparing a second era of the position against its Era A counterpart."
-    ]
-  },
-  {
-    "id": "mono-14",
-    "index": 14,
-    "series": "red",
-    "role": "pairing",
-    "pairingNumber": 7,
-    "companionId": "mono-15",
-    "svgX": 898,
-    "svgY": 782,
-    "svgRotDeg": 90,
-    "u": 38.5211,
-    "v": -35.951,
-    "widthM": 1.567,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": 0.15619,
-    "dv": 0.98773,
-    "nu": 0.98773,
-    "nv": -0.15619,
-    "badge": "PAIRING 07 · ERA A",
-    "title": "Era A — Pairing 07",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This crimson monolith is reserved for the Era A entry of Pairing 07 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, placed in conversation with the companion Era B monolith beside it."
-    ]
-  },
-  {
-    "id": "mono-15",
-    "index": 15,
-    "series": "green",
-    "role": "pairing",
-    "pairingNumber": 7,
-    "companionId": "mono-14",
-    "svgX": 868,
-    "svgY": 846,
-    "svgRotDeg": -24,
-    "u": 41.9403,
-    "v": -34.3558,
-    "widthM": 2.071,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": 0.02465,
-    "dv": 0.9997,
-    "nu": -0.9997,
-    "nv": 0.02465,
-    "badge": "PAIRING 07 · ERA B",
-    "title": "Era B — Pairing 07",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This forest-green monolith is reserved for the Era B entry of Pairing 07 in the American Goalkeeping Archive.",
       "Final archival pairings and verified historical notes will be installed here, comparing a second era of the position against its Era A counterpart."
     ]
   },
@@ -643,8 +571,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 898,
     "svgY": 1044,
     "svgRotDeg": 90,
-    "u": 38.662,
-    "v": -29.3663,
+    "u": 35.662,
+    "v": -31.3663,
     "widthM": 1.519,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -670,8 +598,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 876,
     "svgY": 1094,
     "svgRotDeg": -24,
-    "u": 41.9632,
-    "v": -27.4704,
+    "u": 38.9632,
+    "v": -29.4704,
     "widthM": 2.071,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -698,7 +626,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgY": 1056,
     "svgRotDeg": 90,
     "u": 38.652,
-    "v": -22.5331,
+    "v": -24.5331,
     "widthM": 1.425,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -725,7 +653,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgY": 996,
     "svgRotDeg": 36,
     "u": 41.9565,
-    "v": -20.6398,
+    "v": -22.6398,
     "widthM": 1.691,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -751,7 +679,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 572,
     "svgY": 766,
     "svgRotDeg": 90,
-    "u": 38.6488,
+    "u": 35.6488,
     "v": -15.6931,
     "widthM": 1.425,
     "depthM": 0.28,
@@ -778,7 +706,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 538,
     "svgY": 704,
     "svgRotDeg": 36,
-    "u": 41.9484,
+    "u": 38.9484,
     "v": -13.7874,
     "widthM": 1.691,
     "depthM": 0.28,
@@ -805,8 +733,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 574,
     "svgY": 464,
     "svgRotDeg": 90,
-    "u": 38.4242,
-    "v": -9.0058,
+    "u": 37.00998643762691,
+    "v": -7.591586437626906,
     "widthM": 1.425,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -832,8 +760,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 538,
     "svgY": 404,
     "svgRotDeg": 36,
-    "u": 40.9723,
-    "v": -6.1493,
+    "u": 39.558086437626905,
+    "v": -4.735086437626905,
     "widthM": 1.691,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -850,60 +778,6 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     ]
   },
   {
-    "id": "mono-24",
-    "index": 24,
-    "series": "red",
-    "role": "pairing",
-    "pairingNumber": 12,
-    "companionId": "mono-25",
-    "svgX": 664,
-    "svgY": 364,
-    "svgRotDeg": 90,
-    "u": 34.87,
-    "v": -7.3996,
-    "widthM": 1.425,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": -0.99746,
-    "dv": 0.07119,
-    "nu": 0.07119,
-    "nv": 0.99746,
-    "badge": "PAIRING 12 · ERA A",
-    "title": "Era A — Pairing 12",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This crimson monolith is reserved for the Era A entry of Pairing 12 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, placed in conversation with the companion Era B monolith beside it."
-    ]
-  },
-  {
-    "id": "mono-25",
-    "index": 25,
-    "series": "green",
-    "role": "pairing",
-    "pairingNumber": 12,
-    "companionId": "mono-24",
-    "svgX": 706,
-    "svgY": 424,
-    "svgRotDeg": 22,
-    "u": 33.0957,
-    "v": -4.0443,
-    "widthM": 1.878,
-    "depthM": 0.28,
-    "heightM": 2.7,
-    "du": -0.99999,
-    "dv": 0.00422,
-    "nu": -0.00422,
-    "nv": -0.99999,
-    "badge": "PAIRING 12 · ERA B",
-    "title": "Era B — Pairing 12",
-    "subtitle": "Archive Entry Forthcoming",
-    "paragraphs": [
-      "This forest-green monolith is reserved for the Era B entry of Pairing 12 in the American Goalkeeping Archive.",
-      "Final archival pairings and verified historical notes will be installed here, comparing a second era of the position against its Era A counterpart."
-    ]
-  },
-  {
     "id": "mono-26",
     "index": 26,
     "series": "red",
@@ -913,8 +787,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 676,
     "svgY": 636,
     "svgRotDeg": 90,
-    "u": 28.1223,
-    "v": -7.3273,
+    "u": 30.95072712474619,
+    "v": -10.15572712474619,
     "widthM": 1.425,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -940,8 +814,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 718,
     "svgY": 696,
     "svgRotDeg": 22,
-    "u": 26.2776,
-    "v": -3.9961,
+    "u": 29.10602712474619,
+    "v": -6.82452712474619,
     "widthM": 1.878,
     "depthM": 0.28,
     "heightM": 2.7,
@@ -967,7 +841,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 686,
     "svgY": 916,
     "svgRotDeg": 90,
-    "u": 21.3711,
+    "u": 22.8711,
     "v": -7.2933,
     "widthM": 1.425,
     "depthM": 0.28,
@@ -994,7 +868,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "svgX": 728,
     "svgY": 976,
     "svgRotDeg": 22,
-    "u": 19.447,
+    "u": 20.947,
     "v": -4.0222,
     "widthM": 1.878,
     "depthM": 0.28,
@@ -1044,4 +918,57 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
 
 export function findArchiveMonolith(id: string): ArchiveMonolithSpec | undefined {
   return ARCHIVE_MONOLITHS.find((m) => m.id === id);
+}
+
+export interface ArchiveGlassCaseSpec {
+  id: string;
+  kind: "jersey" | "binder";
+  /** Which wall the case backs onto. */
+  wall: "back" | "diagonal" | "west" | "entry" | "divider";
+  /** Centre of the case footprint on the approved plan (measured from the structural inner wall face). */
+  planU: number;
+  planV: number;
+  widthM: number;
+  depthM: number;
+  /** Unit tangent along the wall. */
+  tu: number;
+  tv: number;
+  /** Unit inward normal (from the wall into the Archive hall). */
+  nu: number;
+  nv: number;
+  /** How far the visible finished wall face (ivory lining) sits in front of the structural inner face. */
+  liningProudM: number;
+  label: string;
+  sublabel: string;
+}
+
+const DIAG_N = (() => { const L = Math.hypot(23.6, 22); return { nu: 22 / L, nv: 23.6 / L }; })();
+const DIAG_T = (() => { const L = Math.hypot(23.6, 22); return { tu: 23.6 / L, tv: -22 / L }; })();
+
+/** Approved flush-wall glass cases (GKH-306 spots): six national-team jersey shadow boxes and two
+ *  Joe Machnik educational binder vitrines. Alternates J7 / J8 are intentionally not placed.
+ *  Every case is an empty forthcoming display: no jersey, binder, name, year or quote is shown. */
+export const ARCHIVE_GLASS_CASES: readonly ArchiveGlassCaseSpec[] = [
+  { id: "J1", kind: "jersey", wall: "back", planU: 38.40, planV: -43.59, widthM: 1.2, depthM: 0.32, tu: 1, tv: 0, nu: 0, nv: 1, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "J2", kind: "jersey", wall: "diagonal", planU: 30.135432253394555, planV: -40.76908914440124, widthM: 1.2, depthM: 0.32, tu: DIAG_T.tu, tv: DIAG_T.tv, nu: DIAG_N.nu, nv: DIAG_N.nv, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "J3", kind: "jersey", wall: "diagonal", planU: 19.82172613278697, planV: -31.154648648057123, widthM: 1.2, depthM: 0.32, tu: DIAG_T.tu, tv: DIAG_T.tv, nu: DIAG_N.nu, nv: DIAG_N.nv, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "J4", kind: "jersey", wall: "west", planU: 9.81, planV: -18.6913, widthM: 1.2, depthM: 0.32, tu: 0, tv: 1, nu: 1, nv: 0, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "J5", kind: "jersey", wall: "entry", planU: 28.60, planV: -2.41, widthM: 1.2, depthM: 0.32, tu: 1, tv: 0, nu: 0, nv: -1, liningProudM: 0.01, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "J6", kind: "jersey", wall: "divider", planU: 43.49, planV: -12.60, widthM: 1.2, depthM: 0.32, tu: 0, tv: 1, nu: -1, nv: 0, liningProudM: 0, label: "National Team Jersey Display", sublabel: "Collection Forthcoming" },
+  { id: "B1", kind: "binder", wall: "entry", planU: 15.30, planV: -2.475, widthM: 0.85, depthM: 0.45, tu: 1, tv: 0, nu: 0, nv: -1, liningProudM: 0.01, label: "Joe Machnik's Educational Binder", sublabel: "Forthcoming" },
+  { id: "B2", kind: "binder", wall: "divider", planU: 43.425, planV: -3.85, widthM: 0.85, depthM: 0.45, tu: 0, tv: 1, nu: -1, nv: 0, liningProudM: 0, label: "Joe Machnik's Educational Binder", sublabel: "Forthcoming" },
+];
+
+/** Back-centre of a case on the visible finished wall face, plus its footprint polygon (back edge on that face). */
+export function archiveGlassCaseFootprint(c: ArchiveGlassCaseSpec): { back: [number, number]; poly: [number, number][]; center: [number, number] } {
+  const back: [number, number] = [
+    c.planU - c.nu * (c.depthM / 2 - c.liningProudM),
+    c.planV - c.nv * (c.depthM / 2 - c.liningProudM),
+  ];
+  const hw = c.widthM / 2, D = c.depthM;
+  const b0: [number, number] = [back[0] - c.tu * hw, back[1] - c.tv * hw];
+  const b1: [number, number] = [back[0] + c.tu * hw, back[1] + c.tv * hw];
+  const f1: [number, number] = [b1[0] + c.nu * D, b1[1] + c.nv * D];
+  const f0: [number, number] = [b0[0] + c.nu * D, b0[1] + c.nv * D];
+  return { back, poly: [b0, b1, f1, f0], center: [back[0] + c.nu * D / 2, back[1] + c.nv * D / 2] };
 }

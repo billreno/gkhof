@@ -7,7 +7,9 @@ import {
   ARCHIVE_OUTER_POLY,
   ARCHIVE_RUNNER_HALF_W,
   ARCHIVE_SIDE_ROOMS,
-  archiveLoopPoints,
+  archiveRunnerPoints,
+  ARCHIVE_GLASS_CASES,
+  archiveGlassCaseFootprint,
   archivePointInPoly,
   type ArchiveMonolithSpec,
 } from "./americanArchiveData";
@@ -623,24 +625,14 @@ function archiveRunnerTexture(): THREE.CanvasTexture {
 }
 
 /**
- * TEMPORARY walk numbers (Billy t853u): #01..#31 in counter-clockwise walking order along the
- * Archive loop, starting from the lobby doorway. Remove once Billy has given his monolith details.
+ * TEMPORARY walk numbers (Billy t853u): #01..#31 in the original counter-clockwise walking order,
+ * starting from the lobby doorway. GKH-296: the approved v3 layout keeps the original walk numbers,
+ * so each monolith keeps its original number (index + 1) and the numbers of the removed monoliths
+ * (#13-#16, #25-#26) are simply skipped. Remove once Billy has given his monolith details.
  */
-export const ARCHIVE_WALK_NUMBERS: ReadonlyMap<string, number> = (() => {
-  const loop = archiveLoopPoints(96);
-  const n = loop.length;
-  const cum = [0];
-  for (let i = 1; i <= n; i++) {
-    const a = loop[i - 1], b = loop[i % n];
-    cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v));
-  }
-  const rows = ARCHIVE_MONOLITHS.map((s) => {
-    let bi = 0, bd = Infinity;
-    loop.forEach((p, i) => { const d = Math.hypot(p.u - s.u, p.v - s.v); if (d < bd) { bd = d; bi = i; } });
-    return { id: s.id, s: cum[bi] };
-  }).sort((a, b) => a.s - b.s);
-  return new Map(rows.map((r, i) => [r.id, i + 1]));
-})();
+export const ARCHIVE_WALK_NUMBERS: ReadonlyMap<string, number> = new Map(
+  ARCHIVE_MONOLITHS.map((s) => [s.id, s.index + 1] as [string, number]),
+);
 
 export function archiveWalkLabel(id: string): string {
   const k = ARCHIVE_WALK_NUMBERS.get(id);
@@ -1373,120 +1365,36 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     group.add(under);
   }
 
-  // Counter-clockwise walking loop: Women's Hall floor-runner style (classic main-hall runner):
+  // Approved v3 floor runner (GKH-296): Women's Hall floor-runner style (classic main-hall runner):
   // slightly lighter warm sandstone band, subliminal muted-bronze edge inlays with a faint lighter
-  // lip, and a hairline centre line. A short runner spur links the lobby portal to the loop.
+  // lip, and a hairline centre line. An open serpentine centre-line starts at the lobby-portal spur
+  // join (u 11.15, v -3.5), threads between #5 and #6, and ends at the exit tail toward #31. The
+  // exit fade is a separate change, so the tail is drawn solid here. A short runner spur links the
+  // lobby portal to the start.
   {
-    const loop = archiveLoopPoints(28);
+    const loop = archiveRunnerPoints(28);
     const n = loop.length;
     const tang = loop.map((p, i) => {
-      const a = loop[(i - 1 + n) % n], b = loop[(i + 1) % n];
+      const a = loop[Math.max(0, i - 1)], b = loop[Math.min(n - 1, i + 1)];
       const tu = b.u - a.u, tv = b.v - a.v, l = Math.hypot(tu, tv) || 1;
       return { tu: tu / l, tv: tv / l };
     });
     const cum = [0];
-    for (let i = 1; i <= n; i++) { const a = loop[i - 1], b = loop[i % n]; cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v)); }
-    const off = (i: number, d: number) => { const t = tang[i % n]; const p = loop[i % n]; return { x: -(p.u - t.tv * d), z: p.v + t.tu * d }; };
-    const strip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string, vOf?: (i: number) => number) => {
+    for (let i = 1; i < n; i++) { const a = loop[i - 1], b = loop[i]; cum.push(cum[i - 1] + Math.hypot(b.u - a.u, b.v - a.v)); }
+    type P2 = { u: number; v: number };
+    const offUV = (i: number, d: number): P2 => { const t = tang[i]; const p = loop[i]; return { u: p.u - t.tv * d, v: p.v + t.tu * d }; };
+    const mkStrip = (A: P2[], B: P2[], y: number, mat: THREE.Material, name: string, vOf?: (i: number) => number) => {
       const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-      for (let i = 0; i <= n; i++) {
-        const a = off(i, d0), b = off(i, d1);
-        pos.push(a.x, y, a.z, b.x, y, b.z);
-        const vv = vOf ? vOf(i) : cum[i];
+      const m = Math.min(A.length, B.length);
+      for (let i = 0; i < m; i++) {
+        pos.push(-A[i].u, y, A[i].v, -B[i].u, y, B[i].v);
+        const vv = vOf ? vOf(i) : cum[Math.min(i, n - 1)];
         uv.push(0, vv, 1, vv);
       }
-      for (let i = 0; i < n; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, mat);
-      m.name = name;
-      group.add(m);
-      return m;
-    };
-    const RH = ARCHIVE_RUNNER_HALF_W;
-    // Billy t891u/t904u: the walking loop turns tightly where it meets the lobby-portal spur. On the
-    // inside of that turn the centre-line radius (~0.66 m) is smaller than the 0.95 m edge offset, so
-    // the inner edge / lip offsets folded back over themselves into a triangular cusp (self-intersecting
-    // at u 12.91, v -4.97), and the straight spur edge lines ran on past the loop edge to v = -3.6,
-    // crossing it. Build the offset lines as polylines, cut out self-intersection loops, and stop the
-    // spur lines where they meet the loop's outer edge line.
-    type P2 = { u: number; v: number };
-    const offUV = (i: number, d: number): P2 => { const t = tang[i % n]; const p = loop[i % n]; return { u: p.u - t.tv * d, v: p.v + t.tu * d }; };
-    const segInt = (a: P2, b: P2, c: P2, d: P2) => {
-      const rx = b.u - a.u, rv = b.v - a.v, sx = d.u - c.u, sv = d.v - c.v;
-      const den = rx * sv - rv * sx;
-      if (Math.abs(den) < 1e-12) return null;
-      const t = ((c.u - a.u) * sv - (c.v - a.v) * sx) / den;
-      const q = ((c.u - a.u) * rv - (c.v - a.v) * rx) / den;
-      if (t < 0 || t > 1 || q < 0 || q > 1) return null;
-      return { u: a.u + t * rx, v: a.v + t * rv, t, q };
-    };
-    // Remove self-intersection loops from a closed polyline (first point repeated at the end).
-    const unloop = (pts: P2[]): P2[] => {
-      let P = pts.slice(0, -1);
-      for (let guard = 0; guard < 8; guard++) {
-        const m = P.length;
-        let found: { i: number; j: number; p: P2 } | null = null;
-        for (let i = 0; i < m && !found; i++) for (let j = i + 2; j < m; j++) {
-          if (i === 0 && j === m - 1) continue;
-          const h = segInt(P[i], P[(i + 1) % m], P[j], P[(j + 1) % m]);
-          if (h) { found = { i, j, p: { u: h.u, v: h.v } }; break; }
-        }
-        if (!found) break;
-        const { i, j, p } = found;
-        const arcA = P.slice(i + 1, j + 1); // between the two segments, forward
-        const arcB = P.slice(j + 1).concat(P.slice(0, i + 1));
-        const len = (A: P2[]) => A.reduce((s, q, k) => (k ? s + Math.hypot(q.u - A[k - 1].u, q.v - A[k - 1].v) : 0), 0);
-        const keep = len(arcA) >= len(arcB) ? arcA : arcB;
-        P = [p, ...keep];
-      }
-      return [...P, P[0]];
-    };
-    const lineCache = new Map<number, { pts: P2[]; src: number[] }>();
-    // Returns the cleaned offset polyline plus, for each point, the loop index it came from (-1 = inserted point).
-    const offsetLine = (d: number): { pts: P2[]; src: number[] } => {
-      let L = lineCache.get(d);
-      if (!L) {
-        const raw: P2[] = [];
-        for (let i = 0; i <= n; i++) raw.push(offUV(i, d));
-        const pts = unloop(raw);
-        const src = pts.map((p) => { let bi = -1, bd = 1e-6; for (let i = 0; i < n; i++) { const q = raw[i]; const dd = Math.hypot(q.u - p.u, q.v - p.v); if (dd < bd) { bd = dd; bi = i; } } return bi; });
-        L = { pts, src };
-        lineCache.set(d, L);
-      }
-      return L;
-    };
-    // Strip between two offset lines of the same side, matched by source loop index so a cleaned
-    // (unlooped) line stays aligned with its neighbour.
-    const stripOffsets = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) => {
-      const A = offsetLine(d0), B = offsetLine(d1);
-      const aBy = new Map<number, P2>(), bBy = new Map<number, P2>();
-      A.src.forEach((s, i) => { if (s >= 0 && !aBy.has(s)) aBy.set(s, A.pts[i]); });
-      B.src.forEach((s, i) => { if (s >= 0 && !bBy.has(s)) bBy.set(s, B.pts[i]); });
-      const aIns = A.pts.find((_, i) => A.src[i] < 0), bIns = B.pts.find((_, i) => B.src[i] < 0);
-      const pa: P2[] = [], pb: P2[] = [];
-      // Walk every loop index in order (closing back to 0). An index removed by loop-cutting on one
-      // side is replaced by that side's cusp point, so the thin lip/edge strip stays continuous and
-      // closed instead of dropping the doorway-turn span.
-      for (let i = 0; i <= n; i++) {
-        const k = i % n;
-        const a = aBy.get(k) ?? aIns;
-        const b = bBy.get(k) ?? bIns;
-        if (!a || !b) continue;
-        pa.push(a); pb.push(b);
-      }
-      return stripLine(pa, pb, y, mat, name);
-    };
-    const stripLine = (A: P2[], B: P2[], y: number, mat: THREE.Material, name: string) => {
-      const pos: number[] = [], idx: number[] = [];
-      const m = Math.min(A.length, B.length);
-      for (let i = 0; i < m; i++) pos.push(-A[i].u, y, A[i].v, -B[i].u, y, B[i].v);
       for (let i = 0; i < m - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
@@ -1494,6 +1402,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       group.add(mesh);
       return mesh;
     };
+    const offsetLine = (d: number): P2[] => { const out: P2[] = []; for (let i = 0; i < n; i++) out.push(offUV(i, d)); return out; };
+    const strip = (d0: number, d1: number, y: number, mat: THREE.Material, name: string) =>
+      mkStrip(offsetLine(d0), offsetLine(d1), y, mat, name);
+    const RH = ARCHIVE_RUNNER_HALF_W;
     const runnerMat = new THREE.MeshBasicMaterial({ map: archiveRunnerTexture(), side: THREE.DoubleSide });
     strip(-RH, RH, 0.003, runnerMat, "archive-loop-runner");
     const lipMat = new THREE.MeshBasicMaterial({ color: 0xfff4de, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
@@ -1501,25 +1413,31 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const centreMat = new THREE.MeshBasicMaterial({ color: 0x966e42, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
     for (const k of [-1, 1]) {
       const e = k * RH;
-      stripOffsets(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
-      stripOffsets(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
+      strip(e - 0.045, e + 0.045, 0.0036, lipMat, "archive-loop-runner-lip");
+      strip(e - 0.02, e + 0.02, 0.004, edgeMat, "archive-loop-runner-edge");
     }
-    // Outer edge line of the loop (door side): spur lines stop where they cross it.
-    const outerEdgeLine = offsetLine(-RH).pts;
+    strip(-0.012, 0.012, 0.0038, centreMat, "archive-loop-runner-centre");
+
+    // Spur from the portal threshold to the runner start. The v3 centre-line leaves the start
+    // (11.15, -3.5) heading slightly toward +u, so the straight spur edge lines meet the runner's
+    // near edge; stop each spur line where it crosses that edge line.
+    const startEdgeLine = (() => {
+      // edge of the runner band facing the doorway: whichever offset side has the larger v near the start
+      const a = offsetLine(RH), b = offsetLine(-RH);
+      const va = a.slice(0, 12).reduce((s, p) => s + p.v, 0), vb = b.slice(0, 12).reduce((s, p) => s + p.v, 0);
+      return va > vb ? a : b;
+    })();
     const clipSpurEnd = (u: number): number => {
       let best = -Infinity;
-      const A = outerEdgeLine;
+      const A = startEdgeLine;
       for (let i = 0; i < A.length - 1; i++) {
         const a = A[i], b = A[i + 1];
         if ((a.u - u) * (b.u - u) > 0 || Math.abs(b.u - a.u) < 1e-9) continue;
         const v = a.v + ((u - a.u) / (b.u - a.u)) * (b.v - a.v);
-        if (v > -3.6 && v < -1.7 && v > best) best = v; // nearest crossing to the doorway
+        if (v > -4.6 && v < -1.7 && v > best) best = v;
       }
       return best;
     };
-    strip(-0.012, 0.012, 0.0038, centreMat, "archive-loop-runner-centre");
-
-    // Spur from the portal threshold to the loop start.
     const spur = [
       { u: 11.15, v: -1.7 },
       { u: 11.15, v: -2.6 },
@@ -1647,7 +1565,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // opening ends stop at the divider end face (the footer caps close the end faces).
       const bv0 = i === 0 ? -43.72 : seg.v0;
       const bv1 = i === ARCHIVE_DIVIDER_WALL_SEGMENTS.length - 1 ? -2.28 : seg.v1;
-      addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
+      // GKH-296: the B2 binder vitrine stands flush on this pier, so the hall-face baseboard stops at its sides.
+      if (i === ARCHIVE_DIVIDER_WALL_SEGMENTS.length - 1) {
+        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, -3.85 - 0.425, archiveWalnutMat, "archive-footer-divider-" + i);
+        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, -3.85 + 0.425, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
+      } else {
+        addBox(seg.u0 - 0.022, seg.u0, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
+      }
       addBox(seg.u1, seg.u1 + 0.022, 0, BASE_H, bv0, bv1, archiveWalnutMat, "archive-footer-divider-" + i);
       addColliderUV(seg.u0, seg.u1, seg.v0, seg.v1);
     }
@@ -1684,7 +1608,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     }
   }
 
-  // Phase 2: 31 Readable Archive Monoliths (16 crimson Era A + 15 forest-green Era B)
+  // Phase 2: 25 Readable Archive Monoliths, approved v3 layout (original walk numbers kept;
+  // #13-#16 and #25-#26 removed)
   {
     const PLINTH_H = 0.135;
     const CAP_H = 0.04;
@@ -1806,6 +1731,136 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         z: wc.z,
         nx: wnx / wnl,
         nz: wnz / wnl,
+      });
+    }
+  }
+
+
+  // =========================================================================
+  // Flush-wall glass cases (approved GKH-306 spots, GKH-296): J1-J6 national-team jersey shadow
+  // boxes (1.20 m wide x 0.32 m deep, slim plinth) and B1-B2 Joe Machnik educational binder
+  // vitrines (0.85 m x 0.45 m pedestal table vitrine). Empty forthcoming displays: warm walnut
+  // frames, matte dark-bronze plinths, clear glass, an empty interior rail / linen cradle and a
+  // small brass label. Each back panel sits exactly on the visible finished wall face.
+  // Local case frame: x along the wall, z from the wall face into the hall, origin at the back centre.
+  // =========================================================================
+  {
+    const caseWalnutMat = new THREE.MeshBasicMaterial({ color: 0x5a3c24 });
+    const caseBronzeMat = new THREE.MeshBasicMaterial({ color: 0x3b332c });
+    const caseBrassMat = new THREE.MeshBasicMaterial({ color: 0xb5914f });
+    const caseLinenMat = new THREE.MeshBasicMaterial({ color: 0xe4d6ba });
+    const caseBackMat = new THREE.MeshBasicMaterial({ color: 0xd9cdb8 });
+    const caseGlassMat = new THREE.MeshBasicMaterial({
+      color: 0xd6e6ea, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const labelTex = (title: string, sub: string) => {
+      const W = 1024, Hh = 256;
+      const [c, g] = makeCanvas(W, Hh);
+      g.fillStyle = "#b5914f";
+      g.fillRect(0, 0, W, Hh);
+      g.fillStyle = "#a8833f";
+      g.fillRect(10, 10, W - 20, Hh - 20);
+      g.fillStyle = "#b5914f";
+      g.fillRect(16, 16, W - 32, Hh - 32);
+      g.fillStyle = "#2a2118";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = '600 74px "EB Garamond", Georgia, serif';
+      g.fillText(title, W / 2, 92);
+      g.font = '600 50px Montserrat, "Helvetica Neue", Arial, sans-serif';
+      g.fillStyle = "#3a2c1c";
+      g.fillText(sub.toUpperCase(), W / 2, 178);
+      return canvasTex(c);
+    };
+    for (const c of ARCHIVE_GLASS_CASES) {
+      const fp = archiveGlassCaseFootprint(c);
+      const g = new THREE.Group();
+      g.name = "archive-glass-case-" + c.id;
+      g.position.set(-fp.back[0], 0, fp.back[1]);
+      g.rotation.y = Math.atan2(-c.nu, c.nv);
+      group.add(g);
+      // local (x, y, z) -> archive: u = back.u + x*tu + z*nu, v = back.v + x*tv + z*nv.
+      // The group maps local +X to world (cos yaw, -sin yaw) and local +Z to (sin yaw, cos yaw);
+      // with yaw = atan2(-nu, nv) local +Z lands on the inward normal (-nu, nv) in world (x, z).
+      const part = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: THREE.Material, name: string) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), mat);
+        m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        m.name = "archive-glass-case-" + c.id + "-" + name;
+        g.add(m);
+        return m;
+      };
+      const W = c.widthM, Dp = c.depthM, hw = W / 2;
+      if (c.kind === "jersey") {
+        // Slim dark-bronze plinth from the floor, walnut shadow box above it.
+        const PL0 = 0.0, PL1 = 0.42; // plinth
+        const Y0 = PL1, Y1 = 2.46; // shadow box
+        const F = 0.045; // frame face width
+        const BACK = 0.014; // back panel thickness
+        const GT = 0.008; // glass thickness
+        part(-hw + 0.03, hw - 0.03, PL0, PL1, 0, Dp - 0.05, caseBronzeMat, "plinth");
+        part(-hw + 0.015, hw - 0.015, PL1 - 0.012, PL1, 0, Dp - 0.035, caseBrassMat, "plinth-brass-reveal");
+        // back panel (walnut frame back), its rear face exactly on the wall face
+        part(-hw, hw, Y0, Y1, 0, BACK, caseWalnutMat, "back-panel");
+        part(-hw + F, hw - F, Y0 + F, Y1 - F, BACK, BACK + 0.004, caseBackMat, "interior-back");
+        // mitred-look frame: stiles run full height, rails butt between them
+        part(-hw, -hw + F, Y0, Y1, BACK, Dp - GT, caseWalnutMat, "stile-left");
+        part(hw - F, hw, Y0, Y1, BACK, Dp - GT, caseWalnutMat, "stile-right");
+        part(-hw + F, hw - F, Y1 - F, Y1, BACK, Dp - GT, caseWalnutMat, "rail-top");
+        part(-hw + F, hw - F, Y0, Y0 + F, BACK, Dp - GT, caseWalnutMat, "rail-bottom");
+        // glass: front pane set into the frame rebate, side panes between stiles
+        part(-hw + F - 0.006, hw - F + 0.006, Y0 + F - 0.006, Y1 - F + 0.006, Dp - GT, Dp, caseGlassMat, "glass-front");
+        part(-hw, -hw + GT, Y0 + F, Y1 - F, BACK, Dp - GT, caseGlassMat, "glass-left");
+        part(hw - GT, hw, Y0 + F, Y1 - F, BACK, Dp - GT, caseGlassMat, "glass-right");
+        // empty interior mounting rail near the top of the shadow box
+        part(-hw + F + 0.06, hw - F - 0.06, Y1 - F - 0.16, Y1 - F - 0.14, BACK + 0.05, BACK + 0.07, caseBrassMat, "mounting-rail");
+        // subtle brass label plate on the lower rail
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.155), new THREE.MeshBasicMaterial({ map: labelTex(c.label, c.sublabel) }));
+        plate.position.set(0, PL1 - 0.2, Dp - 0.05 + 0.0015);
+        plate.name = "archive-glass-case-" + c.id + "-label";
+        g.add(plate);
+      } else {
+        // Pedestal table vitrine: walnut pedestal, bronze plinth, glass hood, linen cradle.
+        const PB0 = 0.0, PB1 = 0.08; // bronze plinth
+        const PT = 0.86; // pedestal top / deck
+        const DECK = 0.035;
+        const HOOD = 0.34; // glass hood height
+        const F = 0.03;
+        const GT = 0.008;
+        part(-hw + 0.02, hw - 0.02, PB0, PB1, 0, Dp - 0.02, caseBronzeMat, "plinth");
+        part(-hw + 0.05, hw - 0.05, PB1, PT - DECK, 0, Dp - 0.05, caseWalnutMat, "pedestal");
+        part(-hw, hw, PT - DECK, PT, 0, Dp, caseWalnutMat, "deck");
+        part(-hw, hw, PT - DECK - 0.008, PT - DECK, 0.0, Dp - 0.0, caseBrassMat, "deck-brass-reveal");
+        // linen cradle on the deck, empty
+        part(-0.24, 0.24, PT, PT + 0.025, Dp / 2 - 0.15, Dp / 2 + 0.15, caseLinenMat, "linen-cradle");
+        // glass hood: front, sides, top; back is open against the wall (wall face closes it)
+        const H0 = PT, H1 = PT + HOOD;
+        part(-hw + F, hw - F, H0, H1 - GT, Dp - GT, Dp, caseGlassMat, "glass-front");
+        part(-hw, -hw + GT, H0, H1 - GT, 0, Dp - GT, caseGlassMat, "glass-left");
+        part(hw - GT, hw, H0, H1 - GT, 0, Dp - GT, caseGlassMat, "glass-right");
+        part(-hw, hw, H1 - GT, H1, 0, Dp, caseGlassMat, "glass-top");
+        // slim walnut corner posts and top rim frame the hood
+        for (const sx of [-1, 1]) {
+          part(sx < 0 ? -hw : hw - F, sx < 0 ? -hw + F : hw, H0, H1, Dp - F, Dp, caseWalnutMat, "hood-post-front");
+          part(sx < 0 ? -hw : hw - F, sx < 0 ? -hw + F : hw, H0, H1, 0, F, caseWalnutMat, "hood-post-back");
+        }
+        part(-hw, hw, H1 - F, H1, Dp - F, Dp, caseWalnutMat, "hood-rim-front");
+        part(-hw, -hw + F, H1 - F, H1, 0, Dp, caseWalnutMat, "hood-rim-left");
+        part(hw - F, hw, H1 - F, H1, 0, Dp, caseWalnutMat, "hood-rim-right");
+        part(-hw, hw, H1 - F, H1, 0, F, caseWalnutMat, "hood-rim-back");
+        // subtle brass label plate on the pedestal front
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.125), new THREE.MeshBasicMaterial({ map: labelTex(c.label, c.sublabel) }));
+        plate.position.set(0, 0.62, Dp - 0.05 + 0.0015);
+        plate.name = "archive-glass-case-" + c.id + "-label";
+        g.add(plate);
+      }
+      // Oriented footprint collider so visitors cannot walk through the case.
+      const cc = toWorld(fp.center[0], fp.center[1]);
+      obstacles.push({
+        x: cc.x,
+        z: cc.z,
+        hx: W / 2,
+        hz: Dp / 2,
+        yaw: groupYaw + Math.atan2(-c.nu, c.nv),
       });
     }
   }
@@ -2233,7 +2288,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       foot([fswB, fsB, fsF, fswF], "angled-sw");
       foot([[fsB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - FD, S_FACE + FD], [fsF[0], S_FACE + FD]], "south");
       foot([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - FD, N_FACE - FD], [E_FACE - FD, S_FACE + FD]], "east");
-      foot([[E_FACE + E, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
+      // GKH-296: the B1 binder vitrine stands flush on the entry wall, so the baseboard stops at its sides.
+      foot([[E_FACE + E, N_FACE + E], [15.30 + 0.425, N_FACE + E], [15.30 + 0.425, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
+      foot([[15.30 - 0.425, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [15.30 - 0.425, N_FACE - FD]], "lobby-side-west");
       // left doorway: close the gap between the jamb-return baseboard (ends u 9.36) and the slot
       // filler baseboard (starts u 9.404), along the return baseboard line v -2.03..-2.012.
       // Start at the jamb-return baseboard end (u 9.36), not the portal baseboard's outer face (u 9.38):
