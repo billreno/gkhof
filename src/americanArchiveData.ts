@@ -151,6 +151,68 @@ export function archiveRunnerPoints(perSeg = 24): { u: number; v: number }[] {
   return out;
 }
 
+/** GKH-327 (Billy t1047u: "i don't like these little twisty do's in the pathway. i want it to be smoother
+ *  with no pointy spots"): the v3 centre-line bends tighter than the runner half-width plus border
+ *  (0.995 m) in several places, so the inner offset border folded back on itself into pointy cusps.
+ *  Relax the sampled centre-line (uniform 0.12 m resampling, then curvature-weighted Laplacian
+ *  smoothing, displacement capped at 0.9 m, both ends pinned) until every bend has a radius of
+ *  curvature above ~1.4 m, so the cream band and both bronze borders stay smooth with no cusps. */
+export function smoothArchiveRunnerPoints(src: { u: number; v: number }[]): { u: number; v: number }[] {
+  type P2 = { u: number; v: number };
+  const step = 0.12;
+  const pts: P2[] = [{ ...src[0] }];
+  let acc = 0;
+  for (let i = 1; i < src.length; i++) {
+    let a = { ...src[i - 1] };
+    const b = src[i];
+    let seg = Math.hypot(b.u - a.u, b.v - a.v);
+    while (acc + seg >= step) {
+      const t = (step - acc) / seg;
+      const p = { u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t };
+      pts.push(p);
+      a = p;
+      seg = Math.hypot(b.u - a.u, b.v - a.v);
+      acc = 0;
+    }
+    acc += seg;
+  }
+  const last = src[src.length - 1];
+  if (Math.hypot(pts[pts.length - 1].u - last.u, pts[pts.length - 1].v - last.v) > step * 0.3) pts.push({ ...last });
+  else pts[pts.length - 1] = { ...last };
+  const orig = pts.map((p) => ({ ...p }));
+  const radius = (P: P2[], i: number) => {
+    const a = P[i - 1], b = P[i], c = P[i + 1];
+    const ab = Math.hypot(b.u - a.u, b.v - a.v), bc = Math.hypot(c.u - b.u, c.v - b.v), ca = Math.hypot(a.u - c.u, a.v - c.v);
+    const cross = (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u);
+    const k = (2 * cross) / (ab * bc * ca || 1);
+    return Math.abs(k) < 1e-9 ? 1e9 : 1 / Math.abs(k);
+  };
+  const Rmin = 1.7, iters = 600, lam = 0.5, maxMove = 0.9;
+  let cur = pts;
+  for (let it = 0; it < iters; it++) {
+    const n = cur.length;
+    const R: number[] = [];
+    for (let i = 1; i < n - 1; i++) R.push(radius(cur, i));
+    const next = cur.map((p) => ({ ...p }));
+    for (let i = 2; i < n - 2; i++) {
+      let tight = 0;
+      for (let j = Math.max(1, i - 6); j <= Math.min(n - 2, i + 6); j++) tight = Math.max(tight, Math.max(0, 1 - R[j - 1] / Rmin));
+      if (tight <= 0) continue;
+      const a = cur[i - 1], b = cur[i], c = cur[i + 1];
+      const w = lam * tight;
+      let q = { u: b.u + w * ((a.u + c.u) / 2 - b.u), v: b.v + w * ((a.v + c.v) / 2 - b.v) };
+      const mv = Math.hypot(q.u - orig[i].u, q.v - orig[i].v);
+      if (mv > maxMove) {
+        const s = maxMove / mv;
+        q = { u: orig[i].u + (q.u - orig[i].u) * s, v: orig[i].v + (q.v - orig[i].v) * s };
+      }
+      next[i] = q;
+    }
+    cur = next;
+  }
+  return cur;
+}
+
 export function archiveLoopPoints(perSeg = 24): { u: number; v: number }[] {
   const P = ARCHIVE_LOOP_CONTROLS; const n = P.length; const out: { u: number; v: number }[] = [];
   for (let i = 0; i < n; i++) {

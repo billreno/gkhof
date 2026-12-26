@@ -623,6 +623,11 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   // walls); it is hidden behind the lobby's raised back-wall lining (v 0.02..0.12). Everything
   // outside the lobby footprint is untouched.
   trimRoofLipOverCentralLobby(mesh);
+  // GKH-327: the Archive entrance vestibule is widened to u 5.6..14.05, so the main roof's
+  // eave lip (which ends at u ~9.04, beside the old 9.35 doorway) now hangs inside the vestibule
+  // and showed from the Archive as a stepped notch over the olive header. Remove the lip inside
+  // the widened vestibule (between the new side walls, from the annex closer to the lobby lip cut).
+  trimRoofLipOverArchiveVestibule(mesh);
 
 
   // ---- Rotunda: stepped drum / clerestory cap ----
@@ -742,6 +747,101 @@ function distOut(m: Mask, x: number, z: number): number {
 function nearMask(m: Mask, x: number, z: number, d: number): boolean {
   if (maskAt(m, x, z)) return true;
   return makeDist(m)(x, z) <= d;
+}
+
+
+/** GKH-327: clip away the main-roof eave lip that hangs inside the widened Archive entrance vestibule. */
+function trimRoofLipOverArchiveVestibule(mesh: THREE.Mesh): void {
+  const f = frameAt(ENTRANCE_S);
+  const U_LO = 5.6 - 0.005;
+  const U_HI = 9.2;
+  const V_LO = -2.27;
+  const V_HI = 0.1;
+  const Y_LO = 3.6;
+  const Y_HI = 4.9;
+  const toUV = (x: number, z: number): [number, number] => {
+    const px = x - f.x;
+    const pz = z - f.z;
+    return [px * f.lx + pz * f.lz, -(px * f.tx + pz * f.tz)];
+  };
+  const geo = mesh.geometry;
+  const names = Object.keys(geo.attributes);
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const pos = src.getAttribute("position");
+  type Vtx = { a: number[][]; u: number; v: number; y: number };
+  const vert = (i: number): Vtx => {
+    const a = names.map((n) => {
+      const at = src.getAttribute(n);
+      return Array.from({ length: at.itemSize }, (_, k) => (at.array as ArrayLike<number>)[i * at.itemSize + k]);
+    });
+    const [u, v] = toUV(pos.getX(i), pos.getZ(i));
+    return { a, u, v, y: pos.getY(i) };
+  };
+  const lerp = (p: Vtx, q: Vtx, t: number): Vtx => ({
+    a: p.a.map((arr, n) => arr.map((val, k) => val + (q.a[n][k] - val) * t)),
+    u: p.u + (q.u - p.u) * t,
+    v: p.v + (q.v - p.v) * t,
+    y: p.y + (q.y - p.y) * t,
+  });
+  const split = (poly: Vtx[], d: (p: Vtx) => number): [Vtx[], Vtx[]] => {
+    const ins: Vtx[] = [];
+    const outs: Vtx[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      const dp = d(p);
+      const dq = d(q);
+      (dp >= 0 ? ins : outs).push(p);
+      if ((dp >= 0) !== (dq >= 0)) {
+        const m = lerp(p, q, dp / (dp - dq));
+        ins.push(m);
+        outs.push(m);
+      }
+    }
+    return [ins.length >= 3 ? ins : [], outs.length >= 3 ? outs : []];
+  };
+  const out: number[][][] = names.map(() => []);
+  const emit = (poly: Vtx[]) => {
+    for (let i = 1; i + 1 < poly.length; i++) {
+      for (const vtx of [poly[0], poly[i], poly[i + 1]]) vtx.a.forEach((arr, n) => out[n].push(arr));
+    }
+  };
+  // half-planes whose intersection is the removal box; "inside" (d >= 0) means outside that plane's cut
+  const planes: ((p: Vtx) => number)[] = [
+    (p) => U_LO - p.u,
+    (p) => p.u - U_HI,
+    (p) => V_LO - p.v,
+    (p) => p.v - V_HI,
+    (p) => Y_LO - p.y,
+    (p) => p.y - Y_HI,
+  ];
+  let removed = 0;
+  for (let i = 0; i < pos.count; i += 3) {
+    const tri = [vert(i), vert(i + 1), vert(i + 2)];
+    const maybe =
+      tri.some((p) => p.u > U_LO) && tri.some((p) => p.u < U_HI) &&
+      tri.some((p) => p.v > V_LO) && tri.some((p) => p.v < V_HI) &&
+      tri.some((p) => p.y > Y_LO) && tri.some((p) => p.y < Y_HI);
+    if (!maybe) {
+      emit(tri);
+      continue;
+    }
+    let rest: Vtx[] = tri;
+    for (const d of planes) {
+      if (!rest.length) break;
+      const [outside, inside] = split(rest, d);
+      emit(outside);
+      rest = inside;
+    }
+    removed++;
+  }
+  const ng = new THREE.BufferGeometry();
+  names.forEach((n, k) => {
+    const at = src.getAttribute(n);
+    ng.setAttribute(n, new THREE.Float32BufferAttribute(out[k].flat(), at.itemSize));
+  });
+  mesh.geometry = ng;
+  console.debug("hof roof vestibule lip triangles clipped", removed);
 }
 
 /** Clip away the pieces of `mesh` that lie inside the Central Lobby above its back-wall lining. */

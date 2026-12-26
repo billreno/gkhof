@@ -10,6 +10,7 @@ import {
   archiveRunnerExitFade,
   ARCHIVE_SIDE_ROOMS,
   archiveRunnerPoints,
+  smoothArchiveRunnerPoints,
   ARCHIVE_GLASS_CASES,
   archiveGlassCaseFootprint,
   archivePointInPoly,
@@ -86,6 +87,12 @@ export const ARCHIVE_LAYOUT = {
   PORTAL_U_MAX: 12.95,
   PORTAL_V_MIN: -2.0,
   PORTAL_V_MAX: 0.0,
+
+  // GKH-327 (Billy t1051u: wants the Archive entrance to feel more open): the lobby doorway into the
+  // Archive and the vestibule behind it are widened. OPEN_U_LO is the visitor's right (low u) jamb,
+  // OPEN_U_HI the visitor's left (high u) jamb.
+  OPEN_U_LO: 5.6,
+  OPEN_U_HI: 14.05,
 
   // American Goalkeeping Archive outer shell (39.6 m x 42.0 m, 1403.6 m^2; +20% deeper, kicked left clear of Women's Hall alcove)
   ARCH_U_MIN: 9.4,
@@ -1382,7 +1389,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // clear opening width between the jambs.
     const thresholds: [number, number, string][] = [
       [L.RIGHT_DOOR_U - L.RIGHT_DOOR_W / 2, L.RIGHT_DOOR_U + L.RIGHT_DOOR_W / 2, "lobby-womens-hall-threshold-bronze"],
-      [L.LEFT_DOOR_U - L.LEFT_DOOR_W / 2, L.LEFT_DOOR_U + L.LEFT_DOOR_W / 2, "lobby-archive-portal-threshold-bronze"],
+      [L.OPEN_U_LO, L.OPEN_U_HI, "lobby-archive-portal-threshold-bronze"],
     ];
     for (const [t0, t1, nm] of thresholds) {
       // Single upward-facing plane (no underside / side faces near the floors), v = -0.035..0.075
@@ -1604,14 +1611,14 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   // Inset u by T (inside exterior side walls) and start v at 0.02 (2 cm behind Women's Hall entrance plaster at v = 0) so #5a5d45 never z-fights outdoors or into the foyer.
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, H, 0.02, 0.12, lobbyWallMat);
-  addBox(rDoorL, lDoorR, 0, H, 0.02, 0.12, lobbyWallMat);
-  addBox(lDoorL, L.LOBBY_U_MAX - T, 0, H, 0.02, 0.12, lobbyWallMat);
+  addBox(rDoorL, L.OPEN_U_LO, 0, H, 0.02, 0.12, lobbyWallMat);
+  addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, 0, H, 0.02, 0.12, lobbyWallMat);
   // Transom bottoms sit 0.04 m above the walnut lintel underside (was coplanar at 2.68 -> striped z-fighting).
   addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
-  addBox(lDoorR, lDoorL, L.LEFT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
+  addBox(L.OPEN_U_LO, L.OPEN_U_HI, L.LEFT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
-  addBox(rDoorL, lDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
-  addBox(lDoorL, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
+  addBox(rDoorL, L.OPEN_U_LO, 0, 0.16, 0.12, 0.14, walnutMat);
+  addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
 
   // Right portal casing & Montserrat Bold header sign
   addBox(rDoorR - 0.14, rDoorR + 0.02, 0, L.RIGHT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
@@ -1632,10 +1639,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   }
 
   // Left portal casing & Montserrat Bold header sign
-  addBox(lDoorR - 0.14, lDoorR + 0.02, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
-  addBox(lDoorL - 0.02, lDoorL + 0.14, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
-  addBox(lDoorR - 0.14, lDoorL + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
-  addBox(lDoorR - 0.16, lDoorL + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
+  addBox(L.OPEN_U_LO - 0.14, L.OPEN_U_LO + 0.02, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(L.OPEN_U_HI - 0.02, L.OPEN_U_HI + 0.14, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(L.OPEN_U_LO - 0.14, L.OPEN_U_HI + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
+  addBox(L.OPEN_U_LO - 0.16, L.OPEN_U_HI + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
   {
     const leftSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.0, 0.56),
@@ -1643,7 +1650,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         map: drawPortalSign("AMERICAN GOALKEEPING ARCHIVE", "#263445", "#f2ebe0", "#9a7b4c"),
       }),
     );
-    leftSign.position.set(-L.LEFT_DOOR_U, 3.22, 0.16);
+    leftSign.position.set(-(L.OPEN_U_LO + L.OPEN_U_HI) / 2, 3.22, 0.16);
     leftSign.name = "lobby-sign-american-archive";
     group.add(leftSign);
   }
@@ -1665,10 +1672,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(extDoorL, L.LOBBY_U_MAX - T, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
     addBox(extDoorR, extDoorL, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
     addBox(L.LOBBY_U_MIN + T, rDoorR, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
-    addBox(rDoorL, lDoorR, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
-    addBox(lDoorL, L.LOBBY_U_MAX - T, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(rDoorL, L.OPEN_U_LO, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
     addBox(rDoorR, rDoorL, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
-    addBox(lDoorR, lDoorL, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(L.OPEN_U_LO, L.OPEN_U_HI, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
   }
 
   // Big Everybody Soccer Wall Plaque squarely centered at u = 5.575, v = 0.12
@@ -1737,30 +1744,27 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // =========================================================================
   {
     const fl = new THREE.Mesh(
-      new THREE.PlaneGeometry(L.PORTAL_U_MAX - L.PORTAL_U_MIN, L.PORTAL_V_MAX - L.PORTAL_V_MIN + 0.04),
+      // GKH-327 finish: carry the vestibule floor back to v -2.32 (under the Archive wall line) so it
+      // overlaps the Archive floor and no lawn can show along the Archive-side edge of the vestibule.
+      new THREE.PlaneGeometry(L.OPEN_U_HI - L.OPEN_U_LO + 0.02, L.PORTAL_V_MAX - L.PORTAL_V_MIN + 0.34),
       new THREE.MeshBasicMaterial({ map: paleTerrazzoTexture() }),
     );
     fl.rotation.x = -Math.PI / 2;
-    fl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, 0.002, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    fl.position.set(-(L.OPEN_U_LO + L.OPEN_U_HI) / 2, 0.002, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2 - 0.15);
     fl.name = "archive-portal-floor-terrazzo";
     group.add(fl);
 
     const cl = new THREE.Mesh(
-      new THREE.PlaneGeometry(L.PORTAL_U_MAX - L.PORTAL_U_MIN, L.PORTAL_V_MAX - L.PORTAL_V_MIN),
+      new THREE.PlaneGeometry(L.OPEN_U_HI - L.OPEN_U_LO + 0.02, L.PORTAL_V_MAX - L.PORTAL_V_MIN + 0.3),
       ceilingArchMat,
     );
     cl.rotation.x = Math.PI / 2;
-    cl.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, HA, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2);
+    cl.position.set(-(L.OPEN_U_LO + L.OPEN_U_HI) / 2, HA, (L.PORTAL_V_MIN + L.PORTAL_V_MAX) / 2 - 0.1);
     cl.name = "archive-portal-ceiling";
     group.add(cl);
 
-    addBox(L.PORTAL_U_MIN - T, L.PORTAL_U_MIN, -0.05, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
-    addBox(L.PORTAL_U_MIN - 0.01, L.PORTAL_U_MIN + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
-    addBox(L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MAX, archiveWalnutMat, "archive-portal-baseboard");
-
-    addBox(L.PORTAL_U_MAX, L.PORTAL_U_MAX + T, -0.05, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, extStoneMat);
-    addBox(L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + 0.01, 0, H, L.PORTAL_V_MIN, L.PORTAL_V_MAX, archiveWallMat);
-    addBox(L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01, 0, 0.18, L.PORTAL_V_MIN - 0.03, L.PORTAL_V_MAX, archiveWalnutMat, "archive-portal-baseboard");
+    // GKH-327 (Billy t1051u): the old vestibule side walls (u 9.10..9.35 and 12.95..13.20) are removed;
+    // the widened vestibule side walls are built further out below.
 
     // Billy t847u: inside doorway jamb returns are warm ivory plaster + walnut baseboard, never the
     // exterior brick / cream plinth cladding. Thin ivory skins sit just proud of the clad end faces.
@@ -1768,6 +1772,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       [L.PORTAL_U_MIN - T, L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.01, L.PORTAL_U_MIN + 0.03],
       [L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + T, L.PORTAL_U_MAX - 0.03, L.PORTAL_U_MAX - 0.01],
     ] as [number, number, number, number][]) {
+      if (ju0 < 1e9) continue; // GKH-327: old jamb returns removed with the old vestibule side walls
       // lobby-side return (v = 0) and archive-side return (v = -2)
       addBox(ju0, ju1, 0, H, L.PORTAL_V_MAX, L.PORTAL_V_MAX + 0.012, archiveWallMat, "archive-portal-jamb-return-ivory");
       addBox(ju0, ju1, 0, 0.18, L.PORTAL_V_MAX + 0.012, L.PORTAL_V_MAX + 0.03, walnutMat);
@@ -1776,7 +1781,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       void bu0; void bu1;
     }
     // lobby-side Archive wall end facing the opening (right jamb seen from the lobby)
-    addBox(L.PORTAL_U_MAX - 0.012, L.PORTAL_U_MAX, 0, H, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-ivory");
+    // GKH-327: old lobby-side Archive wall end skin removed (that wall now starts at OPEN_U_HI).
     // (Billy t891u/t904u: the baseboard end piece that used to sit here, u 12.92..12.938, v -2.28..-2.25,
     // protruded into the Archive beside the right reveal as a stray dark vertical notch; removed.)
 
@@ -1785,21 +1790,23 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // It continues the olive lobby-wall face seen from the Archive and hides the lobby roof frieze /
     // soffit / fascia lip (v -0.08..0.03) that would otherwise show above 3.68 m. The doorway
     // opening below 3.68 m is unchanged.
-    addBox(L.PORTAL_U_MIN - T + 0.01, L.PORTAL_U_MAX + T - 0.01, H, HA, -0.10, -0.085, lobbyWallMat, "archive-portal-lobby-header-raised");
+    // GKH-327 (Billy t1069u): the thin olive header (v -0.10..-0.085) left a horizontal slit between
+    // itself and the lobby back wall / lining behind it, and stopped at the old doorway width. Make it a
+    // solid olive wall from just under the old ceiling line up into the Archive ceiling, running back
+    // into the lobby back wall (v 0.02), across the whole widened opening.
+    addBox(L.OPEN_U_LO - 0.02, L.OPEN_U_HI + 0.02, H - 0.06, HA, -0.10, 0.03, lobbyWallMat, "archive-portal-lobby-header-raised");
 
     // Billy t898u: portal vestibule linings, jamb returns and wall cores carried up from 3.68 m to the
     // raised Archive ceiling. Cores stay 1 cm inside the exterior faces (hidden inside the roof rings).
     {
       const E = 0.01;
       const PU0 = L.PORTAL_U_MIN, PU1 = L.PORTAL_U_MAX, PV0 = L.PORTAL_V_MIN, PV1 = L.PORTAL_V_MAX;
-      addBox(PU0 - T + E, PU0, H, HA, PV0, PV1, friezeMat, "archive-portal-wall-core-raised");
-      addBox(PU1, PU1 + T - E, H, HA, PV0, PV1, friezeMat, "archive-portal-wall-core-raised");
-      addBox(PU0 - 0.01, PU0 + 0.01, H, HA, PV0, PV1, archiveWallMat, "archive-portal-lining-raised");
-      addBox(PU1 - 0.01, PU1 + 0.01, H, HA, PV0, PV1, archiveWallMat, "archive-portal-lining-raised");
-      for (const [ju0, ju1] of [[PU0 - T + E, PU0 + 0.01], [PU1 - 0.01, PU1 + T - E]] as [number, number][]) {
+      void E; void PU0; void PU1; void PV0; void PV1;
+      // GKH-327: old raised vestibule side walls removed.
+      for (const [ju0, ju1] of [] as [number, number][]) {
         addBox(ju0, ju1, H, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-portal-jamb-return-raised");
       }
-      addBox(PU1 - 0.012, PU1, H, HA, L.ARCH_V_MAX - T, L.ARCH_V_MAX, archiveWallMat, "archive-portal-jamb-return-raised");
+      // GKH-327 (Billy t1069u): old raised right jamb return (u 12.938..12.95) hung from the ceiling as a stray strip; removed.
     }
 
     // Billy t891u/t904u ("this is unfinished"): on the Archive side of the Central Lobby doorway, the
@@ -1814,9 +1821,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const uEnd = L.PORTAL_U_MAX + T + 0.003; // 13.203: start of the lobby-side Archive wall
       const vRet = L.PORTAL_V_MIN - 0.012; // -2.012: Archive face of the jamb return skin
       const vIn = L.ARCH_V_MAX - T - 0.01; // -2.26: inside face of the Archive wall lining
-      addBox(uEnd - 0.012, uEnd + 0.004, 0, HA, vIn, vRet, archiveWallMat, "archive-portal-right-reveal-cheek-ivory");
+      void uEnd; void vIn; void vRet; // GKH-327: old right reveal cheek removed with the widened opening.
       // Billy t906u: cheek baseboard ends at the lobby-side wall end (uEnd) so it butts the lobby-side baseboard.
-      addBox(uEnd - 0.032, uEnd, 0, 0.18, vIn - 0.02, vRet - 0.018, archiveWalnutMat, "archive-portal-right-reveal-cheek-baseboard");
+
     }
 
     // Billy t891u/t904u: left (west) doorway corner. The west Archive wall stops at v = -2.253 while the
@@ -1829,12 +1836,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const uJ = L.PORTAL_U_MIN; // 9.35
       const vRet = L.PORTAL_V_MIN - 0.012; // -2.012
       const vEnd = L.ARCH_V_MAX - T - 0.003; // -2.253: end of the west Archive wall
-      addBox(uJ - 0.004, uJ + 0.054, 0, HA, vEnd - 0.004, vRet, archiveWallMat, "archive-portal-left-reveal-slot-ivory");
-      addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, HA, vEnd - 0.012, vEnd + 0.004, archiveWallMat, "archive-portal-left-reveal-cheek-ivory");
+      // GKH-327: old left reveal slot filler and cheek removed with the widened opening.
       // Billy t905u/t906u: slot baseboard carried north to the jamb-return face (vRet) so the outside corner
       // with the return baseboard is wrapped, and south to the cheek baseboard face (vEnd - 0.012) so no 8 mm gap.
-      addBox(uJ + 0.054, uJ + 0.074, 0, 0.18, vEnd - 0.012, vRet, archiveWalnutMat, "archive-portal-left-reveal-slot-baseboard");
-      addBox(uJ + 0.05, L.ARCH_U_MIN + T + 0.012, 0, 0.18, vEnd - 0.032, vEnd - 0.012, archiveWalnutMat, "archive-portal-left-reveal-cheek-baseboard");
+      void uJ; void vRet; void vEnd;
     }
 
     // Billy t891u/t904u + t898u: the Archive-side ivory jamb returns (v -2.012..-2.000) stopped at the old
@@ -1843,7 +1848,45 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       [L.PORTAL_U_MIN - T, L.PORTAL_U_MIN + 0.01],
       [L.PORTAL_U_MAX - 0.01, L.PORTAL_U_MAX + T],
     ] as [number, number][]) {
-      addBox(ju0, ju1, H, HA, L.PORTAL_V_MIN - 0.012, L.PORTAL_V_MIN, archiveWallMat, "archive-portal-jamb-return-raised");
+      void ju0; void ju1; // GKH-327: old raised jamb returns removed.
+    }
+
+    // GKH-327 (Billy t1051u): widened, opened-up Archive entrance vestibule.
+    // Side walls move out to OPEN_U_LO (visitor's right) and OPEN_U_HI (visitor's left); the low-u
+    // annex between the new side wall and the west Archive wall is closed on its Archive side by a
+    // wall along v = -2 so nothing opens to the lawn. Walls run floor to the raised ceiling (HA).
+    {
+      const LO = L.OPEN_U_LO, HI = L.OPEN_U_HI;
+      const PV0 = L.PORTAL_V_MIN, PV1 = L.PORTAL_V_MAX;
+      const wall = (u0: number, u1: number, v0: number, v1: number, name: string) =>
+        addBox(u0, u1, -0.05, HA, v0, v1, extStoneMat, name);
+      // low-u side wall (exterior face LO - T)
+      wall(LO - T, LO, PV0 - T, PV1, "archive-entry-wall-low");
+      addBox(LO, LO + 0.012, 0, HA, PV0 - 0.01, PV1, archiveWallMat, "archive-entry-lining-low");
+      addBox(LO + 0.012, LO + 0.032, 0, 0.18, PV0 - 0.01, PV1, archiveWalnutMat, "archive-footer-entry-low");
+      // high-u side wall (exterior face HI + T), meets the lobby-side Archive wall at u = HI
+      wall(HI, HI + T, PV0 - T, PV1, "archive-entry-wall-high");
+      // GKH-327 finish: the Archive-side end of this wall (v -2.25..-2.01) was unlined, so the
+      // lobby-side Archive wall's end face, clad in the dark exterior plinth up to 0.66 m, showed
+      // inside the Archive as a dark slab. Carry the ivory lining and walnut baseboard back to the
+      // lobby-side wall's interior face (v -2.26) and butt the baseboard into the lobby-side baseboard.
+      addBox(HI - 0.012, HI, 0, HA, PV0 - T - 0.012, PV1, archiveWallMat, "archive-entry-lining-high");
+      addBox(HI - 0.032, HI - 0.012, 0, 0.18, PV0 - T - 0.03, PV1, archiveWalnutMat, "archive-footer-entry-high");
+      // annex closer along v = -2 (outer face v = -2.0, inner face v = -2.25), from the low-u wall to the west Archive wall
+      wall(LO - T, L.ARCH_U_MIN + T, PV0 - T, PV0, "archive-entry-annex-closer");
+      addBox(LO, L.ARCH_U_MIN + T + 0.012, 0, HA, PV0, PV0 + 0.012, archiveWallMat, "archive-entry-annex-closer-lining");
+      addBox(LO + 0.012, L.ARCH_U_MIN + T + 0.012, 0, 0.18, PV0 + 0.012, PV0 + 0.032, archiveWalnutMat, "archive-footer-entry-annex-closer");
+      // Crown trim under the ceiling along the new walls, continuous around the annex corner.
+      const crownRun = (u0: number, u1: number, v0: number, v1: number, name: string) => {
+        addBox(u0, u1, 4.506, HA, v0, v1, archiveWalnutMat, "archive-header-crown-" + name);
+        addBox(u0, u1, 4.492, 4.506, v0, v1, bronzeMat, "archive-header-bead-" + name);
+      };
+      crownRun(LO + 0.012, LO + 0.034, PV0 + 0.012, PV1, "entry-low");
+      crownRun(HI - 0.034, HI - 0.012, PV0 - 0.034, PV1, "entry-high");
+      crownRun(LO + 0.012, L.ARCH_U_MIN + T + 0.012, PV0 + 0.012, PV0 + 0.034, "entry-annex-closer");
+      // Lobby-side end faces of the new side walls (v = 0) seen from the lobby: ivory returns + walnut baseboard.
+      addBox(LO - T, LO + 0.012, 0, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-entry-end-low");
+      addBox(HI - 0.012, HI + T, 0, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-entry-end-high");
     }
 
     const backSign = new THREE.Mesh(
@@ -1852,9 +1895,21 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         map: drawPortalSign("CENTRAL LOBBY  ·  WOMEN'S HALL", "#222f3e", "#f2ebe0", "#9a7b4c"),
       }),
     );
-    backSign.rotation.y = Math.PI;
-    backSign.position.set(-L.LEFT_DOOR_U, 3.16, L.PORTAL_V_MIN - 0.03);
-    group.add(backSign);
+    // GKH-327 (Billy t1069u: "sign should be on the wall, not free floating"): the sign used to hang
+    // at v = -2.03 across the vestibule on a single-sided plane. Mount it flush on the olive wall above
+    // the doorway header, on a solid walnut-framed backing board, readable from the Archive.
+    {
+      // From inside the Archive the west Archive wall (inner face u 9.66) hides the low-u part of the
+      // widened opening, so centre the sign on the doorway as seen from the Archive: u 9.66..OPEN_U_HI.
+      const sU = (9.66 + L.OPEN_U_HI) / 2;
+      const face = 0.02; // Archive-side face of the lobby back wall (transom) above the doorway header
+      addBox(sU - 1.68, sU + 1.68, 3.16 - 0.30, 3.16 + 0.30, face - 0.045, face + 0.005, walnutMat, "archive-portal-back-sign-frame");
+      addBox(sU - 1.62, sU + 1.62, 3.16 - 0.24, 3.16 + 0.24, face - 0.052, face - 0.044, bronzeMat, "archive-portal-back-sign-backing");
+      backSign.rotation.y = Math.PI;
+      backSign.position.set(-sU, 3.16, face - 0.054);
+      backSign.name = "archive-portal-back-sign";
+      group.add(backSign);
+    }
   }
 
   // =========================================================================
@@ -1906,9 +1961,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   {
     // Threshold underlay: terrazzo carried from the lobby floor (v >= 0) through the portal and into
     // the Archive, tucked under the wall bases, so no lawn can show at the doorway or floor edges.
-    const under = new THREE.Mesh(new THREE.PlaneGeometry(L.PORTAL_U_MAX + T + 0.3 - (L.PORTAL_U_MIN - T - 0.3), 3.0), new THREE.MeshBasicMaterial({ map: paleTerrazzoTexture() }));
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(L.OPEN_U_HI + T + 0.3 - (L.OPEN_U_LO - T - 0.3), 3.0), new THREE.MeshBasicMaterial({ map: paleTerrazzoTexture() }));
     under.rotation.x = -Math.PI / 2;
-    under.position.set(-(L.PORTAL_U_MIN + L.PORTAL_U_MAX) / 2, 0.0006, -1.2);
+    under.position.set(-(L.OPEN_U_LO + L.OPEN_U_HI) / 2, 0.0006, -1.2);
     under.name = "archive-threshold-underlay-terrazzo";
     group.add(under);
   }
@@ -1920,7 +1975,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   // GKH-295: the exit tail fades out past #29/#30 and reaches zero at the tip near the welcome
   // monolith #31. A short runner spur links the lobby portal to the start.
   {
-    const loop = archiveRunnerPoints(28);
+    const loop = smoothArchiveRunnerPoints(archiveRunnerPoints(28));
     const n = loop.length;
     const tang = loop.map((p, i) => {
       const a = loop[Math.max(0, i - 1)], b = loop[Math.min(n - 1, i + 1)];
@@ -1957,8 +2012,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // GKH-295: split every runner strip at the exit-fade start. The solid head keeps the original
     // materials; the tail shares the cut cross-section exactly (same offset points, same heights) and
     // carries a per-vertex alpha that eases from 1 at the cut to 0 at the tail tip.
-    const fadeS = ARCHIVE_RUNNER_EXIT_FADE_START;
     const total = cum[n - 1];
+    // GKH-327: smoothing shortens the centre-line (110.908 m -> ~108.43 m), so keep the exit fade
+    // anchored to the tail tip: it starts the same 2.308 m before the tip as on the v3 sampling.
+    const fadeS = total - (110.908 - ARCHIVE_RUNNER_EXIT_FADE_START);
     let cutI = 0;
     while (cutI < n - 2 && cum[cutI + 1] < fadeS) cutI++;
     const cutT = (fadeS - cum[cutI]) / (cum[cutI + 1] - cum[cutI]);
@@ -2008,7 +2065,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // leaves the threshold heading straight into the Archive and arrives at the loop start with
     // the loop's own tangent, ending exactly on the loop's start cross-section.
     const blend: P2[] = (() => {
-      const P0 = { u: 11.15, v: -1.7 };
+      // GKH-327 (Billy t1048u: "unfinished"): the cream spur used to stop at v = -1.7, leaving bare
+      // gray terrazzo up to the lobby doorway. Start it at the Archive edge of the dark-bronze
+      // threshold strip (v -0.035..0.075) so the pathway runs right up to the lobby threshold.
+      const P0 = { u: 11.15, v: -0.035 };
       const P1 = { u: loop[0].u, v: loop[0].v };
       const T1 = tang[0];
       const chord = Math.hypot(P1.u - P0.u, P1.v - P0.v) || 1;
@@ -2095,13 +2155,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const isPortalEdge = Math.abs(v0 - av1) < 1e-6 && Math.abs(v1 - av1) < 1e-6;
       if (isPortalEdge) {
         // lobby-side wall with the portal opening: mitered to meet the u = au1 outer wall cleanly (0 mm gap)
-        const pU0 = L.PORTAL_U_MAX + T;
+        const pU0 = L.OPEN_U_HI;
         addPrismUV([[pU0, av1], [au1, av1], [au1 - T, av1 - T], [pU0, av1 - T]], -0.05, H, extStoneMat, "archive-wall-lobby-side");
         orientedWall(pU0, av1, au1 - T, av1, 0, H, -T - 0.01, -T + 0.01, archiveWallMat);
         // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
         orientedWall(pU0, av1, au1 - T, av1, H, HA, -T, -0.01, extStoneMat, "archive-wall-lobby-side-raised");
         orientedWall(pU0, av1, au1 - T, av1, H, HA, -T - 0.01, -T + 0.01, archiveWallMat, "archive-lining-raised");
-        addWallCollider((L.PORTAL_U_MAX + au1) / 2, av1 - T / 2, (au1 - L.PORTAL_U_MAX) / 2, T / 2, 0);
+        addWallCollider((L.OPEN_U_HI + au1) / 2, av1 - T / 2, (au1 - L.OPEN_U_HI) / 2, T / 2, 0);
         continue;
       }
       // Keep the portal west-jamb doorway reveal (u = 9.40..9.65, v = -2.00..-2.25) open on edge starting at (au0, av1)
@@ -2568,7 +2628,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // raised 4.64 m Archive ceiling. Over the Archive doorway opening (u 9.35..12.95) cut that
       // overhang away up to the lobby back-lining plane (v 0.02); the raised lobby back lining
       // (v 0.02..0.12, up to 4.62) and the olive header on the Archive side hide the cut.
-      const dU0 = L.PORTAL_U_MIN, dU1 = L.PORTAL_U_MAX;
+      const dU0 = L.OPEN_U_LO, dU1 = L.OPEN_U_HI;
       addBox(a0, dU0, y0, y1, b0, iV0, mat, nm);
       addBox(dU1, a1, y0, y1, b0, iV0, mat, nm);
       // ...and keep only the top skin (4.64..4.66, level with the raised portal ceiling) of the
@@ -2601,12 +2661,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   addRoofModule(L.LOBBY_U_MIN, L.LOBBY_U_MAX, L.LOBBY_V_BACK, L.LOBBY_V_FRONT, false);
   {
     // Portal vestibule roof: flat straight fascia flush with the wall line, cream parapet + coping.
-    const u0 = L.PORTAL_U_MIN - T, u1 = L.PORTAL_U_MAX + T, v0 = L.PORTAL_V_MIN, v1 = L.PORTAL_V_MAX;
+    // GKH-327: roof follows the widened vestibule side walls.
+    const u0 = L.OPEN_U_LO - T, u1 = L.OPEN_U_HI + T, v0 = L.PORTAL_V_MIN - T, v1 = L.PORTAL_V_MAX;
     const FAS = 0.06;
     // Billy t898u: hollow plenum over the portal vestibule: side bands only, over the portal side
     // walls (inner edge 2 cm inside the wall thickness), same outer faces as before.
     for (const [f0, f1, s0, s1] of [
-      [u0 - 0.02, L.PORTAL_U_MIN - 0.02, u1 + 0.02, L.PORTAL_U_MAX + 0.02],
+      [u0 - 0.02, L.OPEN_U_LO - 0.02, u1 + 0.02, L.OPEN_U_HI + 0.02],
     ] as [number, number, number, number][]) {
       addBox(f0, f1, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
       addBox(s1, s0, L.FRIEZE_BOT, L.SOFFIT_Y, v0, v1, friezeMat, "archive-portal-roof-frieze");
@@ -2695,7 +2756,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
           if (lobbyEdge) {
             // edge parameter of a u coordinate along this edge (runs in +-u)
             const tOf = (u: number) => (u - a[0]) / tu;
-            const tp0 = tOf(L.PORTAL_U_MIN - T), tp1 = tOf(L.PORTAL_U_MAX + T);
+            const tp0 = tOf(L.OPEN_U_LO - T), tp1 = tOf(L.OPEN_U_HI + T);
             spans = [[-eS, Math.min(tp0, tp1)], [Math.max(tp0, tp1), len + eE]];
           } else spans = [[-eS, len + eE]];
           for (const [t0, t1] of spans) {
@@ -2793,7 +2854,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     if (Math.abs(u - L.RIGHT_DOOR_U) <= L.RIGHT_DOOR_W / 2 - R && v >= -0.85 && v <= 0.65) {
       return true;
     }
-    if (u >= L.PORTAL_U_MIN + R && u <= L.PORTAL_U_MAX - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
+    if (u >= L.OPEN_U_LO + R && u <= L.OPEN_U_HI - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
       return true;
     }
     if (archiveInsideInset(u, v, R)) {
@@ -2811,7 +2872,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     if (u >= L.LOBBY_U_MIN - M && u <= L.LOBBY_U_MAX + M && v >= L.LOBBY_V_BACK - M && v <= L.LOBBY_V_FRONT + M) {
       return true;
     }
-    if (u >= L.PORTAL_U_MIN - T - M && u <= L.PORTAL_U_MAX + T + M && v >= L.PORTAL_V_MIN - M && v <= L.PORTAL_V_MAX + M) {
+    if (u >= L.OPEN_U_LO - T - M && u <= L.OPEN_U_HI + T + M && v >= L.PORTAL_V_MIN - M && v <= L.PORTAL_V_MAX + M) {
       return true;
     }
     if (archivePointInPoly(u, v, ARCHIVE_OUTER_POLY) || archiveNearPoly(u, v, ARCHIVE_OUTER_POLY, M)) {
@@ -2880,11 +2941,11 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     crown([[W_FACE - E, CHEEK_L + E], [W_FACE - E, LINING_N], [W_FACE + D, LINING_N], [W_FACE + D, CHEEK_L + E]], "west-lining-north");
     // Left doorway: cheek face (south-facing, v = -2.265), slot filler face (u = 9.404), jamb return (v = -2.012)
     const SLOT_F = 9.404, RET = -2.012;
-    crown([[W_FACE + D, CHEEK_L + E], [W_FACE - E, CHEEK_L - D], [SLOT_F - E, CHEEK_L - D], [SLOT_F + D, CHEEK_L + E]], "left-door-cheek");
-    crown([[SLOT_F + D, CHEEK_L + E], [SLOT_F - E, CHEEK_L - D], [SLOT_F - E, RET - D], [SLOT_F + D, RET + E]], "left-door-slot");
-    crown([[SLOT_F + D, RET + E], [SLOT_F - E, RET - D], [L.PORTAL_U_MIN + 0.01 - E, RET - D], [L.PORTAL_U_MIN + 0.01 + D, RET + E]], "left-jamb-return");
+    // GKH-327: removed old vestibule trim: 
+    // GKH-327: removed old vestibule trim: 
+    // GKH-327: removed old vestibule trim: 
     // Portal vestibule left wall (u = 9.36) from the return mitre to the lobby end (v = 0)
-    crown([[L.PORTAL_U_MIN + 0.01 - E, RET - D], [L.PORTAL_U_MIN + 0.01 + D, RET + E], [L.PORTAL_U_MIN + 0.01 + D, 0], [L.PORTAL_U_MIN + 0.01 - E, 0]], "portal-left");
+    // GKH-327: removed old vestibule trim: 
 
     // Angled SW wall between the two mitres
     crown([swB, sB, sF, swF], "angled-sw");
@@ -2894,12 +2955,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     crown([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - D, N_FACE - D], [E_FACE - D, S_FACE + D]], "east");
     // Lobby-side Archive wall (north), from NE mitre to the right reveal cheek (u = 13.191)
     const CHEEK_R = 13.191;
-    crown([[E_FACE + E, N_FACE + E], [CHEEK_R + E, N_FACE + E], [CHEEK_R + E, N_FACE - D], [E_FACE - D, N_FACE - D]], "lobby-side");
+    crown([[E_FACE + E, N_FACE + E], [L.OPEN_U_HI + E, N_FACE + E], [L.OPEN_U_HI + E, N_FACE - D], [E_FACE - D, N_FACE - D]], "lobby-side");
     // Right doorway: cheek face (west-facing, u = 13.191) and jamb return (v = -2.012)
-    crown([[CHEEK_R + E, N_FACE - D], [CHEEK_R - D, N_FACE + E], [CHEEK_R - D, RET - D], [CHEEK_R + E, RET + E]], "right-door-cheek");
-    crown([[CHEEK_R - D, RET - D], [CHEEK_R + E, RET + E], [L.PORTAL_U_MAX - 0.01 + E, RET + E], [L.PORTAL_U_MAX - 0.01 - D, RET - D]], "right-jamb-return");
+    // GKH-327: removed old vestibule trim: 
+    // GKH-327: removed old vestibule trim: 
     // Portal vestibule right wall (u = 12.94)
-    crown([[L.PORTAL_U_MAX - 0.01 - D, RET - D], [L.PORTAL_U_MAX - 0.01 + E, RET + E], [L.PORTAL_U_MAX - 0.01 + E, 0], [L.PORTAL_U_MAX - 0.01 - D, 0]], "portal-right");
+    // GKH-327: removed old vestibule trim: 
 
     // --- Footer (baseboard) rebuild of the perimeter, mitred like the header (Billy t906u). The old
     // perimeter baseboards ran the full outer edge length, so they crossed at every corner ("+"
@@ -2924,40 +2985,40 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // an ivory slot beside the pedestal above the plinth. End the notch on the pedestal sides (0.375 m);
       // the wider plinth covers the buried baseboard ends below 0.08 m.
       foot([[E_FACE + E, N_FACE + E], [15.30 + 0.375, N_FACE + E], [15.30 + 0.375, N_FACE - FD], [E_FACE - FD, N_FACE - FD]], "lobby-side");
-      foot([[15.30 - 0.375, N_FACE + E], [13.203, N_FACE + E], [13.203, N_FACE - FD], [15.30 - 0.375, N_FACE - FD]], "lobby-side-west");
+      foot([[15.30 - 0.375, N_FACE + E], [L.OPEN_U_HI, N_FACE + E], [L.OPEN_U_HI, N_FACE - FD], [15.30 - 0.375, N_FACE - FD]], "lobby-side-west");
       // left doorway: close the gap between the jamb-return baseboard (ends u 9.36) and the slot
       // filler baseboard (starts u 9.404), along the return baseboard line v -2.03..-2.012.
       // Start at the jamb-return baseboard end (u 9.36), not the portal baseboard's outer face (u 9.38):
       // the portal baseboard is buried inside the slot filler here, which left a 20 mm ivory gap.
-      foot([[L.PORTAL_U_MIN + 0.01, RET], [SLOT_F, RET], [SLOT_F, -2.03], [L.PORTAL_U_MIN + 0.01, -2.03]], "left-return-slot-join");
+    // GKH-327: removed old vestibule trim: 
       // GKH-316: the join above sits on the archive side of the slot's north face (v -2.030..-2.012),
       // inside the slot filler, so from the doorway the portal baseboard and the slot baseboard stay
       // separated by bare ivory. Put the visible connector on the portal side of that face.
-      addBox(L.PORTAL_U_MIN + 0.01, 9.424, 0, 0.18, RET, -2.000, archiveWalnutMat, "archive-footer-left-slot-north-return");
+    // GKH-327: removed old vestibule trim: 
       // West lining north end (v = -2.00) and the recess between the slot filler and the lining:
       // the lining baseboard stops at the lining's north end, and the cheek baseboard sits behind
       // the cheek, so the recess reads as a broken baseboard. Line the recess and wrap the lining end.
-      addBox(9.620, 9.640, 0, 0.18, -2.249, -2.000, archiveWalnutMat, "archive-footer-left-recess-lining");
+    // GKH-327: removed old vestibule trim: 
       addBox(9.620, 9.680, 0, 0.18, -2.000, -1.998, archiveWalnutMat, "archive-footer-left-lining-north-cap");
-      addBox(9.424, 9.620, 0, 0.18, -2.249, -2.229, archiveWalnutMat, "archive-footer-left-recess-cheek");
+    // GKH-327: removed old vestibule trim: 
       // Close the north mouth of the left reveal recess so the slot baseboard meets the lining end cap.
-      addBox(9.424, 9.620, 0, 0.18, -2.000, -1.998, archiveWalnutMat, "archive-footer-left-recess-mouth");
-      addBox(9.424, 9.640, 0.18, 3.68, -2.000, -1.980, archiveWallMat, "archive-left-recess-mouth-ivory");
+    // GKH-327: removed old vestibule trim: 
+    // GKH-327: removed old vestibule trim: 
       // Right doorway: the portal baseboard ends on the portal face, and the reveal face of the
       // portal wall (u 12.938..12.950) has no baseboard, so the run breaks at the jamb corner
       // before the return / cheek baseboards.
-      addBox(12.950, 12.970, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-reveal-return");
+    // GKH-327: removed old vestibule trim: 
       // Archive-facing / portal-facing jamb face u = 12.938 had no baseboard, leaving an ivory gap.
-      addBox(12.918, 12.938, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-jamb-face");
+    // GKH-327: removed old vestibule trim: 
       // GKH-316 follow-up: the south cap stopped at u 12.970, leaving a ~20 cm ivory gap to the cheek
       // baseboard (u 13.171) and its south face (v -2.270) sat 10 mm behind the cheek / lobby-side
       // baseboard front (v -2.280): a sawtooth break. Carry it east into the cheek baseboard and
       // south to the same front plane.
-      addBox(12.918, 13.203, 0, 0.18, -2.280, -2.250, archiveWalnutMat, "archive-footer-right-jamb-south-cap");
+    // GKH-327: removed old vestibule trim: 
       // GKH-316 finisher: the reveal pocket u 12.970..13.171, v -2.250..-2.012 between the reveal
       // return baseboard and the cheek baseboard had no baseboard, so the floor showed as a bright
       // terrazzo patch framed by walnut. Fill it flush with the surrounding baseboard tops.
-      addBox(12.970, 13.171, 0, 0.18, -2.250, -2.012, archiveWalnutMat, "archive-footer-right-reveal-fill");
+    // GKH-327: removed old vestibule trim: 
     }
 
     // --- Room divider (u 43.65..43.87): header on both faces; footer + header caps on opening ends.

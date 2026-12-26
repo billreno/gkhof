@@ -951,8 +951,11 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
       m.name = name;
       arch.add(m);
     };
-    panel(13.197, 14.155, Y_BOT, PLINTH_TOP, brickMat, "exterior-wall-opt2-plinth");
-    panel(13.197, 14.155, PLINTH_TOP, 3.68, stoneMat, "exterior-wall-opt2-sandstone");
+    // GKH-327: the Archive doorway now opens to u 14.05, so this outdoor panel starts at the new
+    // high-u vestibule wall's outer face (14.05) instead of the old portal wall (13.197); otherwise
+    // its plinth and sandstone stood inside the widened doorway.
+    panel(14.046, 14.155, Y_BOT, PLINTH_TOP, brickMat, "exterior-wall-opt2-plinth");
+    panel(14.046, 14.155, PLINTH_TOP, 3.68, stoneMat, "exterior-wall-opt2-sandstone");
   }
 }
 
@@ -1156,9 +1159,11 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
       };
       for (const t of worldTriangles(under)) {
         // outside the Archive lobby-side wall (v < -2.25): keep only u within 9.10..13.20
+        // GKH-327: the vestibule side walls moved out to u 5.35 and u 14.30, so keep the underlay
+        // across the widened vestibule (u 5.35..14.30) instead of the old portal walls (9.10..13.20).
         emit(clipUV(clipUV(clipUV(t, 1, -2.25, true), 0, 13.2, true), 0, 9.1, false));
-        // v >= -2.25: keep only u within 9.10..13.20 (portal side walls' outer faces)
-        emit(clipUV(clipUV(clipUV(t, 1, -2.25, false), 0, 13.2, true), 0, 9.1, false));
+        // v >= -2.25: keep only u within 5.35..14.30 (widened vestibule side walls' outer faces)
+        emit(clipUV(clipUV(clipUV(t, 1, -2.25, false), 0, 14.3, true), 0, 5.35, false));
       }
       const g = sinkMesh(s, under.material as THREE.Material, "archive-threshold-underlay-terrazzo-clipped");
       if (g) {
