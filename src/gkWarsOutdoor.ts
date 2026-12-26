@@ -304,17 +304,77 @@ export type GkWarsScoreboardState = {
   rightScore: number;
 } | null;
 
+// GKH-359 (Billy, t1150u): "add this at the bottom of the scoreboard like an advert. leave
+// space for more adverts next to it". A dedicated sponsor fascia is added UNDER the existing
+// score face: the cabinet grows downward-free by extending UPWARD (bottom edge stays 1.9 m,
+// so the walk-under clearance is unchanged) and the score layout keeps its original size.
+// Adverts are a data array; slot 0 is the leftmost. Empty slots stay clean dark panel.
+const SCOREBOARD_SCORE_H = 540; // original design-space height of the score face
+const SCOREBOARD_ADVERT_H = 176; // design-space height of the sponsor fascia
+const SCOREBOARD_DESIGN_H = SCOREBOARD_SCORE_H + SCOREBOARD_ADVERT_H; // 664
+const SCOREBOARD_ADVERT_SLOTS = 4;
+type ScoreboardAdvert = { src: string; label: string };
+const SCOREBOARD_ADVERTS: ScoreboardAdvert[] = [
+  { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/camp-shutout.png", label: "Camp Shutout" },
+];
+const scoreboardAdvertImages: (HTMLImageElement | null)[] = SCOREBOARD_ADVERTS.map(() => null);
+
+function drawScoreboardAdverts(g: CanvasRenderingContext2D, W: number): void {
+  const top = SCOREBOARD_SCORE_H;
+  const bottom = SCOREBOARD_DESIGN_H;
+  // Dark sponsor panel under the score face, separated by a thin brass rail.
+  g.fillStyle = "#0a0b0d";
+  g.fillRect(22, top + 2, W - 44, bottom - top - 24);
+  g.strokeStyle = "#a8874a";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(22, top + 2);
+  g.lineTo(W - 22, top + 2);
+  g.stroke();
+
+  const left = 34;
+  const right = W - 34;
+  const slotW = (right - left) / SCOREBOARD_ADVERT_SLOTS;
+  const panelTop = top + 12;
+  const panelBot = bottom - 30;
+  // Subtle dividers between the advert slots (no placeholder text or fake logos).
+  g.strokeStyle = "rgba(168,135,74,0.38)";
+  g.lineWidth = 2;
+  for (let i = 1; i < SCOREBOARD_ADVERT_SLOTS; i++) {
+    const x = left + slotW * i;
+    g.beginPath();
+    g.moveTo(x, panelTop + 8);
+    g.lineTo(x, panelBot - 8);
+    g.stroke();
+  }
+  for (let i = 0; i < SCOREBOARD_ADVERT_SLOTS; i++) {
+    const img = scoreboardAdvertImages[i];
+    if (!img || !img.naturalWidth) continue;
+    const pad = 8;
+    const maxH = panelBot - panelTop - pad * 2;
+    const maxW = slotW - pad * 2;
+    const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    const cx = left + slotW * i + slotW / 2;
+    const cy = (panelTop + panelBot) / 2;
+    g.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+  }
+}
+
 function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: GkWarsScoreboardState): void {
-  // Canvas is 1536x810 (1.5x); lay out in the original 1024x540 design space.
-  g.setTransform(W / 1024, 0, 0, H / 540, 0, 0);
+  // Canvas is 1536 wide (1.5x); lay out in the original 1024-wide design space, now taller
+  // by the sponsor fascia (1024 x 664).
+  g.setTransform(W / 1024, 0, 0, H / SCOREBOARD_DESIGN_H, 0, 0);
   W = 1024;
-  H = 540;
-  // Matte slate face with a thin brass inner rule.
+  const scoreH = SCOREBOARD_SCORE_H;
+  H = SCOREBOARD_DESIGN_H;
+  // Matte slate face with a thin brass inner rule around the whole board.
   g.fillStyle = "#1d2228";
   g.fillRect(0, 0, W, H);
-  g.strokeStyle = "#a8874a";
-  g.lineWidth = 6;
-  g.strokeRect(16, 16, W - 32, H - 32);
+  // Score portion keeps its slate; the fascia below is the darker advert panel.
+  g.fillStyle = "#1d2228";
+  g.fillRect(0, 0, W, scoreH);
 
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -367,6 +427,13 @@ function drawScoreboard(g: CanvasRenderingContext2D, W: number, H: number, st: G
   g.fillStyle = "#9b8f7a";
   g.font = "600 30px Montserrat, sans-serif";
   g.fillText("FIRST TO 5", W / 2, 520);
+
+  drawScoreboardAdverts(g, W);
+
+  // Brass inner rule around the full board, including the sponsor fascia.
+  g.strokeStyle = "#a8874a";
+  g.lineWidth = 6;
+  g.strokeRect(16, 16, W - 32, H - 32);
 }
 
 function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
@@ -387,7 +454,12 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   const frameMat = new THREE.MeshBasicMaterial({ color: 0x4a3b2c }); // dark-bronze cabinet frame
   const slate = new THREE.MeshBasicMaterial({ color: 0x23282e });
 
-  const top = S.bottom + S.cabinetH;
+  // Extend the cabinet upward by the sponsor-fascia height so the score face keeps its size
+  // and the cabinet bottom (walk-under clearance, 1.9 m) stays put.
+  const scoreFaceH0 = S.cabinetH - 0.16 * k;
+  const fasciaExtra = scoreFaceH0 * (SCOREBOARD_ADVERT_H / SCOREBOARD_SCORE_H);
+  const cabinetH = S.cabinetH + fasciaExtra;
+  const top = S.bottom + cabinetH;
   // Posts + foot plates, anchored into the ground.
   for (const sx of [-1, 1]) {
     const postH = top - 0.12 * k;
@@ -402,8 +474,8 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   brace.position.set(0, S.bottom - 0.1 * k, 0);
   group.add(brace);
 
-  const cy = S.bottom + S.cabinetH / 2;
-  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW, S.cabinetH, S.cabinetD), [frameMat, frameMat, frameMat, frameMat, slate, slate]);
+  const cy = S.bottom + cabinetH / 2;
+  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(S.cabinetW, cabinetH, S.cabinetD), [frameMat, frameMat, frameMat, frameMat, slate, slate]);
   cabinet.position.set(0, cy, 0);
   group.add(cabinet);
   // Raised bronze trim frame around the front face (+z of this group faces the pitch).
@@ -413,7 +485,7 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   trimTop.position.set(0, top - trimT / 2 + 0.02 * k, fz);
   const trimBot = trimTop.clone();
   trimBot.position.y = S.bottom + trimT / 2 - 0.02 * k;
-  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, S.cabinetH + 0.04 * k, 0.03 * k), frameMat);
+  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, cabinetH + 0.04 * k, 0.03 * k), frameMat);
   trimL.position.set(-S.cabinetW / 2 + trimT / 2 - 0.02 * k, cy, fz);
   const trimR = trimL.clone();
   trimR.position.x = S.cabinetW / 2 - trimT / 2 + 0.02 * k;
@@ -424,7 +496,7 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   group.add(cap);
 
   const W = 1536; // 1.5x texture so the 1.5x face stays as sharp as before
-  const H = 810; // matches the 2.54 x 1.34 m face aspect
+  const H = Math.round(810 * (SCOREBOARD_DESIGN_H / SCOREBOARD_SCORE_H)); // score face + sponsor fascia
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
@@ -433,7 +505,7 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const faceW = S.cabinetW - 0.16 * k;
-  const faceH = S.cabinetH - 0.16 * k;
+  const faceH = cabinetH - 0.16 * k;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(faceW, faceH), new THREE.MeshBasicMaterial({ map: tex }));
   face.position.set(0, cy, S.cabinetD / 2 + 0.004 * k);
   group.add(face);
@@ -452,12 +524,30 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
     tex.needsUpdate = true;
   };
   setState(null);
+  const repaint = () => {
+    drawScoreboard(g, W, H, stateFromKey(lastKey));
+    tex.needsUpdate = true;
+  };
+  // Load sponsor logos asynchronously and repaint once each one arrives, so the advert
+  // appears even when the first scoreboard draw happened before the image finished loading.
+  SCOREBOARD_ADVERTS.forEach((ad, i) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      scoreboardAdvertImages[i] = img;
+      repaint();
+    };
+    img.src = ad.src;
+    if (img.complete && img.naturalWidth) {
+      scoreboardAdvertImages[i] = img;
+      repaint();
+    }
+  });
   // Repaint once the web fonts finish loading so the first paint is not a fallback face.
   const fonts = (document as any).fonts;
   if (fonts && fonts.ready && fonts.ready.then) {
     fonts.ready.then(() => {
-      drawScoreboard(g, W, H, stateFromKey(lastKey));
-      tex.needsUpdate = true;
+      repaint();
     });
   }
 
