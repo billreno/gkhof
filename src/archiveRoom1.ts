@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   ROOM1_BOUNDS,
   ROOM1_CEILING_SKIN,
@@ -290,7 +291,7 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
       rows: [...ROOM1_USASA_OPEN_CHAMPIONS]
         .reverse()
         .map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
-      footer: "Complete 1996–2016 list · GKs awaiting match sheets",
+      footer: "Complete 1996–2016 list · Corner Book for brackets & GKs",
     },
     {
       x0: 1606,
@@ -559,12 +560,35 @@ function mountWallFixture(
   frame.name = spec.id + "-frame";
   parent.add(frame);
 
-  const rimT = 0.018;
-  const rim = new THREE.Mesh(
-    ew ? new THREE.BoxGeometry(d + 0.004, h + rimT, w + rimT) : new THREE.BoxGeometry(w + rimT, h + rimT, d + 0.004),
-    brassMat,
-  );
-  rim.position.set(-(spec.centerU + spec.nu * (d / 2 - 0.002)), spec.centerY, spec.centerV + spec.nv * (d / 2 - 0.002));
+  // Brass rim as four separate bars standing proud of the frame front (GKH-354). The old rim was a
+  // solid box whose front face was exactly coplanar with the frame's front face, so the two fought
+  // (diagonal z-fighting bands across the plaque and speckled outer edges at oblique angles).
+  // Horizontal bars run the full outer width; vertical bars butt exactly between them, so no two
+  // bars share overlapping coplanar faces at the corners.
+  const rimT = 0.018; // rim width beyond the frame edge (half each side of the old box: 9 mm)
+  const rimOut = rimT / 2;
+  const rimBack = 0; // bar back sits exactly on the frame front plane (touching, no overlap with the frame side faces)
+  const rimFront = 0.006; // proud of the frame front (face plane is 1 mm proud)
+  const rimDepth = rimFront + rimBack;
+  const rimMid = (rimFront - rimBack) / 2; // offset of bar centre from the frame front, outward
+  const rimParts: THREE.BufferGeometry[] = [];
+  const addBar = (along0: number, along1: number, y0: number, y1: number) => {
+    const len = along1 - along0, bh = y1 - y0;
+    const geo = ew ? new THREE.BoxGeometry(rimDepth, bh, len) : new THREE.BoxGeometry(len, bh, rimDepth);
+    if (ew) geo.translate(-spec.nu * rimMid, (y0 + y1) / 2, (along0 + along1) / 2);
+    else geo.translate((along0 + along1) / 2, (y0 + y1) / 2, spec.nv * rimMid);
+    rimParts.push(geo);
+  };
+  const hw = w / 2, hh = h / 2;
+  addBar(-hw - rimOut, hw + rimOut, hh, hh + rimOut); // top
+  addBar(-hw - rimOut, hw + rimOut, -hh - rimOut, -hh); // bottom
+  addBar(-hw - rimOut, -hw, -hh, hh); // left
+  addBar(hw, hw + rimOut, -hh, hh); // right
+  const rimGeo = mergeGeometries(rimParts, false);
+  rimParts.forEach((g) => g.dispose());
+  if (!rimGeo) throw new Error("archiveRoom1: brass rim merge failed");
+  const rim = new THREE.Mesh(rimGeo, brassMat);
+  rim.position.set(-(spec.centerU + spec.nu * d), spec.centerY, spec.centerV + spec.nv * d);
   rim.name = spec.id + "-brass-rim";
   parent.add(rim);
 

@@ -1152,7 +1152,7 @@ export const ROOM1_USASA_OPEN_CHAMPIONS: readonly UsasaOpenRecord[] = [
   {
     "year": 2010,
     "winner": "NYAC",
-    "goalkeeper": null,
+    "goalkeeper": "Tatiana Saunders",
     "runnerUp": "Dallas Premier",
     "score": "2–0 (OT)",
     "semifinalists": [
@@ -1173,7 +1173,7 @@ export const ROOM1_USASA_OPEN_CHAMPIONS: readonly UsasaOpenRecord[] = [
   {
     "year": 2012,
     "winner": "Chicago Red Stars",
-    "goalkeeper": null,
+    "goalkeeper": "Kelsey Devonshire",
     "runnerUp": "NYAC",
     "score": "3–2",
     "semifinalists": [
@@ -1466,14 +1466,14 @@ export const ROOM1_USASA_AMATEUR_CHAMPIONS: readonly UsasaAmateurRecord[] = [
     "winner": "Pan World Elite",
     "state": "UT",
     "era": "Modern Revival",
-    "goalkeeper": null
+    "goalkeeper": "Breanna Empey"
   },
   {
     "year": 2025,
     "winner": "Pan World Elite",
     "state": "UT",
     "era": "Modern Revival",
-    "goalkeeper": null
+    "goalkeeper": "Breanna Empey"
   },
   {
     "year": 2026,

@@ -394,7 +394,7 @@ function renderBracketSpread(): void {
       '<text x="20" y="24" fill="#c9ac72" font-size="11" font-weight="700" font-family="Montserrat,Arial,sans-serif">USASA WOMEN&#39;S OPEN FINAL (' + yr + ")</text>" +
       '<text x="396" y="24" fill="#d4b472" font-size="11" font-weight="700" font-family="Montserrat,Arial,sans-serif">CHAMPION</text>' +
       '<path d="M310 78 H352 V128 H392 M310 178 H352 V128" fill="none" stroke="#a98a52" stroke-width="2.2"/>' +
-      svgBox(20, 52, 290, 52, rec.winner, "GK: — (Unverified)", true) +
+      svgBox(20, 52, 290, 52, rec.winner, "GK: " + (rec.goalkeeper ?? "— (Unverified)"), true) +
       svgBox(20, 152, 290, 52, rec.runnerUp ?? "Runner-up unrecorded", "GK: — (Unverified)") +
       svgBox(392, 100, 228, 56, rec.winner, "Score: " + (rec.score ?? "Round-robin / N/A"), true) +
       "</svg>";
@@ -433,7 +433,7 @@ function renderBracketSpread(): void {
     '<text x="20" y="26" fill="#c9ac72" font-size="11" font-weight="700" font-family="Montserrat,Arial,sans-serif">USASA NATIONAL WOMEN&#39;S AMATEUR CUP (' + yr + ")</text>" +
     svgBox(20, 56, 260, 54, "Early-Round Bracket", "Archival match sheets pending") +
     '<path d="M280 83 H346" fill="none" stroke="#a98a52" stroke-width="2.2" stroke-dasharray="6 4"/>' +
-    svgBox(346, 52, 272, 62, rec.winner + (rec.state ? " (" + rec.state + ")" : ""), "Champion GK: — (Unverified)", true) +
+    svgBox(346, 52, 272, 62, rec.winner + (rec.state ? " (" + rec.state + ")" : ""), "Champion GK: " + (rec.goalkeeper ?? "— (Unverified)"), true) +
     '<text x="20" y="158" fill="#cdb992" font-size="12" font-family="Montserrat,Arial,sans-serif">Era: ' + esc(rec.era) + (rec.note ? " · " + esc(rec.note) : "") + "</text>" +
     "</svg>";
 
@@ -479,13 +479,13 @@ function renderChampionsTable(): void {
 
   if (activeTab === "usasa-open") {
     const rows = [...ROOM1_USASA_OPEN_CHAMPIONS].reverse().filter((r) =>
-      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.runnerUp ?? "").toLowerCase().includes(q),
+      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.runnerUp ?? "").toLowerCase().includes(q),
     );
     bodyEl.innerHTML =
       '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USASA_OPEN_CHAMPIONS.length + " USASA National Women's Open editions (1996–2016). Goalkeeper match lineups are not yet digitized in the archive.</p>" +
       '<table class="r1b-table"><thead><tr><th>Year</th><th>Champion</th><th>Winning Goalkeeper</th><th>Runner-Up</th><th>Score / Format</th></tr></thead><tbody>' +
       rows.map((r) =>
-        "<tr><td>" + r.year + "</td><td><strong>" + esc(r.winner) + '</strong></td><td><span class="r1b-unv">—</span></td><td>' +
+        "<tr><td>" + r.year + "</td><td><strong>" + esc(r.winner) + '</strong></td><td>' + (r.goalkeeper ? '<span class="r1b-gk">' + esc(r.goalkeeper) + '</span>' : '<span class="r1b-unv">—</span>') + '</td><td>' +
         esc(r.runnerUp ?? "—") + "</td><td>" + esc(r.score ?? r.formatNote ?? "—") + "</td></tr>",
       ).join("") +
       "</tbody></table>";
@@ -494,14 +494,14 @@ function renderChampionsTable(): void {
 
   if (activeTab === "usasa-amateur") {
     const rows = [...ROOM1_USASA_AMATEUR_CHAMPIONS].reverse().filter((r) =>
-      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.state ?? "").toLowerCase().includes(q),
+      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.state ?? "").toLowerCase().includes(q),
     );
     bodyEl.innerHTML =
       '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USASA_AMATEUR_CHAMPIONS.length + " documented USASA National Women's Amateur Cup champions (1980–2026; not held 2009–2012; 2015–2022 unrecorded in USASA summary). Goalkeepers marked &ldquo;&mdash;&rdquo; pending archival match sheets.</p>" +
       '<table class="r1b-table"><thead><tr><th>Year</th><th>Champion</th><th>State</th><th>Winning Goalkeeper</th><th>Era</th></tr></thead><tbody>' +
       rows.map((r) =>
         "<tr><td>" + r.year + "</td><td><strong>" + esc(r.winner) + "</strong>" + (r.note ? ' <span class="r1b-unv">(' + esc(r.note) + ")</span>" : "") +
-        "</td><td>" + esc(r.state ?? "—") + '</td><td><span class="r1b-unv">—</span></td><td><span class="r1b-pill">' + esc(r.era) + "</span></td></tr>",
+        "</td><td>" + esc(r.state ?? "—") + '</td><td>' + (r.goalkeeper ? '<span class="r1b-gk">' + esc(r.goalkeeper) + '</span>' : '<span class="r1b-unv">—</span>') + '</td><td><span class="r1b-pill">' + esc(r.era) + "</span></td></tr>",
       ).join("") +
       "</tbody></table>";
     return;
@@ -544,6 +544,21 @@ function renderKeepersDirectory(): void {
 
   if (activeTab === "usasa-open" || activeTab === "usasa-amateur") {
     const label = activeTab === "usasa-open" ? "USASA National Women's Open" : "USASA National Women's Amateur Cup";
+    const known = (activeTab === "usasa-open" ? ROOM1_USASA_OPEN_CHAMPIONS : ROOM1_USASA_AMATEUR_CHAMPIONS)
+      .filter((r) => r.goalkeeper)
+      .slice()
+      .sort((a, b) => b.year - a.year)
+      .filter((r) => !q || String(r.year).includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || r.winner.toLowerCase().includes(q));
+    if (known.length) {
+      bodyEl.innerHTML =
+        '<p class="r1b-note"><strong>' + known.length + '</strong> verified ' + label + ' champion goalkeeper ' + (known.length === 1 ? 'entry' : 'entries') + '. Other editions are marked &ldquo;&mdash;&rdquo; until archival match sheets are digitized; no unverified names are guessed or listed.</p>' +
+        '<table class="r1b-table"><thead><tr><th>Year</th><th>Goalkeeper</th><th>Champion Club</th><th>Finish</th></tr></thead><tbody>' +
+        known.map((r) =>
+          "<tr><td>" + r.year + '</td><td><span class="r1b-gk">' + esc(r.goalkeeper ?? "") + "</span></td><td>" + esc(r.winner) + '</td><td><span class="r1b-pill">Champion</span></td></tr>',
+        ).join("") +
+        "</tbody></table>";
+      return;
+    }
     bodyEl.innerHTML =
       '<p class="r1b-note"><strong>Archival Goalkeeper Directory Pending:</strong> Verified winning clubs for the ' + label +
       " are cataloged under <em>Champions &amp; Goalkeepers</em>, but individual goalkeeper match sheets for these amateur &amp; semi-pro finals are not yet digitized in the archive. No unverified names are guessed or listed.</p>";

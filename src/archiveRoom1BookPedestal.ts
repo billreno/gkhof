@@ -270,9 +270,46 @@ function pageBlock(side: -1 | 1, width: number, depth: number, arch: number, thi
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
+  // GKH-354: the side/bottom faces above were wound inconsistently, so from the reading side the
+  // front page edges were back-face culled and the navy cover showed through as torn strips.
+  // Orient every triangle outward from the block centre, then close the top with a surface 1.5 mm
+  // below the printed page so the page never shares a plane with the block.
   const ni = geo.toNonIndexed();
-  ni.computeVertexNormals();
-  return ni;
+  const P = ni.getAttribute("position") as THREE.BufferAttribute;
+  const cx = (side * width) / 2, cy = -thickness / 2;
+  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+  const cen = new THREE.Vector3(), nrm = new THREE.Vector3();
+  for (let t = 0; t < P.count; t += 3) {
+    va.fromBufferAttribute(P, t); vb.fromBufferAttribute(P, t + 1); vc.fromBufferAttribute(P, t + 2);
+    nrm.copy(vb).sub(va).cross(cen.copy(vc).sub(va));
+    cen.copy(va).add(vb).add(vc).multiplyScalar(1 / 3).sub(new THREE.Vector3(cx, cy, 0));
+    if (nrm.dot(cen) < 0) {
+      for (const k of ["position"]) {
+        const A = P;
+        const tmp = [A.getX(t + 1), A.getY(t + 1), A.getZ(t + 1)];
+        A.setXYZ(t + 1, A.getX(t + 2), A.getY(t + 2), A.getZ(t + 2));
+        A.setXYZ(t + 2, tmp[0], tmp[1], tmp[2]);
+      }
+    }
+  }
+  // top surface (just under the printed page)
+  const topPos: number[] = [];
+  const drop = 0.0015;
+  for (let i = 0; i < segX; i++) {
+    const t0 = i / segX, t1 = (i + 1) / segX;
+    const x0 = side * t0 * width, x1 = side * t1 * width;
+    const y0 = arch * Math.pow(1 - t0, 1.6) + 0.004 * Math.sin(t0 * Math.PI) - 0.001 - drop;
+    const y1 = arch * Math.pow(1 - t1, 1.6) + 0.004 * Math.sin(t1 * Math.PI) - 0.001 - drop;
+    const quad = side > 0
+      ? [x0, y0, zf, x0, y0, -zf, x1, y1, zf, x1, y1, zf, x0, y0, -zf, x1, y1, -zf]
+      : [x0, y0, zf, x1, y1, zf, x0, y0, -zf, x1, y1, zf, x1, y1, -zf, x0, y0, -zf];
+    topPos.push(...quad);
+  }
+  const topGeo = new THREE.BufferGeometry();
+  topGeo.setAttribute("position", new THREE.Float32BufferAttribute(topPos, 3));
+  const mergedTop = mergeGeometries([ni, topGeo], false)!;
+  mergedTop.computeVertexNormals();
+  return mergedTop;
 }
 
 export interface Room1BookPedestalBuild {

@@ -1186,8 +1186,11 @@ export const ROOM1_EAST_OVERVIEW: Room1WallFixture = {
 };
 
 /** North wall: U.S. Open Cup bracket wall. */
+/** North wall: Open & Amateur Cup champions board. GKH-354: lowered and scaled to the same 7.4 : 3.4
+ *  proportion so its top (3.04 m) sits below the 3.02 m pennant tips' sightline from the room floor,
+ *  and the hanging crest pennants no longer clip the board's title and top frame. */
 export const ROOM1_NORTH_BRACKET: Room1WallFixture = {
-  id: "r1-north-usoc-bracket", wall: "north", centerU: 51.19, centerV: FF.northV - SK, centerY: 2.2, widthM: 7.4, heightM: 3.4, depthM: 0.035,
+  id: "r1-north-usoc-bracket", wall: "north", centerU: 51.19, centerV: FF.northV - SK, centerY: 1.77, widthM: 5.53, heightM: 2.54, depthM: 0.035,
   wallFaceCoord: FF.northV, nu: 0, nv: -1, exhibit: "usoc",
 };
 
