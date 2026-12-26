@@ -100,7 +100,7 @@ export interface Room3WallFixtureSpec {
   spanMax: number;
   yMin: number;
   yMax: number;
-  target: "top100" | "top15" | "lectern";
+  target: "top100" | "top15" | "lectern" | "eras-usmnt" | "eras-uswnt";
   themeId?: number;
   label: string;
 }
@@ -155,31 +155,45 @@ export const ROOM3_CHAPTER_PANELS: readonly Room3WallFixtureSpec[] = Array.from(
   };
 });
 
-/** South wall — Editorial overview & JSON-verified HOF/Era ledger panels (flush to vSouth = -33.32). */
+/** South wall header rail above the paired USMNT & USWNT Goalkeeper Eras panels (flush to vSouth = -33.32). */
+export const ROOM3_ERAS_HEADER: Room3WallFixtureSpec = {
+  id: "r3-eras-header",
+  wall: "south",
+  wallFaceCoord: ROOM3_BOUNDS.vSouth,
+  depthM: 0.045,
+  spanMin: 44.62,
+  spanMax: 52.82,
+  yMin: 3.28,
+  yMax: 3.60,
+  target: "eras-usmnt",
+  label: "USMNT & USWNT Goalkeeper Eras (1924–2026)",
+};
+
+/** South wall — Paired USMNT (left when facing South) & USWNT (right when facing South) Goalkeeper Eras timelines. */
 export const ROOM3_SOUTH_PANELS: readonly Room3WallFixtureSpec[] = [
   {
-    id: "r3-south-about",
+    id: "r3-eras-usmnt",
     wall: "south",
     wallFaceCoord: ROOM3_BOUNDS.vSouth,
     depthM: 0.045,
-    spanMin: 45.20,
-    spanMax: 48.20,
-    yMin: 1.05,
-    yMax: 3.15,
-    target: "top100",
-    label: "About This Combined Archive",
+    spanMin: 48.90,
+    spanMax: 52.82,
+    yMin: 0.92,
+    yMax: 3.16,
+    target: "eras-usmnt",
+    label: "USMNT Goalkeeper Eras (1924–2026)",
   },
   {
-    id: "r3-south-ledger",
+    id: "r3-eras-uswnt",
     wall: "south",
     wallFaceCoord: ROOM3_BOUNDS.vSouth,
     depthM: 0.045,
-    spanMin: 49.00,
-    spanMax: 52.20,
-    yMin: 1.05,
-    yMax: 3.15,
-    target: "top15",
-    label: "By the Numbers — HOF & Era Ledger",
+    spanMin: 44.62,
+    spanMax: 48.54,
+    yMin: 0.92,
+    yMax: 3.16,
+    target: "eras-uswnt",
+    label: "USWNT Goalkeeping Eras (1985–2026)",
   },
 ];
 
@@ -229,6 +243,7 @@ export const ROOM3_ALL_WALL_FIXTURES: readonly Room3WallFixtureSpec[] = [
   ROOM3_TIMELINE_WALL,
   ROOM3_CHAPTER_HEADER,
   ...ROOM3_CHAPTER_PANELS,
+  ROOM3_ERAS_HEADER,
   ...ROOM3_SOUTH_PANELS,
   ...ROOM3_ENTRY_PLAQUES,
 ];

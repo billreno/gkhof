@@ -18,6 +18,13 @@ import {
   type Top15Division,
 } from "./archiveRoom3Data";
 import type { Room3OpenTarget } from "./archiveRoom3";
+import {
+  ERAS_SOURCES,
+  ERAS_WORKBOOK_PROVENANCE,
+  USMNT_ERAS,
+  USWNT_ERAS,
+  type ErasProgram,
+} from "./archiveRoom3ErasData";
 
 export interface OpenRoom3Options {
   target?: Room3OpenTarget;
@@ -27,7 +34,7 @@ export interface OpenRoom3Options {
   year?: number;
 }
 
-type ModalTab = "top100" | "top15";
+type ModalTab = "top100" | "top15" | "eras";
 
 let overlayEl: HTMLElement | null = null;
 let styleInjected = false;
@@ -44,6 +51,7 @@ let top100Query = "";
 let expandedRank: number | null = null;
 
 let activeDivision: Top15Division = "men";
+let activeErasProgram: ErasProgram = "usmnt";
 let activeYearMen = 1994;
 let activeYearWomen = 1999;
 let top15Query = "";
@@ -539,18 +547,103 @@ function renderTop15SearchHost(body: HTMLElement): void {
   host.append(wrap);
 }
 
+function renderErasTab(body: HTMLElement): void {
+  const controls = el("div", "r3-controls");
+  const btnM = el("button", "r3-link-btn", "USMNT Eras (1924–2026)");
+  btnM.type = "button";
+  if (activeErasProgram === "usmnt") {
+    btnM.style.background = "#5A3E2B";
+    btnM.style.color = "#F2EADA";
+  }
+  btnM.addEventListener("click", () => {
+    activeErasProgram = "usmnt";
+    renderModalBody();
+  });
+
+  const btnW = el("button", "r3-link-btn", "USWNT Eras (1985–2026)");
+  btnW.type = "button";
+  if (activeErasProgram === "uswnt") {
+    btnW.style.background = "#5A3E2B";
+    btnW.style.color = "#F2EADA";
+  }
+  btnW.addEventListener("click", () => {
+    activeErasProgram = "uswnt";
+    renderModalBody();
+  });
+
+  controls.append(btnM, btnW);
+  body.append(controls);
+
+  const prov = el("div", "r3-flag-box", ERAS_WORKBOOK_PROVENANCE);
+  body.append(prov);
+
+  const eras = activeErasProgram === "usmnt" ? USMNT_ERAS : USWNT_ERAS;
+  for (const era of eras) {
+    const card = el("div", "r3-hit-card");
+    card.style.padding = "14px 16px";
+    card.style.borderLeft = era.updated2026 ? "5px solid #9E4F38" : "5px solid #B27C3C";
+
+    const top = el("div", "r3-summary-bar");
+    const title = el("strong", "", era.span + "  —  " + era.title + " (" + era.headline + ")");
+    top.append(title);
+    if (era.updated2026) {
+      const b = el("span", "r3-year-pill is-cleared", "UPDATED DEC. 2026");
+      b.style.background = "#9E4F38";
+      b.style.color = "#F2EADA";
+      top.append(b);
+    }
+    card.append(top);
+
+    const peak = el("div", "", "Peak & Milestones: " + era.peakNote + "  ·  " + era.milestones.join(" · "));
+    peak.style.fontSize = "13px";
+    peak.style.color = "#5A3E2B";
+    peak.style.fontFamily = "system-ui,-apple-system,sans-serif";
+    peak.style.margin = "4px 0 8px";
+    card.append(peak);
+
+    const sum = el("p", "", era.summary);
+    sum.style.margin = "0 0 10px";
+    sum.style.lineHeight = "1.48";
+    sum.style.fontSize = "14px";
+    card.append(sum);
+
+    const pills = el("div", "r3-year-pills");
+    for (const k of era.keepers) {
+      const txt = k.caps !== undefined ? k.name + " (" + k.caps + " caps)" : k.name;
+      const p = el("span", "r3-year-pill", k.note ? txt + " — " + k.note : txt);
+      pills.append(p);
+    }
+    card.append(pills);
+
+    if (era.updateNote) {
+      const un = el("div", "r3-disclaimer", era.updateNote);
+      un.style.marginTop = "8px";
+      card.append(un);
+    }
+    body.append(card);
+  }
+
+  const srcBox = el("div", "r3-disclaimer");
+  srcBox.append(el("strong", "", "Verified Sources: "));
+  srcBox.append(document.createTextNode(ERAS_SOURCES.map((s) => s.label).join("  |  ")));
+  body.append(srcBox);
+}
+
 function renderModalBody(): void {
   if (!overlayEl) return;
   const tab100 = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=top100]");
   const tab15 = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=top15]");
+  const tabEras = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=eras]");
   if (tab100) tab100.classList.toggle("is-active", activeTab === "top100");
   if (tab15) tab15.classList.toggle("is-active", activeTab === "top15");
+  if (tabEras) tabEras.classList.toggle("is-active", activeTab === "eras");
 
   const body = overlayEl.querySelector<HTMLElement>("[data-r3-body]");
   if (!body) return;
   body.innerHTML = "";
   if (activeTab === "top100") renderTop100Tab(body);
-  else renderTop15Tab(body);
+  else if (activeTab === "top15") renderTop15Tab(body);
+  else renderErasTab(body);
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -607,7 +700,12 @@ export function mountArchiveRoom3Modal(parent: HTMLElement = document.body): voi
   t15.type = "button";
   t15.dataset.r3Tab = "top15";
   t15.addEventListener("click", () => { activeTab = "top15"; renderModalBody(); });
-  tabs.append(t100, t15);
+
+  const tEras = el("button", "r3-tab", "USMNT & USWNT Eras (1924–2026)");
+  tEras.type = "button";
+  tEras.dataset.r3Tab = "eras";
+  tEras.addEventListener("click", () => { activeTab = "eras"; renderModalBody(); });
+  tabs.append(t100, t15, tEras);
 
   const body = el("div", "r3-body");
   body.dataset.r3Body = "1";
@@ -628,6 +726,12 @@ export function openArchiveRoom3Modal(opts: OpenRoom3Options = {}): void {
     activeTab = "top15";
   } else if (opts.target === "top100") {
     activeTab = "top100";
+  } else if (opts.target === "eras-usmnt") {
+    activeTab = "eras";
+    activeErasProgram = "usmnt";
+  } else if (opts.target === "eras-uswnt") {
+    activeTab = "eras";
+    activeErasProgram = "uswnt";
   } else if (opts.target === "lectern") {
     // Keep current tab or default to Top 100
     activeTab = activeTab || "top100";

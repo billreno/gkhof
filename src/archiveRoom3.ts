@@ -7,6 +7,7 @@ import {
   ROOM3_TIMELINE_WALL,
   ROOM3_CHAPTER_HEADER,
   ROOM3_CHAPTER_PANELS,
+  ROOM3_ERAS_HEADER,
   ROOM3_SOUTH_PANELS,
   ROOM3_ENTRY_PLAQUES,
   ROOM3_LECTERN,
@@ -23,7 +24,17 @@ import {
   type Top100Theme,
 } from "./archiveRoom3Data";
 
-export type Room3OpenTarget = "top100" | "top15" | "lectern";
+import {
+  USMNT_CHART_KEYS,
+  USWNT_CHART_KEYS,
+  USMNT_ROLLING_SERIES,
+  USWNT_ROLLING_SERIES,
+  USMNT_ERAS,
+  USWNT_ERAS,
+  type ErasProgram,
+} from "./archiveRoom3ErasData";
+
+export type Room3OpenTarget = "top100" | "top15" | "lectern" | "eras-usmnt" | "eras-uswnt";
 
 export interface Room3InteractiveSpot {
   id: string;
@@ -610,6 +621,338 @@ function createSouthLedgerTexture(): THREE.CanvasTexture {
 }
 
 /** West entry pier plaques (north = Reading Guide, south = Archival Notes & Data Provenance). */
+/** South wall header rail texture above the USMNT & USWNT Goalkeeper Eras panels. */
+function createErasHeaderTexture(): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 140;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+
+  g.fillStyle = ROOM3_PALETTE.smokedWalnut;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = ROOM3_PALETTE.museumOchre;
+  g.fillRect(0, 0, W, 6);
+  g.fillRect(0, H - 6, W, 6);
+
+  g.fillStyle = ROOM3_PALETTE.ivoryPaper;
+  g.font = "700 40px Georgia, serif";
+  g.textAlign = "left";
+  g.fillText("USMNT & USWNT GOALKEEPER ERAS  —  1924–2026", 48, 84);
+
+  g.fillStyle = "#E6CFA6";
+  g.font = "600 22px system-ui, -apple-system, sans-serif";
+  g.textAlign = "right";
+  g.fillText("BILL RENO / EVERYBODY SOCCER WORKBOOK  ·  UPDATED THROUGH DEC. 2026", W - 48, 82);
+
+  return makeCanvasTexture(c);
+}
+
+/** South wall large architectural panel: USMNT or USWNT Rolling 12-Month Cap Share & Era Cards. */
+function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 1170;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+
+  const isMen = program === "usmnt";
+  const series = isMen ? USMNT_ROLLING_SERIES : USWNT_ROLLING_SERIES;
+  const keys = isMen ? USMNT_CHART_KEYS : USWNT_CHART_KEYS;
+  const eras = isMen ? USMNT_ERAS : USWNT_ERAS;
+
+  g.fillStyle = ROOM3_PALETTE.ivoryPaper;
+  g.fillRect(0, 0, W, H);
+
+  // Outer museum ochre border
+  g.strokeStyle = ROOM3_PALETTE.museumOchre;
+  g.lineWidth = 4;
+  g.strokeRect(20, 20, W - 40, H - 40);
+
+  // Top header band
+  g.fillStyle = ROOM3_PALETTE.smokedWalnut;
+  g.fillRect(20, 20, W - 40, 80);
+  g.fillStyle = ROOM3_PALETTE.museumOchre;
+  g.fillRect(20, 100, W - 40, 4);
+
+  g.fillStyle = ROOM3_PALETTE.ivoryPaper;
+  g.font = "700 32px Georgia, serif";
+  g.textAlign = "left";
+  g.fillText(
+    isMen ? "USMNT GOALKEEPER ERAS  (1924–2026)" : "USWNT GOALKEEPING ERAS  (1985–2026)",
+    50,
+    72,
+  );
+
+  g.fillStyle = "#E6CFA6";
+  g.font = "600 20px ui-monospace, SFMono-Regular, monospace";
+  g.textAlign = "right";
+  g.fillText(
+    isMen ? "6 ERAS · ROLLING 12-MONTH CAP SHARE · CLICK TO EXPLORE" : "5 ERAS · 29 GKs IN 42 YRS · CLICK TO EXPLORE",
+    W - 50,
+    69,
+  );
+
+  // Chart subtitle
+  g.fillStyle = ROOM3_PALETTE.smokedWalnut;
+  g.font = "700 18px ui-monospace, SFMono-Regular, monospace";
+  g.textAlign = "left";
+  g.fillText(
+    isMen
+      ? "ROLLING 12-MONTH CAP SHARE (1972–2026)  —  WORKBOOK DATA 1972–NOV. 2016 + VERIFIED 2017–2026 EXTENSION"
+      : "ROLLING 12-MONTH CAP SHARE (1986–2026)  —  WORKBOOK DATA 1986–APR. 2017 + VERIFIED 2017–2026 EXTENSION",
+    50,
+    136,
+  );
+
+  // Stacked area chart bounds
+  const cx0 = 112;
+  const cx1 = W - 56;
+  const cy0 = 154;
+  const cy1 = 446;
+  const cw = cx1 - cx0;
+  const ch = cy1 - cy0;
+
+  // Chart background
+  g.fillStyle = "#F8F3E8";
+  g.fillRect(cx0, cy0, cw, ch);
+  g.strokeStyle = "rgba(90, 62, 43, 0.25)";
+  g.lineWidth = 1.5;
+  g.strokeRect(cx0, cy0, cw, ch);
+
+  const minY = series[0].y;
+  const maxY = series[series.length - 1].y;
+  const xForYear = (yr: number) => cx0 + ((yr - minY) / (maxY - minY)) * cw;
+
+  // Precompute cumulative stacked curves per point
+  const nPts = series.length;
+  const cumLower: number[][] = [];
+  const cumUpper: number[][] = [];
+  const prevTop = new Array(nPts).fill(0);
+
+  for (let ki = 0; ki < keys.length; ki++) {
+    const k = keys[ki].key;
+    const low: number[] = [];
+    const high: number[] = [];
+    for (let pi = 0; pi < nPts; pi++) {
+      const val = series[pi].s[k] ?? 0;
+      const b = prevTop[pi];
+      const t = Math.min(1, b + val);
+      low.push(b);
+      high.push(t);
+      prevTop[pi] = t;
+    }
+    cumLower.push(low);
+    cumUpper.push(high);
+  }
+
+  // Draw stacked areas
+  for (let ki = 0; ki < keys.length; ki++) {
+    const low = cumLower[ki];
+    const high = cumUpper[ki];
+    let hasAny = false;
+    for (let pi = 0; pi < nPts; pi++) {
+      if (high[pi] - low[pi] > 0.002) { hasAny = true; break; }
+    }
+    if (!hasAny) continue;
+
+    g.fillStyle = keys[ki].color;
+    g.beginPath();
+    for (let pi = 0; pi < nPts; pi++) {
+      const x = xForYear(series[pi].y);
+      const y = cy1 - high[pi] * ch;
+      if (pi === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    for (let pi = nPts - 1; pi >= 0; pi--) {
+      const x = xForYear(series[pi].y);
+      const y = cy1 - low[pi] * ch;
+      g.lineTo(x, y);
+    }
+    g.closePath();
+    g.fill();
+  }
+
+  // Horizontal percentage gridlines & labels
+  g.font = "600 17px ui-monospace, SFMono-Regular, monospace";
+  g.textAlign = "right";
+  for (const pct of [0, 25, 50, 75, 100]) {
+    const y = cy1 - (pct / 100) * ch;
+    g.strokeStyle = pct === 0 || pct === 100 ? "rgba(46, 42, 39, 0.35)" : "rgba(46, 42, 39, 0.16)";
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(cx0, y);
+    g.lineTo(cx1, y);
+    g.stroke();
+
+    g.fillStyle = ROOM3_PALETTE.blackBronze;
+    g.fillText(pct + "%", cx0 - 12, y + 6);
+  }
+
+  // Workbook cutoff dashed line
+  const cutoffYear = isMen ? 2016.85 : 2017.25;
+  const cutoffX = xForYear(cutoffYear);
+  g.save();
+  g.setLineDash([7, 5]);
+  g.strokeStyle = ROOM3_PALETTE.blackBronze;
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(cutoffX, cy0);
+  g.lineTo(cutoffX, cy1);
+  g.stroke();
+  g.restore();
+
+  // Small pill labeling 2017–2026 verified update zone
+  const badgeW = 216;
+  const badgeX = Math.min(cx1 - badgeW - 8, cutoffX + 8);
+  g.fillStyle = "rgba(46, 42, 39, 0.88)";
+  g.fillRect(badgeX, cy0 + 8, badgeW, 28);
+  g.fillStyle = "#F2EADA";
+  g.font = "700 14px ui-monospace, SFMono-Regular, monospace";
+  g.textAlign = "center";
+  g.fillText("2017–2026 VERIFIED UPDATE", badgeX + badgeW / 2, cy0 + 27);
+
+  // X-axis year ticks
+  const ticks = isMen
+    ? [1972, 1975, 1980, 1985, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2026]
+    : [1986, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2026];
+  g.font = "600 17px ui-monospace, SFMono-Regular, monospace";
+  g.textAlign = "center";
+  for (const yr of ticks) {
+    const x = xForYear(Math.min(maxY, Math.max(minY, yr)));
+    g.fillStyle = ROOM3_PALETTE.blackBronze;
+    g.fillRect(x - 1, cy1, 2, 8);
+    g.fillText(String(yr), x, cy1 + 27);
+  }
+
+  // Compact horizontal color legend
+  const legY = 496;
+  let lx = 50;
+  g.font = "600 16px system-ui, -apple-system, sans-serif";
+  g.textAlign = "left";
+  for (const item of keys) {
+    const tw = g.measureText(item.label).width;
+    if (lx + 24 + tw + 18 > W - 50) break;
+    g.fillStyle = item.color;
+    g.fillRect(lx, legY - 13, 16, 16);
+    g.strokeStyle = "rgba(46,42,39,0.35)";
+    g.lineWidth = 1;
+    g.strokeRect(lx, legY - 13, 16, 16);
+    g.fillStyle = ROOM3_PALETTE.blackBronze;
+    g.fillText(item.label, lx + 22, legY + 1);
+    lx += 22 + tw + 20;
+  }
+
+  // Divider line above era cards
+  g.fillStyle = "rgba(90, 62, 43, 0.25)";
+  g.fillRect(48, 520, W - 96, 2);
+
+  // Era cards grid (6 cards = 3x2 for USMNT; 5 cards = 3 on row 1 + 2 wider on row 2 for USWNT)
+  const gridX = 48;
+  const gridW = W - 96;
+  const row1Y = 538;
+  const cardH = 262;
+  const gapX = 18;
+  const gapY = 18;
+
+  const drawEraCard = (
+    era: (typeof eras)[number],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) => {
+    g.fillStyle = era.updated2026 ? "#E6D9C2" : "#EAE0CD";
+    g.fillRect(x, y, w, h);
+    g.fillStyle = era.updated2026 ? "#9E4F38" : ROOM3_PALETTE.museumOchre;
+    g.fillRect(x, y, w, 6);
+    g.strokeStyle = "rgba(90, 62, 43, 0.22)";
+    g.lineWidth = 1.5;
+    g.strokeRect(x, y, w, h);
+
+    // Span + optional 2026 badge
+    g.fillStyle = era.updated2026 ? "#8C3D28" : ROOM3_PALETTE.smokedWalnut;
+    g.font = "700 18px ui-monospace, SFMono-Regular, monospace";
+    g.textAlign = "left";
+    g.fillText(era.shortSpan.toUpperCase(), x + 18, y + 34);
+
+    if (era.updated2026) {
+      g.fillStyle = "#9E4F38";
+      g.fillRect(x + w - 154, y + 15, 136, 24);
+      g.fillStyle = "#F2EADA";
+      g.font = "700 13px ui-monospace, SFMono-Regular, monospace";
+      g.textAlign = "center";
+      g.fillText("UPDATED 2026", x + w - 86, y + 32);
+    }
+
+    // Era title
+    g.fillStyle = ROOM3_PALETTE.blackBronze;
+    g.font = "700 24px Georgia, serif";
+    g.textAlign = "left";
+    g.fillText(era.title, x + 18, y + 66, w - 36);
+
+    // Peak note
+    g.fillStyle = ROOM3_PALETTE.smokedWalnut;
+    g.font = "600 16px system-ui, -apple-system, sans-serif";
+    g.fillText(era.peakNote, x + 18, y + 92, w - 36);
+
+    // Separator
+    g.fillStyle = "rgba(90, 62, 43, 0.2)";
+    g.fillRect(x + 18, y + 104, w - 36, 1.5);
+
+    // Keepers summary line
+    const keeperStr = era.keepers
+      .slice(0, 5)
+      .map((k) => (k.caps !== undefined ? k.name + " (" + k.caps + ")" : k.name))
+      .join(" · ");
+    g.fillStyle = ROOM3_PALETTE.blackBronze;
+    g.font = "700 16px system-ui, -apple-system, sans-serif";
+    const afterKeepersY = wrapText(g, keeperStr, x + 18, y + 128, w - 36, 22, 2);
+
+    // Concise milestones / note
+    const msStr = era.milestones.join("  ·  ");
+    g.fillStyle = "#4A3A2E";
+    g.font = "400 16px Georgia, serif";
+    wrapText(g, msStr, x + 18, Math.max(afterKeepersY + 10, y + 184), w - 36, 22, 3);
+  };
+
+  if (isMen) {
+    const cw3 = (gridW - gapX * 2) / 3;
+    eras.forEach((era, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      drawEraCard(era, gridX + col * (cw3 + gapX), row1Y + row * (cardH + gapY), cw3, cardH);
+    });
+  } else {
+    const cw3 = (gridW - gapX * 2) / 3;
+    const cw2 = (gridW - gapX) / 2;
+    for (let i = 0; i < 3; i++) {
+      drawEraCard(eras[i], gridX + i * (cw3 + gapX), row1Y, cw3, cardH);
+    }
+    for (let i = 3; i < 5; i++) {
+      drawEraCard(eras[i], gridX + (i - 3) * (cw2 + gapX), row1Y + cardH + gapY, cw2, cardH);
+    }
+  }
+
+  // Footer attribution bar
+  g.fillStyle = "#EAE0CD";
+  g.fillRect(24, H - 64, W - 48, 40);
+  g.fillStyle = ROOM3_PALETTE.smokedWalnut;
+  g.font = "600 16px system-ui, -apple-system, sans-serif";
+  g.textAlign = "left";
+  g.fillText(
+    isMen
+      ? "Source: Bill Reno / Everybody Soccer Workbook (Jan. 1924–Nov. 2016, 819 GK apps) + Verified U.S. Soccer Stats through Dec. 2026"
+      : "Source: Bill Reno / Everybody Soccer Workbook (Jul. 1985–Apr. 2017, 701 GK apps) + Verified U.S. Soccer Stats through Dec. 7, 2026",
+    48,
+    H - 38,
+  );
+
+  return makeCanvasTexture(c);
+}
+
 function createEntryPlaqueTexture(kind: "guide" | "provenance"): THREE.CanvasTexture {
   const W = 768;
   const H = 680;
@@ -650,7 +993,8 @@ function createEntryPlaqueTexture(kind: "guide" | "provenance"): THREE.CanvasTex
     const bullets = [
       "NORTH WALL — Click any of the 8 chapter panels to filter the Top 100 to that theme.",
       "EAST WALL — Click the dual-timeline slider to scrub Men (1920–2026) and Women (1980–2026) annual Top 15 lists.",
-      "WALNUT LECTERN — Open the combined reader, search across both archives, and jump between a keeper's Top 100 entry and their ranked years.",
+      "SOUTH WALL — Explore USMNT (1924–2026) and USWNT (1985–2026) Goalkeeper Eras rolling 12-month cap shares.",
+      "WALNUT LECTERN — Open the combined reader, search across all archives, and jump between rankings and eras.",
     ];
     for (const b of bullets) {
       g.fillStyle = ROOM3_PALETTE.museumOchre;
@@ -1023,11 +1367,42 @@ export function buildArchiveRoom3(ctx: Room3BuildContext): Room3BuildResult {
     });
   }
 
-  // 5. SOUTH WALL & WEST ENTRY PIERS — Editorial Plaques & HOF/Era Ledger
+  // 5. SOUTH WALL & WEST ENTRY PIERS — USMNT & USWNT Goalkeeper Eras (1924–2026) + Entry Plaques
   {
-    const [aboutSpec, ledgerSpec] = ROOM3_SOUTH_PANELS;
-    addFlushWallFixture(roomGroup, aboutSpec, createSouthAboutTexture(), walnutMat, ochreMat, pickables);
-    addFlushWallFixture(roomGroup, ledgerSpec, createSouthLedgerTexture(), walnutMat, ochreMat, pickables);
+    addFlushWallFixture(
+      roomGroup,
+      ROOM3_ERAS_HEADER,
+      createErasHeaderTexture(),
+      walnutMat,
+      ochreMat,
+      pickables,
+    );
+
+    const [usmntSpec, uswntSpec] = ROOM3_SOUTH_PANELS;
+    addFlushWallFixture(roomGroup, usmntSpec, createErasWallTexture("usmnt"), walnutMat, ochreMat, pickables);
+    addFlushWallFixture(roomGroup, uswntSpec, createErasWallTexture("uswnt"), walnutMat, ochreMat, pickables);
+
+    const usmntWorld = ctx.toWorld((usmntSpec.spanMin + usmntSpec.spanMax) / 2, ROOM3_BOUNDS.vSouth + 1.3);
+    spots.push({
+      id: usmntSpec.id,
+      label: "Explore USMNT Goalkeeper Eras (1924–2026)",
+      target: "eras-usmnt",
+      x: usmntWorld.x,
+      z: usmntWorld.z,
+      y: 1.9,
+      radius: 3.4,
+    });
+
+    const uswntWorld = ctx.toWorld((uswntSpec.spanMin + uswntSpec.spanMax) / 2, ROOM3_BOUNDS.vSouth + 1.3);
+    spots.push({
+      id: uswntSpec.id,
+      label: "Explore USWNT Goalkeeping Eras (1985–2026)",
+      target: "eras-uswnt",
+      x: uswntWorld.x,
+      z: uswntWorld.z,
+      y: 1.9,
+      radius: 3.4,
+    });
 
     const [northPierSpec, southPierSpec] = ROOM3_ENTRY_PLAQUES;
     addFlushWallFixture(roomGroup, northPierSpec, createEntryPlaqueTexture("guide"), walnutMat, bronzeMat, pickables);
