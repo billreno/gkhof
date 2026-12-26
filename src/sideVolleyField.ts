@@ -161,6 +161,20 @@ function softShadowTexture(): THREE.CanvasTexture {
 // Billy (t788u): the big forward stride had dropped the hips (and the side-volley contact) low;
 // ease the stride to a clear-but-shorter forward plant with a bent knee so the hips ride higher
 // and the keeper meets the ball up near hip height, while the lead foot still lands well in front.
+// Post-contact follow-through peak and recovery plant for the striking leg (Billy t1062u).
+const FT_MID_AT = 0.45;
+const FM_THIGH_X = -1.25;
+const FM_THIGH_Y = 0.15;
+const FM_THIGH_Z = 1.0;
+const FM_KNEE_BEND = 0.3;
+const FT_THIGH_X = -2.3;
+const FT_THIGH_Y = 0.7;
+const FT_THIGH_Z = 0.6;
+const FT_KNEE_BEND = 0.38;
+const LD_THIGH_X = -0.42;
+const LD_THIGH_Y = 0.0;
+const LD_THIGH_Z = -0.22;
+const LD_KNEE_BEND = 0.18;
 const PLANT_THIGH_X = -0.9;
 const PLANT_KNEE_BEND = 0.25;
 const SHOE_BOTTOM_PTS = [
@@ -521,6 +535,9 @@ export function createSideVolleySystem(opts?: {
       plantAmt: number; // 0..1 strong forward step onto bent planting knee
       kick: number; // -1..1 kicking leg swing
       kickAmt: number; // 0..1 kicking action
+      follow?: number; // 0..1 post-contact follow-through: striking leg carries across the body (Billy t1062u)
+      land?: number; // 0..1 recovery: striking leg swings down from the follow-through to plant on the turf
+      settle?: number; // 0..1 blend from the planted recovery pose back into the walk-back stride
       lean: number; // 0..1 lateral lean away from striking foot
       catch: number;
       caught: number;
@@ -580,6 +597,41 @@ export function createSideVolleySystem(opts?: {
       // Reinforce bent forward plant leg through strike (kept pointing forward, no outward splay)
       plantThigh.rotation.z = lerp(plantThigh.rotation.z, 0, o.kickAmt);
     }
+
+    // Athletic follow-through + recovery (Billy t1062u): right after contact the striking leg
+    // keeps its momentum and swings forward and across the body (toward the target line) with a
+    // bent knee, instead of hanging out to the kicking side; then it swings down and across to
+    // plant on the turf in a natural recovery step, and eases back into the walk-back stride.
+    {
+      const fo = o.follow ?? 0;
+      const ld = o.land ?? 0;
+      const st = o.settle ?? 0;
+      if (fo > 0 || ld > 0) {
+        const tx = kickLegThigh.rotation.x;
+        const ty = kickLegThigh.rotation.y * f;
+        const tz = kickLegThigh.rotation.z * f;
+        const sx = kickLegShin.rotation.x;
+        // Early follow-through waypoint: leg carried forward at contact height, knee bending.
+        const e1 = Math.min(1, fo / FT_MID_AT);
+        const e2 = Math.max(0, (fo - FT_MID_AT) / (1 - FT_MID_AT));
+        // Peak follow-through: thigh swung forward and across, knee softly bent.
+        const px = fo < FT_MID_AT ? lerp(tx, FM_THIGH_X, e1) : lerp(FM_THIGH_X, FT_THIGH_X, e2);
+        const py = fo < FT_MID_AT ? lerp(ty, FM_THIGH_Y, e1) : lerp(FM_THIGH_Y, FT_THIGH_Y, e2);
+        const pz = fo < FT_MID_AT ? lerp(tz, FM_THIGH_Z, e1) : lerp(FM_THIGH_Z, FT_THIGH_Z, e2);
+        const ps = fo < FT_MID_AT ? lerp(sx, FM_KNEE_BEND, e1) : lerp(FM_KNEE_BEND, FT_KNEE_BEND, e2);
+        // Recovery: leg comes down and across to plant just in front of / across the standing foot.
+        const qx = lerp(px, LD_THIGH_X, ld);
+        const qy = lerp(py, LD_THIGH_Y, ld);
+        const qz = lerp(pz, LD_THIGH_Z, ld);
+        const qs = lerp(ps, LD_KNEE_BEND, ld);
+        // Settle: blend from the planted recovery pose back into the natural walk-back stride.
+        kickLegThigh.rotation.x = lerp(qx, tx, st);
+        kickLegThigh.rotation.y = f * lerp(qy, ty, st);
+        kickLegThigh.rotation.z = f * lerp(qz, tz, st);
+        kickLegShin.rotation.x = lerp(qs, sx, st);
+      }
+    }
+
 
     // Body: forward lean when setting/stepping; lateral lean away from kicking side during strike.
     k.body.rotation.x = 0.18 * o.set + 0.14 * o.plantAmt + 0.08 * o.kickAmt;
@@ -870,9 +922,18 @@ export function createSideVolleySystem(opts?: {
       const bothHold = u < 0.25 ? 1 : 1 - smooth((u - 0.25) / 0.04);
       const oppHold = pulse(u, 0.23, 0.27, 0.31, 0.35);
       const oppToss = pulse(u, 0.28, 0.33, 0.35, 0.40);
-      const kickAmt = pulse(u, 0.32, 0.38, 0.53, 0.65);
+      // Kick pose stays fully engaged through the follow-through and the recovery plant, and only
+      // releases once the striking foot is back on the turf (Billy t1062u).
+      const kickAmt = pulse(u, 0.32, 0.38, 0.64, 0.70);
       const kick = lerp(-1, 1.15, smooth((u - 0.36) / 0.09)) + 0.85 * smooth((u - 0.42) / 0.10);
-      const lean = pulse(u, 0.34, 0.42, 0.52, 0.64);
+      // Follow-through starts immediately after contact and peaks ~0.2 later; recovery then swings
+      // the leg down to plant before the walk back begins at u = 0.62.
+      const follow = smooth((u - contact) / 0.10);
+      const land = smooth((u - 0.525) / 0.095);
+      const settle = smooth((u - 0.65) / 0.08);
+      // Lean away from the striking leg holds through the follow-through, then the torso returns
+      // upright as the striking foot plants.
+      const lean = pulse(u, 0.34, 0.42, 0.53, 0.64);
 
       poseKeeper(server, time, {
         fwd,
@@ -883,6 +944,9 @@ export function createSideVolleySystem(opts?: {
         plantAmt: plantStep,
         kick,
         kickAmt,
+        follow,
+        land,
+        settle,
         lean,
         catch: 0,
         caught: 0,
