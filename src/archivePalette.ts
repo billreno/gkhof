@@ -378,12 +378,87 @@ function splitSideRooms(group: THREE.Group, meshes: THREE.Mesh[], floorMat: THRE
     const roomMesh = new THREE.Mesh(build(room), roomMat);
     roomMesh.name = "archive-pal-sideroom-" + label + "-original";
     for (const nm of [hallMesh, roomMesh]) { nm.position.copy(m.position); nm.rotation.copy(m.rotation); nm.scale.copy(m.scale); }
+    // The side-room floors (Room 1 limestone 3 mm, Room 2 travertine 2 mm, Room 3 stone 4.5 mm / oak 6 mm,
+    // Room 4 slate 3 mm) sit only 1-5 mm above this shared pale terrazzo at y = 0.001. The headless depth
+    // buffer cannot separate them reliably, so the terrazzo won along one of its triangle diagonals and
+    // bled pale across the far half of the Room 3 oak floor. Cut the terrazzo away underneath each room's
+    // own floor slab (inset 4 mm so the cut edge stays hidden under the slab). In Room 3 only the oak inset
+    // (plus its ochre inlay) is cut: the stone border there does not hide the lawn reliably, so the terrazzo
+    // stays underneath the stone border. The pale terrazzo margin
+    // between each room floor and its baseboards stays at y = 0.001 and keeps hiding the lawn below, and
+    // no visible room floor moves, so the doorway thresholds stay flush.
+    if (label === "floor") roomMesh.geometry = cutOutRoomFloors(roomMesh.geometry);
     m.parent!.add(hallMesh, roomMesh);
     m.visible = false;
   };
   split(meshes.find((m) => m.name === "archive-main-floor"), floorMat, "floor");
   split(meshes.find((m) => m.name === "archive-ceiling"), ceilMatOrig, "ceiling");
   void group;
+}
+
+/** Room floor slabs (u0, u1, v0, v1) that cover the shared side-room terrazzo. Geometry local: x = -u, z = v. */
+const SIDE_ROOM_FLOOR_SLABS: readonly (readonly [number, number, number, number])[] = [
+  [43.872, 58.498, -12.458, -2.262], // Room 1 limestone
+  [43.872, 58.475, -22.865, -12.705], // Room 2 travertine + doorway threshold fill
+  [44.390, 57.980, -32.800, -23.630], // Room 3 oak inset + ochre inlay only (hole = 44.394..57.976 x -32.796..-23.634 after the 4 mm inset); the pale terrazzo stays under the stone border so the lawn below cannot show through it
+  [43.87, 58.5, -43.74, -33.54], // Room 4 slate border
+];
+
+/** Remove the parts of the side-room terrazzo that lie under the room floor slabs (inset by 4 mm). */
+function cutOutRoomFloors(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const INSET = 0.004;
+  const attrs = Object.keys(geo.attributes);
+  let posOff = 0;
+  for (const n of attrs) { if (n === "position") break; posOff += (geo.attributes[n] as THREE.BufferAttribute).itemSize; }
+  type V = number[];
+  const read = (i: number): V => { const o: V = []; for (const n of attrs) { const a = geo.attributes[n] as THREE.BufferAttribute; for (let c = 0; c < a.itemSize; c++) o.push(a.getComponent(i, c)); } return o; };
+  let polys: V[][] = [];
+  for (let i = 0; i < geo.attributes.position.count; i += 3) polys.push([read(i), read(i + 1), read(i + 2)]);
+  const clipHalf = (poly: V[], axis: 0 | 2, value: number, keepLess: boolean): V[] => {
+    const out: V[] = [];
+    const inside = (v: V) => (keepLess ? v[posOff + axis] <= value + 1e-9 : v[posOff + axis] >= value - 1e-9);
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k], b = poly[(k + 1) % poly.length];
+      const ia = inside(a), ib = inside(b);
+      if (ia) out.push(a);
+      if (ia !== ib) {
+        const t = (value - a[posOff + axis]) / (b[posOff + axis] - a[posOff + axis]);
+        const q = a.map((x, c) => x + (b[c] - x) * t);
+        q[posOff + axis] = value;
+        out.push(q);
+      }
+    }
+    return out;
+  };
+  for (const [u0, u1, v0, v1] of SIDE_ROOM_FLOOR_SLABS) {
+    // geometry x = -u, so x range is [-u1, -u0]; z = v.
+    const xa = -u1 + INSET, xb = -u0 - INSET, za = v0 + INSET, zb = v1 - INSET;
+    const next: V[][] = [];
+    for (const poly of polys) {
+      const band = clipHalf(clipHalf(poly, 0, xa, false), 0, xb, true);
+      const pieces = [
+        clipHalf(poly, 0, xa, true),
+        clipHalf(poly, 0, xb, false),
+        clipHalf(band, 2, za, true),
+        clipHalf(band, 2, zb, false),
+      ];
+      for (const pc of pieces) if (pc.length >= 3) next.push(pc);
+    }
+    polys = next;
+  }
+  const out: V[] = [];
+  for (const poly of polys) for (let k = 1; k + 1 < poly.length; k++) out.push(poly[0], poly[k], poly[k + 1]);
+  const g = new THREE.BufferGeometry();
+  let off = 0;
+  for (const n of attrs) {
+    const a = geo.attributes[n] as THREE.BufferAttribute;
+    const arr = new Float32Array(out.length * a.itemSize);
+    out.forEach((v, k) => { for (let c = 0; c < a.itemSize; c++) arr[k * a.itemSize + c] = v[off + c]; });
+    g.setAttribute(n, new THREE.BufferAttribute(arr, a.itemSize));
+    off += a.itemSize;
+  }
+  geo.dispose();
+  return g;
 }
 
 /** Subtle warm limewash mottling, near-white so it multiplies the wall colour. */
