@@ -1076,9 +1076,14 @@ export function buildGkWarsOutdoor(
     root.add(post);
   }
 
-  // Threshold brass/stone sill strip flush with floor
+  // Threshold brass/stone sill strip flush with floor.
+  // GKH-336 (Billy t1075u): the strip used to run doorWidth + 0.14, i.e. 2.5 cm past the outer
+  // face of each 9 cm jamb post, so pale tabs stuck out past both jambs onto the indoor floor and
+  // the strip (top y = 0.012) crossed in front of the jamb feet and the sill-rail ends, biting
+  // notches out of the jamb-to-bottom-rail joints. It now spans exactly the clear opening
+  // between the jamb inner faces (jamb posts are 0.09 m square, centred on the doorway ends).
   const threshold = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.014, doorWidth + 0.14),
+    new THREE.BoxGeometry(0.42, 0.014, doorWidth - 0.09),
     new THREE.MeshBasicMaterial({ color: 0xd9cbb1 }),
   );
   threshold.position.set(doorMid.x, 0.005, doorMid.z);

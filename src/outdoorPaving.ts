@@ -39,7 +39,7 @@ export const DOOR_WALL_DIR: P2 = { x: 0.8956151749276188, z: 0.4448296959954122 
 export const DOOR_OUT_DIR: P2 = { x: -0.4459324230540772, z: 0.8950666310778869 };
 /** Straight walkway from the doors to the field's near-side perimeter walkway. */
 export const DOOR_PATH_HALF_W = 1.7; // 3.4 m wide, centred on the 3.31 m doorway
-export const DOOR_PATH_V0 = -0.3; // tucked just under the threshold sill
+export const DOOR_PATH_V0 = 0.0; // GKH-336: stops on the doorway plane (was -0.3, which bled ~0.3 m onto the indoor floor)
 export const DOOR_PATH_V1 = 20.15; // ends on the near-side perimeter walkway centre-line (z 16.4)
 
 export function doorFrameUV(doorLoc: P2, x: number, z: number): P2 {
@@ -458,6 +458,51 @@ export function makePaverTexture(): THREE.DataTexture {
   return t;
 }
 
+/**
+ * GKH-336 (Billy t1075u): the Goalkeeper Wars door walkway used to run to v = -0.3 and its two
+ * indoor corners were rounded by the outline smoothing, so buff earth lay on the indoor floor past
+ * the jambs with rounded ears, and the rounded east corner left a tan sliver under the glass
+ * bottom rail. Rebuild just the doorway end of the outline: both side edges run straight to the
+ * doorway plane (v = 0) and the end edge is straight along it, giving square corners.
+ */
+const DOOR_END_V = 0.3; // below this v (and within the doorway width) outline points are rebuilt
+const DOOR_END_U = 2.0;
+function squareDoorThreshold(doorLoc: P2, loop: P2[]): P2[] {
+  const uv = loop.map((p) => doorFrameUV(doorLoc, p.x, p.z));
+  const inZone = uv.map((q) => q.z < DOOR_END_V && Math.abs(q.x) < DOOR_END_U);
+  const n = loop.length;
+  if (!inZone.some(Boolean) || inZone.every(Boolean)) return loop;
+  // find a zone start (previous point outside)
+  let start = -1;
+  for (let i = 0; i < n; i++) if (inZone[i] && !inZone[(i + n - 1) % n]) { start = i; break; }
+  if (start < 0) return loop;
+  const zone: number[] = [];
+  let i = start;
+  while (inZone[i]) { zone.push(i); i = (i + 1) % n; }
+  const before = (start + n - 1) % n; // last point on one side edge
+  const after = i; // first point on the other side edge
+  // sanity: the zone must span the doorway end (points on both sides of u = 0)
+  const us = zone.map((k) => uv[k].x);
+  if (!(Math.min(...us) < -1.0 && Math.max(...us) > 1.0)) return loop;
+  const toWorld = (u: number, v: number): P2 => ({
+    x: doorLoc.x + u * DOOR_WALL_DIR.x + v * DOOR_OUT_DIR.x,
+    z: doorLoc.z + u * DOOR_WALL_DIR.z + v * DOOR_OUT_DIR.z,
+  });
+  const uB = uv[before].x;
+  const uA = uv[after].x;
+  const repl = [toWorld(uB, 0), toWorld(uA, 0)];
+  const out: P2[] = [];
+  let k = after;
+  // emit from `after` around to `before`, then the two square corners
+  while (true) {
+    out.push(loop[k]);
+    if (k === before) break;
+    k = (k + 1) % n;
+  }
+  out.push(...repl);
+  return out;
+}
+
 export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
   const group = new THREE.Group();
   group.name = "outdoor-stone-paving";
@@ -468,7 +513,9 @@ export function buildOutdoorPaving(doorLoc: P2): THREE.Group {
     .loops()
     .map(simplifyCollinear)
     .filter((l) => Math.abs(signedArea(l)) > 1.0)
-    .map((l) => smoothOutline(l)); // GKH-238: straight runs stay straight (no scalloped diagonal edges)
+    .map((l) => smoothOutline(l)) // GKH-238: straight runs stay straight (no scalloped diagonal edges)
+    // GKH-336: square the walkway off on the doorway plane with crisp corners at the jambs.
+    .map((l) => squareDoorThreshold(doorLoc, l));
 
   // ---- surface: triangulate the traced union outline itself ----
   // GKH-228 (Billy t738u): the former 0.25 m grid (0.05 m sub-cells on boundary cells, kept when
