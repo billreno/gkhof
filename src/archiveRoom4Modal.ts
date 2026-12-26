@@ -625,7 +625,7 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
   mountArchiveRoom4Modal();
   const j = findRoom4Jersey(jerseyId);
   if (!j || !overlayEl || !bodyEl || !titleEl || !subEl) return;
-  titleEl.textContent = j.keeper + " · #" + j.number + " (" + j.year + ")";
+  titleEl.textContent = j.keeper + (j.number ? " · #" + j.number : "") + " (" + j.year + ")";
   subEl.textContent = j.team + " · " + j.tournament + " · " + j.brand;
   bodyEl.innerHTML = "";
   const wrap = document.createElement("div");
@@ -638,7 +638,7 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
     ["Manufacturer", j.brand],
     ["Verified Colors", j.colorsLabel],
     ["Design", j.designLabel],
-    ["Squad Number", "#" + j.number],
+    ["Squad Number", j.number ? "#" + j.number : "None (no shirt numbers in 1930)"],
   ];
   for (const [k, v] of items) {
     const box = document.createElement("div");

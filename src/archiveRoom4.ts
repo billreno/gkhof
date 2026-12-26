@@ -537,35 +537,12 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     });
   }
 
-  // Flanking North-Wall companion plaques (Playable Crease Challenge + Room 4 Intro) so ALL performance exhibits live on the ONE North wall
-  const northFlanks: (Room4WallFixture & { kind: "intro" | "playable-guide" })[] = [
-    { id: "r4-north-playable", kind: "playable-guide", wall: "north", centerU: 47.40, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
-    { id: "r4-north-intro", kind: "intro", wall: "north", centerU: 54.98, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
-  ];
-  for (const spec of northFlanks) {
-    const tex = drawEntryPlaqueTexture(spec.kind);
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const { frameMesh, faceMesh } = mountWallFixture(r4Group, spec, mat, walnutMat, brassMat, spec.id);
-    if (spec.kind === "playable-guide") {
-      for (const m of [frameMesh, faceMesh]) {
-        m.userData.exhibit = "archiveRoom4Playable";
-        pickables.push(m);
-      }
-      const wp = toWorld(spec.centerU, spec.centerV - spec.depthM);
-      const wn = toWorldNormal(0, -1);
-      spots.push({
-        id: spec.id,
-        kind: "playable",
-        title: "Step Into the Crease (3 Playable Moments)",
-        x: wp.x,
-        z: wp.z,
-        nx: wn.nx,
-        nz: wn.nz,
-      });
-    }
-  }
+  // GKH-350: the two flanking North-Wall posters ("Step Into the Crease" playable guide at u 47.40 and the
+  // "Archive Room 4" intro poster at u 54.98) are removed; their places hold the Jimmy Douglas 1930 USMNT and
+  // Winston DuBose 1978 Tampa Bay Rowdies jersey shadowboxes (ROOM4_WALL_JERSEYS, wall "north"). The playable
+  // moments stay reachable from the miniature stadium in the main Archive.
 
-  // 3. WALL-MOUNTED JERSEY SHADOWBOXES (14 verified MLS, NASL, NWSL, WPS, WUSA, NCAA kits on East, South & West walls)
+  // 3. WALL-MOUNTED JERSEY SHADOWBOXES (16 verified USMNT, USWNT, MLS, NASL, NWSL, WPS, WUSA, NCAA kits on East, South, West & North walls)
   buildArchiveRoom4WallJerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
 
   // 4. CENTER FLOOR ISLANDS: 12 USWNT & USMNT Sculpted 3D Jerseys + 5-Era Goalkeeper Gloves Showcase

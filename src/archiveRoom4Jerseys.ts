@@ -10,7 +10,10 @@ export type JerseyPattern =
   | "graphic"
   | "side-panels"
   | "topo-waves"
-  | "shoulder-yoke";
+  | "shoulder-yoke"
+  | "harvey-stripes"
+  | "wave-graphic"
+  | "sleeve-stripes";
 
 export interface JerseyKitSpec {
   baseHex: string;
@@ -24,6 +27,16 @@ export interface JerseyKitSpec {
   collarStyle?: "vneck" | "crew" | "polo";
   chestWordmark?: string;
   crestKind?: "usa" | "club" | "college";
+  /** Historical shirts: USA shield centred on the chest (1930) instead of the wearer's left. */
+  centerCrest?: boolean;
+  /** Shirt carried no squad number (pre-numbering era, e.g. 1930). */
+  noNumber?: boolean;
+  /** No manufacturer mark on the shirt. */
+  noBrand?: boolean;
+  /** Front chest number when it differs from the squad number printed on the back. */
+  frontNumber?: string;
+  /** Contrasting side/underarm panels (e.g. purple panels on the 2021 Sounders pink GK shirt). */
+  sidePanelHex?: string;
 }
 
 export interface VerifiedJerseyEntry {
@@ -49,7 +62,7 @@ export interface VerifiedNTJersey extends VerifiedJerseyEntry {
 }
 
 export interface VerifiedWallJersey extends VerifiedJerseyEntry {
-  wall: "east" | "south" | "west";
+  wall: "east" | "south" | "west" | "north";
   centerU: number;
   centerV: number;
   nu: number;
@@ -328,7 +341,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     kit: { baseHex: "#1b1d20", secondaryHex: "#2d3138", accentHex: "#f2f2ee", collarHex: "#f2f2ee", numberHex: "#f7f7f4", pattern: "stripes", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
   },
   {
-    id: "j-mls-2016-frei",
+    id: "j-mls-2021-frei",
     category: "MLS",
     wall: "east",
     centerU: 58.50,
@@ -338,15 +351,16 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     keeper: "Stefan Frei",
     number: "24",
     team: "Seattle Sounders FC",
-    year: 2016,
-    tournament: "MLS Cup 2016 Champion · MLS Cup MVP",
+    year: 2021,
+    tournament: "MLS · 2021 MLS Save of the Year",
     brand: "adidas",
-    colorsLabel: "Yellow / Black",
-    designLabel: "Plain golden-yellow with black adidas trim",
-    verifiedSource: "Football Kit Archive (Seattle Sounders FC 2016 GK 1)",
-    notes: "Stefan Frei produced 'The Save' on Jozy Altidore in extra time and won MLS Cup 2016 MVP in Seattle's shootout triumph over Toronto FC.",
-    kit: { baseHex: "#e8c426", secondaryHex: "#1c1d20", accentHex: "#1c1d20", collarHex: "#1c1d20", numberHex: "#1a1b1e", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
+    colorsLabel: "Pink / Purple",
+    designLabel: "Pink with tonal wave graphic & purple side panels",
+    verifiedSource: "Football Kit Archive (Seattle Sounders FC 2021 GK 1) & Seattle Sounders FC, 'Stefan Frei wins 2021 MLS Save of the Year' (Frei pictured in the pink shirt)",
+    notes: "Stefan Frei won the 2021 MLS Save of the Year for his close-range kick save on Albert Rusnák in Seattle's match at Real Salt Lake on September 18, 2021, his second Save of the Year award after 2018.",
+    kit: { baseHex: "#e8459a", secondaryHex: "#c62f80", accentHex: "#1d1b1f", collarHex: "#4b2354", numberHex: "#1d1b1f", pattern: "wave-graphic", longSleeve: true, collarStyle: "vneck", crestKind: "club", sidePanelHex: "#4a2350" },
   },
+
   {
     id: "j-mls-2024-mccarthy",
     category: "MLS",
@@ -412,25 +426,26 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
   // SOUTH WALL (v = -43.74, facing +v): 3 NWSL + 2 WPS + 1 WUSA Champions
   // =========================================================================
   {
-    id: "j-nwsl-2024-moorhouse",
-    category: "NWSL",
+    id: "j-uswnt-1991-harvey",
+    category: "USWNT",
     wall: "south",
     centerU: 46.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
-    keeper: "Anna Moorhouse",
+    keeper: "Mary Harvey",
     number: "1",
-    team: "Orlando Pride",
-    year: 2024,
-    tournament: "2024 NWSL Champion & Shield Winner",
-    brand: "Nike",
-    colorsLabel: "Sky Blue / White",
-    designLabel: "Nike 2024 NWSL graphic goalkeeper shirt",
-    verifiedSource: "Football Kit Archive (Orlando Pride 2024 GK 1)",
-    notes: "Orlando Pride completed the 2024 NWSL Shield and Championship double behind a record-setting 13-shutout regular season.",
-    kit: { baseHex: "#5bb4e5", secondaryHex: "#2e7bb3", accentHex: "#ffffff", collarHex: "#ffffff", numberHex: "#ffffff", pattern: "graphic", longSleeve: false, collarStyle: "crew", crestKind: "club" },
+    team: "USWNT",
+    year: 1991,
+    tournament: "1991 FIFA Women's World Cup Champion",
+    brand: "adidas",
+    colorsLabel: "Blue / Sky Blue",
+    designLabel: "Polo with sky-blue stripes & sleeve dashes",
+    verifiedSource: "Football Kit Archive (USA Women 1991 GK 1; Getty Images photo by Bob Thomas) & 1991 FIFA Women's World Cup squads (Harvey #1)",
+    notes: "Mary Harvey played every minute of all six United States matches at the first FIFA Women's World Cup in China in 1991, recording three shutouts as the USA won the title.",
+    kit: { baseHex: "#1f3f9c", secondaryHex: "#6fb6e6", accentHex: "#8f8cf0", collarHex: "#1a3486", numberHex: "#f4f4f2", pattern: "harvey-stripes", longSleeve: true, collarStyle: "polo", crestKind: "usa" },
   },
+
   {
     id: "j-nwsl-2025-bixby",
     category: "NWSL",
@@ -574,6 +589,51 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     verifiedSource: "Clemson University Athletics 2021–22 Official Portrait & NCAA College Cup Record",
     notes: "Senior captain George Marks posted a 2-0 shutout over Washington in the 2021 Men's College Cup Final to bring Clemson its third NCAA championship.",
     kit: { baseHex: "#4d2b8c", secondaryHex: "#2e1659", accentHex: "#f56600", collarHex: "#5d3aa1", numberHex: "#ffffff", pattern: "topo-waves", longSleeve: true, collarStyle: "crew", crestKind: "college" },
+  },
+
+  // =========================================================================
+  // NORTH WALL (v = -33.54, facing -v): flanking the Top Performances screen
+  // (GKH-350: replaces the "Step Into the Crease" poster and the Room 4 intro poster)
+  // =========================================================================
+  {
+    id: "j-usmnt-1930-douglas",
+    category: "USMNT",
+    wall: "north",
+    centerU: 47.40,
+    centerV: -33.54,
+    nu: 0,
+    nv: -1,
+    keeper: "Jimmy Douglas",
+    number: "",
+    team: "USMNT",
+    year: 1930,
+    tournament: "1930 FIFA World Cup · Third Place",
+    brand: "Unbranded",
+    colorsLabel: "Dark Red / USA Shield",
+    designLabel: "Dark red long-sleeve, V-neck, centered USA shield",
+    verifiedSource: "Football Kit Archive (USA 1930 GK 1) & Cores das Copas (Estados Unidos 1930, uniforme de goleiro); Wikimedia Commons portrait of Jimmy Douglas in the USA shield shirt",
+    notes: "Jimmy Douglas kept goal for the United States at the first FIFA World Cup in Uruguay in 1930, where the USA finished third, and recorded the first clean sheet in World Cup history.",
+    kit: { baseHex: "#8e1214", secondaryHex: "#6e0d0f", accentHex: "#f4f2ec", collarHex: "#7a0f11", numberHex: "#f4f2ec", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "usa", centerCrest: true, noNumber: true, noBrand: true },
+  },
+  {
+    id: "j-nasl-1978-dubose",
+    category: "NASL",
+    wall: "north",
+    centerU: 54.98,
+    centerV: -33.54,
+    nu: 0,
+    nv: -1,
+    keeper: "Winston DuBose",
+    number: "18",
+    team: "Tampa Bay Rowdies",
+    year: 1978,
+    tournament: "NASL · Tampa Bay Rowdies Goalkeeper",
+    brand: "Unbranded",
+    colorsLabel: "Red / Gold / White",
+    designLabel: "Red with gold sleeve stripes & script 'Rowdies'",
+    verifiedSource: "NASLJerseys.com (Tampa Bay Rowdies 77–78 & 1978 Goalie Winston DuBose photos; DuBose born Orlando, Florida, USA, #18 in 1977–78)",
+    notes: "Orlando-born Winston DuBose, a United States international from 1979 to 1985, wore the Rowdies' red goalkeeper shirt with gold sleeve stripes and the script 'Rowdies' across the chest.",
+    kit: { baseHex: "#b3202a", secondaryHex: "#d8a93a", accentHex: "#f3efe4", collarHex: "#f3efe4", numberHex: "#f3efe4", pattern: "sleeve-stripes", longSleeve: true, collarStyle: "vneck", crestKind: "club", chestWordmark: "Rowdies", noBrand: true, frontNumber: "18" },
   },
 ];
 
@@ -833,6 +893,62 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
       }
       g.stroke();
     }
+  } else if (k.pattern === "harvey-stripes") {
+    // 1991 USWNT GK: sky-blue vertical stripes over royal blue, broken-dash columns on the sleeves,
+    // pale diagonal streaks on the wearer's right chest.
+    g.fillStyle = k.secondaryHex;
+    for (const x0 of [-0.19, -0.095, 0.0, 0.095]) {
+      g.fillRect(tx(x0), 0, tx(x0 + 0.048) - tx(x0), TEX);
+    }
+    g.fillStyle = shade(k.secondaryHex, -0.05);
+    for (const sgn of [-1, 1]) {
+      for (const cx of [0.262, 0.292, 0.322, 0.350]) {
+        for (let y = 0.36; y > -0.30; y -= 0.036) {
+          const w = tx(0.011) - tx(0);
+          const yy = ty(y);
+          const hh = ty(y - 0.022) - yy;
+          g.fillRect(tx(sgn * cx) - w / 2, yy, w, hh);
+        }
+      }
+    }
+    g.strokeStyle = k.accentHex;
+    g.globalAlpha = 0.55;
+    g.lineWidth = 5;
+    for (let i = 0; i < 7; i++) {
+      const x0 = -0.215 + i * 0.022;
+      g.beginPath();
+      g.moveTo(tx(x0), ty(0.30));
+      g.lineTo(tx(x0 + 0.07), ty(0.17));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  } else if (k.pattern === "wave-graphic") {
+    // 2021 Sounders pink GK: tonal flowing wave lines across the shirt
+    g.strokeStyle = k.secondaryHex;
+    g.globalAlpha = 0.75;
+    g.lineWidth = 4;
+    for (let y = 0.40; y > -0.46; y -= 0.030) {
+      g.beginPath();
+      for (let x = -0.5; x <= 0.5; x += 0.01) {
+        const yy = y + Math.sin(x * 14 + y * 6) * 0.014 + Math.sin(x * 31 - y * 3) * 0.004;
+        if (x === -0.5) g.moveTo(tx(x), ty(yy));
+        else g.lineTo(tx(x), ty(yy));
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  } else if (k.pattern === "sleeve-stripes") {
+    // 1978 Rowdies GK: gold stripes running along each sleeve
+    g.strokeStyle = k.secondaryHex;
+    g.lineWidth = 6;
+    for (const sgn of [-1, 1]) {
+      for (const off of [0.0, 0.016]) {
+        g.beginPath();
+        g.moveTo(tx(sgn * (0.318 + off)), ty(0.33));
+        g.quadraticCurveTo(tx(sgn * (0.345 + off)), ty(0.05), tx(sgn * (0.318 + off)), ty(-0.27));
+        g.stroke();
+      }
+    }
   } else if (k.pattern === "graphic") {
     g.fillStyle = k.secondaryHex;
     g.globalAlpha = 0.30;
@@ -843,6 +959,19 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
       g.closePath(); g.fill();
     }
     g.globalAlpha = 1;
+  }
+
+  if (k.sidePanelHex) {
+    g.fillStyle = k.sidePanelHex;
+    for (const sgn of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(tx(sgn * 0.5), ty(0.12));
+      g.lineTo(tx(sgn * 0.19), ty(0.12));
+      g.lineTo(tx(sgn * 0.19), ty(-0.44));
+      g.lineTo(tx(sgn * 0.5), ty(-0.44));
+      g.closePath();
+      g.fill();
+    }
   }
 
   // Contrasting sleeves: paint the sleeve regions outside the torso
@@ -936,7 +1065,7 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
 
   if (side === "front") {
     // Crest on wearer's left chest (viewer's right)
-    const cx = tx(0.118), cy = ty(0.205);
+    const cx = k.centerCrest ? tx(0) : tx(0.118), cy = k.centerCrest ? ty(0.19) : ty(0.205);
     const cw = tx(0.028) - tx(0);
     if (k.crestKind === "usa" || !k.crestKind) {
       g.fillStyle = "#f4f2ec";
@@ -963,9 +1092,11 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     }
 
     // Brand mark on wearer's right chest
-    g.fillStyle = k.numberHex;
-    g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
-    g.fillText(j.brand.toUpperCase(), tx(-0.118), ty(0.205));
+    if (!k.noBrand) {
+      g.fillStyle = k.numberHex;
+      g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
+      g.fillText(j.brand.toUpperCase(), tx(-0.118), ty(0.205));
+    }
 
     if (k.chestWordmark) {
       g.font = "800 46px Montserrat, Helvetica Neue, Arial, sans-serif";
@@ -974,28 +1105,29 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     }
 
     // Modest chest number (goalkeeper shirts often carry a small front number)
+    const frontNumber = k.frontNumber ?? j.number;
     const numY = k.chestWordmark ? ty(-0.06) : ty(0.0);
     g.font = "700 118px Montserrat, Helvetica Neue, Arial, sans-serif";
     if (k.numberOutlineHex) {
       g.strokeStyle = k.numberOutlineHex;
       g.lineWidth = 9;
-      g.strokeText(j.number, tx(0), numY);
+      if (!k.noNumber) g.strokeText(frontNumber, tx(0), numY);
     }
     g.fillStyle = k.numberHex;
-    g.fillText(j.number, tx(0), numY);
+    if (!k.noNumber) g.fillText(frontNumber, tx(0), numY);
   } else {
     const surname = j.keeper.replace(/\s*\((?:née|nee)\s+[^)]*\)/gi, "").split("/")[0].trim().split(/\s+/).pop()!.toUpperCase();
     g.fillStyle = k.numberHex;
     g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
-    g.fillText(surname, tx(0), ty(0.19));
+    g.fillText(surname, tx(0), k.noNumber ? ty(0.08) : ty(0.19));
     g.font = "700 190px Montserrat, Helvetica Neue, Arial, sans-serif";
-    if (k.numberOutlineHex) {
+    if (k.numberOutlineHex && !k.noNumber) {
       g.strokeStyle = k.numberOutlineHex;
       g.lineWidth = 12;
       g.strokeText(j.number, tx(0), ty(-0.03));
     }
     g.fillStyle = k.numberHex;
-    g.fillText(j.number, tx(0), ty(-0.03));
+    if (!k.noNumber) g.fillText(j.number, tx(0), ty(-0.03));
   }
 
   g.restore();
@@ -1163,7 +1295,7 @@ function drawJerseyPlaqueTexture(j: VerifiedJerseyEntry): THREE.CanvasTexture {
   g.textBaseline = "middle";
   g.fillStyle = "#e3c584";
   g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.category + "  ·  " + j.year + "  ·  #" + j.number, 32, 36);
+  g.fillText(j.category + "  ·  " + j.year + (j.number ? "  ·  #" + j.number : ""), 32, 36);
 
   g.textAlign = "right";
   g.fillStyle = "#f4ebd8";
@@ -1366,7 +1498,7 @@ export function buildArchiveRoom4WallJerseys(input: Room4JerseysBuildInput): voi
   const FRAME_T = 0.055;
 
   for (const j of ROOM4_WALL_JERSEYS) {
-    const CASE_W = j.wall === "west" ? 1.32 : j.wall === "east" ? 1.24 : 1.22;
+    const CASE_W = j.wall === "west" ? 1.32 : j.wall === "east" ? 1.24 : j.wall === "north" ? 1.26 : 1.22;
     const wg = new THREE.Group();
     wg.name = "r4-wall-shadowbox-" + j.id;
     wg.position.set(-j.centerU, 0, j.centerV);
