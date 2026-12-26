@@ -1,6 +1,16 @@
 import { reportBuildProgress } from "./loadingProgress";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
+import {
+  FLIGHT_OVERFLY_Y,
+  createFlightState,
+  flightPressF,
+  flightPressV,
+  flightReleaseAll,
+  flightReleaseF,
+  isAirborne,
+  stepFlight,
+} from "./outdoorFlight";
 import { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
 import tekoFont from "./data/teko.typeface.json";
@@ -1027,13 +1037,74 @@ async function boot(
   window.addEventListener("keyup", (event) => sprintKeyUp(sprint, event), opt);
   window.addEventListener("blur", () => releaseSprint(sprint), opt);
   document.addEventListener("visibilitychange", () => { if (document.hidden) releaseSprint(sprint); }, opt);
+  // ---- GKH-358 (Billy t1149u): outdoor flight ----
+  // Hold F to climb, release F to hover at that altitude, tap V to glide back down to the ground.
+  // Only starts outdoors (never inside the hall, lobby, wings, rotunda, Research Library or Archive).
+  const flight = createFlightState();
+  const indoorAt = (x: number, z: number) =>
+    insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || archive.walkable(x, z);
+  const overComplexAt = (x: number, z: number) => gkOutdoor.overComplex(x, z) || indoorAt(x, z);
+  const outdoorsAt = (x: number, z: number) => !indoorAt(x, z) && !gkOutdoor.overComplex(x, z);
+  const flightUiBlocked = () => isOverlayOpen() || exhibitOpen() || !list.hidden;
+  const flightInputAllowed = () =>
+    !flightUiBlocked() && (isAirborne(flight) || outdoorsAt(camera.position.x, camera.position.z));
+  const isFlightKey = (event: KeyboardEvent, code: string, letter: string) =>
+    event.code === code || (!event.code && event.key.toLowerCase() === letter);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      const isF = isFlightKey(event, "KeyF", "f");
+      const isV = isFlightKey(event, "KeyV", "v");
+      if (!isF && !isV) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      if (event.repeat) {
+        if (isF && flight.fHeld) event.preventDefault();
+        return;
+      }
+      if (!flightInputAllowed()) return;
+      event.preventDefault();
+      if (isF) flightPressF(flight);
+      else flightPressV(flight);
+    },
+    opt,
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (isFlightKey(event, "KeyF", "f")) flightReleaseF(flight);
+    },
+    opt,
+  );
+  window.addEventListener("blur", () => flightReleaseAll(flight), opt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flightReleaseAll(flight); }, opt);
+  // Subtle outdoor hint.
+  const flightHint = document.createElement("div");
+  flightHint.className = "flight-hint";
+  flightHint.hidden = true;
+  hall.append(flightHint);
+  let flightHintText = "";
+  const updateFlightHint = () => {
+    const airborne = isAirborne(flight);
+    const show = !coarse && !flightUiBlocked() && (airborne || outdoorsAt(camera.position.x, camera.position.z));
+    flightHint.hidden = !show;
+    if (!show) return;
+    const text = airborne
+      ? "<kbd>F</kbd> Fly up · <kbd>V</kbd> Land · <span class=\"flight-alt\">" + flight.alt.toFixed(1) + " m up</span>"
+      : "<kbd>F</kbd> Fly up · <kbd>V</kbd> Land";
+    if (text !== flightHintText) {
+      flightHintText = text;
+      flightHint.innerHTML = text;
+    }
+  };
+
   const updateCrouch = (dt: number) => {
     if (crouchCodes.size > 0 && crouchBlocked()) {
       // An overlay opened mid-hold: stand up and stay up until Ctrl is released and pressed again.
       crouchCodes.clear();
       crouchSuppressed = true;
     }
-    const crouched = crouchCodes.size > 0 && !crouchSuppressed;
+    const crouched = crouchCodes.size > 0 && !crouchSuppressed && !isAirborne(flight);
     const target = crouched ? CROUCH_EYE : EYE;
     if (eyeY !== target) {
       eyeY += (target - eyeY) * (1 - Math.exp(-dt * 9));
@@ -1513,7 +1584,12 @@ async function boot(
     const str = ix !== 0 ? probe(false, true) : { x: 0, z: 0 };
     // Collision is resolved in sub-steps of at most MOVE_MAX_SUBSTEP so sprinting can never skip through
     // walls, doors, monoliths, desks or the scenic hill toe.
-    const res = resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk, slide: slideMove });
+    // GKH-358: while flying at/above the roofline clearance, glide over the building and outdoor props,
+    // staying inside the grounds perimeter (short of the scenic hill). Lower down, normal walking collision.
+    const freeFlight = isAirborne(flight) && camera.position.y >= FLIGHT_OVERFLY_Y - 1e-3;
+    const res = freeFlight
+      ? resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk: gkOutdoor.flightBounds, slide: () => null })
+      : resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk, slide: slideMove });
     camera.position.set(res.x, EYE, res.z);
   };
 
@@ -1565,7 +1641,15 @@ async function boot(
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
     // GKH-213: stand on the far-side GK Wars bleacher rows / stairs / rear deck.
     const standY = eyeY + gkOutdoor.floorHeight(camera.position.x, camera.position.z);
-    if (camera.position.y !== standY) camera.position.y = standY;
+    {
+      const px = camera.position.x;
+      const pz = camera.position.z;
+      if (flightUiBlocked()) flightReleaseAll(flight);
+      stepFlight(flight, dt, standY, overComplexAt(px, pz), !flightUiBlocked() && (isAirborne(flight) || outdoorsAt(px, pz)));
+      updateFlightHint();
+    }
+    const flyY = standY + flight.alt;
+    if (camera.position.y !== flyY) camera.position.y = flyY;
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
     const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;
@@ -1751,6 +1835,7 @@ async function boot(
       fovRange: () => [MIN_FOV, DEFAULT_FOV, MAX_FOV],
       xZoom: () => ({ held: xZoomHeld, target: fovTarget }),
       crouch: () => ({ held: crouchCodes.size > 0, eyeY, standing: EYE, crouched: CROUCH_EYE }),
+      flight: () => ({ alt: flight.alt, airborne: isAirborne(flight), fHeld: flight.fHeld, descending: flight.descending, y: camera.position.y, outdoors: outdoorsAt(camera.position.x, camera.position.z), overComplex: overComplexAt(camera.position.x, camera.position.z) }),
       spots: { champSpot, starsSpot, foundationsSpot, mapSpot, muralSpots, titleIxSpot: library.titleIxSpot, dallasStingSpot: library.dallasStingSpot, gkOrganizer: gkOutdoor.organizerPos },
       gkWars: { open: openGkWars, outFrame: outside.outFrame, walkable: gkOutdoor.walkable, crowd: gkCrowd },
       click: () => openAt(0, 0),

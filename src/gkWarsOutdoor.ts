@@ -22,6 +22,11 @@ export type GkWarsOutdoorResult = {
   walkable: (wx: number, wz: number) => boolean;
   /** GKH-213: floor height (m above ground) under a world point; > 0 on the far-side bleacher. */
   floorHeight: (wx: number, wz: number) => number;
+  /** GKH-358 outdoor flight: true where a flying visitor may move horizontally above the roofline
+   *  (inside the grounds perimeter, short of the scenic hill and hill road; buildings / props ignored). */
+  flightBounds: (wx: number, wz: number) => boolean;
+  /** GKH-358 outdoor flight: true over the museum complex footprint (building + Archive/lobby, with wall clearance). */
+  overComplex: (wx: number, wz: number) => boolean;
   update: (t: number, camPos: THREE.Vector3) => void;
   setScoreboard: (st: GkWarsScoreboardState) => void;
   scoreboardPos: { x: number; z: number };
@@ -1798,6 +1803,17 @@ export function buildGkWarsOutdoor(
     organizerPos: orgLive,
     organizerHit,
     walkable,
+    flightBounds: (wx: number, wz: number) => {
+      const loc = outFrame.toLocal(wx, wz);
+      if (Math.hypot(wx, wz) > 140) return false;
+      if (scenicHillBlocksLocal(loc.x, loc.z)) return false;
+      if (hillRoadBlockedWorld?.(wx, wz)) return false;
+      return true;
+    },
+    overComplex: (wx: number, wz: number) => {
+      const loc = outFrame.toLocal(wx, wz);
+      return insideBuilding(loc.x, loc.z) || (extraBuildingBlocked?.(wx, wz) ?? false);
+    },
     floorHeight: (wx: number, wz: number) => {
       const loc = outFrame.toLocal(wx, wz);
       return gkWarsBleacherFloorLocal(loc.x, loc.z) ?? 0;

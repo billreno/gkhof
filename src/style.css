@@ -1795,3 +1795,34 @@ html.is-fullscreen-game .keeper-list {
 .gkw-pa-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .gkw-pa-btn.is-on { background: #c49c56 !important; color: #1c1712 !important; border-color: #e2c389 !important; }
 .gkw-pa-icon { font-size: 12px; line-height: 1; }
+
+/* GKH-358: subtle outdoor flight hint (F fly up / V land), warm and understated. */
+.flight-hint {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(58, 42, 32, 0.42);
+  color: #f6efe2;
+  font-family: Montserrat, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.flight-hint[hidden] { display: none; }
+.flight-hint kbd {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(246, 239, 226, 0.9);
+  color: #3a2a20;
+  font: inherit;
+  text-align: center;
+}
+.flight-hint .flight-alt { opacity: 0.8; font-weight: 500; }
