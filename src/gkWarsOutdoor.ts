@@ -3,7 +3,7 @@ import { buildOutdoorPaving, inDoorWalkway, pavingContains } from "./outdoorPavi
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { getOutdoorLandscapingSolids } from "./exteriorLandscaping";
 import { scenicHillBlocksLocal } from "./landscape";
-import { walnutMaterial } from "./woodFigure";
+import { gkWarsWoodMaterial } from "./woodFigure";
 
 export const DOOR_S0 = 0.72;
 export const DOOR_S1 = 3.12;
@@ -1150,7 +1150,7 @@ export function buildGkWarsOutdoor(
   orgSun.target.position.set(orgWorld.x, 1, orgWorld.z);
   orgGroup.add(orgHemi, orgSun, orgSun.target);
 
-  const skinMat = walnutMaterial(); // hairless medium-walnut turned wood
+  const skinMat = gkWarsWoodMaterial(); // hairless walnut turned wood, same tone as the players
   
   // Modern soccer referee kit: referee-yellow jersey with black polo collar, black trim and cuffs,
   // black shorts and black socks with white turnover bands.

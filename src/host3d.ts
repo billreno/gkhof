@@ -12,7 +12,7 @@
 //   standing point; deskForwardYaw is the yaw whose local +z points toward the
 //   visitor side of the desk (the desk root's rotation.y).
 import * as THREE from "three";
-import { MEDIUM_WALNUT_HEX } from "./woodFigure";
+import { FIGURE_WALNUT_HEX } from "./woodFigure";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export interface Host3DOptions {
@@ -39,7 +39,7 @@ export interface Host3D {
 }
 
 // ---------------------------------------------------------------- palette (visitors.ts tones)
-const SKIN = MEDIUM_WALNUT_HEX; // hairless medium-walnut turned wood (shared woodFigure finish)
+const SKIN = FIGURE_WALNUT_HEX; // hairless walnut turned wood, same 10%-darker tone as players and visitors
 const BLAZER = 0x39455c; // tailored warm navy museum-staff blazer
 const BLAZER_DARK = 0x2d3749;
 const BLOUSE = 0xf1e7d3; // cream

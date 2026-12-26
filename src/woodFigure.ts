@@ -13,6 +13,9 @@ export const MEDIUM_WALNUT_HEX = (() => {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 })();
 
+/** Shared figure wood tone: #997956 darkened 10% in sRGB. */
+export const FIGURE_WALNUT_HEX = 0x8a6d4d;
+
 let grainTex: THREE.CanvasTexture | null = null;
 
 let gkWarsWood: THREE.MeshLambertMaterial | null = null;
@@ -27,6 +30,9 @@ export function gkWarsWoodMaterial(): THREE.MeshLambertMaterial {
   if (!gkWarsWood) {
     gkWarsWood = walnutMaterial().clone();
     gkWarsWood.color.multiplyScalar(0.9);
+    // Billy (t1070u): players and visitors 10% darker again -> rich medium-dark walnut (#8a6d4d),
+    // darkened in sRGB so the change reads as a full 10% (a linear multiply would barely show).
+    gkWarsWood.color.setHex(FIGURE_WALNUT_HEX);
   }
   return gkWarsWood;
 }

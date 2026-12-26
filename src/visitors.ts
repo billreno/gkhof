@@ -123,10 +123,10 @@ function lathe(geo: Geo, key: string, pts: [number, number][], seg = 22): THREE.
 
 // ---------------------------------------------------------------- figure
 
-let guestWalnut: THREE.MeshLambertMaterial | null = null;
 function guestWalnutMaterial(): THREE.MeshLambertMaterial {
-  if (!guestWalnut) guestWalnut = new THREE.MeshLambertMaterial({ color: gkWarsWoodMaterial().color.clone() });
-  return guestWalnut;
+  // Exact same carved-wood material as the players (same tone AND the same wood-grain map),
+  // Billy t1070u: visitors should have the wooden look that the players have.
+  return gkWarsWoodMaterial();
 }
 
 // Booklet carry pose: upper arm hangs slightly forward, elbow bent so the forearm
@@ -173,8 +173,7 @@ export function buildFigure(look: Look, geo: Geo, mat: (c: number) => THREE.Mate
 
   // Unified turned-walnut finish for head, neck, hands and bare legs, in the exact
   // 10%-darker Goalkeeper Wars player tone (Billy: guests were too light vs the players).
-  // Smooth and matte (no grain map): the shared wood grain pinched into harsh vertical
-  // streaks across spherical heads and tapered legs.
+  // Same wood-grain finish as the Goalkeeper Wars players.
   const skinM: THREE.Material = guestWalnutMaterial();
   const topM = mat(look.topColor);
   const innerM = mat(look.inner);

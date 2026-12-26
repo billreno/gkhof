@@ -26,6 +26,7 @@ import { loadScriptFont } from "./librarySearchSign";
 import { createGoldenGlovePair } from "./gloveTrophy";
 import { placeVisitors } from "./visitors";
 import { placeExtraVisitors } from "./extraVisitors";
+import { placeArchiveVisitors } from "./archiveVisitors";
 import { buildScenicLandscape } from "./landscape";
 import { lawnMaterial, lawnWorldUVs, lawnWorldUVsScaled, pitchMaterial } from "./lawnTexture";
 import { gkWarsWoodMaterial, walnutMaterial } from "./woodFigure";
@@ -554,6 +555,14 @@ async function boot(
     indoorWalkable: (x, z) => (insideAny(corridors, x, z) || shopWalkable(x, z)) && !hitObstacle(obstacles, x, z),
     obstacles,
     existingIndoorCount: visitors.count,
+  });
+  const archiveVisitors = placeArchiveVisitors({
+    scene,
+    trackGeo,
+    trackMat,
+    garbage,
+    contactShadow: contactShadowTexture,
+    frame: frameAt(ENTRANCE_S),
   });
   pickables.push(host.hit);
   reportBuildProgress(0.93);
@@ -1714,6 +1723,7 @@ async function boot(
     }
     visitors.update(now / 1000, dt);
     extraVisitors.update(now / 1000, dt);
+    archiveVisitors.update(now / 1000, dt);
     archive.update(dt, camera.position);
     library.update(now / 1000, camera.position.x, camera.position.z);
     renderer.render(scene, camera);
@@ -1755,6 +1765,7 @@ async function boot(
       guestBook,
       visitors: () => visitors.positions(),
       extraVisitors,
+      archiveVisitors,
     };
   }
 
