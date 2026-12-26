@@ -746,14 +746,14 @@ interface UnifiedMonolithLayout {
   nv: number;
 }
 export const ARCHIVE_UNIFIED_MONOLITHS: readonly UnifiedMonolithLayout[] = [
-    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 15.560, v: -6.675, nu: -0.9439, nv: 0.3304 }, // 1+2, L side
-    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 13.655, v: -15.760, nu: 0.7668, nv: 0.6419 }, // 3+4, R side
+    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 15.252, v: -7.627, nu: -0.9439, nv: 0.3304 }, // 1+2, L side
+    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 11.947, v: -15.830, nu: 0.9850, nv: 0.1725 }, // 3+4, R side
     { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 18.711, v: -20.853, nu: -0.2393, nv: 0.9709 }, // 5+6, L side
-    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 19.732, v: -26.989, nu: 0.3227, nv: 0.9465 }, // 7+8, R side
+    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 18.839, v: -27.939, nu: 0.5567, nv: 0.8307 }, // 7+8, R side
     { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 27.077, v: -29.536, nu: -0.8702, nv: -0.4927 }, // 9+10, L side
-    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 33.439, v: -39.873, nu: -0.1375, nv: 0.9905 }, // 11+12, R side
+    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 33.052, v: -40.620, nu: 0.6032, nv: 0.7976 }, // 11+12, R side
     { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 34.368, v: -31.765, nu: 0.9829, nv: -0.1843 }, // 17+18, L side
-    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 41.451, v: -28.273, nu: -0.9411, nv: 0.3381 }, // 19+20, R side
+    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 41.801, v: -28.273, nu: -0.9411, nv: 0.3381 }, // 19+20, R side
     { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 34.603, v: -16.746, nu: 0.9687, nv: -0.2482 }, // 21+22, L side
     { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 40.815, v: -4.864, nu: -0.7355, nv: -0.6776 }, // 23+24, R side
     { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 30.960, v: -11.705, nu: 0.4497, nv: 0.8932 }, // 27+28, L side
