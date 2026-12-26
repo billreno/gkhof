@@ -1893,3 +1893,28 @@ html.is-fullscreen-game .keeper-list {
   text-align: center;
 }
 .flight-hint .flight-alt { opacity: 0.8; font-weight: 500; }
+/* World Map / U.S. map pinch-zoom (GKH-342) */
+.map-svg-wrap .map-zoom-stage {
+  position: absolute; inset: 0; overflow: hidden;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.map-svg-wrap .map-zoom-layer {
+  position: absolute; inset: 0; transform-origin: 0 0;
+  will-change: transform;
+}
+.map-zoom-stage.is-zoomed { cursor: grab; }
+.map-zoom-stage.is-panning { cursor: grabbing; }
+.map-zoom-controls {
+  position: absolute; right: 10px; bottom: 10px; z-index: 3;
+  display: inline-flex; gap: 4px;
+}
+.map-zoom-btn {
+  min-width: 28px; height: 26px; padding: 0 8px;
+  border: 1.5px solid var(--ink); border-radius: 999px;
+  background: rgba(251, 247, 238, 0.92); color: var(--ink);
+  font-family: Teko, sans-serif; font-weight: 600; font-size: 16px; line-height: 1;
+  cursor: pointer;
+}
+.map-zoom-btn:hover:not(:disabled) { background: #fff; }
+.map-zoom-btn:disabled { opacity: 0.45; cursor: default; }
+.map-zoom-btn:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }

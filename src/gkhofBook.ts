@@ -55,7 +55,7 @@ const CHAPTERS: Chapter[] = [
   { id: "stars", num: "V", title: "Today's Stars", desc: "Current standout goalkeepers shaping the modern position" },
   { id: "champions", num: "VI", title: "World & Olympic Champions", desc: "Champions and their goalkeepers across the major tournaments" },
   { id: "honors", num: "VII", title: "Honor Roll", desc: "World Cup Golden Gloves, All-Star Teams and FIFA Best Goalkeeper" },
-  { id: "world", num: "VIII", title: "Where the Keepers Come From", desc: "The World Map and U.S. 50 States representatives" },
+  { id: "world", num: "VIII", title: "The World in Goal", desc: "The World Map and U.S. 50 States representatives" },
   { id: "library", num: "IX", title: "The Research Library", desc: "College Yearbook, International Match Archives, chalkboards and Goalkeeper Wars" },
   { id: "rotunda", num: "X", title: "The Rotunda Curiosity Cabinet", desc: "Seven curious keepsakes from the round room" },
 ];
@@ -292,8 +292,8 @@ function buildPages(): void {
   const repsSorted = [...reps.representatives].sort((a, b) => a.country.localeCompare(b.country));
   add(
     "world",
-    "Where the Keepers Come From",
-    `<p class="gkb-kicker">Chapter VIII · The World Map</p><h2 class="gkb-h2">Where the Keepers Come From</h2><div class="gkb-rule"></div>` +
+    "The World in Goal",
+    `<p class="gkb-kicker">Chapter VIII · The World Map</p><h2 class="gkb-h2">The World in Goal</h2><div class="gkb-rule"></div>` +
       `<p class="gkb-p">Every country with a Hall of Fame inductee, plus one goalkeeper representing each other country.</p>` +
       `<div style="border:1px solid rgba(120,90,50,.4);background:#efe5d0;margin:0 0 8px"><canvas data-map width="960" height="520" style="display:block;width:100%;height:auto"></canvas></div>` +
       `<h3 class="gkb-h3">Hall of Fame Countries (${reps.hallCountries.length})</h3>` +
@@ -303,7 +303,7 @@ function buildPages(): void {
   for (let i = 0; i < repsSorted.length; i += REP_PER) {
     add(
       "world",
-      "Where the Keepers Come From",
+      "The World in Goal",
       `<h3 class="gkb-h3">Country Representatives${i ? " (continued)" : ""}</h3><p class="gkb-small" style="margin:0 0 6px">${esc(reps.description)}</p>` +
         `<div class="gkb-cols3">` +
         repsSorted.slice(i, i + REP_PER).map((r) => `<div><b>${esc(r.country)}</b> · ${esc(r.goalkeeper)}</div>`).join("") +
@@ -313,7 +313,7 @@ function buildPages(): void {
   const states = usStates as { description: string; hallNote: string; states: { state: string; goalkeeper: string; inHall: boolean }[] };
   add(
     "world",
-    "Where the Keepers Come From · U.S. 50 States",
+    "The World in Goal · U.S. 50 States",
     `<h3 class="gkb-h3" style="margin-top:0">U.S. 50 States</h3><p class="gkb-small" style="margin:0 0 6px">One goalkeeper from each of the 50 states. ${esc(states.description)}</p>` +
       `<div class="gkb-cols3">` +
       states.states.map((s) => `<div><b>${esc(s.state)}</b> · <span class="${s.inHall ? "hof" : ""}">${esc(s.goalkeeper)}</span></div>`).join("") +

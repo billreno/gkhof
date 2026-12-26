@@ -507,14 +507,146 @@ function bindMapInteractions(): void {
 
   const svg = overlayEl.querySelector<SVGSVGElement>("[data-r2-svg]");
   if (!svg) return;
+  svg.style.touchAction = "none";
+
+  // Client px -> SVG viewBox units, honouring preserveAspectRatio letterboxing.
+  const toSvg = (clientX: number, clientY: number): { x: number; y: number } => {
+    const m = svg.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
+    return { x: pt.x, y: pt.y };
+  };
+  const applyVp = () => {
+    const vp = svg.querySelector<SVGGElement>("[data-r2-viewport]");
+    if (vp) vp.setAttribute("transform", "translate(" + panX.toFixed(2) + "," + panY.toFixed(2) + ") scale(" + zoom.toFixed(4) + ")");
+    svg.dataset.zoom = zoom.toFixed(3);
+  };
+  // Zoom to `next`, keeping the map point under client (cx, cy) pinned under it.
+  const zoomAt = (next: number, cx: number, cy: number) => {
+    next = Math.max(1, Math.min(6, next));
+    const p = toSvg(cx, cy);
+    const ux = (p.x - panX) / zoom;
+    const uy = (p.y - panY) / zoom;
+    zoom = next;
+    if (zoom <= 1.0001) {
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+    } else {
+      panX = p.x - ux * zoom;
+      panY = p.y - uy * zoom;
+    }
+    applyVp();
+  };
+  const centerClient = (): [number, number] => {
+    const r = svg.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+
+  let lastGesture = 0;
   svg.addEventListener("wheel", (ev) => {
     ev.preventDefault();
-    const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
-    const nextZoom = Math.max(1, Math.min(6, zoom * factor));
-    if (nextZoom === 1) { zoom = 1; panX = 0; panY = 0; } else { zoom = nextZoom; }
-    const vp = svg.querySelector<SVGGElement>("[data-r2-viewport]");
-    if (vp) vp.setAttribute("transform", "translate(" + panX.toFixed(1) + "," + panY.toFixed(1) + ") scale(" + zoom.toFixed(3) + ")");
+    if (performance.now() - lastGesture < 250) return;
+    let dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 16;
+    else if (ev.deltaMode === 2) dy *= svg.clientHeight;
+    // Gentle, damped exponential step (trackpad pinch sends many small ctrl+wheel events).
+    const step = Math.exp(-Math.max(-35, Math.min(35, dy)) * 0.004);
+    zoomAt(zoom * step, ev.clientX, ev.clientY);
   }, { passive: false });
+
+  // Safari trackpad pinch.
+  type GestureLike = Event & { scale?: number; clientX?: number; clientY?: number };
+  let gestureBase = 1;
+  let gestureAt: [number, number] = [0, 0];
+  svg.addEventListener("gesturestart", (ev) => {
+    ev.preventDefault();
+    const g = ev as GestureLike;
+    gestureBase = zoom;
+    gestureAt = typeof g.clientX === "number" ? [g.clientX, g.clientY ?? 0] : centerClient();
+    lastGesture = performance.now();
+  });
+  svg.addEventListener("gesturechange", (ev) => {
+    ev.preventDefault();
+    const g = ev as GestureLike;
+    lastGesture = performance.now();
+    const at: [number, number] = typeof g.clientX === "number" ? [g.clientX, g.clientY ?? 0] : gestureAt;
+    zoomAt(gestureBase * (g.scale ?? 1), at[0], at[1]);
+  });
+  svg.addEventListener("gestureend", (ev) => ev.preventDefault());
+
+  // Two-finger touch pinch (pointer events), zooming around the moving midpoint.
+  const tpts = new Map<number, { x: number; y: number }>();
+  let pinchDist = 0;
+  let pinchZoom = 1;
+  let pinchMid: { x: number; y: number } | null = null;
+  let touchPanned = false;
+  const tdist = () => {
+    const [a, b] = [...tpts.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const tmid = () => {
+    const [a, b] = [...tpts.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  svg.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType !== "touch") return;
+    tpts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (tpts.size === 1) touchPanned = false;
+    if (tpts.size === 2) {
+      dragging = false;
+      pinchDist = tdist();
+      pinchZoom = zoom;
+      pinchMid = tmid();
+    }
+  });
+  svg.addEventListener("pointermove", (ev) => {
+    if (ev.pointerType !== "touch" || !tpts.has(ev.pointerId)) return;
+    const prev = tpts.get(ev.pointerId)!;
+    tpts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (tpts.size >= 2 && pinchDist > 0) {
+      const m = tmid();
+      // Pan by midpoint travel, then zoom around the new midpoint.
+      if (pinchMid) {
+        const a = toSvg(pinchMid.x, pinchMid.y);
+        const b = toSvg(m.x, m.y);
+        panX += b.x - a.x;
+        panY += b.y - a.y;
+      }
+      pinchMid = m;
+      zoomAt(pinchZoom * (tdist() / pinchDist), m.x, m.y);
+      touchPanned = true;
+      return;
+    }
+    if (tpts.size === 1 && zoom > 1.01) {
+      const a = toSvg(prev.x, prev.y);
+      const b = toSvg(ev.clientX, ev.clientY);
+      if (Math.hypot(ev.clientX - prev.x, ev.clientY - prev.y) > 0) {
+        panX += b.x - a.x;
+        panY += b.y - a.y;
+        applyVp();
+      }
+    }
+  });
+  const tEnd = (ev: PointerEvent) => {
+    if (ev.pointerType !== "touch") return;
+    tpts.delete(ev.pointerId);
+    if (tpts.size < 2) pinchDist = 0;
+    if (tpts.size === 0) pinchMid = null;
+  };
+  svg.addEventListener("pointerup", tEnd);
+  svg.addEventListener("pointercancel", tEnd);
+  svg.addEventListener(
+    "click",
+    (ev) => {
+      if (touchPanned) {
+        touchPanned = false;
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    },
+    true,
+  );
 
   svg.addEventListener("mousedown", (ev) => {
     dragging = true;
@@ -528,8 +660,12 @@ function bindMapInteractions(): void {
     windowListenersBound = true;
     window.addEventListener("mousemove", (ev) => {
       if (!dragging || !overlayEl?.classList.contains("open")) return;
-      panX = panStartX + (ev.clientX - dragStartX);
-      panY = panStartY + (ev.clientY - dragStartY);
+      const svgNow = overlayEl?.querySelector<SVGSVGElement>("[data-r2-svg]");
+      const m = svgNow?.getScreenCTM();
+      const kx = m && m.a ? 1 / m.a : 1;
+      const ky = m && m.d ? 1 / m.d : 1;
+      panX = panStartX + (ev.clientX - dragStartX) * kx;
+      panY = panStartY + (ev.clientY - dragStartY) * ky;
       const vp = overlayEl.querySelector<SVGGElement>("[data-r2-viewport]");
       if (vp) vp.setAttribute("transform", "translate(" + panX.toFixed(1) + "," + panY.toFixed(1) + ") scale(" + zoom.toFixed(3) + ")");
     });

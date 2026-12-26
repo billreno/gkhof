@@ -8,6 +8,7 @@ import statesJson from "./data/us_states.json";
 import { data, inductees, stat } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
 import { inducteeYear, TOURNAMENTS, type ChampEntry } from "./champions";
+import { attachMapZoom, type MapZoom } from "./mapZoom";
 
 const topology = world as unknown as Topology;
 const collection = feature(topology, topology.objects.countries as GeometryCollection);
@@ -194,7 +195,7 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
   const head = document.createElement("div");
   head.className = "map-sheet-head";
   const titleBox = document.createElement("div");
-  titleBox.innerHTML = '<h2 id="map-title">Where the keepers come from</h2><p class="map-sub"></p>';
+  titleBox.innerHTML = '<h2 id="map-title">The World in Goal</h2><p class="map-sub"></p>';
   const toggle = document.createElement("div");
   toggle.className = "map-toggle";
   toggle.setAttribute("role", "group");
@@ -256,11 +257,20 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
       s.inHall ? showHallState(panel, s) : showRep(panel, s.state, s.goalkeeper, "State Representative", s.hometown, s.note),
     );
   }
-  wrap.append(worldSvg, usSvg);
+  // Both views share one zoom layer inside a clipped stage, so pinch-zoom works on each.
+  const stage = document.createElement("div");
+  stage.className = "map-zoom-stage";
+  const layer = document.createElement("div");
+  layer.className = "map-zoom-layer";
+  layer.append(worldSvg, usSvg);
+  stage.append(layer);
+  wrap.append(stage);
+  const mapZoom: MapZoom = attachMapZoom(stage, layer, wrap);
 
   const sub = titleBox.querySelector(".map-sub") as HTMLElement;
   setView = (v) => {
     const isWorld = v === "world";
+    mapZoom.reset();
     worldSvg.style.display = isWorld ? "" : "none";
     usSvg.style.display = isWorld ? "none" : "";
     bWorld.classList.toggle("is-active", isWorld);

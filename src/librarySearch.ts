@@ -160,7 +160,7 @@ function buildBaseEntries(a: LibrarySearchActions): Entry[] {
     { label: "Set-piece chalkboards", note: "Research Library · back wall", keywords: "chalkboard chalkboards set piece tactics", run: () => a.chalkboards() },
     { label: "Champions & Their Keepers", note: "Exhibit · champions wall spread", keywords: "champions wall winners", run: () => a.champions("wwc") },
     { label: "Honor Roll", note: "Exhibit · Golden Gloves, All-Star Teams and FIFA Best Goalkeeper", keywords: "honors golden glove all-star fifa best", run: () => a.honors() },
-    { label: "World Map", note: "Exhibit · where the keepers come from", keywords: "map world countries representatives", run: () => a.map("world") },
+    { label: "World Map", note: "Exhibit · The World in Goal", keywords: "map world countries representatives", run: () => a.map("world") },
     { label: "U.S. 50 States representatives", note: "Exhibit · World Map, U.S. view", keywords: "states usa america map", run: () => a.map("us") },
     { label: "Foundations: Dick, Kerr Ladies", note: "Exhibit · the Preston pioneers and the 1921 FA ban", keywords: "dick kerr ladies foundations 1921 ban preston", run: () => a.foundations() },
     { label: "Title IX (1972)", note: "Research Library · milestone poster", keywords: "title ix 1972 milestone", run: () => a.milestone("titleIx") },
