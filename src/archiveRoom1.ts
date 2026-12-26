@@ -23,10 +23,12 @@ import {
   type Room1WallFixture,
 } from "./archiveRoom1Data";
 import { ROOM1_NCAA_PENNANTS, ROOM1_USOC_PENNANTS, drawPennantCanvas } from "./archiveRoom1Pennants";
+import { ROOM1_BOOK_PEDESTAL, ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
+import { buildRoom1BookPedestal } from "./archiveRoom1BookPedestal";
 
 export interface Room1Spot {
   id: string;
-  tab: "college" | "usoc" | "overview";
+  tab: "college" | "usoc" | "overview" | "book";
   title: string;
   x: number;
   z: number;
@@ -105,7 +107,8 @@ function drawHeaderTexture(): THREE.CanvasTexture {
   tracked(g, "THE BIG TOURNAMENT", W / 2, 66, 10);
   g.fillStyle = ROOM1_PALETTE.brassLight;
   g.font = "600 34px " + SANS;
-  tracked(g, "D1 COLLEGE CUP   •   U.S. OPEN CUP", W / 2, 124, 6);
+  g.font = "600 28px " + SANS;
+  tracked(g, "U.S. OPEN CUP  •  USASA WOMEN'S CUPS  •  NCAA D1 COLLEGE CUP", W / 2, 124, 4);
   return toTexture(c);
 }
 
@@ -152,14 +155,14 @@ function drawCrestTexture(kind: "college" | "usoc"): THREE.CanvasTexture {
     g.stroke();
     g.fillStyle = ROOM1_PALETTE.brassLight;
     g.font = "500 26px " + SANS;
-    g.fillText("BRACKET WALL", W / 2, 395);
+    g.fillText("& USASA WOMEN'S", W / 2, 395);
   }
   g.fillStyle = ROOM1_PALETTE.ivoryText;
   g.font = "600 34px " + SANS;
   tracked(g, kind === "college" ? "MEN'S & WOMEN'S D1" : "U.S. OPEN CUP", W / 2, 590, 4);
   g.fillStyle = ROOM1_PALETTE.brassLight;
   g.font = "500 26px " + SANS;
-  g.fillText(kind === "college" ? "COLLEGE CUP GOALKEEPERS" : "TOURNAMENT BRACKET", W / 2, 640);
+  g.fillText(kind === "college" ? "COLLEGE CUP GOALKEEPERS" : "OPEN & AMATEUR CUPS", W / 2, 640);
   return toTexture(c);
 }
 
@@ -170,35 +173,35 @@ function drawOverviewTexture(): THREE.CanvasTexture {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = ROOM1_PALETTE.ivoryText;
-  g.font = "600 52px " + SERIF;
-  tracked(g, "TOURNAMENT OVERVIEW", W / 2, 90, 5);
+  g.font = "600 48px " + SERIF;
+  tracked(g, "TOURNAMENT OVERVIEW", W / 2, 80, 5);
   const men = ROOM1_COLLEGE_RECORDS.filter((r) => r.gender === "men");
   const women = ROOM1_COLLEGE_RECORDS.filter((r) => r.gender === "women");
   const cards: [string, string, string][] = [
-    ["MEN'S D1 COLLEGE CUP", men.length + " goalkeeper records", ROOM1_D1_COVERAGE.menFrom + "–" + ROOM1_D1_COVERAGE.menTo],
-    ["WOMEN'S D1 COLLEGE CUP", women.length + " goalkeeper records", ROOM1_D1_COVERAGE.womenFrom + "–" + ROOM1_D1_COVERAGE.womenTo],
-    ["U.S. OPEN CUP BRACKET", "Bracket shell ready", "Match data awaiting import"],
+    ["MEN'S U.S. OPEN CUP", ROOM1_USOC_CHAMPIONS.length + " champions · 1914–2026", "Verified final GKs 2010–2026 · North Wall"],
+    ["USASA WOMEN'S OPEN & AMATEUR", ROOM1_USASA_OPEN_CHAMPIONS.length + " Open · " + ROOM1_USASA_AMATEUR_CHAMPIONS.length + " Amateur titles", "1980–2026 champions · North Wall"],
+    ["NCAA D1 COLLEGE CUPS", men.length + " Men's · " + women.length + " Women's GK records", "1974–2026 champions & GKs · South Wall"],
   ];
   cards.forEach(([a, b, d], i) => {
-    const y = 170 + i * 200;
+    const y = 150 + i * 204;
     g.fillStyle = ROOM1_PALETTE.slateNavy;
-    g.fillRect(80, y, W - 160, 170);
+    g.fillRect(72, y, W - 144, 178);
     g.strokeStyle = ROOM1_PALETTE.mutedBrass;
     g.lineWidth = 3;
-    g.strokeRect(80, y, W - 160, 170);
+    g.strokeRect(72, y, W - 144, 178);
     g.fillStyle = ROOM1_PALETTE.brassLight;
-    g.font = "600 32px " + SANS;
-    tracked(g, a, W / 2, y + 48, 3);
+    g.font = "600 28px " + SANS;
+    tracked(g, a, W / 2, y + 48, 2);
     g.fillStyle = ROOM1_PALETTE.ivoryText;
-    g.font = "500 34px " + SANS;
+    g.font = "500 30px " + SANS;
     g.fillText(b, W / 2, y + 98);
     g.fillStyle = "#cdbf9f";
-    g.font = "500 26px " + SANS;
-    g.fillText(d, W / 2, y + 138);
+    g.font = "500 23px " + SANS;
+    g.fillText(d, W / 2, y + 140);
   });
   g.fillStyle = ROOM1_PALETTE.brassLight;
-  g.font = "600 26px " + SANS;
-  tracked(g, "CLICK TO OPEN THE ROOM 1 ARCHIVE", W / 2, 820, 3);
+  g.font = "600 23px " + SANS;
+  tracked(g, "OPEN THE CORNER BOOK FOR BRACKETS & GKS", W / 2, 826, 2);
   return toTexture(c);
 }
 
@@ -246,53 +249,127 @@ function drawBracketLines(
   }
 }
 
+function fitText(g: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (g.measureText(text).width <= maxW) return text;
+  let s = text;
+  while (s.length > 3 && g.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+  return s + "…";
+}
+
 function drawUsocWallTexture(): THREE.CanvasTexture {
-  const W = 2220, H = 1020;
+  const W = 2400, H = 1100;
   const [c, g] = makeCanvas(W, H);
   panelBase(g, W, H, ROOM1_PALETTE.slateNavyDeep);
-  // halo rim
   g.strokeStyle = ROOM1_PALETTE.haloNavy;
   g.lineWidth = 10;
   g.strokeRect(5, 5, W - 10, H - 10);
+
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = ROOM1_PALETTE.ivoryText;
-  g.font = "600 64px " + SERIF;
-  tracked(g, "U.S. OPEN CUP BRACKET", W / 2, 90, 8);
+  g.font = "600 56px " + SERIF;
+  tracked(g, "OPEN & AMATEUR CUP CHAMPIONS & GOALKEEPERS", W / 2, 74, 5);
 
-  // two mirrored halves converging on the final
-  drawBracketLines(g, 90, 1000, 170, 800, 16, false);
-  drawBracketLines(g, 1220, 2130, 170, 800, 16, true);
-  // final node
-  g.strokeStyle = ROOM1_PALETTE.brassLight;
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(1000, 485);
-  g.lineTo(1220, 485);
-  g.stroke();
-  g.fillStyle = ROOM1_PALETTE.slateNavy;
-  g.fillRect(1010, 440, 200, 90);
-  g.strokeRect(1010, 440, 200, 90);
-  g.fillStyle = ROOM1_PALETTE.brassLight;
-  g.font = "600 28px " + SANS;
-  tracked(g, "FINAL", 1110, 485, 4);
+  const cols: { x0: number; x1: number; title: string; sub: string; rows: { yr: string; team: string; gk: string }[]; footer: string }[] = [
+    {
+      x0: 54,
+      x1: 816,
+      title: "MEN'S U.S. OPEN CUP",
+      sub: "1914–2026 · 111 Editions (Recent & Verified GKs)",
+      rows: [...ROOM1_USOC_CHAMPIONS]
+        .reverse()
+        .slice(0, 21)
+        .map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
+      footer: "1914–2004 (90 earlier champions) in Corner Book",
+    },
+    {
+      x0: 842,
+      x1: 1580,
+      title: "USASA WOMEN'S OPEN",
+      sub: "1996–2016 · All 21 Championship Editions",
+      rows: [...ROOM1_USASA_OPEN_CHAMPIONS]
+        .reverse()
+        .map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
+      footer: "Complete 1996–2016 list · GKs awaiting match sheets",
+    },
+    {
+      x0: 1606,
+      x1: 2346,
+      title: "USASA WOMEN'S AMATEUR",
+      sub: "1980–2026 · 35 Documented Champions",
+      rows: [
+        ...[...ROOM1_USASA_AMATEUR_CHAMPIONS].reverse().slice(0, 15),
+        ...ROOM1_USASA_AMATEUR_CHAMPIONS.slice(0, 6).reverse(),
+      ].map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
+      footer: "Not held 2009–12 · Full 35-edition list in Corner Book",
+    },
+  ];
 
-  // round labels
-  const labels = [...ROOM1_USOC_ROUNDS].map((r) => r.label);
-  g.font = "600 24px " + SANS;
-  g.fillStyle = "#cdbf9f";
-  const colW = (1000 - 90) / 4.6;
-  labels.slice(0, 4).forEach((lb, i) => {
-    g.fillText(lb.toUpperCase(), 90 + colW * i + colW * 0.3, 150);
-    g.fillText(lb.toUpperCase(), 2130 - colW * i - colW * 0.3, 150);
+  cols.forEach((col, ci) => {
+    const cx = (col.x0 + col.x1) / 2;
+    const cw = col.x1 - col.x0;
+    // Column card backdrop
+    g.fillStyle = "rgba(38,52,69,0.55)";
+    g.fillRect(col.x0, 120, cw, 868);
+    g.strokeStyle = ROOM1_PALETTE.mutedBrass;
+    g.lineWidth = 2.5;
+    g.strokeRect(col.x0, 120, cw, 868);
+
+    // Header
+    g.textAlign = "center";
+    g.fillStyle = ROOM1_PALETTE.brassLight;
+    g.font = "700 28px " + SANS;
+    tracked(g, col.title, cx, 154, 2);
+    g.fillStyle = "#cdbf9f";
+    g.font = "500 19px " + SANS;
+    g.fillText(col.sub, cx, 186);
+
+    // Column subheaders
+    const yHdr = 220;
+    g.fillStyle = ROOM1_PALETTE.slateNavy;
+    g.fillRect(col.x0 + 12, yHdr - 15, cw - 24, 30);
+    g.textAlign = "left";
+    g.fillStyle = ROOM1_PALETTE.brassLight;
+    g.font = "700 17px " + SANS;
+    const xYr = col.x0 + 22;
+    const xTeam = col.x0 + 92;
+    const xGk = col.x1 - 210;
+    g.fillText("YEAR", xYr, yHdr);
+    g.fillText("WINNING TEAM", xTeam, yHdr);
+    g.fillText("GOALKEEPER", xGk, yHdr);
+
+    // Rows (21 rows, 32px pitch -> fits cleanly from y=250 to y=922)
+    col.rows.forEach((row, ri) => {
+      const y = 252 + ri * 32.5;
+      if (ri % 2 === 1) {
+        g.fillStyle = "rgba(255,255,255,0.035)";
+        g.fillRect(col.x0 + 12, y - 15, cw - 24, 31);
+      }
+      g.fillStyle = ROOM1_PALETTE.brassLight;
+      g.font = "600 20px " + SANS;
+      g.fillText(row.yr, xYr, y);
+
+      g.fillStyle = ROOM1_PALETTE.ivoryText;
+      g.font = "500 20px " + SANS;
+      g.fillText(fitText(g, row.team, xGk - xTeam - 16), xTeam, y);
+
+      g.fillStyle = row.gk === "—" ? "#9e937d" : "#d9c391";
+      g.font = (row.gk === "—" ? "500 " : "600 ") + "19px " + SANS;
+      g.fillText(fitText(g, row.gk, col.x1 - xGk - 18), xGk, y);
+    });
+
+    // Column footer
+    g.textAlign = "center";
+    g.fillStyle = "#c9bb9e";
+    g.font = "500 18px " + SANS;
+    g.fillText(fitText(g, col.footer, cw - 36), cx, 962);
+    void ci;
   });
 
-  g.fillStyle = ROOM1_PALETTE.ivoryText;
-  g.font = "600 34px " + SANS;
-  g.fillText(ROOM1_USOC_FORTHCOMING, W / 2, 880);
+  g.textAlign = "center";
   g.fillStyle = ROOM1_PALETTE.brassLight;
-  g.font = "500 26px " + SANS;
-  tracked(g, "CLICK TO OPEN THE U.S. OPEN CUP BRACKET EXPLORER", W / 2, 945, 3);
+  g.font = "600 24px " + SANS;
+  tracked(g, "VISIT THE CORNER REFERENCE BOOK FOR COMPLETE LEDGERS, BRACKETS & KNOWN GOALKEEPERS", W / 2, 1036, 2);
   return toTexture(c);
 }
 
@@ -334,7 +411,7 @@ function drawCollegeWallTexture(): THREE.CanvasTexture {
       g.fillText(String(r.year), x, y);
       g.fillStyle = ROOM1_PALETTE.ivoryText;
       g.font = "500 26px " + SANS;
-      let label = r.keeper + " · " + r.school;
+      let label = r.school + " · " + r.keeper;
       while (g.measureText(label).width > (x1 - x0) / 2 - 120 && label.length > 4) label = label.slice(0, -2) + "…";
       g.fillText(label, x + 78, y);
     });
@@ -352,7 +429,7 @@ function drawCollegeWallTexture(): THREE.CanvasTexture {
 
   g.fillStyle = ROOM1_PALETTE.ivoryText;
   g.font = "500 28px " + SANS;
-  g.fillText("Only existing local D1 records on hand are loaded so far.", W / 2, 905);
+  g.fillText("Winning School · Champion Goalkeeper — Full Final Four brackets & 420+ known GKs in the Corner Reference Book.", W / 2, 905);
   g.fillStyle = ROOM1_PALETTE.brassLight;
   g.font = "600 26px " + SANS;
   tracked(g, "CLICK TO OPEN THE D1 COLLEGE CUP GOALKEEPERS", W / 2, 955, 3);
@@ -379,13 +456,13 @@ function drawEntryPlaqueTexture(kind: "college" | "usoc"): THREE.CanvasTexture {
     g.fillText("seeded goalkeepers — Division I only.", W / 2, 395);
     g.fillText("South wall · filter by era, school or name.", W / 2, 450);
   } else {
-    g.fillText("U.S. Open Cup", W / 2, 180);
-    g.fillText("Bracket", W / 2, 250);
-    g.font = "500 30px " + SANS;
+    g.fillText("Open & Amateur", W / 2, 180);
+    g.fillText("Cups", W / 2, 250);
+    g.font = "500 28px " + SANS;
     g.fillStyle = "#e2d6bd";
-    g.fillText("North wall · the bracket structure is ready", W / 2, 350);
-    g.fillText("for the full multi-round import.", W / 2, 395);
-    g.fillText(ROOM1_USOC_FORTHCOMING, W / 2, 450);
+    g.fillText("North wall · Men's U.S. Open Cup (1914–2026),", W / 2, 345);
+    g.fillText("USASA Women's Open & Women's Amateur Cup.", W / 2, 392);
+    g.fillText("Northeast corner · Reference Book with brackets.", W / 2, 444);
   }
   g.fillStyle = ROOM1_PALETTE.brassLight;
   g.font = "600 26px " + SANS;
@@ -759,6 +836,21 @@ export function buildArchiveRoom1(input: Room1BuildInput): { spots: Room1Spot[] 
     obstacles.push({ x: wc.x, z: wc.z, hx: hu + 0.06 + 0.02, hz: hv + 0.06 + 0.02, yaw: groupYaw });
     const wn = toWorldNormal(-1, 0);
     spots.push({ id: T.id, tab: "overview", title: "Match Program & Trophy Table", x: wc.x, z: wc.z, nx: wn.nx, nz: wn.nz });
+  }
+
+
+  // 8. Northeast corner: Dark-walnut museum pedestal with open leather-bound Big Tournaments Reference Book.
+  {
+    const P_ = ROOM1_BOOK_PEDESTAL;
+    const ped = buildRoom1BookPedestal();
+    ped.group.position.set(-P_.u, 0, P_.v);
+    ped.group.rotation.y = P_.yaw;
+    r1.add(ped.group);
+    tag([ped.hitMesh], "archiveRoom1Book");
+    const wc = toWorld(P_.u, P_.v);
+    obstacles.push({ x: wc.x, z: wc.z, hx: 0.44, hz: 0.44, yaw: groupYaw });
+    const wn = toWorldNormal(-0.707, -0.707);
+    spots.push({ id: P_.id, tab: "book", title: "Big Tournaments Reference Book", x: wc.x, z: wc.z, nx: wn.nx, nz: wn.nz });
   }
 
   void ROOM1_BOUNDS;

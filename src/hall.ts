@@ -51,6 +51,7 @@ import { buildParkingHillRoad, clearScenicTreesFromHillRoad, hillRoadBlocksWorld
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
 import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
 import { isArchiveRoom1ModalOpen, mountArchiveRoom1Modal, openArchiveRoom1 } from "./archiveRoom1Modal";
+import { isRoom1BookOpen, mountRoom1BookModal, openRoom1Book } from "./archiveRoom1BookModal";
 import { isArchiveRoom2MapOpen, mountArchiveRoom2Modal, openArchiveRoom2Map } from "./archiveRoom2Modal";
 import type { Room2AtlasPanelId, Room2RegionFilter } from "./archiveRoom2Data";
 import { isArchiveRoom3Open, mountArchiveRoom3Modal, openArchiveRoom3Modal } from "./archiveRoom3Modal";
@@ -87,7 +88,7 @@ let activeShopItemFocus: ShopItemFocusController | null = null;
 
 function exhibitOpen(): boolean {
   return isMapOpen() || isHonorOpen() || isFoundationsOpen() || isMilestonePosterOpen() || isChampionsOpen() || isStarsOpen() || isCollegeBookOpen() ||
-    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isArchiveRoom2MapOpen() || isArchiveRoom3Open() || isArchiveRoom4ModalOpen() || isArchiveRoom4GameOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
+    (activeBookcaseBrowser?.isActive() ?? false) || isGuestBookOpen() || isIntlSoccerOpen() || isMomentVideoOpen() || isHostDialogOpen() || isChalkboardInspectOpen() || isPre1991OverlayOpen() || (isGkWarsOpen() && (!isGkWarsLiveMatch() || isGkWarsBracketPeek())) || isGkhofBookOpen() || isMascotPinsOpen() || isLibrarySearchOpen() || isArchiveMonolithOpen() || isArchiveRoom1ModalOpen() || isRoom1BookOpen() || isArchiveRoom2MapOpen() || isArchiveRoom3Open() || isArchiveRoom4ModalOpen() || isArchiveRoom4GameOpen() || (activeGlassCaseFocus?.isActive() ?? false) || (activeShopItemFocus?.isActive() ?? false);
 }
 
 const EYE = 1.62;
@@ -323,6 +324,7 @@ async function boot(
   pickables.push(...archive.pickables);
   mountArchiveMonolithModal(hall);
   mountArchiveRoom1Modal();
+  mountRoom1BookModal();
   mountArchiveRoom2Modal();
   mountArchiveRoom3Modal(hall);
   mountArchiveRoom4Modal();
@@ -1270,6 +1272,10 @@ async function boot(
       openArchiveRoom1("overview");
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom1Book") {
+      openRoom1Book();
+      return;
+    }
     if (hit.object.userData.exhibit === "archiveRoom2Map") {
       const region = hit.object.userData.region as Room2RegionFilter | undefined;
       const placeKey = hit.object.userData.placeKey as string | undefined;
@@ -1631,7 +1637,7 @@ async function boot(
             bestR1 = rs;
           }
         }
-        if (bestR1) spec = { key: "r1-" + bestR1.id, text: "Explore " + bestR1.title, run: () => openArchiveRoom1(bestR1!.tab) };
+        if (bestR1) spec = { key: "r1-" + bestR1.id, text: (bestR1.tab === "book" ? "Read " : "Explore ") + bestR1.title, run: () => { if (bestR1!.tab === "book") openRoom1Book(); else openArchiveRoom1(bestR1!.tab); } };
         else {
           let bestR2: (typeof archive.room2Spots)[number] | null = null;
           let bestR2D = 3.2;

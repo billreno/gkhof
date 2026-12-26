@@ -8,6 +8,7 @@ import {
   room1UsocBracket,
   type Room1Gender,
 } from "./archiveRoom1Data";
+import { openRoom1Book } from "./archiveRoom1BookModal";
 
 export type Room1Tab = "college" | "usoc" | "overview";
 
@@ -101,7 +102,15 @@ export function mountArchiveRoom1Modal(): void {
   closeBtn.setAttribute("aria-label", "Close");
   closeBtn.textContent = "×";
   closeBtn.addEventListener("click", closeArchiveRoom1Modal);
-  hdr.append(tw, closeBtn);
+  const bookBtn = document.createElement("button");
+  bookBtn.type = "button";
+  bookBtn.style.cssText = "background:#a98a52;border:1px solid #c9ac72;color:#1e2833;font-family:Montserrat,Arial,sans-serif;font-weight:700;font-size:12px;padding:8px 12px;border-radius:6px;cursor:pointer;margin-left:auto;align-self:center;";
+  bookBtn.textContent = "Open Reference Book";
+  bookBtn.addEventListener("click", () => {
+    closeArchiveRoom1Modal();
+    openRoom1Book(activeTab === "college" ? "ncaa-women" : "usoc", "bracket");
+  });
+  hdr.append(tw, bookBtn, closeBtn);
 
   const tabs = document.createElement("div");
   tabs.className = "r1-tabs";
@@ -151,6 +160,7 @@ export function closeArchiveRoom1Modal(): void {
 
 export function openArchiveRoom1(tab: Room1Tab = "overview"): void {
   mountArchiveRoom1Modal();
+  if (document.pointerLockElement) document.exitPointerLock();
   activeTab = tab;
   if (overlayEl) overlayEl.hidden = false;
   // Free the mouse so the visitor can click tabs, filters and rows in the table.
