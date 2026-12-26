@@ -974,7 +974,7 @@ export interface Room1Rect { u0: number; u1: number; v0: number; v1: number }
 
 export const ROOM1_BOUNDS = {
   uMin: 43.87,
-  uMax: 53.63,
+  uMax: 58.51,
   vMin: -12.46,
   vMax: -2.25,
   doorCenterV: -7.36,
@@ -988,7 +988,7 @@ export const ROOM1_BOUNDS = {
   dividerOuterU: 43.65,
   /** Visible finished interior wall faces for exact flush mounting. */
   faces: {
-    eastU: 53.62, // ivory lining face, 1 cm proud of the outer wall inner face
+    eastU: 58.50, // ivory lining face, 1 cm proud of the outer wall inner face
     southV: -12.46, // partition to Room 2, north face
     northV: -2.26, // ivory lining face of the Archive north wall
     westU: 43.87, // divider wall room-side face
@@ -1037,14 +1037,14 @@ export const ROOM1_WALL_SKINS: readonly { id: string; wall: SkinWall; rect: Room
 })();
 
 /** Warm sandstone ceiling skin, 3 mm below the 4.64 m ceiling, inset behind the crown bands. */
-export const ROOM1_CEILING_SKIN = { rect: { u0: 43.872, u1: 53.618, v0: -12.458, v1: -2.262 } as Room1Rect, y: 4.637 };
+export const ROOM1_CEILING_SKIN = { rect: { u0: 43.872, u1: 58.498, v0: -12.458, v1: -2.262 } as Room1Rect, y: 4.637 };
 
 /** Polished limestone floor inset strictly inside the finished Room 1 faces. Archive floor is y 0.001. */
 export const ROOM1_FLOOR = {
-  limestone: { rect: { u0: 43.872, u1: 53.618, v0: -12.458, v1: -2.262 } as Room1Rect, y: 0.003 },
+  limestone: { rect: { u0: 43.872, u1: 58.498, v0: -12.458, v1: -2.262 } as Room1Rect, y: 0.003 },
   jointY: 0.005,
   jointW: 0.012,
-  tileU: 1.21825,
+  tileU: 1.21883,
   tileV: 1.2745,
   brassY: 0.007,
   brassW: 0.035,
@@ -1061,8 +1061,8 @@ export function room1BracketInlay(): Room1Seg[] {
   const vc = ROOM1_BOUNDS.doorCenterV;
   const U = (x: number) => ROOM1_BOUNDS.uMax - x;
   const segs: Room1Seg[] = [];
-  segs.push({ id: "spine", u0: U(8.51), v0: vc, u1: U(1.25), v1: vc });
-  const branches: [number, number][] = [[7.9, 6.6], [6.0, 4.7], [4.1, 2.8]];
+  segs.push({ id: "spine", u0: U(13.39), v0: vc, u1: U(1.25), v1: vc });
+  const branches: [number, number][] = [[12.2, 10.2], [9.2, 7.2], [6.2, 4.2]];
   branches.forEach(([xa, xb], k) => {
     const off = 1.25 + k * 0.55;
     for (const s of [-1, 1]) {
@@ -1071,7 +1071,7 @@ export function room1BracketInlay(): Room1Seg[] {
       segs.push({ id: "branch-" + k + "-" + s + "-run", u0: U(xa), v0: v, u1: U(xb), v1: v });
     }
   });
-  segs.push({ id: "cross", u0: U(2.2), v0: vc - 2.35, u1: U(2.2), v1: vc + 2.35 });
+  segs.push({ id: "cross", u0: U(2.6), v0: vc - 2.35, u1: U(2.6), v1: vc + 2.35 });
   return segs;
 }
 
@@ -1125,7 +1125,7 @@ export const ROOM1_PENNANT = {
  * the rail nearest the entry, beside the central aisle.
  */
 export const ROOM1_PENNANT_RAILS: readonly Room1PennantRail[] = (() => {
-  const xs = [1.9, 3.3, 4.7, 6.1, 7.5]; // plan depth from the back wall
+  const xs = [2.4, 4.85, 7.3, 9.75, 12.2]; // plan depth from the back wall
   return xs.map((x, ri) => {
     const u = ROOM1_BOUNDS.uMax - x;
     const v0 = -11.76, v1 = -2.96;
@@ -1187,13 +1187,13 @@ export const ROOM1_EAST_OVERVIEW: Room1WallFixture = {
 
 /** North wall: U.S. Open Cup bracket wall. */
 export const ROOM1_NORTH_BRACKET: Room1WallFixture = {
-  id: "r1-north-usoc-bracket", wall: "north", centerU: 48.75, centerV: FF.northV - SK, centerY: 2.2, widthM: 7.4, heightM: 3.4, depthM: 0.035,
+  id: "r1-north-usoc-bracket", wall: "north", centerU: 51.19, centerV: FF.northV - SK, centerY: 2.2, widthM: 7.4, heightM: 3.4, depthM: 0.035,
   wallFaceCoord: FF.northV, nu: 0, nv: -1, exhibit: "usoc",
 };
 
 /** South wall: Men's & Women's D1 College Cup wall. */
 export const ROOM1_SOUTH_COLLEGE: Room1WallFixture = {
-  id: "r1-south-college-cup", wall: "south", centerU: 48.75, centerV: FF.southV + SK, centerY: 2.2, widthM: 7.4, heightM: 3.4, depthM: 0.035,
+  id: "r1-south-college-cup", wall: "south", centerU: 51.19, centerV: FF.southV + SK, centerY: 2.2, widthM: 7.4, heightM: 3.4, depthM: 0.035,
   wallFaceCoord: FF.southV, nu: 0, nv: 1, exhibit: "college",
 };
 
@@ -1217,7 +1217,7 @@ export const ROOM1_WALL_FIXTURES: readonly Room1WallFixture[] = [
 /** Low walnut match-program & trophy-case table at room centre (plan: depth 3.55..6.35 from back, 1.6 m across). */
 export const ROOM1_TABLE = {
   id: "r1-program-trophy-table",
-  u: 48.68,
+  u: 51.19,
   v: -7.36,
   depthU: 2.8,
   widthV: 1.6,

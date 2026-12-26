@@ -111,7 +111,7 @@ export const ROOM4_SOURCE_POST = {
 /** Exact Room 4 interior structural bounds and visible finished wall faces (from americanArchive.ts). */
 export const ROOM4_BOUNDS = {
   uMin: 43.87,
-  uMax: 53.63,
+  uMax: 58.51,
   vMin: -43.75,
   vMax: -33.54,
   doorCenterV: -38.64,
@@ -123,7 +123,7 @@ export const ROOM4_BOUNDS = {
   crownBottomY: 4.492,
   /** Visible finished interior wall faces for exact 0.000 m flush mounting. */
   faces: {
-    eastU: 53.62,   // E_FACE: 1 cm ivory lining proud of outer wall inner face 53.63
+    eastU: 58.50,   // E_FACE: 1 cm ivory lining proud of outer wall inner face 58.51
     southV: -43.74, // S_FACE: 1 cm ivory lining proud of outer wall inner face -43.75
     northV: -33.54, // Partition 2 south face (direct ivory plaster)
     westU: 43.87,   // Divider wall room-side face (direct ivory plaster)
@@ -1272,17 +1272,17 @@ export const ROOM4_WALL_SKINS: readonly { id: string; wall: "east" | "south" | "
 })();
 
 /** Espresso ceiling skin, 3 mm below the 4.64 m Archive ceiling, inset behind the crown bands. */
-export const ROOM4_CEILING_SKIN = { rect: { u0: 43.872, u1: 53.618, v0: -43.738, v1: -33.542 } as Room4Rect, y: 4.637 };
+export const ROOM4_CEILING_SKIN = { rect: { u0: 43.872, u1: 58.498, v0: -43.738, v1: -33.542 } as Room4Rect, y: 4.637 };
 
 /** Floor layers (Archive floor is y 0.001): slate-travertine border slab, moss crease inset, ivory crease lines. */
 export const ROOM4_FLOOR = {
-  border: { rect: { u0: 43.87, u1: 53.62, v0: -43.74, v1: -33.54 } as Room4Rect, y: 0.003 },
+  border: { rect: { u0: 43.87, u1: 58.50, v0: -43.74, v1: -33.54 } as Room4Rect, y: 0.003 },
   mossInsetM: 0.7,
-  moss: { rect: { u0: 44.57, u1: 52.92, v0: -43.04, v1: -34.24 } as Room4Rect, y: 0.005 },
+  moss: { rect: { u0: 44.57, u1: 57.80, v0: -43.04, v1: -34.24 } as Room4Rect, y: 0.005 },
   lineY: 0.007,
   lineW: 0.05,
   /** Goal line near the back (east) wall; boxes open toward the doorway (-u), centred on the doorway axis. */
-  goalLineU: 52.77,
+  goalLineU: 57.65,
   axisV: -38.64,
   scale: 0.4,
 } as const;

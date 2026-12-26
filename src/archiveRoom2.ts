@@ -9,7 +9,6 @@ import {
   ARCHIVE_ROOM2_KEEPERS,
   ARCHIVE_ROOM2_PLACES,
   ROOM2_ATLAS_PANELS,
-  ROOM2_BENCH,
   ROOM2_BOUNDS,
   ROOM2_EAST_HEADER,
   ROOM2_FLOOR_INLAY,
@@ -19,7 +18,6 @@ import {
   ROOM2_PLACE_BY_KEY,
   ROOM2_RESEARCH_PLAQUE,
   ROOM2_STATS,
-  ROOM2_TABLE,
   type Room2AtlasPanelId,
   type Room2AtlasPanelSpec,
   type Room2Place,
@@ -434,150 +432,13 @@ function drawIntroPlaqueTexture(): THREE.CanvasTexture {
   g.fillRect(32, H - 58, W - 64, 2);
   g.fillStyle = ROOM2_PALETTE.walnut;
   g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("Click the relief map table or any atlas panel to explore", 32, H - 32);
+  g.fillText("Click any atlas panel on the east wall to explore", 32, H - 32);
 
   return toTexture(c);
 }
 
-/** High-resolution cream cartographic relief map texture for the octagonal center table. */
-function drawReliefTableTexture(placeCounts: Map<string, number>): {
-  texture: THREE.CanvasTexture;
-  pinPositions: Array<{ place: Room2Place; count: number; localX: number; localZ: number }>;
-} {
-  const S = 1536;
-  const [c, g] = makeCanvas(S, S);
-
-  // Warm cream parchment deck
-  const bg = g.createRadialGradient(S / 2, S / 2, 80, S / 2, S / 2, S * 0.52);
-  bg.addColorStop(0, "#faf6ed");
-  bg.addColorStop(0.78, "#f1eadb");
-  bg.addColorStop(1, "#e5dbc8");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, S, S);
-
-  // Subtle brass compass & lat/long rings on the table deck
-  g.strokeStyle = "rgba(179, 154, 98, 0.32)";
-  g.lineWidth = 2;
-  for (const r of [240, 440, 640]) {
-    g.beginPath();
-    g.arc(S / 2, S / 2, r, 0, Math.PI * 2);
-    g.stroke();
-  }
-  for (let a = 0; a < 8; a++) {
-    const rad = (a * Math.PI) / 4;
-    g.beginPath();
-    g.moveTo(S / 2 + Math.cos(rad) * 140, S / 2 + Math.sin(rad) * 140);
-    g.lineTo(S / 2 + Math.cos(rad) * 690, S / 2 + Math.sin(rad) * 690);
-    g.stroke();
-  }
-
-  // Primary US Albers inset in center-upper area + World context across the table
-  // Use Natural Earth world map spanning the deck so BOTH US and International pins sit in true geography!
-  const pad = 165;
-  const proj = geoNaturalEarth1().fitExtent(
-    [
-      [pad, pad + 90],
-      [S - pad, S - pad - 90],
-    ],
-    worldCountries as unknown as GeoPermissibleObjects,
-  );
-  const path = geoPath(proj, g);
-
-  // Draw world landmasses with subtle drop shadow for relief effect
-  g.save();
-  g.shadowColor = "rgba(75, 53, 36, 0.22)";
-  g.shadowBlur = 10;
-  g.shadowOffsetX = 4;
-  g.shadowOffsetY = 6;
-  for (const feat of worldCountries.features) {
-    g.beginPath();
-    path(feat as unknown as GeoPermissibleObjects);
-    g.fillStyle = "#dfd4be";
-    g.fill();
-  }
-  g.restore();
-
-  for (const feat of worldCountries.features) {
-    g.beginPath();
-    path(feat as unknown as GeoPermissibleObjects);
-    g.strokeStyle = "#9c8d73";
-    g.lineWidth = 1.4;
-    g.stroke();
-  }
-
-  // Subtle highlight on US states
-  for (const feat of usStates.features) {
-    g.beginPath();
-    path(feat as unknown as GeoPermissibleObjects);
-    g.fillStyle = "rgba(77, 102, 92, 0.14)";
-    g.fill();
-    g.strokeStyle = "rgba(77, 102, 92, 0.42)";
-    g.lineWidth = 1.0;
-    g.stroke();
-  }
-
-  // Draw city dots on the texture AND compute 3D pin coordinates on the octagonal deck!
-  const pinPositions: Array<{ place: Room2Place; count: number; localX: number; localZ: number }> = [];
-  const deckR = ROOM2_TABLE.deckRadius;
-
-  for (const p of ARCHIVE_ROOM2_PLACES) {
-    if (!p.pinRecommended) continue;
-    const pt = proj([p.lng, p.lat]);
-    if (!pt) continue;
-    const cnt = placeCounts.get(p.key) ?? 1;
-    const r = Math.min(14, 4.2 + Math.sqrt(cnt) * 2.2);
-
-    g.beginPath();
-    g.arc(pt[0], pt[1], r + 3, 0, Math.PI * 2);
-    g.fillStyle = "rgba(179, 154, 98, 0.42)";
-    g.fill();
-
-    g.beginPath();
-    g.arc(pt[0], pt[1], r, 0, Math.PI * 2);
-    g.fillStyle = cnt >= 4 ? ROOM2_PALETTE.walnut : ROOM2_PALETTE.sagePatina;
-    g.fill();
-    g.strokeStyle = "#faf6ed";
-    g.lineWidth = 1.8;
-    g.stroke();
-
-    // Map canvas pixel (px, py) to table-local (x, z) where the deck faces upward:
-    // PlaneGeometry(2*R, 2*R) with rotation.x = -PI/2 maps canvas +u (right) -> +x, canvas +v (down) -> +z.
-    // We then rotate the table top by rotation.y = -PI/2 so when entering from west doorway (looking -X/+u),
-    // map top is away (+u / -X) and map right is south (-v / -Z).
-    const nx = (pt[0] / S - 0.5) * 2;
-    const nz = (pt[1] / S - 0.5) * 2;
-    const dist = Math.hypot(nx, nz);
-    if (dist <= 0.92) {
-      // After rotation.y = -PI/2: worldLocalX = -nz * deckR, worldLocalZ = nx * deckR
-      // Let's keep pins in the tableTopGroup (which has rotation.y = -PI/2) so (nx * deckR, nz * deckR) matches 1:1!
-      pinPositions.push({
-        place: p,
-        count: cnt,
-        localX: nx * deckR,
-        localZ: nz * deckR,
-      });
-    }
-  }
-
-  // Cartouche title at bottom of table deck
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.font = "700 26px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("ENCYCLOPEDIA HOMETOWN RELIEF ATLAS", S / 2, S - 190);
-  g.fillStyle = ROOM2_PALETTE.inkMuted;
-  g.font = "600 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(
-    `${ROOM2_STATS.mappedKeepers} MAPPED KEEPERS  ·  ${ROOM2_STATS.cityPlaces} CITIES  ·  CLICK TO EXPLORE`,
-    S / 2,
-    S - 155,
-  );
-
-  return { texture: toTexture(c), pinPositions };
-}
-
 export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] } {
-  const { group, toWorld, ef, groupYaw, obstacles, pickables } = input;
+  const { group, toWorld, ef, pickables } = input;
   const B = ROOM2_BOUNDS;
   const spots: Room2Spot[] = [];
 
@@ -593,22 +454,6 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   const brassMat = new THREE.MeshBasicMaterial({ color: ROOM2_PALETTE.brushedBrass });
   const brassBrightMat = new THREE.MeshBasicMaterial({ color: ROOM2_PALETTE.brushedBrassLight });
   const walnutMat = new THREE.MeshBasicMaterial({ color: ROOM2_PALETTE.walnut });
-  const walnutDarkMat = new THREE.MeshBasicMaterial({ color: ROOM2_PALETTE.walnutDark });
-  const creamDeckMat = new THREE.MeshBasicMaterial({ color: "#f3ece0" });
-  const reliefLandMat = new THREE.MeshBasicMaterial({ color: "#d5c7ae" });
-  const linenCushionMat = new THREE.MeshBasicMaterial({ color: "#f0e9dc" });
-
-  // Helper to register an OBB obstacle in archive-local (u, v)
-  const addObbUV = (cu: number, cv: number, halfU: number, halfV: number, extraYaw = 0) => {
-    const c = toWorld(cu, cv);
-    obstacles.push({
-      x: c.x,
-      z: c.z,
-      hx: halfU,
-      hz: halfV,
-      yaw: groupYaw + extraYaw,
-    });
-  };
 
   // Helper to convert archive-local (nu, nv) normal to world (nx, nz)
   const normalToWorld = (nu: number, nv: number) => ({
@@ -625,7 +470,7 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
     const h = y1 - y0;
     const yc = (y0 + y1) / 2;
 
-    // East wall lining (u = 53.617, faces -u / +X)
+    // East wall lining (u = 58.497, faces -u / +X)
     const eastW = B.vMax - B.vMin - 0.006;
     const eastM = new THREE.Mesh(new THREE.PlaneGeometry(eastW, h), chalkWallMat);
     eastM.rotation.y = Math.PI / 2;
@@ -814,171 +659,8 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   }
 
   // =========================================================================
-  // 4. CENTERPIECE OCTAGONAL WALNUT & CREAM RELIEF MAP TABLE (360° walk-around)
-  // =========================================================================
-  {
-    const T = ROOM2_TABLE;
-    const tableGroup = new THREE.Group();
-    tableGroup.name = "r2-relief-map-table";
-    tableGroup.position.set(-T.centerU, 0, T.centerV);
-    roomGroup.add(tableGroup);
-
-    // Recessed dark walnut plinth
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.pedestalRadius + 0.06, T.pedestalRadius + 0.08, 0.08, 8),
-      walnutDarkMat,
-    );
-    plinth.rotation.y = Math.PI / 8;
-    plinth.position.y = 0.04;
-    tableGroup.add(plinth);
-
-    // Tapered octagonal walnut pedestal
-    const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.pedestalRadius * 0.94, T.pedestalRadius, T.pedestalH - 0.08, 8),
-      walnutMat,
-    );
-    pedestal.rotation.y = Math.PI / 8;
-    pedestal.position.y = 0.08 + (T.pedestalH - 0.08) / 2;
-    tableGroup.add(pedestal);
-
-    // Brass reveal collar between pedestal and chamfered apron
-    const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.pedestalRadius * 0.96, T.pedestalRadius * 0.96, 0.02, 8),
-      brassMat,
-    );
-    collar.rotation.y = Math.PI / 8;
-    collar.position.y = T.pedestalH;
-    tableGroup.add(collar);
-
-    // Chamfered walnut octagonal apron & rim
-    const apron = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.topRadius, T.pedestalRadius * 1.12, T.apronTopY - T.apronBotY, 8),
-      walnutMat,
-    );
-    apron.rotation.y = Math.PI / 8;
-    apron.position.y = (T.apronBotY + T.apronTopY) / 2;
-    tableGroup.add(apron);
-
-    const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.topRadius, T.topRadius, T.deckTopY - T.apronTopY, 8),
-      walnutDarkMat,
-    );
-    rim.rotation.y = Math.PI / 8;
-    rim.position.y = (T.apronTopY + T.deckTopY) / 2;
-    tableGroup.add(rim);
-
-    // Thin brushed-brass inlay rim around the cream map deck
-    const brassRim = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.deckRadius + 0.025, T.deckRadius + 0.025, 0.008, 8),
-      brassMat,
-    );
-    brassRim.rotation.y = Math.PI / 8;
-    brassRim.position.y = T.deckTopY + 0.001;
-    tableGroup.add(brassRim);
-
-    // Cream octagonal deck base
-    const deckBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(T.deckRadius, T.deckRadius, 0.01, 8),
-      creamDeckMat,
-    );
-    deckBase.rotation.y = Math.PI / 8;
-    deckBase.position.y = T.deckTopY + 0.003;
-    deckBase.userData = { exhibit: "archiveRoom2Map", region: "all" };
-    tableGroup.add(deckBase);
-    pickables.push(deckBase);
-
-    // Oriented map top group so entering from west doorway (looking +u / -X) sees the map upright
-    const mapTopGroup = new THREE.Group();
-    mapTopGroup.position.y = T.deckTopY + 0.009;
-    mapTopGroup.rotation.y = -Math.PI / 2;
-    tableGroup.add(mapTopGroup);
-
-    const { texture: mapTex, pinPositions } = drawReliefTableTexture(placeCounts);
-
-    // Octagonal textured map surface (CircleGeometry with 8 segments rotated by PI/8)
-    const mapSurface = new THREE.Mesh(
-      new THREE.CircleGeometry(T.deckRadius - 0.01, 8),
-      new THREE.MeshBasicMaterial({ map: mapTex }),
-    );
-    mapSurface.rotation.x = -Math.PI / 2;
-    mapSurface.rotation.z = Math.PI / 8;
-    mapSurface.name = "r2-relief-map-surface";
-    mapSurface.userData = { exhibit: "archiveRoom2Map", region: "all" };
-    mapTopGroup.add(mapSurface);
-    pickables.push(mapSurface);
-
-    // Subtle sculptural raised landmass relief pads (North America & Europe/World accents)
-    const reliefPads: Array<[number, number, number, number, number]> = [
-      // [x, z, rx, rz, h] in mapTopGroup space
-      [-0.62, -0.18, 0.34, 0.18, 0.012], // North America / US
-      [-0.38, 0.32, 0.16, 0.22, 0.010],  // South America
-      [0.08, -0.26, 0.22, 0.12, 0.010],  // Europe
-      [0.14, 0.14, 0.18, 0.22, 0.009],   // Africa
-      [0.58, -0.16, 0.30, 0.18, 0.010],  // Asia
-      [0.72, 0.36, 0.14, 0.10, 0.009],   // Australia
-    ];
-    for (let i = 0; i < reliefPads.length; i++) {
-      const [rx, rz, sx, sz, rh] = reliefPads[i];
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, rh, 12), reliefLandMat);
-      pad.scale.set(sx, 1, sz);
-      pad.position.set(rx, rh / 2 + 0.001, rz);
-      pad.userData = { exhibit: "archiveRoom2Map", region: "all" };
-      mapTopGroup.add(pad);
-    }
-
-    // Real 3D hometown density pins on the relief table (instanced / grouped by city count)
-    // Cluster nearby pins visually by showing top/distinct pins with height scaled by keeper count
-    const pinStemGeo = new THREE.CylinderGeometry(0.006, 0.008, 1, 6);
-    const pinHeadGeo = new THREE.SphereGeometry(0.016, 8, 6);
-    for (const pin of pinPositions) {
-      const h = Math.min(0.095, 0.02 + Math.sqrt(pin.count) * 0.018);
-      const stem = new THREE.Mesh(pinStemGeo, brassMat);
-      stem.scale.set(1, h, 1);
-      stem.position.set(pin.localX, h / 2 + 0.008, pin.localZ);
-      stem.userData = { exhibit: "archiveRoom2Map", region: "all", placeKey: pin.place.key };
-      mapTopGroup.add(stem);
-
-      const head = new THREE.Mesh(pinHeadGeo, pin.count >= 4 ? walnutMat : sageMat);
-      const headScale = Math.min(1.85, 0.8 + Math.sqrt(pin.count) * 0.28);
-      head.scale.setScalar(headScale);
-      head.position.set(pin.localX, h + 0.012, pin.localZ);
-      head.userData = { exhibit: "archiveRoom2Map", region: "all", placeKey: pin.place.key };
-      mapTopGroup.add(head);
-      if (pin.count >= 3) pickables.push(head);
-    }
-
-    // True octagonal collider: two square OBBs rotated 0° and 45°
-    addObbUV(T.centerU, T.centerV, T.colliderHalf, T.colliderHalf, 0);
-    addObbUV(T.centerU, T.centerV, T.colliderHalf, T.colliderHalf, Math.PI / 4);
-
-    // Interactive table spots on west (entry) and east sides
-    const tw = toWorld(T.centerU - T.topRadius - 0.15, T.centerV);
-    const wn = normalToWorld(-1, 0);
-    spots.push({
-      id: "r2-table-west",
-      title: "Interactive Hometown Relief Map",
-      kind: "table",
-      x: tw.x,
-      z: tw.z,
-      nx: wn.nx,
-      nz: wn.nz,
-    });
-    const te = toWorld(T.centerU + T.topRadius + 0.15, T.centerV);
-    const en = normalToWorld(1, 0);
-    spots.push({
-      id: "r2-table-east",
-      title: "Interactive Hometown Relief Map",
-      kind: "table",
-      x: te.x,
-      z: te.z,
-      nx: en.nx,
-      nz: en.nz,
-    });
-  }
-
-  // =========================================================================
   // 5. BACK (EAST) WALL: SAGE HEADER + 3 BACKLIT REGIONAL ATLAS PANELS + RESEARCH PLAQUE
-  //    All mounted 0.000 m flush to Room 2 east wall face (u = 53.617)
+  //    All mounted 0.000 m flush to Room 2 east wall face (u = 58.497)
   // =========================================================================
   {
     const H = ROOM2_EAST_HEADER;
@@ -1110,55 +792,6 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
       nx: inorm.nx,
       nz: inorm.nz,
     });
-  }
-
-  // =========================================================================
-  // 7. CORNER WALNUT & CHALK-LINEN MUSEUM BENCH (south-east corner, matching concept plan)
-  // =========================================================================
-  {
-    const BN = ROOM2_BENCH;
-    const bw = BN.u1 - BN.u0;
-    const bd = BN.v1 - BN.v0;
-    const bu = (BN.u0 + BN.u1) / 2;
-    const bv = (BN.v0 + BN.v1) / 2;
-
-    const benchGroup = new THREE.Group();
-    benchGroup.name = "r2-corner-bench";
-    benchGroup.position.set(-bu, 0, bv);
-    roomGroup.add(benchGroup);
-
-    const legH = BN.seatH - BN.cushionThick - BN.frameThick;
-    const legOffsets: Array<[number, number]> = [
-      [-bw / 2 + 0.14, -bd / 2 + 0.08],
-      [bw / 2 - 0.14, -bd / 2 + 0.08],
-      [-bw / 2 + 0.14, bd / 2 - 0.08],
-      [bw / 2 - 0.14, bd / 2 - 0.08],
-    ];
-    for (const [lx, lz] of legOffsets) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, legH, 0.065), walnutDarkMat);
-      leg.position.set(lx, legH / 2, lz);
-      benchGroup.add(leg);
-    }
-
-    // Walnut stretcher & apron frame
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(bw, BN.frameThick, bd), walnutMat);
-    frame.position.y = legH + BN.frameThick / 2;
-    benchGroup.add(frame);
-
-    // Chalk-linen upholstered seat cushion
-    const cushion = new THREE.Mesh(
-      new THREE.BoxGeometry(bw - 0.04, BN.cushionThick, bd - 0.04),
-      linenCushionMat,
-    );
-    cushion.position.y = legH + BN.frameThick + BN.cushionThick / 2;
-    benchGroup.add(cushion);
-
-    // Slim brass inlay stripe along the bench apron
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.004, 0.012, bd + 0.004), brassMat);
-    stripe.position.y = legH + BN.frameThick * 0.5;
-    benchGroup.add(stripe);
-
-    addObbUV(bu, bv, bw / 2 + 0.04, bd / 2 + 0.04, 0);
   }
 
   return { spots };

@@ -16,10 +16,10 @@ export const ROOM3_BOUNDS = {
   id: "room-3" as const,
   /** Divider wall room-side finished face (west wall, facing +u into Room 3). */
   uWest: 43.87,
-  /** Structural inner face of the east outer wall; visible ivory lining sits 1 cm inside at 53.62. */
-  uEastStructural: 53.63,
+  /** Structural inner face of the east outer wall; visible ivory lining sits 1 cm inside at 58.50. */
+  uEastStructural: 58.51,
   /** Visible finished east (back) wall face (exact E_FACE in americanArchive.ts). */
-  uEast: 53.62,
+  uEast: 58.50,
   /** Partition wall finished face on the south side (Room 3 / Room 4). */
   vSouth: -33.32,
   /** Partition wall finished face on the north side (Room 2 / Room 3). */
@@ -78,7 +78,7 @@ export const ROOM3_FLOOR_INSET = {
 export const ROOM3_BAFFLES = {
   count: 11,
   uMin: 44.20,
-  uMax: 53.30,
+  uMax: 58.12,
   vFirst: -32.65,
   vLast: -23.75,
   thicknessV: 0.14,
@@ -105,7 +105,7 @@ export interface Room3WallFixtureSpec {
   label: string;
 }
 
-/** East (back) wall — Top 15 / Year Dual-Timeline Slider (flush to uEast = 53.62). */
+/** East (back) wall — Top 15 / Year Dual-Timeline Slider (flush to uEast = 58.50). */
 export const ROOM3_TIMELINE_WALL: Room3WallFixtureSpec = {
   id: "r3-top15-timeline-wall",
   wall: "east",
@@ -125,19 +125,19 @@ export const ROOM3_CHAPTER_HEADER: Room3WallFixtureSpec = {
   wall: "north",
   wallFaceCoord: ROOM3_BOUNDS.vNorth,
   depthM: 0.045,
-  spanMin: 44.72,
-  spanMax: 52.62,
+  spanMin: 45.935,
+  spanMax: 56.435,
   yMin: 3.28,
   yMax: 3.60,
   target: "top100",
   label: "The Top 100 — Eight Chapters Header",
 };
 
-/** North wall — 8 clickable Top 100 chapter panels spanning u = 44.72..52.62 (flush to vNorth = -23.11). */
+/** North wall — 8 clickable Top 100 chapter panels spanning u = 45.935..56.435 (flush to vNorth = -23.11). */
 export const ROOM3_CHAPTER_PANELS: readonly Room3WallFixtureSpec[] = Array.from({ length: 8 }, (_, idx) => {
-  const startU = 44.72;
-  const panelW = 0.90;
-  const gap = 0.10;
+  const startU = 45.935;
+  const panelW = 1.05;
+  const gap = 0.30;
   const u0 = +(startU + idx * (panelW + gap)).toFixed(4);
   const u1 = +(u0 + panelW).toFixed(4);
   return {
@@ -161,8 +161,8 @@ export const ROOM3_ERAS_HEADER: Room3WallFixtureSpec = {
   wall: "south",
   wallFaceCoord: ROOM3_BOUNDS.vSouth,
   depthM: 0.045,
-  spanMin: 44.62,
-  spanMax: 52.82,
+  spanMin: 46.485,
+  spanMax: 55.885,
   yMin: 3.28,
   yMax: 3.60,
   target: "eras-usmnt",
@@ -176,8 +176,8 @@ export const ROOM3_SOUTH_PANELS: readonly Room3WallFixtureSpec[] = [
     wall: "south",
     wallFaceCoord: ROOM3_BOUNDS.vSouth,
     depthM: 0.045,
-    spanMin: 48.90,
-    spanMax: 52.82,
+    spanMin: 51.485,
+    spanMax: 55.885,
     yMin: 0.92,
     yMax: 3.16,
     target: "eras-usmnt",
@@ -188,8 +188,8 @@ export const ROOM3_SOUTH_PANELS: readonly Room3WallFixtureSpec[] = [
     wall: "south",
     wallFaceCoord: ROOM3_BOUNDS.vSouth,
     depthM: 0.045,
-    spanMin: 44.62,
-    spanMax: 48.54,
+    spanMin: 46.485,
+    spanMax: 50.885,
     yMin: 0.92,
     yMax: 3.16,
     target: "eras-uswnt",
@@ -197,20 +197,8 @@ export const ROOM3_SOUTH_PANELS: readonly Room3WallFixtureSpec[] = [
   },
 ];
 
-/** West wall entry piers flanking the 2.60 m doorway (flush to uWest = 43.87). */
+/** West wall entry pier plaque (flush to uWest = 43.87; Reading Guide removed per Billy V). */
 export const ROOM3_ENTRY_PLAQUES: readonly Room3WallFixtureSpec[] = [
-  {
-    id: "r3-entry-intro-north",
-    wall: "west",
-    wallFaceCoord: ROOM3_BOUNDS.uWest,
-    depthM: 0.04,
-    spanMin: -25.91,
-    spanMax: -24.11,
-    yMin: 1.15,
-    yMax: 2.75,
-    target: "lectern",
-    label: "Room 3 Introduction & Reading Guide",
-  },
   {
     id: "r3-entry-notes-south",
     wall: "west",

@@ -411,7 +411,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     {
       id: "r4-header-north",
       wall: "north",
-      centerU: 48.75,
+      centerU: 51.19,
       centerV: -33.54,
       centerY: 3.60,
       widthM: 8.60,
@@ -426,13 +426,13 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     {
       id: "r4-header-east",
       wall: "east",
-      centerU: 53.62,
+      centerU: 58.50,
       centerV: -38.64,
       centerY: 3.60,
       widthM: 8.80,
       heightM: 0.40,
       depthM: 0.032,
-      wallFaceCoord: 53.62,
+      wallFaceCoord: 58.50,
       nu: -1,
       nv: 0,
       title: "AMERICAN CLUB CHAMPIONS · MLS & NASL GOALKEEPER JERSEYS",
@@ -441,7 +441,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     {
       id: "r4-header-south",
       wall: "south",
-      centerU: 48.75,
+      centerU: 51.19,
       centerV: -43.74,
       centerY: 3.60,
       widthM: 8.60,
@@ -494,7 +494,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
   const screenSpec: Room4WallFixture = {
     id: "r4-top-performances-screen",
     wall: "north",
-    centerU: 48.75,
+    centerU: 51.19,
     centerV: -33.54,
     centerY: 1.96,
     widthM: 5.56,
@@ -516,11 +516,11 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
 
     // Sleek museum walnut & brass shelf rail beneath the touchscreen
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(5.68, 0.075, 0.22), walnutMat);
-    shelf.position.set(-48.75, 0.66, -33.54 - 0.11);
+    shelf.position.set(-51.19, 0.66, -33.54 - 0.11);
     shelf.name = "r4-screen-shelf";
     r4Group.add(shelf);
     const shelfRim = new THREE.Mesh(new THREE.BoxGeometry(5.70, 0.016, 0.23), brassMat);
-    shelfRim.position.set(-48.75, 0.70, -33.54 - 0.11);
+    shelfRim.position.set(-51.19, 0.70, -33.54 - 0.11);
     r4Group.add(shelfRim);
 
     const wp = toWorld(screenSpec.centerU, screenSpec.centerV - screenSpec.depthM);
@@ -539,8 +539,8 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
 
   // Flanking North-Wall companion plaques (Playable Crease Challenge + Room 4 Intro) so ALL performance exhibits live on the ONE North wall
   const northFlanks: (Room4WallFixture & { kind: "intro" | "playable-guide" })[] = [
-    { id: "r4-north-playable", kind: "playable-guide", wall: "north", centerU: 44.96, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
-    { id: "r4-north-intro", kind: "intro", wall: "north", centerU: 52.54, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
+    { id: "r4-north-playable", kind: "playable-guide", wall: "north", centerU: 47.40, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
+    { id: "r4-north-intro", kind: "intro", wall: "north", centerU: 54.98, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
   ];
   for (const spec of northFlanks) {
     const tex = drawEntryPlaqueTexture(spec.kind);
@@ -676,10 +676,10 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
         kind: "pin" as const,
       })),
       // Soft washes over the North interactive Top Performances screen
-      { id: "r4-wash-screen-w", u: 47.2, v: -34.85, targetU: 47.2, targetV: -33.63, targetY: 1.96, kind: "wash" },
-      { id: "r4-wash-screen-e", u: 50.3, v: -34.85, targetU: 50.3, targetV: -33.63, targetY: 1.96, kind: "wash" },
+      { id: "r4-wash-screen-w", u: 49.64, v: -34.85, targetU: 49.64, targetV: -33.63, targetY: 1.96, kind: "wash" },
+      { id: "r4-wash-screen-e", u: 52.74, v: -34.85, targetU: 52.74, targetV: -33.63, targetY: 1.96, kind: "wash" },
       // Overhead highlight on the central Goalkeeper Gloves Showcase
-      { id: "r4-wash-gloves", u: 48.75, v: -38.64, targetU: 48.75, targetV: -38.64, targetY: 1.15, kind: "wash" },
+      { id: "r4-wash-gloves", u: 51.19, v: -38.64, targetU: 51.19, targetV: -38.64, targetY: 1.15, kind: "wash" },
     ];
 
     const ceilY = ROOM4_CEILING_SKIN.y;

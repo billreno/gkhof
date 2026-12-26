@@ -291,7 +291,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-mls-1998-thornton",
     category: "MLS",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -34.94,
     nu: -1,
     nv: 0,
@@ -311,7 +311,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-mls-2009-rimando",
     category: "MLS",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -36.42,
     nu: -1,
     nv: 0,
@@ -331,7 +331,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-mls-2016-frei",
     category: "MLS",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -37.90,
     nu: -1,
     nv: 0,
@@ -351,7 +351,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-mls-2024-mccarthy",
     category: "MLS",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -39.38,
     nu: -1,
     nv: 0,
@@ -371,7 +371,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nasl-1973-rigby",
     category: "NASL",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -40.86,
     nu: -1,
     nv: 0,
@@ -391,7 +391,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nasl-1977-messing",
     category: "NASL",
     wall: "east",
-    centerU: 53.62,
+    centerU: 58.50,
     centerV: -42.34,
     nu: -1,
     nv: 0,
@@ -415,7 +415,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nwsl-2024-moorhouse",
     category: "NWSL",
     wall: "south",
-    centerU: 45.10,
+    centerU: 46.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -435,7 +435,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nwsl-2025-bixby",
     category: "NWSL",
     wall: "south",
-    centerU: 46.56,
+    centerU: 48.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -455,7 +455,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nwsl-2026-murphy",
     category: "NWSL",
     wall: "south",
-    centerU: 48.02,
+    centerU: 50.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -475,7 +475,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wps-2010-barnhart",
     category: "WPS",
     wall: "south",
-    centerU: 49.48,
+    centerU: 52.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -495,7 +495,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wps-2010-harris",
     category: "WPS",
     wall: "south",
-    centerU: 50.94,
+    centerU: 54.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -515,7 +515,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wusa-2001-beene",
     category: "WUSA",
     wall: "south",
-    centerU: 52.40,
+    centerU: 56.19,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -1222,8 +1222,8 @@ export function buildArchiveRoom4Jerseys(input: Room4JerseysBuildInput): void {
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xeaf1f4, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
 
   const islands: { key: "uswnt" | "usmnt"; centerU: number; centerV: number; title: string; subtitle: string }[] = [
-    { key: "uswnt", centerU: 48.75, centerV: -36.55, title: "USWNT GOALKEEPER JERSEYS · 1999 – 2023", subtitle: "VERIFIED NATIONAL TEAM ARCHIVE · CLICK ANY JERSEY FOR DETAILS" },
-    { key: "usmnt", centerU: 48.75, centerV: -40.73, title: "USMNT GOALKEEPER JERSEYS · 1994 – 2022", subtitle: "VERIFIED NATIONAL TEAM ARCHIVE · CLICK ANY JERSEY FOR DETAILS" },
+    { key: "uswnt", centerU: 51.19, centerV: -36.55, title: "USWNT GOALKEEPER JERSEYS · 1999 – 2023", subtitle: "VERIFIED NATIONAL TEAM ARCHIVE · CLICK ANY JERSEY FOR DETAILS" },
+    { key: "usmnt", centerU: 51.19, centerV: -40.73, title: "USMNT GOALKEEPER JERSEYS · 1994 – 2022", subtitle: "VERIFIED NATIONAL TEAM ARCHIVE · CLICK ANY JERSEY FOR DETAILS" },
   ];
 
   const L = 4.68, D = 0.72, PLH = 0.46, TOP_Y = 2.24, CORNICE_H = 0.14;
@@ -1243,29 +1243,45 @@ export function buildArchiveRoom4Jerseys(input: Room4JerseysBuildInput): void {
       return m;
     };
 
-    addBox(L - 0.08, PLH - 0.02, D - 0.08, 0, (PLH - 0.02) / 2, 0, bronzeMat, isl.key + "-plinth");
-    addBox(L - 0.02, 0.025, D - 0.02, 0, PLH - 0.012, 0, brassMat, isl.key + "-plinth-brass");
-    addBox(L, 0.045, D, 0, PLH + 0.022, 0, walnutMat, isl.key + "-deck");
+    const plinthH = PLH - 0.025;
+    addBox(L - 0.08, plinthH, D - 0.08, 0, plinthH / 2, 0, bronzeMat, isl.key + "-plinth");
+    addBox(L - 0.02, 0.025, D - 0.02, 0, plinthH + 0.0125, 0, brassMat, isl.key + "-plinth-brass");
+    addBox(L, 0.045, D, 0, PLH + 0.0225, 0, walnutMat, isl.key + "-deck");
 
-    const spineH = TOP_Y - CORNICE_H - (PLH + 0.045);
-    addBox(L - 0.10, spineH, 0.05, 0, PLH + 0.045 + spineH / 2, 0, linenMat, isl.key + "-linen-spine");
+    const spineBotY = PLH + 0.045;
+    const corniceBotY = TOP_Y - CORNICE_H;
+    const spineH = corniceBotY - spineBotY;
+    addBox(L - 0.10, spineH, 0.05, 0, spineBotY + spineH / 2, 0, linenMat, isl.key + "-linen-spine");
 
     const postXs = [-L / 2 + 0.03, -0.76, 0.76, L / 2 - 0.03];
     for (let i = 0; i < postXs.length; i++) {
-      addBox(0.055, spineH, D - 0.02, postXs[i], PLH + 0.045 + spineH / 2, 0, walnutMat, isl.key + "-post-" + i);
-      addBox(0.014, spineH, D + 0.004, postXs[i], PLH + 0.045 + spineH / 2, 0, brassMat, isl.key + "-post-brass-" + i);
+      addBox(0.055, spineH, D - 0.02, postXs[i], spineBotY + spineH / 2, 0, walnutMat, isl.key + "-post-" + i);
+      addBox(0.014, spineH - 0.004, D + 0.004, postXs[i], spineBotY + spineH / 2, 0, brassMat, isl.key + "-post-brass-" + i);
     }
 
-    addBox(L + 0.03, CORNICE_H, D + 0.03, 0, TOP_Y - CORNICE_H / 2, 0, walnutMat, isl.key + "-cornice");
-    addBox(L + 0.04, 0.018, D + 0.04, 0, TOP_Y - CORNICE_H + 0.009, 0, brassMat, isl.key + "-cornice-brass");
-    addBox(L - 0.16, 0.012, 0.04, 0, TOP_Y - CORNICE_H - 0.008, D / 2 - 0.12, coveLightMat, isl.key + "-led-n");
-    addBox(L - 0.16, 0.012, 0.04, 0, TOP_Y - CORNICE_H - 0.008, -D / 2 + 0.12, coveLightMat, isl.key + "-led-s");
+    // Solid dark walnut cornice forms a clean, z-fighting-free soffit at corniceBotY;
+    // the brass molding sits strictly above the soffit plane (no coplanar bottom face) and below the header sign.
+    const brassBandBotY = corniceBotY + 0.006;
+    const brassBandH = 0.014;
+    addBox(L + 0.03, CORNICE_H, D + 0.03, 0, corniceBotY + CORNICE_H / 2, 0, walnutMat, isl.key + "-cornice");
+    addBox(L + 0.038, brassBandH, D + 0.038, 0, brassBandBotY + brassBandH / 2, 0, brassMat, isl.key + "-cornice-brass");
+
+    // Per-bay recessed LED bars seated strictly beneath the walnut soffit and clear of divider posts
+    for (let bi = 0; bi < bayCentersLocalX.length; bi++) {
+      const bx = bayCentersLocalX[bi];
+      addBox(1.36, 0.012, 0.036, bx, corniceBotY - 0.007, D / 2 - 0.12, coveLightMat, isl.key + "-led-n-" + bi);
+      addBox(1.36, 0.012, 0.036, bx, corniceBotY - 0.007, -D / 2 + 0.12, coveLightMat, isl.key + "-led-s-" + bi);
+    }
 
     const hdrTex = drawIslandHeaderTexture(isl.title, isl.subtitle);
     const hdrMat = new THREE.MeshBasicMaterial({ map: hdrTex });
+    const hdrBotY = brassBandBotY + brassBandH + 0.004;
+    const hdrTopY = TOP_Y - 0.006;
+    const hdrH = hdrTopY - hdrBotY;
+    const hdrMidY = (hdrBotY + hdrTopY) / 2;
     for (const sgn of [1, -1] as const) {
-      const hp = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.12, CORNICE_H - 0.02), hdrMat);
-      hp.position.set(0, TOP_Y - CORNICE_H / 2, sgn * (D / 2 + 0.017));
+      const hp = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.12, hdrH), hdrMat);
+      hp.position.set(0, hdrMidY, sgn * (D / 2 + 0.017));
       if (sgn < 0) hp.rotation.y = Math.PI;
       hp.name = isl.key + "-hdr-" + (sgn > 0 ? "n" : "s");
       g.add(hp);

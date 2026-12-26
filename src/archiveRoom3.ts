@@ -10,7 +10,6 @@ import {
   ROOM3_ERAS_HEADER,
   ROOM3_SOUTH_PANELS,
   ROOM3_ENTRY_PLAQUES,
-  ROOM3_LECTERN,
   TOP100_THEMES,
   TOP100_KEEPERS,
   TOP100_SUMMARY,
@@ -644,7 +643,7 @@ function createErasHeaderTexture(): THREE.CanvasTexture {
   g.fillStyle = "#E6CFA6";
   g.font = "600 22px system-ui, -apple-system, sans-serif";
   g.textAlign = "right";
-  g.fillText("BILL RENO / EVERYBODY SOCCER WORKBOOK  ·  UPDATED THROUGH DEC. 2026", W - 48, 82);
+  g.fillText("UPDATED THROUGH DEC. 2026", W - 48, 82);
 
   return makeCanvasTexture(c);
 }
@@ -944,8 +943,8 @@ function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
   g.textAlign = "left";
   g.fillText(
     isMen
-      ? "Source: Bill Reno / Everybody Soccer Workbook (Jan. 1924–Nov. 2016, 819 GK apps) + Verified U.S. Soccer Stats through Dec. 2026"
-      : "Source: Bill Reno / Everybody Soccer Workbook (Jul. 1985–Apr. 2017, 701 GK apps) + Verified U.S. Soccer Stats through Dec. 7, 2026",
+      ? "Source: Goalkeeper Eras Archive (Jan. 1924–Nov. 2016, 819 GK apps) + Verified U.S. Soccer Stats through Dec. 2026"
+      : "Source: Goalkeeper Eras Archive (Jul. 1985–Apr. 2017, 701 GK apps) + Verified U.S. Soccer Stats through Dec. 7, 2026",
     48,
     H - 38,
   );
@@ -1028,71 +1027,6 @@ function createEntryPlaqueTexture(kind: "guide" | "provenance"): THREE.CanvasTex
       y += 14;
     }
   }
-
-  return makeCanvasTexture(c);
-}
-
-/** Ivory folio sheet resting on the sloped reading lectern. */
-function createLecternFolioTexture(): THREE.CanvasTexture {
-  const W = 768;
-  const H = 512;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d")!;
-
-  g.fillStyle = ROOM3_PALETTE.ivoryPaper;
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = ROOM3_PALETTE.museumOchre;
-  g.lineWidth = 4;
-  g.strokeRect(18, 18, W - 36, H - 36);
-
-  g.strokeStyle = "rgba(90, 62, 43, 0.25)";
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(W / 2, 24);
-  g.lineTo(W / 2, H - 24);
-  g.stroke();
-
-  g.fillStyle = ROOM3_PALETTE.museumOchre;
-  g.font = "700 18px ui-monospace, SFMono-Regular, monospace";
-  g.textAlign = "left";
-  g.fillText("ARCHIVE INDEX · I", 44, 68);
-  g.fillStyle = ROOM3_PALETTE.blackBronze;
-  g.font = "700 32px Georgia, serif";
-  g.fillText("The Top 100", 44, 114);
-  g.font = "400 20px Georgia, serif";
-  wrapText(
-    g,
-    TOP100_SUMMARY.themes + " thematic chapters · " + TOP100_SUMMARY.hofCount + " HOF · " + TOP100_SUMMARY.crossTagTotal + " cross-tags. Search by keeper, era, or chapter.",
-    44,
-    158,
-    W / 2 - 76,
-    29,
-  );
-
-  g.fillStyle = ROOM3_PALETTE.museumOchre;
-  g.font = "700 18px ui-monospace, SFMono-Regular, monospace";
-  g.fillText("ARCHIVE INDEX · II", W / 2 + 28, 68);
-  g.fillStyle = ROOM3_PALETTE.blackBronze;
-  g.font = "700 32px Georgia, serif";
-  g.fillText("Top 15 / Year", W / 2 + 28, 114);
-  g.font = "400 20px Georgia, serif";
-  wrapText(
-    g,
-    "Men " + TOP15_SUMMARY.men.minYear + "–" + TOP15_SUMMARY.men.maxYear + " (" + TOP15_SUMMARY.men.years + " yrs) & Women " + TOP15_SUMMARY.women.minYear + "–" + TOP15_SUMMARY.women.maxYear + " (" + TOP15_SUMMARY.women.years + " yrs).",
-    W / 2 + 28,
-    158,
-    W / 2 - 76,
-    29,
-  );
-
-  g.fillStyle = ROOM3_PALETTE.smokedWalnut;
-  g.fillRect(44, H - 96, W - 88, 52);
-  g.fillStyle = ROOM3_PALETTE.ivoryPaper;
-  g.font = "600 22px system-ui, -apple-system, sans-serif";
-  g.textAlign = "center";
-  g.fillText("CLICK LECTERN TO OPEN COMBINED READER", W / 2, H - 62);
 
   return makeCanvasTexture(c);
 }
@@ -1273,8 +1207,10 @@ export function buildArchiveRoom3(ctx: Room3BuildContext): Room3BuildResult {
 
     const bLen = BF.uMax - BF.uMin;
     const bU = (BF.uMin + BF.uMax) / 2;
-    const bH = BF.yTop - BF.yBot;
-    const bY = (BF.yBot + BF.yTop) / 2;
+    const edgeH = 0.012;
+    const slatBotY = BF.yBot + edgeH;
+    const bH = BF.yTop - slatBotY;
+    const bY = (slatBotY + BF.yTop) / 2;
     for (let i = 0; i < BF.count; i++) {
       const t = BF.count > 1 ? i / (BF.count - 1) : 0.5;
       const bv = BF.vFirst + t * (BF.vLast - BF.vFirst);
@@ -1283,8 +1219,9 @@ export function buildArchiveRoom3(ctx: Room3BuildContext): Room3BuildResult {
       slat.name = "r3-ceiling-baffle-" + i;
       roomGroup.add(slat);
 
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(bLen, 0.012, BF.thicknessV + 0.004), ochreMat);
-      edge.position.set(-bU, BF.yBot + 0.006, bv);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(bLen + 0.004, edgeH, BF.thicknessV + 0.004), ochreMat);
+      edge.position.set(-bU, BF.yBot + edgeH / 2, bv);
+      edge.name = "r3-ceiling-baffle-edge-" + i;
       roomGroup.add(edge);
     }
 
@@ -1404,75 +1341,8 @@ export function buildArchiveRoom3(ctx: Room3BuildContext): Room3BuildResult {
       radius: 3.4,
     });
 
-    const [northPierSpec, southPierSpec] = ROOM3_ENTRY_PLAQUES;
-    addFlushWallFixture(roomGroup, northPierSpec, createEntryPlaqueTexture("guide"), walnutMat, bronzeMat, pickables);
+    const [southPierSpec] = ROOM3_ENTRY_PLAQUES;
     addFlushWallFixture(roomGroup, southPierSpec, createEntryPlaqueTexture("provenance"), walnutMat, bronzeMat, pickables);
-  }
-
-  // 6. CENTERPIECE — Offset Sloped Smoked-Walnut Reading Lectern + OBB Collider
-  {
-    const L = ROOM3_LECTERN;
-    const lecternGroup = new THREE.Group();
-    lecternGroup.name = L.id;
-    lecternGroup.position.set(-L.u, 0, L.v);
-
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(L.depthU, 0.08, L.widthV), bronzeMat);
-    plinth.position.y = 0.04;
-    lecternGroup.add(plinth);
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(L.depthU - 0.08, 0.92, L.widthV - 0.08), walnutMat);
-    body.position.y = 0.54;
-    body.userData.exhibit = "archiveRoom3";
-    body.userData.room3Target = "lectern";
-    lecternGroup.add(body);
-
-    for (const sx of [-(L.depthU - 0.08) / 2 - 0.003, (L.depthU - 0.08) / 2 + 0.003]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.84, 0.04), ochreMat);
-      band.position.set(sx, 0.54, 0);
-      lecternGroup.add(band);
-    }
-
-    const deskGroup = new THREE.Group();
-    deskGroup.position.set(0, 1.05, 0);
-    deskGroup.rotation.z = -0.30;
-
-    const deskSlab = new THREE.Mesh(new THREE.BoxGeometry(L.depthU + 0.04, 0.05, L.widthV + 0.04), walnutMat);
-    deskSlab.userData.exhibit = "archiveRoom3";
-    deskSlab.userData.room3Target = "lectern";
-    deskGroup.add(deskSlab);
-
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, L.widthV + 0.04), ochreMat);
-    lip.position.set((L.depthU + 0.04) / 2 - 0.015, 0.04, 0);
-    deskGroup.add(lip);
-
-    const folio = new THREE.Mesh(
-      new THREE.PlaneGeometry(L.widthV - 0.08, L.depthU - 0.08),
-      new THREE.MeshBasicMaterial({ map: createLecternFolioTexture() }),
-    );
-    folio.rotation.x = -Math.PI / 2;
-    folio.rotation.z = -Math.PI / 2;
-    folio.position.set(0, 0.028, 0);
-    folio.name = "r3-lectern-folio";
-    folio.userData.exhibit = "archiveRoom3";
-    folio.userData.room3Target = "lectern";
-    deskGroup.add(folio);
-
-    lecternGroup.add(deskGroup);
-    roomGroup.add(lecternGroup);
-
-    pickables.push(body, deskSlab, folio);
-    ctx.addColliderUV(L.uMin, L.uMax, L.vMin, L.vMax);
-
-    const lecWorld = ctx.toWorld(L.u, L.v);
-    spots.push({
-      id: L.id,
-      label: "Open Combined Ranking Archive (Top 100 & Top 15/Year)",
-      target: "lectern",
-      x: lecWorld.x,
-      z: lecWorld.z,
-      y: 1.12,
-      radius: 3.1,
-    });
   }
 
   return { group: roomGroup, pickables, spots };

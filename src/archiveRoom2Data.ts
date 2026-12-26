@@ -53,9 +53,9 @@ export const ROOM2_PALETTE = {
 /** Exact Room 2 architectural shell & finished wall faces (archive-local u, v, y in metres). */
 export const ROOM2_BOUNDS = {
   uMin: 43.87,
-  uMax: 53.63,
-  /** Visible lining face of east outer wall (1 cm proud of 53.63 in americanArchive.ts). */
-  eastShellFaceU: 53.62,
+  uMax: 58.51,
+  /** Visible lining face of east outer wall (1 cm proud of 58.51 in americanArchive.ts). */
+  eastShellFaceU: 58.50,
   vMin: -22.89,
   vMax: -12.68,
   doorCenterV: -17.79,
@@ -68,11 +68,11 @@ export const ROOM2_BOUNDS = {
   crownBotY: 4.492,
   /** Room 2 chalk-linen plaster lining faces (3 mm proud of shell faces, y in [0.181, 4.491]). */
   liningOffset: 0.003,
-  eastFaceU: 53.617,
+  eastFaceU: 58.497,
   westFaceU: 43.873,
   northFaceV: -12.683,
   southFaceV: -22.887,
-  centerU: 48.75,
+  centerU: 51.19,
   centerV: -17.785,
   /** J6 glass case sits OUTSIDE Room 2 on the corridor face of the divider wall. */
   j6CorridorU: 43.49,
@@ -82,7 +82,7 @@ export const ROOM2_BOUNDS = {
 export const ROOM2_FLOOR_INLAY = {
   /** Pale travertine floor slab inset strictly inside Room 2 baseboards. */
   u0: 43.895,
-  u1: 53.595,
+  u1: 58.475,
   v0: -22.865,
   v1: -12.705,
   y: 0.002,
@@ -96,14 +96,14 @@ export const ROOM2_FLOOR_INLAY = {
   ringWidth: 0.024,
   /** 8 radial brass longitude lines from rInner to rOuter. */
   radialCount: 8,
-  radialInnerR: 1.72,
+  radialInnerR: 0.45,
   radialOuterR: 4.25,
   radialWidth: 0.018,
   inlayY: 0.0035,
 } as const;
 
 export const ROOM2_OCULUS = {
-  centerU: 48.75,
+  centerU: 51.19,
   centerV: -17.785,
   outerRadius: 2.55,
   innerRadius: 2.18,

@@ -1486,7 +1486,7 @@ export const ROOM1_USASA_AMATEUR_CHAMPIONS: readonly UsasaAmateurRecord[] = [
 
 export const ROOM1_BOOK_PEDESTAL = {
   id: "r1-corner-reference-book",
-  u: 52.35,
+  u: 57.23,
   v: -3.55,
   yaw: (3 * Math.PI) / 4, // faces SW toward the center of Room 1 and the West entry doorway
 } as const;

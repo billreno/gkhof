@@ -284,7 +284,7 @@ export function applyArchivePalette(group: THREE.Group): void {
         recolorDividerHallFace(m, wallMat);
         continue;
       }
-      // perimeter interior linings: the east lining (u ~ 53.6) faces the side rooms -> keep
+      // perimeter interior linings: the east lining (u ~ 58.5) faces the side rooms -> keep
       if (c.u > 53.0) continue;
       // south + north (lobby-side) linings run on past the divider into side rooms 4 / 1:
       // recolor only the corridor part (u < divider) and keep the side-room part original ivory.

@@ -544,7 +544,7 @@ function buildUnifiedGlove(gl: VerifiedGlovePair, hand: "left" | "right", mirror
 }
 
 /**
- * Centerpiece Goalkeeper Gloves Showcase Vitrine (u = 48.75, v = -38.64).
+ * Centerpiece Goalkeeper Gloves Showcase Vitrine (u = 51.19, v = -38.64).
  * Each pair rests reclined ~32° on suede cradles: left glove palm-up, right glove backhand-up.
  */
 export function buildArchiveRoom4Gloves(input: Room4JerseysBuildInput): void {
@@ -562,7 +562,7 @@ export function buildArchiveRoom4Gloves(input: Room4JerseysBuildInput): void {
     side: THREE.DoubleSide,
   });
 
-  const centerU = 48.75;
+  const centerU = 51.19;
   const centerV = -38.64;
   const L = 3.68;
   const D = 0.76;
