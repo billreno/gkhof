@@ -1,4 +1,5 @@
 import { findRoom4Jersey } from "./archiveRoom4Jerseys";
+import { findRoom4Glove } from "./archiveRoom4Gloves";
 import {
   ROOM4_GAMES,
   ROOM4_SOURCE_POST,
@@ -479,14 +480,14 @@ function renderGameDetail(game: Room4GameEntry): void {
   bodyEl.append(nav);
 }
 
-function renderLedger(defaultScope: "rest" | "all"): void {
+function renderLedger(defaultScope: "top10" | "rest" | "all"): void {
   if (!bodyEl || !titleEl || !subEl) return;
   subEl.textContent = `Archive Room 4 · ${ROOM4_SOURCE_POST.site} (${ROOM4_SOURCE_POST.published})`;
   titleEl.textContent =
-    defaultScope === "rest" ? "Best of the Rest (#11–#42)" : "All 42 Greatest Matches by US National Goalkeepers";
+    defaultScope === "top10" ? "Top 10 US Goalkeeper Performances (#1–#10)" : defaultScope === "rest" ? "Best of the Rest (#11–#42)" : "All 42 Greatest Matches by US National Goalkeepers";
   bodyEl.innerHTML = "";
 
-  let scope: "rest" | "all" = defaultScope;
+  let scope: "top10" | "rest" | "all" = defaultScope;
   let era: "all" | Room4Era = "all";
   let teamFilter = "all";
   let query = "";
@@ -496,8 +497,9 @@ function renderLedger(defaultScope: "rest" | "all"): void {
 
   const scopeSel = document.createElement("select");
   scopeSel.innerHTML = `
-    <option value="rest">Best of the Rest (#11–#42)</option>
     <option value="all">All 42 Matches (#1–#42)</option>
+    <option value="top10">Top 10 Performances (#1–#10)</option>
+    <option value="rest">Best of the Rest (#11–#42)</option>
   `;
   scopeSel.value = scope;
 
@@ -540,6 +542,7 @@ function renderLedger(defaultScope: "rest" | "all"): void {
     const q = query.trim().toLowerCase();
     const matches = ROOM4_GAMES.filter((g) => {
       if (scope === "rest" && g.rank <= 10) return false;
+      if (scope === "top10" && g.rank > 10) return false;
       if (era !== "all" && g.era !== era) return false;
       if (teamFilter === "USMNT" && g.team !== "USMNT") return false;
       if (teamFilter === "USWNT" && g.team !== "USWNT") return false;
@@ -582,7 +585,7 @@ function renderLedger(defaultScope: "rest" | "all"): void {
   };
 
   scopeSel.addEventListener("change", () => {
-    scope = scopeSel.value as "rest" | "all";
+    scope = scopeSel.value as "top10" | "rest" | "all";
     update();
   });
   eraSel.addEventListener("change", () => {
@@ -613,8 +616,7 @@ export function openArchiveRoom4Game(rank: number): void {
 export function openArchiveRoom4Ledger(panelIndex?: number): void {
   mountArchiveRoom4Modal();
   if (!overlayEl) return;
-  void panelIndex;
-  renderLedger("rest");
+  renderLedger(panelIndex === -1 ? "all" : "rest");
   overlayEl.hidden = false;
   releasePointerLockForRoom4();
 }
@@ -631,7 +633,7 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
   const meta = document.createElement("div");
   meta.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;";
   const items: [string, string][] = [
-    ["National Team", j.team],
+    [j.category === "USWNT" || j.category === "USMNT" ? "National Team" : j.category === "NCAA" ? "University (NCAA D1)" : j.category + " Club", j.team],
     ["Year & Tournament", j.year + " " + j.tournament],
     ["Manufacturer", j.brand],
     ["Verified Colors", j.colorsLabel],
@@ -650,6 +652,43 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
   const src = document.createElement("div");
   src.style.cssText = "font-size:12px;color:#6b5842;border-top:1px solid rgba(181,145,79,0.35);padding-top:10px;";
   src.textContent = "Verified archival source: " + j.verifiedSource;
+  wrap.append(meta, note, src);
+  bodyEl.appendChild(wrap);
+  overlayEl.hidden = false;
+  releasePointerLockForRoom4();
+}
+
+export function openArchiveRoom4Glove(gloveId: string): void {
+  mountArchiveRoom4Modal();
+  const gl = findRoom4Glove(gloveId);
+  if (!gl || !overlayEl || !bodyEl || !titleEl || !subEl) return;
+  titleEl.textContent = gl.keeper + " · " + gl.brand + " " + gl.model;
+  subEl.textContent = gl.era + " · " + gl.year + " · Goalkeeper Gloves Showcase";
+  bodyEl.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "display:grid;gap:14px;padding:6px 2px;";
+  const meta = document.createElement("div");
+  meta.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;";
+  const items: [string, string][] = [
+    ["Era", gl.era],
+    ["Years", gl.year],
+    ["Goalkeeper", gl.keeper],
+    ["Brand & Model", gl.brand + " — " + gl.model],
+    ["Palm Cut", gl.cut],
+    ["Verified Colorway", gl.colorsLabel],
+  ];
+  for (const [k, v] of items) {
+    const b = document.createElement("div");
+    b.style.cssText = "background:rgba(61,44,32,0.06);border:1px solid rgba(181,145,79,0.4);padding:10px 12px;border-radius:4px;";
+    b.innerHTML = '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#7a5f3b;margin-bottom:4px;">' + k + '</div><div style="font-size:14px;font-weight:600;color:#241c15;">' + v + '</div>';
+    meta.appendChild(b);
+  }
+  const note = document.createElement("p");
+  note.style.cssText = "margin:0;font-size:15px;line-height:1.55;color:#2a211a;";
+  note.textContent = gl.notes;
+  const src = document.createElement("div");
+  src.style.cssText = "font-size:12px;color:#6b5842;border-top:1px solid rgba(181,145,79,0.35);padding-top:10px;";
+  src.textContent = "Verified archival source: " + gl.verifiedSource;
   wrap.append(meta, note, src);
   bodyEl.appendChild(wrap);
   overlayEl.hidden = false;

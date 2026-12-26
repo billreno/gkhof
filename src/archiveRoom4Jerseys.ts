@@ -1,15 +1,37 @@
 import * as THREE from "three";
 
-export type JerseyPattern = "plain" | "chest-band" | "sash" | "contrasting-sleeves" | "predator-graphic" | "stripes" | "graphic";
+export type JerseyPattern =
+  | "plain"
+  | "chest-band"
+  | "sash"
+  | "contrasting-sleeves"
+  | "predator-graphic"
+  | "stripes"
+  | "graphic"
+  | "side-panels"
+  | "topo-waves"
+  | "shoulder-yoke";
 
-export interface VerifiedNTJersey {
+export interface JerseyKitSpec {
+  baseHex: string;
+  secondaryHex: string;
+  accentHex: string;
+  collarHex: string;
+  numberHex: string;
+  numberOutlineHex?: string;
+  pattern: JerseyPattern;
+  longSleeve: boolean;
+  collarStyle?: "vneck" | "crew" | "polo";
+  chestWordmark?: string;
+  crestKind?: "usa" | "club" | "college";
+}
+
+export interface VerifiedJerseyEntry {
   id: string;
-  island: "uswnt" | "usmnt";
-  bay: 0 | 1 | 2;
-  face: "north" | "south";
+  category: "USWNT" | "USMNT" | "MLS" | "NASL" | "NWSL" | "WPS" | "WUSA" | "NCAA";
   keeper: string;
   number: string;
-  team: "USWNT" | "USMNT";
+  team: string;
   year: number;
   tournament: string;
   brand: string;
@@ -17,135 +39,1167 @@ export interface VerifiedNTJersey {
   designLabel: string;
   verifiedSource: string;
   notes: string;
-  kit: {
-    baseHex: string;
-    secondaryHex: string;
-    accentHex: string;
-    collarHex: string;
-    numberHex: string;
-    numberOutlineHex?: string;
-    pattern: JerseyPattern;
-    longSleeve: boolean;
-  };
+  kit: JerseyKitSpec;
+}
+
+export interface VerifiedNTJersey extends VerifiedJerseyEntry {
+  island: "uswnt" | "usmnt";
+  bay: 0 | 1 | 2;
+  face: "north" | "south";
+}
+
+export interface VerifiedWallJersey extends VerifiedJerseyEntry {
+  wall: "east" | "south" | "west";
+  centerU: number;
+  centerV: number;
+  nu: number;
+  nv: number;
 }
 
 export const ROOM4_VERIFIED_JERSEYS: readonly VerifiedNTJersey[] = [
   // NORTH ISLAND: USWNT (6 verified jerseys)
-  { id: "j-uswnt-1999-scurry", island: "uswnt", bay: 0, face: "south", keeper: "Briana Scurry", number: "1", team: "USWNT", year: 1999, tournament: "1999 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Dark Navy Blue / White", designLabel: "Plain long-sleeve; white #1 outlined in red", verifiedSource: "Smithsonian NMAAHC (2015.58.1) & Football Kit Archive (USA Women 1999 GK 1)", notes: "Worn during the 1999 FIFA Women's World Cup title run; preserved in the Smithsonian NMAAHC.", kit: { baseHex: "#1b2847", secondaryHex: "#141f38", accentHex: "#c83232", collarHex: "#f2efe8", numberHex: "#f7f5f0", numberOutlineHex: "#c83232", pattern: "plain", longSleeve: true } },
-  { id: "j-uswnt-2003-scurry", island: "uswnt", bay: 1, face: "south", keeper: "Briana Scurry", number: "1", team: "USWNT", year: 2003, tournament: "2003 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Green / Black", designLabel: "Plain with black trim", verifiedSource: "Football Kit Archive (USA Women 2003 GK 1)", notes: "Nike primary USWNT goalkeeper shirt from the 2003 FIFA Women's World Cup hosted in the United States.", kit: { baseHex: "#2e7d47", secondaryHex: "#1e1e20", accentHex: "#1e1e20", collarHex: "#1e1e20", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true } },
-  { id: "j-uswnt-2007-solo", island: "uswnt", bay: 2, face: "south", keeper: "Hope Solo / Briana Scurry", number: "18", team: "USWNT", year: 2007, tournament: "2007 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Blue / Navy", designLabel: "Plain royal blue with navy trim", verifiedSource: "Football Kit Archive (USA Women 2007 GK 2)", notes: "Nike second USWNT goalkeeper shirt worn during the 2007 FIFA Women's World Cup in China.", kit: { baseHex: "#2560a8", secondaryHex: "#172a4f", accentHex: "#f2efe8", collarHex: "#172a4f", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true } },
-  { id: "j-uswnt-2011-solo-purple", island: "uswnt", bay: 0, face: "north", keeper: "Hope Solo", number: "1", team: "USWNT", year: 2011, tournament: "2011 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Purple", designLabel: "Plain purple (GK 1)", verifiedSource: "Football Kit Archive (USA Women 2011 GK 1)", notes: "Nike primary purple goalkeeper kit from the 2011 FIFA Women's World Cup in Germany, where Hope Solo won the Golden Glove.", kit: { baseHex: "#5c347d", secondaryHex: "#3e2257", accentHex: "#f2efe8", collarHex: "#3e2257", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true } },
-  { id: "j-uswnt-2011-solo-yellow", island: "uswnt", bay: 1, face: "north", keeper: "Hope Solo", number: "1", team: "USWNT", year: 2011, tournament: "2011 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Yellow / Black", designLabel: "Plain yellow with black trim (GK 2)", verifiedSource: "Football Kit Archive (USA Women 2011 GK 2)", notes: "Nike alternate yellow-and-black goalkeeper kit worn by the USWNT during the 2011 FIFA Women's World Cup campaign.", kit: { baseHex: "#e8c42e", secondaryHex: "#1c1c1e", accentHex: "#1c1c1e", collarHex: "#1c1c1e", numberHex: "#1c1c1e", pattern: "plain", longSleeve: true } },
-  { id: "j-uswnt-2023-naeher", island: "uswnt", bay: 2, face: "north", keeper: "Alyssa Naeher", number: "1", team: "USWNT", year: 2023, tournament: "2023 FIFA Women's World Cup", brand: "Nike", colorsLabel: "Sky Blue / White", designLabel: "Tonal vertical stripes (GK 2)", verifiedSource: "Football Kit Archive (USA Women 2023 GK 2)", notes: "Nike sky-blue-and-white striped goalkeeper kit from the 2023 FIFA Women's World Cup cycle.", kit: { baseHex: "#69b7e2", secondaryHex: "#eaf5fc", accentHex: "#1b2c4e", collarHex: "#1b2c4e", numberHex: "#1b2c4e", pattern: "stripes", longSleeve: false } },
+  {
+    id: "j-uswnt-1999-scurry",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 0,
+    face: "south",
+    keeper: "Briana Scurry",
+    number: "1",
+    team: "USWNT",
+    year: 1999,
+    tournament: "1999 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Dark Navy Blue / White",
+    designLabel: "Plain long-sleeve; white #1 outlined in red",
+    verifiedSource: "Smithsonian NMAAHC (2015.58.1) & Football Kit Archive (USA Women 1999 GK 1)",
+    notes: "Worn during the 1999 FIFA Women's World Cup title run; preserved in the Smithsonian NMAAHC.",
+    kit: { baseHex: "#1b2847", secondaryHex: "#141f38", accentHex: "#c83232", collarHex: "#f2efe8", numberHex: "#f7f5f0", numberOutlineHex: "#c83232", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-uswnt-2003-scurry",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 1,
+    face: "south",
+    keeper: "Briana Scurry",
+    number: "1",
+    team: "USWNT",
+    year: 2003,
+    tournament: "2003 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Green / Black",
+    designLabel: "Plain with black trim",
+    verifiedSource: "Football Kit Archive (USA Women 2003 GK 1)",
+    notes: "Nike primary USWNT goalkeeper shirt from the 2003 FIFA Women's World Cup hosted in the United States.",
+    kit: { baseHex: "#2e7d47", secondaryHex: "#1e1e20", accentHex: "#1e1e20", collarHex: "#1e1e20", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true, collarStyle: "crew", crestKind: "usa" },
+  },
+  {
+    id: "j-uswnt-2007-solo",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 2,
+    face: "south",
+    keeper: "Hope Solo / Briana Scurry",
+    number: "18",
+    team: "USWNT",
+    year: 2007,
+    tournament: "2007 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Blue / Navy",
+    designLabel: "Plain royal blue with navy trim",
+    verifiedSource: "Football Kit Archive (USA Women 2007 GK 2)",
+    notes: "Nike second USWNT goalkeeper shirt worn during the 2007 FIFA Women's World Cup in China.",
+    kit: { baseHex: "#2560a8", secondaryHex: "#172a4f", accentHex: "#f2efe8", collarHex: "#172a4f", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-uswnt-2011-solo-purple",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 0,
+    face: "north",
+    keeper: "Hope Solo",
+    number: "1",
+    team: "USWNT",
+    year: 2011,
+    tournament: "2011 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Purple",
+    designLabel: "Plain purple (GK 1)",
+    verifiedSource: "Football Kit Archive (USA Women 2011 GK 1)",
+    notes: "Nike primary purple goalkeeper kit from the 2011 FIFA Women's World Cup in Germany, where Hope Solo won the Golden Glove.",
+    kit: { baseHex: "#5c347d", secondaryHex: "#3e2257", accentHex: "#f2efe8", collarHex: "#3e2257", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true, collarStyle: "crew", crestKind: "usa" },
+  },
+  {
+    id: "j-uswnt-2011-solo-yellow",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 1,
+    face: "north",
+    keeper: "Hope Solo",
+    number: "1",
+    team: "USWNT",
+    year: 2011,
+    tournament: "2011 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Yellow / Black",
+    designLabel: "Plain yellow with black trim (GK 2)",
+    verifiedSource: "Football Kit Archive (USA Women 2011 GK 2)",
+    notes: "Nike alternate yellow-and-black goalkeeper kit worn by the USWNT during the 2011 FIFA Women's World Cup campaign.",
+    kit: { baseHex: "#e8c42e", secondaryHex: "#1c1c1e", accentHex: "#1c1c1e", collarHex: "#1c1c1e", numberHex: "#1c1c1e", pattern: "plain", longSleeve: true, collarStyle: "crew", crestKind: "usa" },
+  },
+  {
+    id: "j-uswnt-2023-naeher",
+    category: "USWNT",
+    island: "uswnt",
+    bay: 2,
+    face: "north",
+    keeper: "Alyssa Naeher",
+    number: "1",
+    team: "USWNT",
+    year: 2023,
+    tournament: "2023 FIFA Women's World Cup",
+    brand: "Nike",
+    colorsLabel: "Blue / White",
+    designLabel: "Nike 2023 GK template",
+    verifiedSource: "Football Kit Archive (USA Women 2023 GK 1)",
+    notes: "Nike primary USWNT goalkeeper jersey worn by Alyssa Naeher at the 2023 FIFA Women's World Cup in Australia and New Zealand.",
+    kit: { baseHex: "#1d5fa7", secondaryHex: "#123d70", accentHex: "#f4f6f9", collarHex: "#f4f6f9", numberHex: "#f7f8fa", pattern: "graphic", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+
   // SOUTH ISLAND: USMNT (6 verified jerseys)
-  { id: "j-usmnt-1994-meola", island: "usmnt", bay: 0, face: "north", keeper: "Tony Meola", number: "1", team: "USMNT", year: 1994, tournament: "1994 FIFA World Cup", brand: "adidas", colorsLabel: "Red / Black / Yellow", designLabel: "adidas Predator graphic pattern", verifiedSource: "Football Kit Archive (USA 1994 GK Home)", notes: "Iconic 1994 adidas Predator-template goalkeeper shirt worn during the 1994 FIFA World Cup on home soil.", kit: { baseHex: "#c62c2c", secondaryHex: "#1b1b1d", accentHex: "#ebc42e", collarHex: "#1b1b1d", numberHex: "#f7f5f0", numberOutlineHex: "#1b1b1d", pattern: "predator-graphic", longSleeve: true } },
-  { id: "j-usmnt-1998-keller", island: "usmnt", bay: 1, face: "north", keeper: "Kasey Keller", number: "18", team: "USMNT", year: 1998, tournament: "1998 Gold Cup & World Cup", brand: "Nike", colorsLabel: "Red / Navy / White", designLabel: "Bold horizontal chest band", verifiedSource: "Football Kit Archive (USA 1998 GK 1)", notes: "Nike 1998 USMNT goalkeeper shirt featuring a navy-and-white horizontal chest band across a red torso.", kit: { baseHex: "#be2a2f", secondaryHex: "#1b2847", accentHex: "#f4f2ec", collarHex: "#1b2847", numberHex: "#f7f5f0", pattern: "chest-band", longSleeve: true } },
-  { id: "j-usmnt-2002-friedel", island: "usmnt", bay: 2, face: "north", keeper: "Brad Friedel", number: "1", team: "USMNT", year: 2002, tournament: "2002 FIFA World Cup", brand: "Nike", colorsLabel: "Gray / Yellow", designLabel: "Contrasting sleeves", verifiedSource: "Football Kit Archive (USA 2002 GK 1)", notes: "Nike gray-and-yellow contrasting-sleeve kit from the USMNT's quarterfinal run at the 2002 FIFA World Cup.", kit: { baseHex: "#8d9399", secondaryHex: "#e6c333", accentHex: "#1b2847", collarHex: "#1b2847", numberHex: "#1b2847", pattern: "contrasting-sleeves", longSleeve: true } },
-  { id: "j-usmnt-2006-keller", island: "usmnt", bay: 0, face: "south", keeper: "Kasey Keller", number: "18", team: "USMNT", year: 2006, tournament: "2006 FIFA World Cup", brand: "Nike", colorsLabel: "Black / Red / White", designLabel: "Diagonal sash (Special Edition)", verifiedSource: "Football Kit Archive (USA 2006 GK Special)", notes: "Special-edition black Nike goalkeeper jersey with a diagonal red-and-white sash honoring the 1950 USMNT kit.", kit: { baseHex: "#1c1d20", secondaryHex: "#c62b2f", accentHex: "#f4f2ec", collarHex: "#f4f2ec", numberHex: "#f7f5f0", pattern: "sash", longSleeve: true } },
-  { id: "j-usmnt-2014-howard", island: "usmnt", bay: 1, face: "south", keeper: "Tim Howard", number: "1", team: "USMNT", year: 2014, tournament: "2014 FIFA World Cup", brand: "Nike", colorsLabel: "Green / Yellow", designLabel: "Plain emerald green with yellow trim (GK 2)", verifiedSource: "Football Kit Archive (USA 2014 GK 2) & Nike #578659-330", notes: "Nike green-and-yellow goalkeeper shirt from the 2014 FIFA World Cup in Brazil, where Tim Howard made 15 saves vs. Belgium.", kit: { baseHex: "#219653", secondaryHex: "#d8e036", accentHex: "#16261d", collarHex: "#16261d", numberHex: "#f7f5f0", pattern: "plain", longSleeve: true } },
-  { id: "j-usmnt-2022-turner", island: "usmnt", bay: 2, face: "south", keeper: "Matt Turner", number: "1", team: "USMNT", year: 2022, tournament: "2022 FIFA World Cup", brand: "Nike", colorsLabel: "Yellow / Black", designLabel: "Plain vivid yellow with black trim (GK 3)", verifiedSource: "Football Kit Archive (USA 2022 GK 3)", notes: "Nike yellow-and-black goalkeeper kit from the 2022 FIFA World Cup in Qatar, where Matt Turner wore #1.", kit: { baseHex: "#e9c92c", secondaryHex: "#1a1a1d", accentHex: "#1a1a1d", collarHex: "#1a1a1d", numberHex: "#1a1a1d", pattern: "plain", longSleeve: false } },
+  {
+    id: "j-usmnt-1994-meola",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 0,
+    face: "north",
+    keeper: "Tony Meola",
+    number: "1",
+    team: "USMNT",
+    year: 1994,
+    tournament: "1994 FIFA World Cup",
+    brand: "adidas",
+    colorsLabel: "Black / Green / White",
+    designLabel: "1994 adidas Predator graphic",
+    verifiedSource: "Football Kit Archive (USA 1994 GK 1)",
+    notes: "Iconic 1994 FIFA World Cup home-soil adidas goalkeeper jersey worn by captain Tony Meola.",
+    kit: { baseHex: "#1a1c1e", secondaryHex: "#2e8b4e", accentHex: "#f3f1ea", collarHex: "#2e8b4e", numberHex: "#f5f3ec", pattern: "predator-graphic", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-usmnt-1998-keller",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 1,
+    face: "north",
+    keeper: "Kasey Keller",
+    number: "18",
+    team: "USMNT",
+    year: 1998,
+    tournament: "1998 FIFA World Cup & Gold Cup",
+    brand: "Nike",
+    colorsLabel: "Navy / White / Red",
+    designLabel: "Chest band",
+    verifiedSource: "Football Kit Archive (USA 1998 GK 1)",
+    notes: "Nike navy chest-band goalkeeper shirt worn in 1998, the year Kasey Keller shut out Brazil 1-0 at the Gold Cup.",
+    kit: { baseHex: "#1b2b4b", secondaryHex: "#f2efe8", accentHex: "#c93434", collarHex: "#f2efe8", numberHex: "#1b2b4b", pattern: "chest-band", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-usmnt-2002-friedel",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 2,
+    face: "north",
+    keeper: "Brad Friedel",
+    number: "1",
+    team: "USMNT",
+    year: 2002,
+    tournament: "2002 FIFA World Cup",
+    brand: "Nike",
+    colorsLabel: "Gray / Blue",
+    designLabel: "Plain cool gray with blue accents",
+    verifiedSource: "Football Kit Archive (USA 2002 GK 1)",
+    notes: "Nike primary goalkeeper jersey from the USMNT's historic 2002 World Cup quarterfinal run, where Brad Friedel saved two penalties.",
+    kit: { baseHex: "#8d959e", secondaryHex: "#1f4788", accentHex: "#1f4788", collarHex: "#1f4788", numberHex: "#16263d", pattern: "plain", longSleeve: true, collarStyle: "crew", crestKind: "usa" },
+  },
+  {
+    id: "j-usmnt-2010-howard",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 0,
+    face: "south",
+    keeper: "Tim Howard",
+    number: "1",
+    team: "USMNT",
+    year: 2010,
+    tournament: "2010 FIFA World Cup",
+    brand: "Nike",
+    colorsLabel: "Gray / Navy / Red",
+    designLabel: "Diagonal sash",
+    verifiedSource: "Football Kit Archive (USA 2010 GK 1)",
+    notes: "Nike diagonal-sash goalkeeper jersey worn by Tim Howard in South Africa as the USMNT won Group C.",
+    kit: { baseHex: "#9aa1a8", secondaryHex: "#1c2c4c", accentHex: "#c43030", collarHex: "#1c2c4c", numberHex: "#f5f4f0", pattern: "sash", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-usmnt-2014-howard",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 1,
+    face: "south",
+    keeper: "Tim Howard",
+    number: "1",
+    team: "USMNT",
+    year: 2014,
+    tournament: "2014 FIFA World Cup",
+    brand: "Nike",
+    colorsLabel: "Green / Black",
+    designLabel: "Contrasting black sleeves",
+    verifiedSource: "Football Kit Archive (USA 2014 GK 1)",
+    notes: "Nike green-and-black goalkeeper kit from Brazil 2014, where Tim Howard set the World Cup record with 16 saves vs. Belgium.",
+    kit: { baseHex: "#319b54", secondaryHex: "#191a1c", accentHex: "#191a1c", collarHex: "#191a1c", numberHex: "#f7f7f4", pattern: "contrasting-sleeves", longSleeve: true, collarStyle: "vneck", crestKind: "usa" },
+  },
+  {
+    id: "j-usmnt-2022-turner",
+    category: "USMNT",
+    island: "usmnt",
+    bay: 2,
+    face: "south",
+    keeper: "Matt Turner",
+    number: "1",
+    team: "USMNT",
+    year: 2022,
+    tournament: "2022 FIFA World Cup",
+    brand: "Nike",
+    colorsLabel: "Orange / Red",
+    designLabel: "Stripes (GK 2)",
+    verifiedSource: "Football Kit Archive (USA 2022 GK 2)",
+    notes: "Nike orange-and-red goalkeeper kit from the 2022 FIFA World Cup in Qatar, where Matt Turner posted clean sheets vs. England and Iran.",
+    kit: { baseHex: "#e66424", secondaryHex: "#b82924", accentHex: "#f7f3eb", collarHex: "#b82924", numberHex: "#f7f5f0", pattern: "stripes", longSleeve: false, collarStyle: "crew", crestKind: "usa" },
+  },
 ];
 
-export function findRoom4Jersey(id: string): VerifiedNTJersey | undefined {
-  return ROOM4_VERIFIED_JERSEYS.find((j) => j.id === id);
+/**
+ * 14 Verified Club & College Championship Goalkeeper Jerseys mounted in walnut-and-brass
+ * glass-front wall shadowboxes on the East, South, and West walls of Archive Room 4.
+ * Every keeper, club/school, year, title, and kit colorway is verified from archival sources.
+ */
+export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
+  // =========================================================================
+  // EAST WALL (u = 53.62, facing -u): 4 MLS Cup Champions + 2 NASL Champions
+  // =========================================================================
+  {
+    id: "j-mls-1998-thornton",
+    category: "MLS",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -34.94,
+    nu: -1,
+    nv: 0,
+    keeper: "Zach Thornton",
+    number: "18",
+    team: "Chicago Fire",
+    year: 1998,
+    tournament: "MLS Cup '98 Champion · MLS GK of the Year",
+    brand: "Nike",
+    colorsLabel: "Green / White",
+    designLabel: "Plain emerald long-sleeve with white trim",
+    verifiedSource: "Football Kit Archive (Chicago Fire 1998 GK 3, MLS Champion)",
+    notes: "Zach Thornton anchored expansion side Chicago Fire to the 1998 MLS Cup and U.S. Open Cup double, winning MLS Goalkeeper of the Year.",
+    kit: { baseHex: "#217a48", secondaryHex: "#175934", accentHex: "#f4f4f0", collarHex: "#f4f4f0", numberHex: "#f7f7f4", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
+  },
+  {
+    id: "j-mls-2009-rimando",
+    category: "MLS",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -36.42,
+    nu: -1,
+    nv: 0,
+    keeper: "Nick Rimando",
+    number: "18",
+    team: "Real Salt Lake",
+    year: 2009,
+    tournament: "MLS Cup 2009 Champion · MLS Cup MVP",
+    brand: "adidas",
+    colorsLabel: "Black / White",
+    designLabel: "Stripes (adidas 2009 GK 1)",
+    verifiedSource: "Football Kit Archive (Real Salt Lake 2009 GK 1, MLS Champion)",
+    notes: "Nick Rimando stopped two LA Galaxy penalties in the MLS Cup 2009 shootout to earn MLS Cup MVP honors and lift RSL's first championship.",
+    kit: { baseHex: "#1b1d20", secondaryHex: "#2d3138", accentHex: "#f2f2ee", collarHex: "#f2f2ee", numberHex: "#f7f7f4", pattern: "stripes", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
+  },
+  {
+    id: "j-mls-2016-frei",
+    category: "MLS",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -37.90,
+    nu: -1,
+    nv: 0,
+    keeper: "Stefan Frei",
+    number: "24",
+    team: "Seattle Sounders FC",
+    year: 2016,
+    tournament: "MLS Cup 2016 Champion · MLS Cup MVP",
+    brand: "adidas",
+    colorsLabel: "Yellow / Black",
+    designLabel: "Plain golden-yellow with black adidas trim",
+    verifiedSource: "Football Kit Archive (Seattle Sounders FC 2016 GK 1)",
+    notes: "Stefan Frei produced 'The Save' on Jozy Altidore in extra time and won MLS Cup 2016 MVP in Seattle's shootout triumph over Toronto FC.",
+    kit: { baseHex: "#e8c426", secondaryHex: "#1c1d20", accentHex: "#1c1d20", collarHex: "#1c1d20", numberHex: "#1a1b1e", pattern: "plain", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
+  },
+  {
+    id: "j-mls-2024-mccarthy",
+    category: "MLS",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -39.38,
+    nu: -1,
+    nv: 0,
+    keeper: "John McCarthy",
+    number: "77",
+    team: "LA Galaxy",
+    year: 2024,
+    tournament: "MLS Cup 2024 Champion",
+    brand: "adidas",
+    colorsLabel: "Sky Blue / Purple / White",
+    designLabel: "adidas 2024 graphic GK template",
+    verifiedSource: "Football Kit Archive (LA Galaxy 2024 GK 1, MLS Champion)",
+    notes: "John McCarthy backstopped LA Galaxy to their record sixth MLS Cup title in 2024, becoming a two-time MLS Cup champion.",
+    kit: { baseHex: "#55a8dc", secondaryHex: "#4d357a", accentHex: "#f5f7fa", collarHex: "#4d357a", numberHex: "#ffffff", pattern: "graphic", longSleeve: true, collarStyle: "crew", crestKind: "club" },
+  },
+  {
+    id: "j-nasl-1973-rigby",
+    category: "NASL",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -40.86,
+    nu: -1,
+    nv: 0,
+    keeper: "Bob Rigby",
+    number: "1",
+    team: "Philadelphia Atoms",
+    year: 1973,
+    tournament: "NASL Soccer Bowl '73 Champion",
+    brand: "Classic Knit",
+    colorsLabel: "Forest Green / White",
+    designLabel: "Classic long-sleeve knit pullover with white chest mark",
+    verifiedSource: "Sports Illustrated Cover (Sept. 3, 1973, Photo: John Iacono) & NASL Jerseys Archive",
+    notes: "Rookie Bob Rigby led the expansion Philadelphia Atoms to the 1973 NASL title and became the first soccer player on the cover of Sports Illustrated.",
+    kit: { baseHex: "#216b3b", secondaryHex: "#19522d", accentHex: "#f5f3ec", collarHex: "#216b3b", numberHex: "#f5f3ec", pattern: "plain", longSleeve: true, collarStyle: "crew", chestWordmark: "ATOMS", crestKind: "club" },
+  },
+  {
+    id: "j-nasl-1977-messing",
+    category: "NASL",
+    wall: "east",
+    centerU: 53.62,
+    centerV: -42.34,
+    nu: -1,
+    nv: 0,
+    keeper: "Shep Messing",
+    number: "1",
+    team: "New York Cosmos",
+    year: 1977,
+    tournament: "NASL Soccer Bowl '77 Champion · MVP",
+    brand: "Umbro",
+    colorsLabel: "Kelly Green / White",
+    designLabel: "Collared kelly green long-sleeve goalie shirt",
+    verifiedSource: "NASL Jerseys Archive & Ebbets Field Flannels NY Cosmos Goalie Jersey Record",
+    notes: "Harvard grad and U.S. Olympian Shep Messing was named MVP of Soccer Bowl '77 as the New York Cosmos won Pelé's final competitive championship.",
+    kit: { baseHex: "#1f8a44", secondaryHex: "#156330", accentHex: "#f5f3ec", collarHex: "#f5f3ec", numberHex: "#f5f3ec", pattern: "plain", longSleeve: true, collarStyle: "polo", chestWordmark: "COSMOS", crestKind: "club" },
+  },
+
+  // =========================================================================
+  // SOUTH WALL (v = -43.74, facing +v): 3 NWSL + 2 WPS + 1 WUSA Champions
+  // =========================================================================
+  {
+    id: "j-nwsl-2024-moorhouse",
+    category: "NWSL",
+    wall: "south",
+    centerU: 45.10,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Anna Moorhouse",
+    number: "1",
+    team: "Orlando Pride",
+    year: 2024,
+    tournament: "2024 NWSL Champion & Shield Winner",
+    brand: "Nike",
+    colorsLabel: "Sky Blue / White",
+    designLabel: "Nike 2024 NWSL graphic goalkeeper shirt",
+    verifiedSource: "Football Kit Archive (Orlando Pride 2024 GK 1)",
+    notes: "Orlando Pride completed the 2024 NWSL Shield and Championship double behind a record-setting 13-shutout regular season.",
+    kit: { baseHex: "#5bb4e5", secondaryHex: "#2e7bb3", accentHex: "#ffffff", collarHex: "#ffffff", numberHex: "#ffffff", pattern: "graphic", longSleeve: false, collarStyle: "crew", crestKind: "club" },
+  },
+  {
+    id: "j-nwsl-2025-bixby",
+    category: "NWSL",
+    wall: "south",
+    centerU: 46.56,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Bella Bixby",
+    number: "1",
+    team: "Portland Thorns FC",
+    year: 2025,
+    tournament: "NWSL · 2022 NWSL Champion Club",
+    brand: "Nike",
+    colorsLabel: "Green / Dark Green",
+    designLabel: "Stripes (Nike NWSL GK 1)",
+    verifiedSource: "Football Kit Archive (Portland Thorns 2025 GK 1)",
+    notes: "Portland native Bella Bixby shut out Kansas City Current 2-0 in the 2022 NWSL Championship; represented here in Portland's striped green Nike GK kit.",
+    kit: { baseHex: "#28844c", secondaryHex: "#195a33", accentHex: "#f4f4ee", collarHex: "#195a33", numberHex: "#f7f7f4", pattern: "stripes", longSleeve: false, collarStyle: "crew", crestKind: "club" },
+  },
+  {
+    id: "j-nwsl-2026-murphy",
+    category: "NWSL",
+    wall: "south",
+    centerU: 48.02,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Casey Murphy",
+    number: "1",
+    team: "North Carolina Courage",
+    year: 2026,
+    tournament: "NWSL · 2× NWSL Challenge Cup Champion",
+    brand: "Nike",
+    colorsLabel: "White / Purple / Gray",
+    designLabel: "Nike NWSL graphic goalkeeper shirt",
+    verifiedSource: "Football Kit Archive (North Carolina Courage 2026 GK 2)",
+    notes: "USWNT and North Carolina Courage standout Casey Murphy helped NC Courage lift back-to-back NWSL Challenge Cup trophies (2022–2023).",
+    kit: { baseHex: "#eef0f3", secondaryHex: "#5f3e8c", accentHex: "#8c929c", collarHex: "#5f3e8c", numberHex: "#2a2038", pattern: "graphic", longSleeve: false, collarStyle: "crew", crestKind: "club" },
+  },
+  {
+    id: "j-wps-2010-barnhart",
+    category: "WPS",
+    wall: "south",
+    centerU: 49.48,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Nicole Barnhart",
+    number: "1",
+    team: "FC Gold Pride",
+    year: 2010,
+    tournament: "2010 WPS Champion · WPS GK of the Year",
+    brand: "PUMA",
+    colorsLabel: "Bright Orange / Charcoal",
+    designLabel: "PUMA long-sleeve with charcoal shoulder yoke",
+    verifiedSource: "Wikimedia Commons Match Photo (2010 WPS Championship, Sept. 26, 2010)",
+    notes: "Nicole Barnhart kept a 4-0 clean sheet in the 2010 WPS Championship Final at Pioneer Stadium, earning WPS Goalkeeper of the Year honors.",
+    kit: { baseHex: "#f07824", secondaryHex: "#474a4f", accentHex: "#f5f4f0", collarHex: "#474a4f", numberHex: "#242426", pattern: "shoulder-yoke", longSleeve: true, collarStyle: "vneck", crestKind: "club" },
+  },
+  {
+    id: "j-wps-2010-harris",
+    category: "WPS",
+    wall: "south",
+    centerU: 50.94,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Ashlyn Harris",
+    number: "24",
+    team: "Saint Louis Athletica",
+    year: 2010,
+    tournament: "WPS · 2011 WPS Champion & GK of the Year",
+    brand: "PUMA",
+    colorsLabel: "Slate Gray / White / Orange",
+    designLabel: "PUMA chest graphic with bright orange shoulder piping",
+    verifiedSource: "Wikimedia Commons Match Photo (AshlynHarris-pic2010.jpg, May 15, 2010)",
+    notes: "Future 2011 WPS Champion and WPS Goalkeeper of the Year Ashlyn Harris in PUMA's distinctive 2010 WPS goalkeeper design.",
+    kit: { baseHex: "#5d6066", secondaryHex: "#e8eaed", accentHex: "#f26b21", collarHex: "#f26b21", numberHex: "#ffffff", pattern: "chest-band", longSleeve: false, collarStyle: "vneck", crestKind: "club" },
+  },
+  {
+    id: "j-wusa-2001-beene",
+    category: "WUSA",
+    wall: "south",
+    centerU: 52.40,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "LaKeysia Beene",
+    number: "1",
+    team: "San Jose CyberRays",
+    year: 2001,
+    tournament: "2001 WUSA Founders Cup Champion · GK of the Year",
+    brand: "Umbro",
+    colorsLabel: "Tangerine Orange / Black / White",
+    designLabel: "Umbro short-sleeve with black side panels & white raglan piping",
+    verifiedSource: "History San Jose Research Library / Calisphere (2012-67-9, game-worn Umbro jersey)",
+    notes: "LaKeysia Beene led the inaugural 2001 WUSA in saves with six straight shutouts, winning WUSA Goalkeeper of the Year and Founders Cup I.",
+    kit: { baseHex: "#f08a4b", secondaryHex: "#1c1d22", accentHex: "#f7f7f5", collarHex: "#1c1d22", numberHex: "#1a1b20", pattern: "side-panels", longSleeve: false, collarStyle: "crew", crestKind: "club" },
+  },
+
+  // =========================================================================
+  // WEST ENTRY-WALL PIERS (u = 43.87, facing +u): NCAA Division I Champions
+  // =========================================================================
+  {
+    id: "j-ncaa-2019-meyer",
+    category: "NCAA",
+    wall: "west",
+    centerU: 43.87,
+    centerV: -35.44,
+    nu: 1,
+    nv: 0,
+    keeper: "Katie Meyer",
+    number: "19",
+    team: "Stanford Cardinal",
+    year: 2019,
+    tournament: "2019 NCAA Division I Women's Champion",
+    brand: "Nike",
+    colorsLabel: "Emerald Green / Cardinal Red / White",
+    designLabel: "Nike short-sleeve; cardinal V-neck & chest wordmark",
+    verifiedSource: "Stanford University Athletics 2019 Official Portrait & NCAA College Cup Record",
+    notes: "Katie Meyer made two clutch penalty-kick saves against North Carolina in the 2019 NCAA College Cup Final shootout to deliver Stanford's third national title.",
+    kit: { baseHex: "#169c5b", secondaryHex: "#107a46", accentHex: "#b82234", collarHex: "#b82234", numberHex: "#ffffff", numberOutlineHex: "#b82234", pattern: "plain", longSleeve: false, collarStyle: "vneck", chestWordmark: "STANFORD", crestKind: "college" },
+  },
+  {
+    id: "j-ncaa-2021-marks",
+    category: "NCAA",
+    wall: "west",
+    centerU: 43.87,
+    centerV: -41.84,
+    nu: 1,
+    nv: 0,
+    keeper: "George Marks",
+    number: "1",
+    team: "Clemson Tigers",
+    year: 2021,
+    tournament: "2021 NCAA Division I Men's Champion",
+    brand: "Nike",
+    colorsLabel: "Royal Purple / Dark Violet / White",
+    designLabel: "Nike long-sleeve topographical wave graphic with purple raglan sleeves",
+    verifiedSource: "Clemson University Athletics 2021–22 Official Portrait & NCAA College Cup Record",
+    notes: "Senior captain George Marks posted a 2-0 shutout over Washington in the 2021 Men's College Cup Final to bring Clemson its third NCAA championship.",
+    kit: { baseHex: "#4d2b8c", secondaryHex: "#2e1659", accentHex: "#f56600", collarHex: "#5d3aa1", numberHex: "#ffffff", pattern: "topo-waves", longSleeve: true, collarStyle: "crew", crestKind: "college" },
+  },
+];
+
+export const ROOM4_ALL_JERSEYS: readonly VerifiedJerseyEntry[] = [
+  ...ROOM4_VERIFIED_JERSEYS,
+  ...ROOM4_WALL_JERSEYS,
+];
+
+export function findRoom4Jersey(id: string): VerifiedJerseyEntry | undefined {
+  return ROOM4_ALL_JERSEYS.find((j) => j.id === id);
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
-  c.width = w; c.height = h;
+  c.width = w;
+  c.height = h;
   return [c, c.getContext("2d")!];
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
-function drawJerseyTorsoTexture(j: VerifiedNTJersey): THREE.CanvasTexture {
-  const W = 512, H = 640;
-  const [c, g] = makeCanvas(W, H);
+// ---------------------------------------------------------------------------
+// Unified mounted-jersey silhouette (one seamless garment: torso + both sleeves)
+// Shape coordinates are meters, y up, centered on the chest.
+// ---------------------------------------------------------------------------
+interface JerseyDims {
+  minX: number; maxX: number; minY: number; maxY: number;
+}
+
+const JERSEY_BOUNDS: JerseyDims = { minX: -0.50, maxX: 0.50, minY: -0.44, maxY: 0.40 };
+
+function buildJerseyShape(longSleeve: boolean, collar: "vneck" | "crew" | "polo"): THREE.Shape {
+  const s = new THREE.Shape();
+  // Sleeves hang down alongside the torso (museum-pinned), not out sideways.
+  // Right-side landmarks, mirrored for the left.
+  const shX = 0.286, shY = 0.312;          // shoulder point
+  const cuffOutTopX = longSleeve ? 0.356 : 0.350;
+  const cuffOutTopY = longSleeve ? -0.150 : 0.062;
+  const cuffOutBotX = longSleeve ? 0.338 : 0.336;
+  const cuffOutBotY = longSleeve ? -0.258 : -0.052;
+  const cuffInX = longSleeve ? 0.258 : 0.262;
+  const cuffInY = longSleeve ? -0.232 : -0.028;
+  const armX = 0.228, armY = 0.098;        // underarm
+  const sideX = 0.214;
+  const hemY = -0.392;
+
+  // Left cuff, outer lower corner, up the cuff end
+  s.moveTo(-cuffOutBotX, cuffOutBotY);
+  s.quadraticCurveTo(-cuffOutTopX - 0.006, (cuffOutBotY + cuffOutTopY) / 2, -cuffOutTopX, cuffOutTopY);
+  // Outer sleeve rising into the shoulder
+  s.bezierCurveTo(-cuffOutTopX - 0.004, cuffOutTopY + 0.14, -0.338, shY - 0.02, -shX, shY);
+  // Broad shoulder sloping gently up to the collar
+  s.quadraticCurveTo(-0.210, 0.342, -0.104, 0.352);
+  // Neckline
+  if (collar === "vneck") {
+    s.quadraticCurveTo(-0.070, 0.330, -0.040, 0.300);
+    s.quadraticCurveTo(-0.018, 0.276, 0.0, 0.262);
+    s.quadraticCurveTo(0.018, 0.276, 0.040, 0.300);
+    s.quadraticCurveTo(0.070, 0.330, 0.104, 0.352);
+  } else {
+    s.bezierCurveTo(-0.086, 0.300, -0.052, 0.282, 0.0, 0.280);
+    s.bezierCurveTo(0.052, 0.282, 0.086, 0.300, 0.104, 0.352);
+  }
+  // Right shoulder
+  s.quadraticCurveTo(0.210, 0.342, shX, shY);
+  // Outer right sleeve dropping down to the cuff
+  s.bezierCurveTo(0.338, shY - 0.02, cuffOutTopX + 0.004, cuffOutTopY + 0.14, cuffOutTopX, cuffOutTopY);
+  // Cuff end
+  s.quadraticCurveTo(cuffOutTopX + 0.006, (cuffOutBotY + cuffOutTopY) / 2, cuffOutBotX, cuffOutBotY);
+  s.lineTo(cuffInX, cuffInY);
+  // Inner sleeve back up to the underarm
+  s.quadraticCurveTo(cuffInX - 0.012, (cuffInY + armY) / 2 + 0.02, armX, armY);
+  // Small underarm notch, then torso side
+  s.quadraticCurveTo(sideX + 0.006, armY - 0.012, sideX, 0.040);
+  s.quadraticCurveTo(sideX - 0.010, -0.120, sideX - 0.004, -0.240);
+  s.quadraticCurveTo(sideX, -0.340, sideX + 0.002, hemY + 0.012);
+  s.quadraticCurveTo(sideX - 0.006, hemY - 0.004, sideX - 0.030, hemY - 0.006);
+  // Hem
+  s.quadraticCurveTo(0.0, hemY - 0.022, -sideX + 0.030, hemY - 0.006);
+  s.quadraticCurveTo(-sideX + 0.006, hemY - 0.004, -sideX - 0.002, hemY + 0.012);
+  s.quadraticCurveTo(-sideX, -0.340, -sideX + 0.004, -0.240);
+  s.quadraticCurveTo(-sideX + 0.010, -0.120, -sideX, 0.040);
+  s.quadraticCurveTo(-sideX - 0.006, armY - 0.012, -armX, armY);
+  // Inner left sleeve down to the cuff
+  s.quadraticCurveTo(-cuffInX + 0.012, (cuffInY + armY) / 2 + 0.02, -cuffInX, cuffInY);
+  s.lineTo(-cuffOutBotX, cuffOutBotY);
+  s.closePath();
+  return s;
+}
+
+const jerseyGeoCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * Single unified garment mesh: beveled extrusion of the full jersey silhouette,
+ * with a gentle chest fullness and soft vertical drape, planar UVs mapped 1:1
+ * onto the silhouette bounding box.
+ */
+function getJerseyGeometry(longSleeve: boolean, collar: "vneck" | "crew" | "polo"): THREE.BufferGeometry {
+  const key = (longSleeve ? "L" : "S") + collar;
+  const cached = jerseyGeoCache.get(key);
+  if (cached) return cached;
+
+  const shape = buildJerseyShape(longSleeve, collar);
+  const depth = 0.014;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelOffset: 0,
+    bevelSegments: 3,
+    curveSegments: 18,
+    steps: 1,
+  });
+
+  const pos = geo.getAttribute("position");
+  const uv = new Float32Array(pos.count * 2);
+  const B = JERSEY_BOUNDS;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    // Gentle chest fullness on the front half + soft vertical drape ripples
+    const frontness = THREE.MathUtils.clamp((z - depth * 0.35) / (depth * 0.65 + 0.005), 0, 1);
+    const nx = x / 0.24;
+    const ny = (y + 0.02) / 0.40;
+    const chest = Math.exp(-(nx * nx * 1.1 + (ny - 0.25) * (ny - 0.25) * 1.6));
+    const drape = Math.cos(x * 46.0) * 0.0022 * THREE.MathUtils.clamp((-y + 0.12) / 0.5, 0, 1) * (Math.abs(x) < 0.24 ? 1 : 0.35);
+    z += frontness * (0.010 * chest + drape);
+    pos.setZ(i, z);
+    uv[i * 2] = (x - B.minX) / (B.maxX - B.minX);
+    uv[i * 2 + 1] = (y - B.minY) / (B.maxY - B.minY);
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  bakeMuseumLightingVertexColors(geo, 0.80, 0.24);
+  jerseyGeoCache.set(key, geo);
+  return geo;
+}
+
+// Canvas helpers mapping shape meters -> texture pixels
+const TEX = 1024;
+function tx(x: number): number {
+  return ((x - JERSEY_BOUNDS.minX) / (JERSEY_BOUNDS.maxX - JERSEY_BOUNDS.minX)) * TEX;
+}
+function ty(y: number): number {
+  return (1 - (y - JERSEY_BOUNDS.minY) / (JERSEY_BOUNDS.maxY - JERSEY_BOUNDS.minY)) * TEX;
+}
+
+function traceJerseyPath(g: CanvasRenderingContext2D, longSleeve: boolean, collar: "vneck" | "crew" | "polo"): void {
+  const pts = buildJerseyShape(longSleeve, collar).getPoints(48);
+  g.beginPath();
+  pts.forEach((p, i) => (i === 0 ? g.moveTo(tx(p.x), ty(p.y)) : g.lineTo(tx(p.x), ty(p.y))));
+  g.closePath();
+}
+
+function shade(hex: string, amt: number): string {
+  const c = new THREE.Color(hex);
+  if (amt >= 0) c.lerp(new THREE.Color("#ffffff"), amt);
+  else c.lerp(new THREE.Color("#000000"), -amt);
+  return "#" + c.getHexString();
+}
+
+/**
+ * 1024x1024 museum texture for one face of the unified jersey.
+ * side = "front" draws crest, brand, chest number; "back" draws surname + back number.
+ */
+function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(TEX, TEX);
   const k = j.kit;
+  const collar = k.collarStyle ?? "vneck";
+
+  // Outside the silhouette: neutral (only bevel edges sample near the outline)
   g.fillStyle = k.baseHex;
-  g.fillRect(0, 0, W, H);
+  g.fillRect(0, 0, TEX, TEX);
+
+  g.save();
+  traceJerseyPath(g, k.longSleeve, collar);
+  g.clip();
+
+  // Base cloth with a soft top-lit gradient
+  const baseGrad = g.createLinearGradient(0, ty(0.36), 0, ty(-0.41));
+  baseGrad.addColorStop(0, shade(k.baseHex, 0.06));
+  baseGrad.addColorStop(0.45, k.baseHex);
+  baseGrad.addColorStop(1, shade(k.baseHex, -0.08));
+  g.fillStyle = baseGrad;
+  g.fillRect(0, 0, TEX, TEX);
+
+  const sleeveCol = k.pattern === "contrasting-sleeves" || k.pattern === "predator-graphic" ? k.secondaryHex : null;
+
+  // Kit patterns
   if (k.pattern === "chest-band") {
-    g.fillStyle = k.secondaryHex; g.fillRect(0, 175, W, 118);
-    g.fillStyle = k.accentHex; g.fillRect(0, 165, W, 12); g.fillRect(0, 291, W, 12);
+    g.fillStyle = k.secondaryHex;
+    g.fillRect(0, ty(0.13), TEX, ty(-0.02) - ty(0.13));
+    g.fillStyle = k.accentHex;
+    g.fillRect(0, ty(0.145), TEX, ty(0.13) - ty(0.145));
+    g.fillRect(0, ty(-0.02), TEX, ty(-0.035) - ty(-0.02));
   } else if (k.pattern === "sash") {
-    g.beginPath(); g.moveTo(W + 40, -20); g.lineTo(W + 40, 110); g.lineTo(120, H + 40); g.lineTo(-40, H + 40); g.closePath();
-    g.fillStyle = k.accentHex; g.fill();
-    g.beginPath(); g.moveTo(W + 40, 4); g.lineTo(W + 40, 86); g.lineTo(96, H + 40); g.lineTo(-16, H + 40); g.closePath();
-    g.fillStyle = k.secondaryHex; g.fill();
+    g.fillStyle = k.accentHex;
+    g.beginPath();
+    g.moveTo(tx(0.30), ty(0.40)); g.lineTo(tx(0.46), ty(0.40)); g.lineTo(tx(-0.10), ty(-0.44)); g.lineTo(tx(-0.28), ty(-0.44));
+    g.closePath(); g.fill();
+    g.fillStyle = k.secondaryHex;
+    g.beginPath();
+    g.moveTo(tx(0.325), ty(0.40)); g.lineTo(tx(0.43), ty(0.40)); g.lineTo(tx(-0.13), ty(-0.44)); g.lineTo(tx(-0.25), ty(-0.44));
+    g.closePath(); g.fill();
   } else if (k.pattern === "predator-graphic") {
     g.fillStyle = k.secondaryHex;
-    g.beginPath(); g.moveTo(0, 90); g.lineTo(190, 240); g.lineTo(0, 390); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(W, 130); g.lineTo(310, 290); g.lineTo(W, 470); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(tx(-0.5), ty(0.22)); g.lineTo(tx(-0.10), ty(0.04)); g.lineTo(tx(-0.5), ty(-0.16)); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(tx(0.5), ty(0.18)); g.lineTo(tx(0.09), ty(-0.02)); g.lineTo(tx(0.5), ty(-0.24)); g.closePath(); g.fill();
     g.fillStyle = k.accentHex;
-    g.beginPath(); g.moveTo(0, 135); g.lineTo(140, 240); g.lineTo(0, 345); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(W, 175); g.lineTo(360, 290); g.lineTo(W, 425); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(tx(-0.5), ty(0.17)); g.lineTo(tx(-0.16), ty(0.04)); g.lineTo(tx(-0.5), ty(-0.10)); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(tx(0.5), ty(0.13)); g.lineTo(tx(0.15), ty(-0.02)); g.lineTo(tx(0.5), ty(-0.18)); g.closePath(); g.fill();
   } else if (k.pattern === "stripes") {
-    const count = 9, sw = W / count;
     g.fillStyle = k.secondaryHex;
-    for (let i = 0; i < count; i += 2) g.fillRect(i * sw, 0, sw * 0.48, H);
-  } else if (k.pattern === "contrasting-sleeves") {
-    g.fillStyle = k.secondaryHex; g.fillRect(0, 0, 42, H); g.fillRect(W - 42, 0, 42, H);
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const x0 = -0.5 + (i / n) * 1.0;
+      if (i % 2 === 0) g.fillRect(tx(x0), 0, tx(x0 + 0.045) - tx(x0), TEX);
+    }
+  } else if (k.pattern === "side-panels") {
+    g.fillStyle = k.secondaryHex;
+    g.beginPath();
+    g.moveTo(tx(-0.5), ty(0.16)); g.lineTo(tx(-0.19), ty(0.16)); g.lineTo(tx(-0.20), ty(-0.44)); g.lineTo(tx(-0.5), ty(-0.44));
+    g.closePath(); g.fill();
+    g.beginPath();
+    g.moveTo(tx(0.5), ty(0.16)); g.lineTo(tx(0.19), ty(0.16)); g.lineTo(tx(0.20), ty(-0.44)); g.lineTo(tx(0.5), ty(-0.44));
+    g.closePath(); g.fill();
+    g.strokeStyle = k.accentHex;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(tx(-0.15), ty(0.40)); g.lineTo(tx(-0.19), ty(0.16)); g.lineTo(tx(-0.20), ty(-0.44));
+    g.moveTo(tx(0.15), ty(0.40)); g.lineTo(tx(0.19), ty(0.16)); g.lineTo(tx(0.20), ty(-0.44));
+    g.stroke();
+  } else if (k.pattern === "shoulder-yoke") {
+    g.fillStyle = k.secondaryHex;
+    g.beginPath();
+    g.moveTo(tx(-0.5), ty(0.40)); g.lineTo(tx(0.5), ty(0.40)); g.lineTo(tx(0.5), ty(0.25));
+    g.quadraticCurveTo(tx(0.30), ty(0.19), tx(0.20), ty(0.25));
+    g.lineTo(tx(-0.20), ty(0.25));
+    g.quadraticCurveTo(tx(-0.30), ty(0.19), tx(-0.5), ty(0.25));
+    g.closePath(); g.fill();
+  } else if (k.pattern === "topo-waves") {
+    g.strokeStyle = k.secondaryHex;
+    g.lineWidth = 7;
+    for (let y = 0.38; y > -0.44; y -= 0.024) {
+      g.beginPath();
+      for (let x = -0.5; x <= 0.5; x += 0.012) {
+        const yy = y + Math.sin(x * 22 + y * 9) * 0.012 + Math.cos(x * 9 - y * 5) * 0.007;
+        if (x === -0.5) g.moveTo(tx(x), ty(yy));
+        else g.lineTo(tx(x), ty(yy));
+      }
+      g.stroke();
+    }
+  } else if (k.pattern === "graphic") {
+    g.fillStyle = k.secondaryHex;
+    g.globalAlpha = 0.30;
+    for (let i = 0; i < 9; i++) {
+      const x0 = -0.55 + i * 0.13;
+      g.beginPath();
+      g.moveTo(tx(x0), ty(0.40)); g.lineTo(tx(x0 + 0.06), ty(0.40)); g.lineTo(tx(x0 - 0.10), ty(-0.44)); g.lineTo(tx(x0 - 0.16), ty(-0.44));
+      g.closePath(); g.fill();
+    }
+    g.globalAlpha = 1;
   }
-  const drape = g.createLinearGradient(0, 0, W, 0);
-  drape.addColorStop(0, "rgba(0,0,0,0.22)");
-  drape.addColorStop(0.18, "rgba(255,255,255,0.06)");
-  drape.addColorStop(0.5, "rgba(0,0,0,0.03)");
-  drape.addColorStop(0.82, "rgba(255,255,255,0.05)");
-  drape.addColorStop(1, "rgba(0,0,0,0.22)");
-  g.fillStyle = drape; g.fillRect(0, 0, W, H);
+
+  // Contrasting sleeves: paint the sleeve regions outside the torso
+  if (sleeveCol) {
+    g.fillStyle = sleeveCol;
+    for (const sgn of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(tx(sgn * 0.5), ty(0.40));
+      g.lineTo(tx(sgn * 0.262), ty(0.40));
+      g.lineTo(tx(sgn * 0.250), ty(0.135));
+      g.lineTo(tx(sgn * 0.5), ty(-0.02));
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // Breathable knit / mesh weave
+  g.fillStyle = "rgba(255,255,255,0.035)";
+  for (let y = 0; y < TEX; y += 5) g.fillRect(0, y, TEX, 1.4);
+  g.fillStyle = "rgba(0,0,0,0.035)";
+  for (let x = 0; x < TEX; x += 5) g.fillRect(x, 0, 1.2, TEX);
+
+  // Raglan / set-in shoulder seam stitching
+  g.strokeStyle = "rgba(0,0,0,0.22)";
+  g.lineWidth = 2.2;
+  g.setLineDash([7, 5]);
+  for (const sgn of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(tx(sgn * 0.112), ty(0.348));
+    g.quadraticCurveTo(tx(sgn * 0.20), ty(0.24), tx(sgn * 0.232), ty(0.100));
+    g.stroke();
+  }
+  // Side seams + hem stitching
+  g.beginPath();
+  g.moveTo(tx(-0.212), ty(0.10)); g.lineTo(tx(-0.214), ty(-0.39));
+  g.moveTo(tx(0.212), ty(0.10)); g.lineTo(tx(0.214), ty(-0.39));
+  g.moveTo(tx(-0.22), ty(-0.372)); g.quadraticCurveTo(tx(0), ty(-0.392), tx(0.22), ty(-0.372));
+  g.stroke();
+  g.setLineDash([]);
+
+  // Cuff bands
   g.fillStyle = k.collarHex;
-  g.beginPath(); g.moveTo(165, 0); g.lineTo(W / 2, 74); g.lineTo(W - 165, 0); g.lineTo(W - 190, 0); g.lineTo(W / 2, 48); g.lineTo(190, 0); g.closePath(); g.fill();
-  const cx = 368, cy = 148;
-  g.fillStyle = "#f4f2ec";
-  g.beginPath(); g.moveTo(cx - 24, cy - 28); g.lineTo(cx + 24, cy - 28); g.lineTo(cx + 24, cy + 6); g.quadraticCurveTo(cx, cy + 34, cx - 24, cy + 6); g.closePath(); g.fill();
-  g.fillStyle = "#1b2847"; g.fillRect(cx - 21, cy - 25, 42, 18);
-  g.fillStyle = "#c83232"; for (let s = -16; s <= 14; s += 10) g.fillRect(cx + s, cy - 6, 5, 22);
-  g.strokeStyle = "#b5914f"; g.lineWidth = 2; g.stroke();
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = k.numberHex;
-  g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.brand.toUpperCase(), 144, 148);
-  g.font = "700 132px Montserrat, Helvetica Neue, Arial, sans-serif";
-  if (k.numberOutlineHex) { g.strokeStyle = k.numberOutlineHex; g.lineWidth = 10; g.strokeText(j.number, W / 2, 336); }
-  g.fillStyle = k.numberHex; g.fillText(j.number, W / 2, 336);
+  for (const sgn of [-1, 1]) {
+    g.save();
+    const cx = sgn * (k.longSleeve ? 0.306 : 0.306);
+    g.translate(tx(cx), ty(k.longSleeve ? -0.196 : 0.006));
+    g.rotate(sgn * (k.longSleeve ? 0.10 : 0.08));
+    const cw = tx(0.105) - tx(0);
+    const ch = ty(0) - ty(0.028);
+    g.fillRect(-cw / 2, -ch / 2, cw, ch);
+    g.restore();
+  }
+
+  // Soft fabric fold shadows: underarms, waist, and gentle vertical drapes
+  for (const sgn of [-1, 1]) {
+    const ux = tx(sgn * 0.235), uy = ty(0.10);
+    const rg = g.createRadialGradient(ux, uy, 4, ux, uy, 120);
+    rg.addColorStop(0, "rgba(0,0,0,0.20)");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = rg;
+    g.fillRect(ux - 130, uy - 130, 260, 260);
+  }
+  for (const fx of [-0.13, -0.045, 0.05, 0.135]) {
+    const x0 = tx(fx);
+    const lg = g.createLinearGradient(x0 - 26, 0, x0 + 26, 0);
+    lg.addColorStop(0, "rgba(0,0,0,0)");
+    lg.addColorStop(0.5, "rgba(0,0,0,0.075)");
+    lg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = lg;
+    g.fillRect(x0 - 26, ty(-0.02), 52, ty(-0.40) - ty(-0.02));
+  }
+  // Edge falloff so the garment reads rounded at the sides
+  const edge = g.createLinearGradient(tx(-0.23), 0, tx(0.23), 0);
+  edge.addColorStop(0, "rgba(0,0,0,0.16)");
+  edge.addColorStop(0.12, "rgba(255,255,255,0.03)");
+  edge.addColorStop(0.5, "rgba(255,255,255,0.05)");
+  edge.addColorStop(0.88, "rgba(255,255,255,0.03)");
+  edge.addColorStop(1, "rgba(0,0,0,0.16)");
+  g.fillStyle = edge;
+  g.fillRect(tx(-0.23), 0, tx(0.23) - tx(-0.23), TEX);
+
+  // Neckline inner shadow
+  const ng = g.createRadialGradient(tx(0), ty(0.33), 10, tx(0), ty(0.33), 120);
+  ng.addColorStop(0, "rgba(0,0,0,0.22)");
+  ng.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = ng;
+  g.fillRect(tx(-0.14), ty(0.40), tx(0.14) - tx(-0.14), ty(0.20) - ty(0.40));
+
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+
+  if (side === "front") {
+    // Crest on wearer's left chest (viewer's right)
+    const cx = tx(0.118), cy = ty(0.205);
+    const cw = tx(0.028) - tx(0);
+    if (k.crestKind === "usa" || !k.crestKind) {
+      g.fillStyle = "#f4f2ec";
+      g.beginPath();
+      g.moveTo(cx - cw, cy - cw * 1.15); g.lineTo(cx + cw, cy - cw * 1.15); g.lineTo(cx + cw, cy + cw * 0.25);
+      g.quadraticCurveTo(cx, cy + cw * 1.45, cx - cw, cy + cw * 0.25); g.closePath(); g.fill();
+      g.fillStyle = "#1b2847"; g.fillRect(cx - cw * 0.86, cy - cw, cw * 1.72, cw * 0.72);
+      g.fillStyle = "#c83232";
+      for (let sIdx = -2; sIdx <= 2; sIdx++) g.fillRect(cx + sIdx * cw * 0.36 - cw * 0.09, cy - cw * 0.25, cw * 0.18, cw * 0.9);
+      g.strokeStyle = "#b5914f"; g.lineWidth = 2.5; g.stroke();
+    } else {
+      g.fillStyle = k.accentHex;
+      g.beginPath();
+      g.moveTo(cx - cw, cy - cw * 1.15); g.lineTo(cx + cw, cy - cw * 1.15); g.lineTo(cx + cw, cy + cw * 0.2);
+      g.quadraticCurveTo(cx, cy + cw * 1.45, cx - cw, cy + cw * 0.2); g.closePath(); g.fill();
+      g.fillStyle = shade(k.secondaryHex, -0.1);
+      g.beginPath();
+      g.moveTo(cx - cw * 0.76, cy - cw * 0.9); g.lineTo(cx + cw * 0.76, cy - cw * 0.9); g.lineTo(cx + cw * 0.76, cy + cw * 0.12);
+      g.quadraticCurveTo(cx, cy + cw * 1.1, cx - cw * 0.76, cy + cw * 0.12); g.closePath(); g.fill();
+      g.fillStyle = "#f5f3ec";
+      g.font = "700 20px Montserrat, Helvetica Neue, Arial, sans-serif";
+      const abbr = j.team.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
+      g.fillText(abbr, cx, cy - cw * 0.05);
+    }
+
+    // Brand mark on wearer's right chest
+    g.fillStyle = k.numberHex;
+    g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
+    g.fillText(j.brand.toUpperCase(), tx(-0.118), ty(0.205));
+
+    if (k.chestWordmark) {
+      g.font = "800 46px Montserrat, Helvetica Neue, Arial, sans-serif";
+      g.fillStyle = k.accentHex;
+      g.fillText(k.chestWordmark, tx(0), ty(0.105));
+    }
+
+    // Modest chest number (goalkeeper shirts often carry a small front number)
+    const numY = k.chestWordmark ? ty(-0.06) : ty(0.0);
+    g.font = "700 118px Montserrat, Helvetica Neue, Arial, sans-serif";
+    if (k.numberOutlineHex) {
+      g.strokeStyle = k.numberOutlineHex;
+      g.lineWidth = 9;
+      g.strokeText(j.number, tx(0), numY);
+    }
+    g.fillStyle = k.numberHex;
+    g.fillText(j.number, tx(0), numY);
+  } else {
+    const surname = j.keeper.split("/")[0].trim().split(/\s+/).pop()!.toUpperCase();
+    g.fillStyle = k.numberHex;
+    g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
+    g.fillText(surname, tx(0), ty(0.19));
+    g.font = "700 190px Montserrat, Helvetica Neue, Arial, sans-serif";
+    if (k.numberOutlineHex) {
+      g.strokeStyle = k.numberOutlineHex;
+      g.lineWidth = 12;
+      g.strokeText(j.number, tx(0), ty(-0.03));
+    }
+    g.fillStyle = k.numberHex;
+    g.fillText(j.number, tx(0), ty(-0.03));
+  }
+
+  g.restore();
+
+  // Crisp hemmed outline just inside the silhouette edge
+  g.save();
+  traceJerseyPath(g, k.longSleeve, collar);
+  g.strokeStyle = "rgba(0,0,0,0.28)";
+  g.lineWidth = 3;
+  g.stroke();
+  g.restore();
+
   return toTexture(c);
 }
 
-function drawJerseyPlaqueTexture(j: VerifiedNTJersey): THREE.CanvasTexture {
+/**
+ * Bake subtle studio key + rim lighting into vertex colors so unlit MeshBasicMaterial
+ * exhibits 3D curvature.
+ */
+export function bakeMuseumLightingVertexColors(
+  geo: THREE.BufferGeometry,
+  ambient = 0.72,
+  diffuse = 0.34,
+): void {
+  const norm = geo.getAttribute("normal");
+  const pos = geo.getAttribute("position");
+  const colors = new Float32Array(norm.count * 3);
+  const keyDir = new THREE.Vector3(0.28, 0.56, 0.78).normalize();
+  const backDir = new THREE.Vector3(-0.22, 0.45, -0.86).normalize();
+  const n = new THREE.Vector3();
+
+  for (let i = 0; i < norm.count; i++) {
+    n.set(norm.getX(i), norm.getY(i), norm.getZ(i)).normalize();
+    const k1 = Math.max(0, n.dot(keyDir));
+    const k2 = Math.max(0, n.dot(backDir)) * 0.65;
+    const up = Math.max(0, n.y) * 0.10;
+    const yFade = pos ? Math.min(1, Math.max(0.9, 0.95 + pos.getY(i) * 0.12)) : 1;
+    const shadeV = Math.min(1.04, (ambient + diffuse * Math.max(k1, k2) + up) * yFade);
+    colors[i * 3] = shadeV;
+    colors[i * 3 + 1] = shadeV;
+    colors[i * 3 + 2] = shadeV;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+}
+
+/** Collar band following the neckline, laid just proud of the front face. */
+function buildCollarBand(collar: "vneck" | "crew" | "polo", hex: string): THREE.Mesh {
+  const pts: THREE.Vector3[] = [];
+  const N = 28;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 left collar point -> 1 right collar point
+    const x = -0.104 + 0.208 * t;
+    let y: number;
+    const u = Math.abs(t - 0.5) * 2; // 1 at sides, 0 at center
+    if (collar === "vneck") {
+      y = 0.262 + (0.352 - 0.262) * Math.pow(u, 0.85);
+    } else {
+      y = 0.280 + (0.352 - 0.280) * Math.pow(u, 1.7);
+    }
+    pts.push(new THREE.Vector3(x, y, 0.030));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const radius = collar === "polo" ? 0.017 : collar === "vneck" ? 0.010 : 0.012;
+  const geo = new THREE.TubeGeometry(curve, 48, radius, 8, false);
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex), vertexColors: false });
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Unified museum-mounted jersey: one seamless garment silhouette (front face textured
+ * with the kit, back face with surname/number), collar band, and a soft contact shadow.
+ */
+export function createSculptedJerseyGroup(
+  j: VerifiedJerseyEntry,
+  scale = 1.0,
+): { group: THREE.Group; pickMeshes: THREE.Mesh[] } {
+  const jg = new THREE.Group();
+  jg.scale.setScalar(scale);
+  const pickMeshes: THREE.Mesh[] = [];
+  const collar = j.kit.collarStyle ?? "vneck";
+  const geo = getJerseyGeometry(j.kit.longSleeve, collar);
+
+  const frontMat = new THREE.MeshBasicMaterial({ map: drawJerseyFaceTexture(j, "front"), vertexColors: true });
+  const backMat = new THREE.MeshBasicMaterial({ map: drawJerseyFaceTexture(j, "back"), vertexColors: true });
+  const sideMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(shade(j.kit.baseHex, -0.18)), vertexColors: true });
+  // ExtrudeGeometry groups: 0 = lids (front + back), 1 = side walls.
+  const mesh = new THREE.Mesh(geo, [frontMat, sideMat]);
+  // Split lids: assign back material to back-facing lid triangles via a third group.
+  splitBackLid(geo, 0.004);
+  mesh.material = [frontMat, sideMat, backMat];
+  mesh.name = "r4-jersey-garment-" + j.id;
+  jg.add(mesh);
+  pickMeshes.push(mesh);
+
+  const band = buildCollarBand(collar, j.kit.collarHex);
+  band.name = "r4-jersey-collar-" + j.id;
+  jg.add(band);
+
+  if (collar === "polo") {
+    // Classic fold-over polo collar: two flat wings either side of the neck opening
+    const wingMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(j.kit.collarHex) });
+    for (const sgn of [-1, 1]) {
+      const wing = new THREE.Shape();
+      wing.moveTo(sgn * 0.100, 0.356);
+      wing.lineTo(sgn * 0.030, 0.330);
+      wing.lineTo(sgn * 0.052, 0.262);
+      wing.lineTo(sgn * 0.128, 0.312);
+      wing.closePath();
+      const wm = new THREE.Mesh(new THREE.ShapeGeometry(wing), wingMat);
+      wm.position.z = 0.031;
+      jg.add(wm);
+    }
+  }
+
+  return { group: jg, pickMeshes };
+}
+
+/**
+ * Move back-facing lid triangles (normal -Z, low z) out of group 0 into a new group 2.
+ */
+function splitBackLid(geo: THREE.BufferGeometry, zThreshold: number): void {
+  if (geo.groups.length > 2) return;
+  const index = geo.getIndex();
+  const pos = geo.getAttribute("position");
+  const normal = geo.getAttribute("normal");
+  if (!index) return;
+  const lids = geo.groups.find((gr) => gr.materialIndex === 0);
+  const sides = geo.groups.find((gr) => gr.materialIndex === 1);
+  if (!lids || !sides) return;
+  const front: number[] = [];
+  const back: number[] = [];
+  const side: number[] = [];
+  for (let i = lids.start; i < lids.start + lids.count; i++) {
+    const vi = index.getX(i);
+    (normal.getZ(vi) < -0.5 && pos.getZ(vi) < zThreshold + 0.01 ? back : front).push(index.getX(i));
+  }
+  for (let i = sides.start; i < sides.start + sides.count; i++) side.push(index.getX(i));
+  const merged = [...front, ...side, ...back];
+  geo.setIndex(merged);
+  geo.clearGroups();
+  geo.addGroup(0, front.length, 0);
+  geo.addGroup(front.length, side.length, 1);
+  geo.addGroup(front.length + side.length, back.length, 2);
+}
+
+function drawJerseyPlaqueTexture(j: VerifiedJerseyEntry): THREE.CanvasTexture {
   const W = 768, H = 256;
   const [c, g] = makeCanvas(W, H);
-  g.fillStyle = "#f5eee0"; g.fillRect(0, 0, W, H);
-  g.strokeStyle = "#b5914f"; g.lineWidth = 6; g.strokeRect(10, 10, W - 20, H - 20);
-  g.fillStyle = j.team === "USWNT" ? "#2d3b52" : "#3a2820";
+  g.fillStyle = "#f5eee0";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#b5914f";
+  g.lineWidth = 6;
+  g.strokeRect(10, 10, W - 20, H - 20);
+
+  const headerBg =
+    j.category === "USWNT" || j.category === "NWSL" || j.category === "WPS" || j.category === "WUSA"
+      ? "#2a3b52"
+      : j.category === "NCAA"
+      ? "#264234"
+      : "#3a2820";
+  g.fillStyle = headerBg;
   g.fillRect(10, 10, W - 20, 52);
-  g.textAlign = "left"; g.textBaseline = "middle";
-  g.fillStyle = "#e3c584"; g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.team + "  ·  " + j.year + "  ·  #" + j.number, 32, 36);
-  g.textAlign = "right"; g.fillStyle = "#efe6d4"; g.font = "600 19px Montserrat, Helvetica Neue, Arial, sans-serif";
+
+  g.textAlign = "left";
+  g.textBaseline = "middle";
+  g.fillStyle = "#e3c584";
+  g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
+  g.fillText(j.category + "  ·  " + j.year + "  ·  #" + j.number, 32, 36);
+
+  g.textAlign = "right";
+  g.fillStyle = "#f4ebd8";
+  g.font = "700 20px Montserrat, Helvetica Neue, Arial, sans-serif";
   g.fillText(j.brand.toUpperCase(), W - 32, 36);
-  g.textAlign = "left"; g.fillStyle = "#221a14"; g.font = "700 38px Georgia, Times New Roman, serif";
-  g.fillText(j.keeper, 32, 108);
-  g.fillStyle = "#6e4e35"; g.font = "700 23px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.tournament, 32, 156);
-  g.fillStyle = "#473c32"; g.font = "600 20px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.colorsLabel + " — " + j.designLabel, 32, 202);
+
+  g.textAlign = "left";
+  g.fillStyle = "#201812";
+  g.font = "700 34px Georgia, Times New Roman, serif";
+  g.fillText(j.keeper + " — " + j.team, 32, 106);
+
+  g.fillStyle = "#6c5236";
+  g.font = "700 21px Montserrat, Helvetica Neue, Arial, sans-serif";
+  g.fillText(j.tournament, 32, 152);
+
+  g.fillStyle = "#473c32";
+  g.font = "600 19px Montserrat, Helvetica Neue, Arial, sans-serif";
+  g.fillText(j.colorsLabel + " — " + j.designLabel, 32, 200);
   return toTexture(c);
 }
 
 function drawIslandHeaderTexture(title: string, subtitle: string): THREE.CanvasTexture {
   const W = 1536, H = 128;
   const [c, g] = makeCanvas(W, H);
-  g.fillStyle = "#2a1f18"; g.fillRect(0, 0, W, H);
-  g.strokeStyle = "#b5914f"; g.lineWidth = 4; g.strokeRect(8, 8, W - 16, H - 16);
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#f4ebd8"; g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
+  g.fillStyle = "#2a1f18";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#b5914f";
+  g.lineWidth = 4;
+  g.strokeRect(8, 8, W - 16, H - 16);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#f4ebd8";
+  g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
   g.fillText(title, W / 2, 48);
-  g.fillStyle = "#d9b773"; g.font = "600 22px Montserrat, Helvetica Neue, Arial, sans-serif";
+  g.fillStyle = "#d9b773";
+  g.font = "600 22px Montserrat, Helvetica Neue, Arial, sans-serif";
   g.fillText(subtitle, W / 2, 94);
   return toTexture(c);
 }
@@ -180,89 +1234,185 @@ export function buildArchiveRoom4Jerseys(input: Room4JerseysBuildInput): void {
     g.name = "r4-jersey-island-" + isl.key;
     g.position.set(-isl.centerU, 0, isl.centerV);
     r4Group.add(g);
+
     const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, name: string) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-      m.position.set(x, y, z); m.name = name; g.add(m); return m;
+      m.position.set(x, y, z);
+      m.name = name;
+      g.add(m);
+      return m;
     };
+
     addBox(L - 0.08, PLH - 0.02, D - 0.08, 0, (PLH - 0.02) / 2, 0, bronzeMat, isl.key + "-plinth");
     addBox(L - 0.02, 0.025, D - 0.02, 0, PLH - 0.012, 0, brassMat, isl.key + "-plinth-brass");
     addBox(L, 0.045, D, 0, PLH + 0.022, 0, walnutMat, isl.key + "-deck");
+
     const spineH = TOP_Y - CORNICE_H - (PLH + 0.045);
     addBox(L - 0.10, spineH, 0.05, 0, PLH + 0.045 + spineH / 2, 0, linenMat, isl.key + "-linen-spine");
+
     const postXs = [-L / 2 + 0.03, -0.76, 0.76, L / 2 - 0.03];
     for (let i = 0; i < postXs.length; i++) {
       addBox(0.055, spineH, D - 0.02, postXs[i], PLH + 0.045 + spineH / 2, 0, walnutMat, isl.key + "-post-" + i);
       addBox(0.014, spineH, D + 0.004, postXs[i], PLH + 0.045 + spineH / 2, 0, brassMat, isl.key + "-post-brass-" + i);
     }
+
     addBox(L + 0.03, CORNICE_H, D + 0.03, 0, TOP_Y - CORNICE_H / 2, 0, walnutMat, isl.key + "-cornice");
     addBox(L + 0.04, 0.018, D + 0.04, 0, TOP_Y - CORNICE_H + 0.009, 0, brassMat, isl.key + "-cornice-brass");
     addBox(L - 0.16, 0.012, 0.04, 0, TOP_Y - CORNICE_H - 0.008, D / 2 - 0.12, coveLightMat, isl.key + "-led-n");
-    addBox(L - 0.16, 0.012, 0.04, 0, TOP_Y - CORNICE_H - 0.008, -(D / 2 - 0.12), coveLightMat, isl.key + "-led-s");
+    addBox(L - 0.16, 0.012, 0.04, 0, TOP_Y - CORNICE_H - 0.008, -D / 2 + 0.12, coveLightMat, isl.key + "-led-s");
+
     const hdrTex = drawIslandHeaderTexture(isl.title, isl.subtitle);
     const hdrMat = new THREE.MeshBasicMaterial({ map: hdrTex });
-    for (const faceSign of [-1, 1] as const) {
-      const hm = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.24, CORNICE_H - 0.024), hdrMat);
-      hm.position.set(0, TOP_Y - CORNICE_H / 2, faceSign * (D / 2 + 0.018));
-      if (faceSign < 0) hm.rotation.y = Math.PI;
-      hm.name = isl.key + "-header-" + (faceSign > 0 ? "n" : "s");
-      g.add(hm);
+    for (const sgn of [1, -1] as const) {
+      const hp = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.12, CORNICE_H - 0.02), hdrMat);
+      hp.position.set(0, TOP_Y - CORNICE_H / 2, sgn * (D / 2 + 0.017));
+      if (sgn < 0) hp.rotation.y = Math.PI;
+      hp.name = isl.key + "-hdr-" + (sgn > 0 ? "n" : "s");
+      g.add(hp);
     }
-    const glassH = spineH - 0.02, glassY = PLH + 0.045 + spineH / 2;
-    const paneNS = new THREE.PlaneGeometry(L - 0.10, glassH);
-    const gn = new THREE.Mesh(paneNS, glassMat); gn.position.set(0, glassY, D / 2 - 0.012); gn.name = isl.key + "-glass-north";
-    const gs = new THREE.Mesh(paneNS, glassMat); gs.position.set(0, glassY, -(D / 2 - 0.012)); gs.rotation.y = Math.PI; gs.name = isl.key + "-glass-south";
-    g.add(gn, gs);
-    const paneEW = new THREE.PlaneGeometry(D - 0.06, glassH);
-    const gw = new THREE.Mesh(paneEW, glassMat); gw.position.set(L / 2 - 0.012, glassY, 0); gw.rotation.y = Math.PI / 2;
-    const ge = new THREE.Mesh(paneEW, glassMat); ge.position.set(-(L / 2 - 0.012), glassY, 0); ge.rotation.y = -Math.PI / 2;
-    g.add(gw, ge);
 
-    const list = ROOM4_VERIFIED_JERSEYS.filter((j) => j.island === isl.key);
-    for (const j of list) {
+    const islJerseys = ROOM4_VERIFIED_JERSEYS.filter((j) => j.island === isl.key);
+    for (const j of islJerseys) {
       const bx = bayCentersLocalX[j.bay];
       const fSign = j.face === "north" ? 1 : -1;
       const jGroup = new THREE.Group();
-      jGroup.position.set(bx, 0, fSign * 0.16);
+      jGroup.position.set(bx, 0, fSign * 0.165);
       if (fSign < 0) jGroup.rotation.y = Math.PI;
       jGroup.name = "r4-jersey-" + j.id;
       g.add(jGroup);
-      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.38, 0.018), brassMat);
-      rod.position.set(0, PLH + 0.045 + 0.69, -0.05); jGroup.add(rod);
-      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.022, 0.022), brassMat);
-      hanger.position.set(0, 1.84, -0.02); jGroup.add(hanger);
-      const torsoTex = drawJerseyTorsoTexture(j);
-      const torsoFrontMat = new THREE.MeshBasicMaterial({ map: torsoTex });
-      const baseColorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(j.kit.baseHex) });
-      const sleeveHex = j.kit.pattern === "contrasting-sleeves" || j.kit.pattern === "predator-graphic" ? j.kit.secondaryHex : j.kit.baseHex;
-      const sleeveMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(sleeveHex) });
-      const cuffMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(j.kit.collarHex) });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.085), [baseColorMat, baseColorMat, baseColorMat, baseColorMat, torsoFrontMat, baseColorMat]);
-      torso.position.set(0, 1.48, 0.0); torso.name = "r4-jersey-torso-" + j.id; jGroup.add(torso);
-      const sleeveLen = j.kit.longSleeve ? 0.56 : 0.25, sleeveW = 0.135;
-      for (const sSign of [-1, 1] as const) {
-        const sGroup = new THREE.Group();
-        sGroup.position.set(sSign * 0.29, 1.77, 0); sGroup.rotation.z = sSign * 0.34;
-        const sl = new THREE.Mesh(new THREE.BoxGeometry(sleeveW, sleeveLen, 0.072), sleeveMat);
-        sl.position.set(0, -sleeveLen / 2, 0); sGroup.add(sl);
-        const cuff = new THREE.Mesh(new THREE.BoxGeometry(sleeveW + 0.006, 0.035, 0.076), cuffMat);
-        cuff.position.set(0, -sleeveLen + 0.015, 0); sGroup.add(cuff);
-        jGroup.add(sGroup);
-      }
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.038, 0.092), cuffMat);
-      collar.position.set(0, 1.855, 0); jGroup.add(collar);
-      const plaqueTex = drawJerseyPlaqueTexture(j);
-      const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
-      const plaqueBack = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.38, 0.022), walnutMat);
-      plaqueBack.position.set(0, 0.74, 0.06); plaqueBack.rotation.x = -0.32; jGroup.add(plaqueBack);
-      const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.35), plaqueMat);
-      plaqueFace.position.set(0, 0.744, 0.073); plaqueFace.rotation.x = -0.32; plaqueFace.name = "r4-jersey-plaque-" + j.id; jGroup.add(plaqueFace);
-      for (const m of [torso, plaqueBack, plaqueFace]) {
+
+      // Museum-mounted: jersey pinned flat to the linen board (no rod or hanger through the neck)
+      const { group: sculpted, pickMeshes } = createSculptedJerseyGroup(j, 1.0);
+      sculpted.position.set(0, 1.40, 0.028);
+      jGroup.add(sculpted);
+
+      const pTex = drawJerseyPlaqueTexture(j);
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.25), new THREE.MeshBasicMaterial({ map: pTex }));
+      plaque.position.set(0, PLH + 0.16, 0.14);
+      plaque.rotation.x = -0.34;
+      plaque.name = "r4-jersey-plaque-" + j.id;
+      jGroup.add(plaque);
+
+      const hitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.36, 1.56, 0.30),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hitBox.position.set(0, 1.30, 0.02);
+      hitBox.name = "r4-jersey-hit-" + j.id;
+      jGroup.add(hitBox);
+
+      for (const m of [...pickMeshes, plaque, hitBox]) {
         m.userData.exhibit = "archiveRoom4Jersey";
         m.userData.jerseyId = j.id;
         pickables.push(m);
       }
     }
-    const wc = toWorld(isl.centerU, isl.centerV);
-    obstacles.push({ x: wc.x, z: wc.z, hx: L / 2 + 0.06, hz: D / 2 + 0.06, yaw: groupYaw });
+
+    const glassH = spineH - 0.02;
+    const glassY = PLH + 0.045 + spineH / 2;
+    for (const sgn of [1, -1] as const) {
+      const gp = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.06, glassH), glassMat);
+      gp.position.set(0, glassY, sgn * (D / 2 - 0.008));
+      gp.renderOrder = 3;
+      g.add(gp);
+    }
+    for (const sgn of [1, -1] as const) {
+      const ep = new THREE.Mesh(new THREE.PlaneGeometry(D - 0.04, glassH), glassMat);
+      ep.position.set(sgn * (L / 2 - 0.008), glassY, 0);
+      ep.rotation.y = Math.PI / 2;
+      ep.renderOrder = 3;
+      g.add(ep);
+    }
+
+    const wp = toWorld(isl.centerU, isl.centerV);
+    obstacles.push({ x: wp.x, z: wp.z, hx: L / 2 + 0.14, hz: D / 2 + 0.14, yaw: groupYaw });
+  }
+}
+
+export function buildArchiveRoom4WallJerseys(input: Room4JerseysBuildInput): void {
+  const { r4Group, pickables } = input;
+  const walnutMat = new THREE.MeshBasicMaterial({ color: 0x3b291d });
+  const darkWalnutMat = new THREE.MeshBasicMaterial({ color: 0x261a12 });
+  const brassMat = new THREE.MeshBasicMaterial({ color: 0xb5914f });
+  const linenMat = new THREE.MeshBasicMaterial({ color: 0xd9d0c1 });
+  const coveLightMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
+  const glassMat = new THREE.MeshBasicMaterial({
+    color: 0xeaf1f4,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const CASE_H = 1.92;
+  const CASE_D = 0.24;
+  const CASE_Y = 2.04;
+  const FRAME_T = 0.055;
+
+  for (const j of ROOM4_WALL_JERSEYS) {
+    const CASE_W = j.wall === "west" ? 1.32 : j.wall === "east" ? 1.24 : 1.22;
+    const wg = new THREE.Group();
+    wg.name = "r4-wall-shadowbox-" + j.id;
+    wg.position.set(-j.centerU, 0, j.centerV);
+    if (j.wall === "east") wg.rotation.y = Math.PI / 2;
+    else if (j.wall === "west") wg.rotation.y = -Math.PI / 2;
+    else if (j.wall === "south") wg.rotation.y = 0;
+    else wg.rotation.y = Math.PI;
+    r4Group.add(wg);
+
+    const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      wg.add(m);
+      return m;
+    };
+
+    addBox(CASE_W - FRAME_T * 1.4, CASE_H - FRAME_T * 1.4, 0.024, 0, CASE_Y, 0.012, linenMat);
+    addBox(CASE_W, FRAME_T, CASE_D, 0, CASE_Y + CASE_H / 2 - FRAME_T / 2, CASE_D / 2, walnutMat);
+    addBox(CASE_W, FRAME_T, CASE_D, 0, CASE_Y - CASE_H / 2 + FRAME_T / 2, CASE_D / 2, walnutMat);
+    addBox(FRAME_T, CASE_H - FRAME_T * 2, CASE_D, -CASE_W / 2 + FRAME_T / 2, CASE_Y, CASE_D / 2, walnutMat);
+    addBox(FRAME_T, CASE_H - FRAME_T * 2, CASE_D, CASE_W / 2 - FRAME_T / 2, CASE_Y, CASE_D / 2, walnutMat);
+
+    const bT = 0.016;
+    addBox(CASE_W + 0.012, bT, 0.018, 0, CASE_Y + CASE_H / 2 + 0.002, CASE_D - 0.005, brassMat);
+    addBox(CASE_W + 0.012, bT, 0.018, 0, CASE_Y - CASE_H / 2 - 0.002, CASE_D - 0.005, brassMat);
+    addBox(bT, CASE_H + 0.016, 0.018, -CASE_W / 2 - 0.002, CASE_Y, CASE_D - 0.005, brassMat);
+    addBox(bT, CASE_H + 0.016, 0.018, CASE_W / 2 + 0.002, CASE_Y, CASE_D - 0.005, brassMat);
+
+    addBox(CASE_W - FRAME_T * 2 - 0.04, 0.014, 0.032, 0, CASE_Y + CASE_H / 2 - FRAME_T - 0.008, CASE_D - 0.06, coveLightMat);
+
+    // Museum-mounted flat on the linen backplate (no brass rod through the neck)
+    const scale = j.wall === "west" ? 1.12 : 1.06;
+    const { group: sculpted, pickMeshes } = createSculptedJerseyGroup(j, scale);
+    sculpted.position.set(0, CASE_Y + 0.03, 0.026);
+    wg.add(sculpted);
+
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(CASE_W - FRAME_T * 1.8, CASE_H - FRAME_T * 1.8), glassMat);
+    glass.position.set(0, CASE_Y, CASE_D - 0.006);
+    glass.renderOrder = 3;
+    wg.add(glass);
+
+    const pW = CASE_W - 0.08, pH = 0.34, pY = 0.76;
+    addBox(pW + 0.03, pH + 0.03, 0.032, 0, pY, 0.016, darkWalnutMat);
+    addBox(pW + 0.044, pH + 0.044, 0.014, 0, pY, 0.009, brassMat);
+    const pTex = drawJerseyPlaqueTexture(j);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(pW, pH), new THREE.MeshBasicMaterial({ map: pTex }));
+    plaque.position.set(0, pY, 0.034);
+    plaque.name = "r4-wall-jersey-plaque-" + j.id;
+    wg.add(plaque);
+
+    const hitBox = new THREE.Mesh(
+      new THREE.BoxGeometry(CASE_W, CASE_H + 0.56, CASE_D + 0.06),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    hitBox.position.set(0, CASE_Y - 0.22, CASE_D / 2);
+    hitBox.name = "r4-wall-jersey-hit-" + j.id;
+    wg.add(hitBox);
+
+    for (const m of [...pickMeshes, plaque, hitBox]) {
+      m.userData.exhibit = "archiveRoom4Jersey";
+      m.userData.jerseyId = j.id;
+      pickables.push(m);
+    }
   }
 }

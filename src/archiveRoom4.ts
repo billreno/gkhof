@@ -1,20 +1,14 @@
 import * as THREE from "three";
-import { buildArchiveRoom4Jerseys } from "./archiveRoom4Jerseys";
+import { buildArchiveRoom4Jerseys, buildArchiveRoom4WallJerseys, ROOM4_WALL_JERSEYS } from "./archiveRoom4Jerseys";
+import { buildArchiveRoom4Gloves } from "./archiveRoom4Gloves";
 import {
-  ROOM4_ENTRY_PLAQUES,
   ROOM4_GAMES,
-  ROOM4_LEDGER_PANELS,
   ROOM4_SOURCE_POST,
-  ROOM4_TOP10_PLAQUES,
-  ROOM4_WALL_HEADERS,
   ROOM4_PALETTE,
   ROOM4_WALL_SKINS,
   ROOM4_CEILING_SKIN,
   ROOM4_FLOOR,
-  ROOM4_SPOTLIGHTS,
   room4CreaseLines,
-  findRoom4Game,
-  type Room4GameEntry,
   type Room4WallFixture,
 } from "./archiveRoom4Data";
 
@@ -101,257 +95,253 @@ function drawWallHeaderTexture(title: string, subtitle: string): THREE.CanvasTex
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#f4ebd8";
-  g.font = "700 40px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(title, W / 2, 48);
+  g.font = "700 38px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText(title, W / 2, 46);
 
   g.fillStyle = "#d4b472";
-  g.font = "600 22px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(subtitle, W / 2, 92);
+  g.font = "600 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText(subtitle, W / 2, 90);
   return toTexture(c);
 }
 
-function drawTop10PlaqueTexture(game: Room4GameEntry): THREE.CanvasTexture {
-  const W = 768;
+/**
+ * High-resolution interactive museum touchscreen wall canvas condensing all 42 Top Performances
+ * (#1-#10 featured + #11-#42 searchable archive + 3 Playable Crease Moments) onto ONE wall.
+ */
+function drawTopPerformancesScreenTexture(): THREE.CanvasTexture {
+  const W = 2048;
   const H = 960;
   const [c, g] = makeCanvas(W, H);
 
-  // Warm sandstone/ivory gallery board
-  g.fillStyle = "#f6efe2";
+  // Sleek dark museum OLED screen backdrop
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#14181e");
+  bg.addColorStop(0.5, "#1a1f28");
+  bg.addColorStop(1, "#12151b");
+  g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  // Subtle double brass inner border
-  g.strokeStyle = "#b5914f";
+  // Subtle brass screen bezel & top app bar
+  g.strokeStyle = "#c8a45c";
   g.lineWidth = 6;
   g.strokeRect(18, 18, W - 36, H - 36);
-  g.strokeStyle = "rgba(143, 116, 75, 0.45)";
-  g.lineWidth = 2;
-  g.strokeRect(30, 30, W - 60, H - 60);
 
-  // Top dark-walnut header bar
-  g.fillStyle = "#3d2c20";
-  g.fillRect(30, 30, W - 60, 128);
+  g.fillStyle = "#212733";
+  g.fillRect(22, 22, W - 44, 108);
+  g.fillStyle = "#c8a45c";
+  g.fillRect(22, 128, W - 44, 3);
 
-  // Rank number
+  // Header text
   g.textAlign = "left";
   g.textBaseline = "middle";
+  g.fillStyle = "#e3c584";
+  g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("INTERACTIVE ARCHIVE TOUCHSCREEN  ·  EVERYBODY SOCCER CURATION", 56, 54);
+  g.fillStyle = "#f7f2e7";
+  g.font = "700 36px Georgia, 'Times New Roman', serif";
+  g.fillText("The 42 Greatest Matches By a US National Goalkeeper", 56, 96);
+
+  // Interactive filter pills on top right
+  const tabs = ["TOP 10", "ALL 42 MATCHES", "BEST OF THE REST", "★ PLAYABLE CREASE"];
+  let tx = W - 60;
+  for (let i = tabs.length - 1; i >= 0; i--) {
+    const lbl = tabs[i];
+    g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    const tw = g.measureText(lbl).width + 36;
+    tx -= tw;
+    g.fillStyle = i === 0 ? "#c8a45c" : i === 3 ? "#8c3b2b" : "#2c3442";
+    g.fillRect(tx, 54, tw, 44);
+    g.strokeStyle = i === 0 ? "#f4ebd8" : "#6b7688";
+    g.lineWidth = 2;
+    g.strokeRect(tx, 54, tw, 44);
+    g.fillStyle = i === 0 ? "#181410" : "#f4ebd8";
+    g.textAlign = "center";
+    g.fillText(lbl, tx + tw / 2, 77);
+    tx -= 14;
+  }
+
+  // Left & Center Section: TOP 10 FEATURED CARDS (2 columns x 5 rows)
+  g.textAlign = "left";
   g.fillStyle = "#d9b773";
-  g.font = "700 54px Georgia, 'Times New Roman', serif";
-  g.fillText("#" + String(game.rank).padStart(2, "0"), 58, 96);
-
-  // Team & Year pill on right of header
-  g.textAlign = "right";
-  g.fillStyle = "#e8dcc4";
-  g.font = "700 24px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  const rightMeta = [game.team, game.year ? String(game.year) : ""].filter(Boolean).join(" · ");
-  g.fillText(rightMeta, W - 58, 76);
-  g.fillStyle = "#c8a96b";
-  g.font = "600 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(game.playableMoment ? "★ PLAYABLE MOMENT" : "TOP 10 ARCHIVE", W - 58, 116);
-
-  // Keeper Name
-  g.textAlign = "left";
-  g.textBaseline = "top";
-  g.fillStyle = "#261d16";
-  g.font = "700 50px Georgia, 'Times New Roman', serif";
-  let y = wrapText(g, game.keeper, 58, 194, W - 116, 56, 2);
-
-  // Opponent line
-  g.fillStyle = "#7c3530";
-  g.font = "700 30px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  y = wrapText(g, "vs. " + game.opponent, 58, y + 6, W - 116, 38, 2);
-
-  // Competition & verified date
-  g.fillStyle = "#5c4c3a";
-  g.font = "600 24px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  const compLine = game.dateVerified ? game.competition + " · " + game.dateVerified : game.competition;
-  y = wrapText(g, compLine, 58, y + 10, W - 116, 32, 2);
-
-  // Ochre divider rule
-  y += 18;
-  g.fillStyle = "#b5914f";
-  g.fillRect(58, y, 140, 4);
-  y += 28;
-
-  // Excerpt from "Why it's great" or "Setting"
-  const excerpt = game.whyItsGreat || game.setting || "";
-  g.fillStyle = "#332920";
-  g.font = "400 25px Georgia, 'Times New Roman', serif";
-  wrapText(g, excerpt, 58, y, W - 116, 36, 9);
-
-  // Bottom stat / CTA bar
-  g.fillStyle = "#ebe0cb";
-  g.fillRect(30, H - 104, W - 60, 74);
-  g.strokeStyle = "rgba(181, 145, 79, 0.55)";
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(30, H - 104);
-  g.lineTo(W - 30, H - 104);
-  g.stroke();
-
-  g.textBaseline = "middle";
-  g.textAlign = "left";
-  g.fillStyle = "#4a3424";
   g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  const badgeText =
-    game.confirmedSaveCount !== undefined
-      ? game.confirmedSaveCount + " SAVES · CLICK TO READ"
-      : game.embeddedVideoUrl
-        ? "VIDEO ARCHIVE · CLICK TO READ"
-        : "ARCHIVAL ENTRY · CLICK TO READ";
-  g.fillText(badgeText, 58, H - 67);
+  g.fillText("TOP 10 PERFORMANCES  ·  SELECT ANY MATCH TO READ, WATCH VIDEO, OR PLAY", 56, 168);
 
-  g.textAlign = "right";
-  g.fillStyle = "#8a6830";
-  g.font = "700 22px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("OPEN →", W - 58, H - 67);
+  const top10 = ROOM4_GAMES.slice(0, 10);
+  const colW = 610;
+  const rowH = 128;
+  for (let i = 0; i < top10.length; i++) {
+    const gm = top10[i];
+    const col = i < 5 ? 0 : 1;
+    const row = i % 5;
+    const x = 56 + col * (colW + 24);
+    const y = 192 + row * (rowH + 12);
 
-  return toTexture(c);
-}
+    g.fillStyle = gm.playableMoment ? "#252c38" : "#1e242f";
+    g.fillRect(x, y, colW, rowH);
+    g.strokeStyle = gm.playableMoment ? "#d9b773" : "rgba(200,164,92,0.38)";
+    g.lineWidth = gm.playableMoment ? 2.5 : 1.5;
+    g.strokeRect(x, y, colW, rowH);
 
-function drawLedgerPanelTexture(rankStart: number, rankEnd: number): THREE.CanvasTexture {
-  const W = 896;
-  const H = 992;
-  const [c, g] = makeCanvas(W, H);
+    // Rank badge
+    g.fillStyle = "#c8a45c";
+    g.fillRect(x + 12, y + 14, 72, 52);
+    g.fillStyle = "#181410";
+    g.textAlign = "center";
+    g.font = "700 30px Georgia, 'Times New Roman', serif";
+    g.fillText("#" + gm.rank, x + 48, y + 41);
 
-  g.fillStyle = "#f5eee0";
-  g.fillRect(0, 0, W, H);
-
-  g.strokeStyle = "#b5914f";
-  g.lineWidth = 6;
-  g.strokeRect(16, 16, W - 32, H - 32);
-
-  // Header
-  g.fillStyle = "#325343";
-  g.fillRect(28, 28, W - 56, 92);
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillStyle = "#f4ebd8";
-  g.font = "700 32px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("BEST OF THE REST", 54, 62);
-  g.fillStyle = "#d4be88";
-  g.font = "600 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("RANKED ENTRIES #" + rankStart + " – #" + rankEnd, 54, 96);
-
-  // Rows
-  const subset = ROOM4_GAMES.filter((m) => m.rank >= rankStart && m.rank <= rankEnd);
-  const rowTop = 144;
-  const rowH = 92;
-  subset.forEach((entry, idx) => {
-    const ry = rowTop + idx * rowH;
-    if (idx % 2 === 1) {
-      g.fillStyle = "rgba(181, 145, 79, 0.11)";
-      g.fillRect(32, ry, W - 64, rowH - 4);
-    }
-    g.strokeStyle = "rgba(143, 116, 75, 0.25)";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(40, ry + rowH - 4);
-    g.lineTo(W - 40, ry + rowH - 4);
-    g.stroke();
-
+    // Keeper & opponent
     g.textAlign = "left";
-    g.textBaseline = "middle";
-    g.fillStyle = "#7c3530";
-    g.font = "700 28px Georgia, 'Times New Roman', serif";
-    g.fillText("#" + entry.rank, 48, ry + 32);
-
-    g.fillStyle = "#221a14";
+    g.fillStyle = "#f7f2e7";
     g.font = "700 25px Georgia, 'Times New Roman', serif";
-    const headline = entry.keeper + " vs. " + entry.opponent;
-    g.fillText(headline.length > 38 ? headline.slice(0, 37) + "…" : headline, 126, ry + 30);
+    g.fillText(gm.keeper + " vs. " + gm.opponent, x + 100, y + 36);
 
-    g.fillStyle = "#5c4d3c";
-    g.font = "600 19px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    const sub = entry.competition + " · " + entry.team;
-    g.fillText(sub.length > 52 ? sub.slice(0, 51) + "…" : sub, 126, ry + 64);
-  });
+    // Competition & team
+    g.fillStyle = "#c8a96b";
+    g.font = "600 17px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText(gm.competition + "  ·  " + gm.team + (gm.year ? "  ·  " + gm.year : ""), x + 100, y + 66);
 
-  // Footer CTA
-  g.fillStyle = "#e8dcc6";
-  g.fillRect(28, H - 86, W - 56, 58);
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#3a2a1e";
+    // Short excerpt
+    g.fillStyle = "#c9d0dc";
+    g.font = "400 16px Georgia, 'Times New Roman', serif";
+    const snippet = gm.whyItsGreat || gm.setting || gm.note || "";
+    wrapText(g, snippet, x + 16, y + 98, colW - 32, 20, 1);
+
+    if (gm.playableMoment) {
+      g.fillStyle = "#8c3b2b";
+      g.fillRect(x + colW - 144, y + 14, 130, 28);
+      g.fillStyle = "#f7f2e7";
+      g.textAlign = "center";
+      g.font = "700 13px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+      g.fillText("★ PLAYABLE", x + colW - 79, y + 29);
+    }
+  }
+
+  // Right Column: BEST OF THE REST (#11–#42) LEDGER PREVIEW + INTERACTIVE PROMPT
+  const rx = 1336;
+  const rw = W - rx - 56;
+  g.fillStyle = "#1b212b";
+  g.fillRect(rx, 192, rw, 536);
+  g.strokeStyle = "rgba(200,164,92,0.45)";
+  g.lineWidth = 2;
+  g.strokeRect(rx, 192, rw, 536);
+
+  g.textAlign = "left";
+  g.fillStyle = "#d9b773";
   g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("CLICK PANEL TO OPEN FULL FILTERABLE ARCHIVE LEDGER (#11–#42)", W / 2, H - 57);
+  g.fillText("BEST OF THE REST  ·  #11 – #42", rx + 24, 228);
+
+  g.fillStyle = "#9aa5b6";
+  g.font = "600 16px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("Filter all 32 additional matches by era, team, or keeper:", rx + 24, 258);
+
+  const restSample = ROOM4_GAMES.slice(10, 22);
+  for (let i = 0; i < restSample.length; i++) {
+    const gm = restSample[i];
+    const ry = 290 + i * 35;
+    if (i % 2 === 0) {
+      g.fillStyle = "rgba(255,255,255,0.035)";
+      g.fillRect(rx + 16, ry - 15, rw - 32, 32);
+    }
+    g.fillStyle = "#d9b773";
+    g.font = "700 17px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText("#" + gm.rank, rx + 24, ry + 1);
+    g.fillStyle = "#f2ece0";
+    g.font = "600 17px Georgia, 'Times New Roman', serif";
+    g.fillText(gm.keeper + " vs. " + gm.opponent, rx + 76, ry + 1);
+    g.textAlign = "right";
+    g.fillStyle = "#9da7b8";
+    g.font = "600 15px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText(gm.year ? String(gm.year) : gm.team, rx + rw - 24, ry + 1);
+    g.textAlign = "left";
+  }
+
+  g.fillStyle = "#c8a96b";
+  g.font = "700 16px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("+ 20 more verified matches (#23–#42) inside browser →", rx + 24, 706);
+
+  // Bottom Right CTA Card: Click to Explore
+  g.fillStyle = "#b5914f";
+  g.fillRect(rx, 748, rw, 132);
+  g.fillStyle = "#1a140f";
+  g.textAlign = "center";
+  g.font = "700 28px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("CLICK SCREEN TO OPEN ARCHIVE", rx + rw / 2, 796);
+  g.font = "600 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("Browse All 42 Performances · Watch Match Video · Play 3 Moments", rx + rw / 2, 840);
+
+  // Bottom Left Source Footer
+  g.textAlign = "left";
+  g.fillStyle = "#9aa5b6";
+  g.font = "600 17px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+  g.fillText("Source: " + ROOM4_SOURCE_POST.author + ", " + ROOM4_SOURCE_POST.site + " (" + ROOM4_SOURCE_POST.published + ")", 56, 910);
 
   return toTexture(c);
 }
 
 function drawEntryPlaqueTexture(kind: "intro" | "playable-guide"): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 640;
+  const W = 640;
+  const H = 960;
   const [c, g] = makeCanvas(W, H);
-
-  g.fillStyle = "#f5eee0";
+  g.fillStyle = "#f6efe2";
   g.fillRect(0, 0, W, H);
   g.strokeStyle = "#b5914f";
   g.lineWidth = 6;
-  g.strokeRect(18, 18, W - 36, H - 36);
+  g.strokeRect(16, 16, W - 32, H - 32);
 
-  g.fillStyle = kind === "intro" ? "#3d2c20" : "#2c3b4d";
-  g.fillRect(30, 30, W - 60, 108);
+  g.fillStyle = kind === "playable-guide" ? "#3b231d" : "#2f231a";
+  g.fillRect(16, 16, W - 32, 136);
 
-  g.textAlign = "left";
+  g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#d9b773";
   g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(
-    kind === "intro" ? "ARCHIVE ROOM 4 · JERSEYS & GREATEST MATCHES" : "US NATIONAL TEAM GOALKEEPER JERSEY GALLERY",
-    58,
-    64,
-  );
+  g.fillText(kind === "playable-guide" ? "INTERACTIVE EXPERIENCE" : "ARCHIVE ROOM 4", W / 2, 54);
   g.fillStyle = "#f6efe2";
   g.font = "700 32px Georgia, 'Times New Roman', serif";
-  g.fillText(
-    kind === "intro" ? ROOM4_SOURCE_POST.title : "12 Verified USWNT & USMNT Goalkeeper Kits (1994–2023)",
-    58,
-    106,
-  );
+  g.fillText(kind === "playable-guide" ? "Step Into the Crease" : "Jerseys, Gloves &", W / 2, 102);
 
-  g.textBaseline = "top";
-  if (kind === "intro") {
-    g.fillStyle = "#6c563a";
-    g.font = "600 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("By " + ROOM4_SOURCE_POST.author + " · " + ROOM4_SOURCE_POST.site + " (" + ROOM4_SOURCE_POST.published + ")", 58, 166);
-
-    g.fillStyle = "#261d16";
-    g.font = "400 25px Georgia, 'Times New Roman', serif";
-    wrapText(g, ROOM4_SOURCE_POST.intro, 58, 214, W - 116, 36, 5);
-
-    g.fillStyle = "#b5914f";
-    g.fillRect(58, 424, W - 116, 3);
-
-    g.fillStyle = "#3d2c20";
-    g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("EAST & SOUTH WALLS: Top 10 Feature Plaques (#1–#10)", 58, 452);
-    g.fillText("NORTH WALL: Best of the Rest Archival Ledger (#11–#42)", 58, 492);
-    g.fillText("CENTER VITRINES: 12 Verified USWNT & USMNT Goalkeeper Jerseys", 58, 532);
-  } else {
-    g.fillStyle = "#261d16";
-    g.font = "400 23px Georgia, 'Times New Roman', serif";
-    wrapText(g, "Paired with the Top 10 & Best of the Rest wall plaques, these twin museum vitrine islands preserve 12 verified goalkeeper jerseys worn by USWNT and USMNT keepers from 1994 through 2023.", 58, 174, W - 116, 34, 4);
-    g.fillStyle = "#3d2c20";
-    g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("NORTH ISLAND: USWNT (Scurry '99/'03 · Solo '07/'11 · Naeher '23)", 58, 336);
-    g.fillText("SOUTH ISLAND: USMNT (Meola '94 · Keller '98/'06 · Friedel '02 · Howard '14 · Turner '22)", 58, 378);
-    g.fillStyle = "#6c563a";
-    g.font = "600 19px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("Looking for the interactive 3-moment game? Visit the Miniature Stadium in the Main Hall.", 58, 434);
-    g.fillStyle = "#3d2c20";
-    g.fillRect(58, H - 104, W - 116, 56);
+  g.textAlign = "left";
+  if (kind === "playable-guide") {
+    g.fillStyle = "#2b2119";
+    g.font = "700 24px Georgia, 'Times New Roman', serif";
+    g.fillText("Play 3 Historic Moments", 44, 210);
+    g.font = "400 22px Georgia, 'Times New Roman', serif";
+    const items = [
+      "1. Briana Scurry vs. China (1999) — World Cup Final shootout save.",
+      "2. Kasey Keller vs. Brazil (1998) — 10-save Gold Cup shutout.",
+      "3. Tim Howard vs. Belgium (2014) — World Cup record 16 saves.",
+    ];
+    let y = 270;
+    for (const it of items) {
+      y = wrapText(g, it, 44, y, W - 88, 32, 4) + 22;
+    }
+    g.fillStyle = "#8c3b2b";
+    g.fillRect(44, H - 126, W - 88, 72);
+    g.fillStyle = "#f7f2e7";
     g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = "#f4ebd8";
-    g.font = "700 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillText("CLICK ANY JERSEY VITRINE TO INSPECT VERIFIED KIT RECORDS", W / 2, H - 76);
+    g.font = "700 24px Montserrat, 'Helvetica Neue', Arial, sans-serif";
+    g.fillText("CLICK TO PLAY →", W / 2, H - 90);
+  } else {
+    g.fillStyle = "#2b2119";
+    g.font = "700 24px Georgia, 'Times New Roman', serif";
+    g.fillText("Greatest Performances", 44, 210);
+    g.font = "400 22px Georgia, 'Times New Roman', serif";
+    wrapText(
+      g,
+      ROOM4_SOURCE_POST.intro + " Surrounding the gallery: 26 verified US national team, MLS, NASL, NWSL, WPS, WUSA, and NCAA champion jerseys plus 5 eras of goalkeeper gloves.",
+      44,
+      268,
+      W - 88,
+      34,
+      14,
+    );
   }
-
   return toTexture(c);
 }
 
 /**
- * Mount a framed plaque flush against its finished wall face (0.000 m gap).
+ * Mount a framed fixture flush against its finished wall face (0.000 m gap).
  * Local archive coords: Three.js x = -u, y = y, z = v.
  */
 function mountWallFixture(
@@ -366,7 +356,6 @@ function mountWallFixture(
   const h = spec.heightM;
   const d = spec.depthM;
 
-  // Center of the backing box shifted inward from wallFaceCoord by d/2 along (nu, nv)
   const cu = spec.centerU + spec.nu * (d / 2);
   const cv = spec.centerV + spec.nv * (d / 2);
 
@@ -377,7 +366,6 @@ function mountWallFixture(
   frameMesh.name = name + "-frame";
   parent.add(frameMesh);
 
-  // Subtle brass outer fillet proud by 2 mm along the border
   const rimT = 0.018;
   const rimGeo = isEastWest
     ? new THREE.BoxGeometry(d + 0.004, h + rimT, w + rimT)
@@ -387,7 +375,6 @@ function mountWallFixture(
   rimMesh.name = name + "-brass-rim";
   parent.add(rimMesh);
 
-  // Front art plane 1 mm in front of the backing box
   const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, h - 0.04), faceMat);
   const fu = spec.centerU + spec.nu * (d + 0.002);
   const fv = spec.centerV + spec.nv * (d + 0.002);
@@ -408,7 +395,6 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
   r4Group.name = "archive-room-4-gallery";
   group.add(r4Group);
 
-  // Approved espresso screening-gallery reskin: dark walnut frames with antique brass trim.
   const walnutMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.darkWalnutFrame });
   const brassMat = new THREE.MeshBasicMaterial({ color: ROOM4_PALETTE.antiqueBrass });
 
@@ -420,56 +406,130 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     return { nx: wx / l, nz: wz / l };
   };
 
-  // 1. Wall gallery header bands (East, South, North)
-  for (const hdr of ROOM4_WALL_HEADERS) {
+  // 1. Wall Gallery Header Bands (all 4 walls clearly titled for the redesigned gallery)
+  const headers: (Room4WallFixture & { title: string; subtitle: string })[] = [
+    {
+      id: "r4-header-north",
+      wall: "north",
+      centerU: 48.75,
+      centerV: -33.54,
+      centerY: 3.60,
+      widthM: 8.60,
+      heightM: 0.40,
+      depthM: 0.032,
+      wallFaceCoord: -33.54,
+      nu: 0,
+      nv: -1,
+      title: "TOP 42 US GOALKEEPER PERFORMANCES · INTERACTIVE ARCHIVE",
+      subtitle: "ALL 42 GREATEST MATCHES CONDENSED ONTO ONE TOUCHSCREEN · CLICK TO EXPLORE",
+    },
+    {
+      id: "r4-header-east",
+      wall: "east",
+      centerU: 53.62,
+      centerV: -38.64,
+      centerY: 3.60,
+      widthM: 8.80,
+      heightM: 0.40,
+      depthM: 0.032,
+      wallFaceCoord: 53.62,
+      nu: -1,
+      nv: 0,
+      title: "AMERICAN CLUB CHAMPIONS · MLS & NASL GOALKEEPER JERSEYS",
+      subtitle: "VERIFIED MLS CUP & SOCCER BOWL KITS · CLICK ANY SHADOWBOX FOR DETAILS",
+    },
+    {
+      id: "r4-header-south",
+      wall: "south",
+      centerU: 48.75,
+      centerV: -43.74,
+      centerY: 3.60,
+      widthM: 8.60,
+      heightM: 0.40,
+      depthM: 0.032,
+      wallFaceCoord: -43.74,
+      nu: 0,
+      nv: 1,
+      title: "WOMEN'S PRO CHAMPIONS & PIONEERS · NWSL · WPS · WUSA",
+      subtitle: "VERIFIED CHAMPIONSHIP & LEAGUE KITS · CLICK ANY SHADOWBOX FOR DETAILS",
+    },
+    {
+      id: "r4-header-west-n",
+      wall: "west",
+      centerU: 43.87,
+      centerV: -35.44,
+      centerY: 3.60,
+      widthM: 2.30,
+      heightM: 0.36,
+      depthM: 0.032,
+      wallFaceCoord: 43.87,
+      nu: 1,
+      nv: 0,
+      title: "NCAA D1 WOMEN'S CHAMPIONS",
+      subtitle: "STANFORD · 2019",
+    },
+    {
+      id: "r4-header-west-s",
+      wall: "west",
+      centerU: 43.87,
+      centerV: -41.84,
+      centerY: 3.60,
+      widthM: 2.30,
+      heightM: 0.36,
+      depthM: 0.032,
+      wallFaceCoord: 43.87,
+      nu: 1,
+      nv: 0,
+      title: "NCAA D1 MEN'S CHAMPIONS",
+      subtitle: "CLEMSON · 2021",
+    },
+  ];
+  for (const hdr of headers) {
     const tex = drawWallHeaderTexture(hdr.title, hdr.subtitle);
     const mat = new THREE.MeshBasicMaterial({ map: tex });
     mountWallFixture(r4Group, hdr, mat, walnutMat, brassMat, hdr.id);
   }
 
-  // 2. Top 10 Feature Plaques (#1-#5 East wall, #6-#10 South wall)
-  for (const spec of ROOM4_TOP10_PLAQUES) {
-    const game = findRoom4Game(spec.rank);
-    if (!game) continue;
-    const tex = drawTop10PlaqueTexture(game);
+  // 2. NORTH WALL: Single-Wall Condensed Interactive Top Performances Touchscreen Kiosk
+  const screenSpec: Room4WallFixture = {
+    id: "r4-top-performances-screen",
+    wall: "north",
+    centerU: 48.75,
+    centerV: -33.54,
+    centerY: 1.96,
+    widthM: 5.56,
+    heightM: 2.48,
+    depthM: 0.09,
+    wallFaceCoord: -33.54,
+    nu: 0,
+    nv: -1,
+  };
+  {
+    const tex = drawTopPerformancesScreenTexture();
     const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const { frameMesh, faceMesh } = mountWallFixture(r4Group, spec, mat, walnutMat, brassMat, spec.id);
-    for (const m of [frameMesh, faceMesh]) {
-      m.userData.exhibit = "archiveRoom4Game";
-      m.userData.rank = game.rank;
-      pickables.push(m);
-    }
-    const wp = toWorld(spec.centerU + spec.nu * spec.depthM, spec.centerV + spec.nv * spec.depthM);
-    const wn = toWorldNormal(spec.nu, spec.nv);
-    spots.push({
-      id: spec.id,
-      kind: "game",
-      rank: game.rank,
-      title: "#" + game.rank + " " + game.keeper + " vs. " + game.opponent,
-      x: wp.x,
-      z: wp.z,
-      nx: wn.nx,
-      nz: wn.nz,
-    });
-  }
-
-  // 3. Best of the Rest (#11-#42) Archival Ledger Panels (North wall)
-  for (const spec of ROOM4_LEDGER_PANELS) {
-    const tex = drawLedgerPanelTexture(spec.rankStart, spec.rankEnd);
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const { frameMesh, faceMesh } = mountWallFixture(r4Group, spec, mat, walnutMat, brassMat, spec.id);
+    const { frameMesh, faceMesh } = mountWallFixture(r4Group, screenSpec, mat, walnutMat, brassMat, screenSpec.id);
     for (const m of [frameMesh, faceMesh]) {
       m.userData.exhibit = "archiveRoom4Ledger";
-      m.userData.panelIndex = spec.panelIndex;
+      m.userData.panelIndex = -1; // open to All 42 / Top 10 overview!
       pickables.push(m);
     }
-    const wp = toWorld(spec.centerU + spec.nu * spec.depthM, spec.centerV + spec.nv * spec.depthM);
-    const wn = toWorldNormal(spec.nu, spec.nv);
+
+    // Sleek museum walnut & brass shelf rail beneath the touchscreen
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(5.68, 0.075, 0.22), walnutMat);
+    shelf.position.set(-48.75, 0.66, -33.54 - 0.11);
+    shelf.name = "r4-screen-shelf";
+    r4Group.add(shelf);
+    const shelfRim = new THREE.Mesh(new THREE.BoxGeometry(5.70, 0.016, 0.23), brassMat);
+    shelfRim.position.set(-48.75, 0.70, -33.54 - 0.11);
+    r4Group.add(shelfRim);
+
+    const wp = toWorld(screenSpec.centerU, screenSpec.centerV - screenSpec.depthM);
+    const wn = toWorldNormal(0, -1);
     spots.push({
-      id: spec.id,
+      id: screenSpec.id,
       kind: "ledger",
-      panelIndex: spec.panelIndex,
-      title: spec.title,
+      panelIndex: -1,
+      title: "Top 42 US Goalkeeper Performances Screen",
       x: wp.x,
       z: wp.z,
       nx: wn.nx,
@@ -477,8 +537,12 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     });
   }
 
-  // 4. West Entry-Wall Interior Plaques (Intro + Playable Guide)
-  for (const spec of ROOM4_ENTRY_PLAQUES) {
+  // Flanking North-Wall companion plaques (Playable Crease Challenge + Room 4 Intro) so ALL performance exhibits live on the ONE North wall
+  const northFlanks: (Room4WallFixture & { kind: "intro" | "playable-guide" })[] = [
+    { id: "r4-north-playable", kind: "playable-guide", wall: "north", centerU: 44.96, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
+    { id: "r4-north-intro", kind: "intro", wall: "north", centerU: 52.54, centerV: -33.54, centerY: 1.96, widthM: 1.38, heightM: 2.08, depthM: 0.055, wallFaceCoord: -33.54, nu: 0, nv: -1 },
+  ];
+  for (const spec of northFlanks) {
     const tex = drawEntryPlaqueTexture(spec.kind);
     const mat = new THREE.MeshBasicMaterial({ map: tex });
     const { frameMesh, faceMesh } = mountWallFixture(r4Group, spec, mat, walnutMat, brassMat, spec.id);
@@ -487,16 +551,30 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
         m.userData.exhibit = "archiveRoom4Playable";
         pickables.push(m);
       }
+      const wp = toWorld(spec.centerU, spec.centerV - spec.depthM);
+      const wn = toWorldNormal(0, -1);
+      spots.push({
+        id: spec.id,
+        kind: "playable",
+        title: "Step Into the Crease (3 Playable Moments)",
+        x: wp.x,
+        z: wp.z,
+        nx: wn.nx,
+        nz: wn.nz,
+      });
     }
   }
 
-  // 5. Twin-Island US National Team Goalkeeper Jersey Vitrines (12 verified kits)
+  // 3. WALL-MOUNTED JERSEY SHADOWBOXES (14 verified MLS, NASL, NWSL, WPS, WUSA, NCAA kits on East, South & West walls)
+  buildArchiveRoom4WallJerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
+
+  // 4. CENTER FLOOR ISLANDS: 12 USWNT & USMNT Sculpted 3D Jerseys + 5-Era Goalkeeper Gloves Showcase
   buildArchiveRoom4Jerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
+  buildArchiveRoom4Gloves({ r4Group, toWorld, groupYaw, obstacles, pickables });
 
   // =========================================================================
-  // 6. Approved dark espresso screening-gallery shell: espresso wall + ceiling skins, slate-travertine
+  // 5. Dark espresso screening-gallery shell: espresso wall + ceiling skins, slate-travertine
   //    border with pitch-moss crease floor and ivory 6-yard-box inlay, ceiling pin-spots and washes.
-  //    Decorative only (no colliders, not pickable); every layer has its own y so nothing z-fights.
   // =========================================================================
   {
     const hex = (h: string) => new THREE.Color(h).getHex();
@@ -517,47 +595,41 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       return m;
     };
 
-    // Espresso wall skins (2 mm proud; hidden behind baseboards below 0.18 m and crown above 4.49 m)
     const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall) });
     for (const sk of ROOM4_WALL_SKINS) box(sk.rect.u0, sk.rect.u1, sk.y0, sk.y1, sk.rect.v0, sk.rect.v1, wallMat, sk.id);
 
-    // Espresso ceiling skin
-    const ceilMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoCeiling), side: THREE.DoubleSide });
-    const C = ROOM4_CEILING_SKIN;
-    flat(C.rect.u0, C.rect.u1, C.rect.v0, C.rect.v1, C.y, ceilMat, "r4-ceiling-espresso");
+    const ceilMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoCeiling) });
+    const csk = ROOM4_CEILING_SKIN;
+    {
+      const g = new THREE.PlaneGeometry(Math.abs(csk.rect.u1 - csk.rect.u0), Math.abs(csk.rect.v1 - csk.rect.v0));
+      g.rotateX(Math.PI / 2);
+      const m = new THREE.Mesh(g, ceilMat);
+      m.position.set(-(csk.rect.u0 + csk.rect.u1) / 2, csk.y, (csk.rect.v0 + csk.rect.v1) / 2);
+      m.name = "r4-ceiling-skin";
+      r4Group.add(m);
+    }
 
-    // Floor: slate-travertine border slab, pitch-moss crease inset, ivory crease lines
-    const borderMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine) });
+    const slateMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine) });
     const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss) });
     const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine) });
-    const FB = ROOM4_FLOOR.border.rect, FM = ROOM4_FLOOR.moss.rect;
-    flat(FB.u0, FB.u1, FB.v0, FB.v1, ROOM4_FLOOR.border.y, borderMat, "r4-floor-slate-travertine-border");
-    flat(FM.u0, FM.u1, FM.v0, FM.v1, ROOM4_FLOOR.moss.y, mossMat, "r4-floor-pitch-moss");
+    const o = ROOM4_FLOOR.border.rect, mRect = ROOM4_FLOOR.moss.rect;
+    flat(o.u0, o.u1, o.v0, o.v1, ROOM4_FLOOR.border.y, slateMat, "r4-floor-slate-border");
+    flat(mRect.u0, mRect.u1, mRect.v0, mRect.v1, ROOM4_FLOOR.moss.y, mossMat, "r4-floor-pitch-moss");
 
-    const LY = ROOM4_FLOOR.lineY, LW = ROOM4_FLOOR.lineW;
     const crease = room4CreaseLines();
-    for (const sg of crease.segs) {
-      const u0 = Math.min(sg.u0, sg.u1), u1 = Math.max(sg.u0, sg.u1);
-      const v0 = Math.min(sg.v0, sg.v1), v1 = Math.max(sg.v0, sg.v1);
-      const alongV = v1 - v0 > u1 - u0;
-      flat(
-        alongV ? u0 - LW / 2 : u0,
-        alongV ? u1 + LW / 2 : u1,
-        alongV ? v0 : v0 - LW / 2,
-        alongV ? v1 : v1 + LW / 2,
-        LY,
-        lineMat,
-        "r4-crease-" + sg.id,
-      );
+    const lw = ROOM4_FLOOR.lineW, LY = ROOM4_FLOOR.lineY;
+    for (const seg of crease.segs) {
+      const u0 = Math.min(seg.u0, seg.u1), u1 = Math.max(seg.u0, seg.u1);
+      const v0 = Math.min(seg.v0, seg.v1), v1 = Math.max(seg.v0, seg.v1);
+      if (u1 - u0 < 0.001) flat(u0 - lw / 2, u0 + lw / 2, v0 - lw / 2, v1 + lw / 2, LY, lineMat, "r4-crease-" + seg.id);
+      else flat(u0 - lw / 2, u1 + lw / 2, v0 - lw / 2, v0 + lw / 2, LY, lineMat, "r4-crease-" + seg.id);
     }
-    for (let i = 0; i + 1 < crease.arc.length; i++) {
+    for (let i = 0; i < crease.arc.length - 1; i++) {
       const a = crease.arc[i], b = crease.arc[i + 1];
-      const len = Math.hypot(b.u - a.u, b.v - a.v) + LW * 0.6;
-      const g = new THREE.PlaneGeometry(len, LW);
+      const len = Math.hypot(b.u - a.u, b.v - a.v);
+      const g = new THREE.PlaneGeometry(len + lw * 0.4, lw);
       g.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(g, lineMat);
-      // After rotateX(-PI/2) the plane's local +x is world +x (= -u). rotation.y = t maps local +x to
-      // (cos t, 0, -sin t), i.e. direction (u, v) = (-cos t, -sin t); solving gives t = atan2(-dv, -du).
       m.rotation.y = Math.atan2(-(b.v - a.v), -(b.u - a.u));
       m.position.set(-(a.u + b.u) / 2, LY, (a.v + b.v) / 2);
       m.name = "r4-crease-arc-" + i;
@@ -572,8 +644,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       r4Group.add(m);
     }
 
-    // Ceiling pin-spots / washes: dark housings with brass ring and warm lens, plus soft translucent
-    // light cones (the Archive uses unlit materials, so light is painted, never a real light source).
+    // Re-aimed ceiling pin-spots & washes for the wall jersey shadowboxes, North interactive screen, and Gloves Showcase
     const housingMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotHousing) });
     const ringMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.antiqueBrass) });
     const lensMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotWarm) });
@@ -582,7 +653,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       c.width = 64; c.height = 128;
       const g = c.getContext("2d")!;
       const grad = g.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, "rgba(255,217,160,0.55)");
+      grad.addColorStop(0, "rgba(255,217,160,0.48)");
       grad.addColorStop(1, "rgba(255,217,160,0.0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, 64, 128);
@@ -590,80 +661,55 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
     })();
-    const poolTex = (() => {
-      const c = document.createElement("canvas");
-      c.width = 128; c.height = 128;
-      const g = c.getContext("2d")!;
-      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-      grad.addColorStop(0, "rgba(255,217,160,0.42)");
-      grad.addColorStop(0.6, "rgba(255,217,160,0.16)");
-      grad.addColorStop(1, "rgba(255,217,160,0)");
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 128, 128);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    })();
-    const coneMat = (opacity: number) => new THREE.MeshBasicMaterial({
-      map: coneTex, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    });
-    const poolMat = (opacity: number) => new THREE.MeshBasicMaterial({
-      map: poolTex, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
+    const coneMat = (op: number) =>
+      new THREE.MeshBasicMaterial({ map: coneTex, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+
+    const spotlights: { id: string; u: number; v: number; targetU: number; targetV: number; targetY: number; kind: "pin" | "wash" }[] = [
+      // Pin spots on every second wall jersey + both NCAA piers
+      ...ROOM4_WALL_JERSEYS.filter((_, idx) => idx % 2 === 0 || idx >= 12).map((j) => ({
+        id: "r4-spot-" + j.id,
+        u: j.centerU + j.nu * 1.15,
+        v: j.centerV + j.nv * 1.15,
+        targetU: j.centerU + j.nu * 0.24,
+        targetV: j.centerV + j.nv * 0.24,
+        targetY: 2.04,
+        kind: "pin" as const,
+      })),
+      // Soft washes over the North interactive Top Performances screen
+      { id: "r4-wash-screen-w", u: 47.2, v: -34.85, targetU: 47.2, targetV: -33.63, targetY: 1.96, kind: "wash" },
+      { id: "r4-wash-screen-e", u: 50.3, v: -34.85, targetU: 50.3, targetV: -33.63, targetY: 1.96, kind: "wash" },
+      // Overhead highlight on the central Goalkeeper Gloves Showcase
+      { id: "r4-wash-gloves", u: 48.75, v: -38.64, targetU: 48.75, targetV: -38.64, targetY: 1.15, kind: "wash" },
+    ];
+
     const ceilY = ROOM4_CEILING_SKIN.y;
-    for (const sp of ROOM4_SPOTLIGHTS) {
+    for (const sp of spotlights) {
       const pin = sp.kind === "pin";
-      const rOut = pin ? 0.075 : 0.1;
-      const housing = new THREE.Mesh(new THREE.CylinderGeometry(rOut, rOut * 0.92, 0.16, 20), housingMat);
-      housing.position.set(-sp.u, ceilY - 0.08, sp.v);
-      housing.name = sp.id + "-housing";
-      r4Group.add(housing);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(rOut + 0.008, rOut + 0.008, 0.018, 20), ringMat);
-      ring.position.set(-sp.u, ceilY - 0.15, sp.v);
-      ring.name = sp.id + "-brass-ring";
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.16, 14), housingMat);
+      body.position.set(-sp.u, ceilY - 0.08, sp.v);
+      body.name = sp.id + "-housing";
+      r4Group.add(body);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.008, 8, 18), ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(-sp.u, ceilY - 0.16, sp.v);
       r4Group.add(ring);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(rOut * 0.7, 20), lensMat);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.054, 14), lensMat);
       lens.rotation.x = Math.PI / 2;
-      lens.position.set(-sp.u, ceilY - 0.161, sp.v);
-      lens.name = sp.id + "-lens";
+      lens.position.set(-sp.u, ceilY - 0.162, sp.v);
       r4Group.add(lens);
 
-      // Cone from the lens toward the lit target
       const top = new THREE.Vector3(-sp.u, ceilY - 0.17, sp.v);
       const tgt = new THREE.Vector3(-sp.targetU, sp.targetY, sp.targetV);
       const dir = tgt.clone().sub(top);
       const len = dir.length();
-      const radius = pin ? 1.05 : 1.45;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, len, 28, 1, true), coneMat(pin ? 0.16 : 0.09));
-      // ConeGeometry apex at +y/2; move apex to origin then orient +y toward -dir
+      const radius = pin ? 0.95 : 1.35;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, len, 24, 1, true), coneMat(pin ? 0.13 : 0.08));
       cone.geometry.translate(0, -len / 2, 0);
       cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
       cone.position.copy(top);
       cone.renderOrder = 2;
       cone.name = sp.id + "-cone";
       r4Group.add(cone);
-
-      // Soft warm pool on the lit surface: on the wall for frames/ledgers, on the floor for the console
-      if (sp.id === "r4-wash-console") {
-        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), poolMat(0.55));
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(-sp.targetU, ROOM4_FLOOR.lineY + 0.002, sp.targetV);
-        pool.name = sp.id + "-floor-pool";
-        r4Group.add(pool);
-      } else {
-        const du = sp.targetU - sp.u, dv = sp.targetV - sp.v;
-        const l = Math.hypot(du, dv) || 1;
-        const nu = du / l, nv = dv / l;
-        const pool = new THREE.Mesh(new THREE.CircleGeometry(pin ? 1.25 : 1.5, 32), poolMat(pin ? 0.7 : 0.45));
-        // orient the disc to face into the room (opposite of the wall direction)
-        const normal = new THREE.Vector3(nu, 0, nv); // wall is in +normal direction from the spot
-        pool.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().negate());
-        pool.position.set(-(sp.targetU - nu * 0.004), sp.targetY, sp.targetV - nv * 0.004);
-        pool.renderOrder = 1;
-        pool.name = sp.id + "-wall-pool";
-        r4Group.add(pool);
-      }
     }
   }
 

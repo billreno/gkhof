@@ -62,6 +62,7 @@ import {
   openArchiveRoom4Game,
   openArchiveRoom4Ledger,
   openArchiveRoom4Jersey,
+  openArchiveRoom4Glove,
   setRoom4PlayableLauncher,
 } from "./archiveRoom4Modal";
 import { isArchiveRoom4GameOpen, openArchiveRoom4GamePlayable } from "./archiveRoom4Game";
@@ -1310,6 +1311,11 @@ async function boot(
     if (hit.object.userData.exhibit === "archiveRoom4Jersey") {
       const jid = hit.object.userData.jerseyId as string | undefined;
       if (jid) openArchiveRoom4Jersey(jid);
+      return;
+    }
+    if (hit.object.userData.exhibit === "archiveRoom4Glove") {
+      const gid = hit.object.userData.gloveId as string | undefined;
+      if (gid) openArchiveRoom4Glove(gid);
       return;
     }
     const year = hit.object.userData.year as number | undefined;
