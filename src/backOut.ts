@@ -115,6 +115,7 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".rotunda-modal")) add(el, () => clickIn(el, ".rotunda-modal-close"));
   for (const el of visibleAll(".gkw-overlay")) add(el, () => clickIn(el, "[data-close]"));
   for (const el of visibleAll(".r1-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
+  for (const el of visibleAll(".r1b-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
   for (const el of visibleAll(".r2-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
   for (const el of visibleAll(".r3-overlay")) add(el, () => clickIn(el, "[data-r3-close]"), 0, { keepQ: true });
   for (const el of visibleAll(".r4-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });

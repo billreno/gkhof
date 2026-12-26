@@ -150,6 +150,7 @@ export function mountRoom1BookModal(): void {
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "r1b-close";
+  closeBtn.setAttribute("data-close", "1");
   closeBtn.setAttribute("aria-label", "Close Reference Book");
   closeBtn.textContent = "×";
   closeBtn.addEventListener("click", closeRoom1Book);

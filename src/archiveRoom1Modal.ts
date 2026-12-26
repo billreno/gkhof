@@ -160,7 +160,6 @@ export function closeArchiveRoom1Modal(): void {
 
 export function openArchiveRoom1(tab: Room1Tab = "overview"): void {
   mountArchiveRoom1Modal();
-  if (document.pointerLockElement) document.exitPointerLock();
   activeTab = tab;
   if (overlayEl) overlayEl.hidden = false;
   // Free the mouse so the visitor can click tabs, filters and rows in the table.
