@@ -2,6 +2,7 @@
 // vitrine holding women's-goalkeeping curiosities, set on the compass medallion in
 // the middle of the rotunda. Self-contained; wired from hall.ts with one call.
 import * as THREE from "three";
+import { createSoccerBall } from "./soccerBall";
 
 type Pt = { x: number; z: number };
 type Obstacle = { x: number; z: number; hx: number; hz: number; yaw: number; visitorKeepOut?: boolean };
@@ -96,7 +97,7 @@ function placardTexture(lines: string[]): THREE.CanvasTexture {
     g.fillStyle = "#2a1e16";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    const size = lines.length > 1 ? 50 : 58;
+    const size = lines.length > 2 ? 36 : lines.length > 1 ? 50 : 58;
     g.font = "800 " + size + "px Montserrat, Arial, sans-serif";
     lines.forEach((t, i) => {
       let fs = size;
@@ -187,14 +188,14 @@ export const ROTUNDA_CURIOSITIES: Curiosity[] = [
   {
     no: 2,
     title: "1999 Rose Bowl Goal-Line Turf Strip",
-    story: "Briana Scurry's 1999 Rose Bowl Goal Line — A strip of chalked grass well behind where she actually saved Liu Ying's penalty",
+    story: "Briana Scurry's 1999 Rose Bowl Goal Line — Cleat prints planted well off the chalk, where Scurry stepped forward off her line before saving Liu Ying's penalty in the shootout (not to scale)",
     placard: ["1999 ROSE BOWL", "GOAL LINE"],
   },
   {
     no: 3,
     title: "2012 Old Trafford Referee's Whistle",
-    story: "The 6-Second Whistle · Old Trafford, 2012 — Blown for the famously rare 6-second holding call against Canada's Erin McLeod in the Olympic semifinal",
-    placard: ["2012 SIX-SECOND", "WHISTLE"],
+    story: "The 6-Second Whistle · USA vs. Canada, 2012 London Olympics semifinal, Old Trafford — Referee Christina Pedersen whistled Canada's Erin McLeod for holding the ball longer than six seconds, a famously rare call. It gave the USA an indirect free kick inside Canada's box; a penalty followed and Abby Wambach tied the match 3–3.",
+    placard: ["2012 SIX-SECOND WHISTLE", "USA v CANADA · OLYMPIC SEMIFINAL", "OLD TRAFFORD · McLEOD 6-SEC CALL"],
   },
   {
     no: 4,
@@ -205,20 +206,20 @@ export const ROTUNDA_CURIOSITIES: Curiosity[] = [
   {
     no: 5,
     title: "The \"1-Millimeter\" Goal-Line Model (2023)",
-    story: "The 1-Millimeter Line · Melbourne, 2023 — Commemorating Lina Hurtig's decisive shootout penalty for Sweden against Alyssa Naeher",
-    placard: ["2023 ONE-", "MILLIMETER LINE"],
+    story: "The 1-Millimeter Line · USA vs. Sweden, 2023 Women's World Cup Round of 16, Melbourne — In the penalty shootout, Lina Hurtig's decisive kick for Sweden was saved by Alyssa Naeher, but the ball spun back and goal-line technology / VAR showed it had crossed the line by about a millimeter. Sweden won the shootout 5–4.",
+    placard: ["2023 ONE-MILLIMETER LINE", "USA v SWEDEN · WORLD CUP R16", "HURTIG PENALTY · VAR ~1 mm"],
   },
   {
     no: 6,
-    title: "1996 World Cup Final",
-    story: "1996 World Cup Final (tape delay) — Still completely blank — the final wasn't aired live",
-    placard: ["1996 WORLD", "CUP FINAL"],
+    title: "1996 Olympic Gold Medal Game",
+    story: "1996 Olympic Gold Medal Game (tape delay) — USA vs. China, Atlanta 1996 — Still completely blank — the gold medal game wasn't aired live",
+    placard: ["1996 OLYMPIC", "GOLD MEDAL GAME"],
   },
   {
     no: 7,
     title: "The \"Allegedly-Thrown\" Euro 2025 Water Bottle",
     story: "Euro 2025 Penalty Water Bottle · Basel — Hannah Hampton claimed she threw Spain keeper Cata Coll's penalty-notes bottle into the England fans. Coll laughed it off: 'If only it were true...'",
-    placard: ["EURO 2025", "WATER BOTTLE"],
+    placard: ["EURO 2025", "CATA COLL BOTTLE"],
   },
 ];
 
@@ -427,14 +428,16 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     grp.position.set(x, DECK, z);
     grp.rotation.y = ry;
     root.add(grp);
-    const stand = box(0.17, 0.005, 0.036, brass, 0, 0.0025, 0, grp);
+    // Three-line context plaques (2012 whistle, 2023 millimeter line) get a wider, taller card.
+    const k = lines.length > 2 ? 1.3 : 1;
+    const stand = box(0.17 * k, 0.005, 0.036 * (k > 1 ? 1.2 : 1), brass, 0, 0.0025, 0, grp);
     void stand;
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.048, 0.003), [
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.165 * k, 0.048 * k, 0.003), [
       brass, brass, brass, brass,
       new THREE.MeshStandardMaterial({ map: placardTexture(lines), roughness: 0.7 }),
       brass,
     ]);
-    face.position.set(0, 0.029, 0.003);
+    face.position.set(0, 0.005 + 0.024 * k * Math.cos(0.42) + 0.0015 * Math.sin(0.42), 0.003);
     face.rotation.x = -0.42;
     grp.add(face);
   };
@@ -559,24 +562,82 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     g.add(ledge);
   }
 
-  // ---- 2. 1999 Rose Bowl goal-line turf strip with chalk line and brass marker arrow.
+  // ---- 2. 1999 Rose Bowl goal-line turf strip with chalk line and Scurry's cleat prints well off the line.
   {
     const g = grp(backX[1], BACK_Z);
     walnutBase(g, 0.3, 0.17, 0.008);
     box(0.28, 0.014, 0.15, turfMat, 0, 0.015, 0, g);
-    for (let i = 0; i < 5; i++) box(0.28, 0.0008, 0.012, turfDark, 0, 0.0222, -0.06 + i * 0.03, g);
-    // chalk goal line running across the strip
-    box(0.28, 0.0015, 0.012, chalk, 0, 0.0225, 0.035, g);
-    // tiny brass marker arrow pointing to where Scurry stepped forward (well off the line)
-    const arrow = new THREE.Group();
-    arrow.position.set(0.03, 0.0235, -0.035);
-    g.add(arrow);
-    box(0.006, 0.003, 0.04, brass, 0, 0, 0.012, arrow);
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.02, 3), brass);
-    head.rotation.x = Math.PI / 2;
-    head.rotation.y = Math.PI / 3;
-    head.position.set(0, 0, -0.016);
-    arrow.add(head);
+    // Painted turf top: mowing stripes, the white chalk goal line near the front edge, and two
+    // cheeky cleat prints planted far forward (toward the penalty spot, -z) of the line.
+    const turfTex = canvasTexture((c, w, h) => {
+      c.fillStyle = "#4f7d3a";
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = "#3f6830";
+      for (let i = 0; i < 5; i++) c.fillRect(0, 12 + i * 52, w, 22);
+      let s0 = 11;
+      const rnd = () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 900; i++) {
+        c.fillStyle = rnd() < 0.5 ? "rgba(30,60,20,0.25)" : "rgba(150,190,100,0.22)";
+        c.fillRect(rnd() * w, rnd() * h, 2, 3);
+      }
+      // canvas y: top of canvas = far side (-z). Goal line near the front (+z) => low on canvas.
+      const lineY = h * 0.80;
+      c.fillStyle = "#f7f4ea";
+      c.fillRect(0, lineY - 9, w, 18);
+      c.fillStyle = "rgba(247,244,234,0.9)";
+      c.font = "700 18px Montserrat, Arial, sans-serif";
+      c.textAlign = "center";
+      c.fillText("GOAL LINE", w * 0.5, h - 7);
+
+      // one cleat print: toe at top (pointing away from the goal line), with stud impressions.
+      const print = (cx: number, cy: number, rot: number) => {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(rot);
+        const sole = () => {
+          c.beginPath();
+          c.moveTo(0, -58);
+          c.bezierCurveTo(24, -58, 30, -40, 27, -22);
+          c.bezierCurveTo(25, -8, 17, 0, 15, 12);
+          c.bezierCurveTo(14, 26, 20, 36, 17, 48);
+          c.bezierCurveTo(14, 60, -14, 60, -17, 48);
+          c.bezierCurveTo(-20, 36, -14, 26, -15, 12);
+          c.bezierCurveTo(-17, 0, -25, -8, -27, -22);
+          c.bezierCurveTo(-30, -40, -24, -58, 0, -58);
+          c.closePath();
+        };
+        c.strokeStyle = "rgba(120,95,55,0.6)";
+        c.lineWidth = 3;
+        c.save(); c.scale(1.12, 1.07); sole(); c.stroke(); c.restore();
+        c.fillStyle = "rgba(46,34,20,0.78)";
+        sole();
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = "rgba(24,18,10,0.85)";
+        c.stroke();
+        const studs: [number, number][] = [
+          [-13, -44], [13, -44], [-17, -26], [17, -26], [0, -34],
+          [-12, -12], [12, -12],
+          [-9, 34], [9, 34], [-8, 48], [8, 48],
+        ];
+        for (const [sx, sy] of studs) {
+          c.beginPath();
+          c.arc(sx, sy, 5.2, 0, Math.PI * 2);
+          c.fillStyle = "#a07c48";
+          c.fill();
+          c.lineWidth = 2;
+          c.strokeStyle = "rgba(20,14,8,0.9)";
+          c.stroke();
+        }
+        c.restore();
+      };
+      print(w * 0.40, h * 0.33, -0.10);
+      print(w * 0.60, h * 0.30, 0.12);
+    }, 560, 300);
+    const turfTop = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15), new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.95 }));
+    turfTop.rotation.x = -Math.PI / 2;
+    turfTop.position.set(0, 0.0223, 0);
+    g.add(turfTop);
   }
 
   // ---- 3. 2012 Old Trafford referee's whistle with coiled black lanyard on a small riser.
@@ -644,39 +705,68 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     cyl(0.0525, 0.0525, 0.006, brass, 0, 0.121, 0, 32, g);
   }
 
-  // ---- 5. The "1-Millimeter" goal-line model (2023): mini ball overhanging the line by a sliver.
+  // ---- 5. The "1-Millimeter" goal-line model (2023): crisp paneled ball overhanging the line by a sliver,
+  // with a painted millimeter bracket on the turf. No brass magnifier.
   {
     const g = grp(frontX[0], FRONT_Z);
     walnutBase(g, 0.28, 0.19, 0.008);
-    box(0.26, 0.012, 0.17, turfMat, 0, 0.014, 0, g);
-    // goal line near the back edge; the "goal" is behind it (-z)
     const lineZ = -0.035;
     const lineW = 0.014;
-    box(0.26, 0.0015, lineW, chalk, 0, 0.0205, lineZ, g);
     const R = 0.034;
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 22), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.5 }));
-    // ball centre just in front of the line's back edge, so its rear overhangs by a sliver
-    ball.position.set(-0.02, 0.02 + R, lineZ - lineW / 2 + R - 0.004);
-    ball.rotation.set(0.4, 0.9, 0);
+    const ballX = -0.03;
+    const mmTex = canvasTexture((c, w, h) => {
+      const X = (lx: number) => ((lx + 0.13) / 0.26) * w;
+      const Y = (lz: number) => ((lz + 0.085) / 0.17) * h;
+      c.fillStyle = "#4f7d3a";
+      c.fillRect(0, 0, w, h);
+      let s0 = 5;
+      const rnd = () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 1100; i++) {
+        c.fillStyle = rnd() < 0.5 ? "rgba(30,60,20,0.25)" : "rgba(150,190,100,0.22)";
+        c.fillRect(rnd() * w, rnd() * h, 2, 3);
+      }
+      c.fillStyle = "#f8f6ee";
+      c.fillRect(0, Y(lineZ - lineW / 2), w, Y(lineZ + lineW / 2) - Y(lineZ - lineW / 2));
+      // millimeter bracket on the goal side of the line, beside the ball (gap exaggerated)
+      const bx = X(0.07);
+      const yLine = Y(lineZ - lineW / 2);
+      const gap = 16;
+      c.strokeStyle = "#d62828";
+      c.fillStyle = "#d62828";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(bx, yLine);
+      c.lineTo(bx, yLine - gap);
+      c.moveTo(bx - 16, yLine);
+      c.lineTo(bx + 16, yLine);
+      c.moveTo(bx - 16, yLine - gap);
+      c.lineTo(bx + 16, yLine - gap);
+      c.stroke();
+      c.font = "800 30px Montserrat, Arial, sans-serif";
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.lineWidth = 6;
+      c.strokeStyle = "rgba(20,40,15,0.8)";
+      c.strokeText("1 mm", bx + 22, yLine - gap / 2);
+      c.fillText("1 mm", bx + 22, yLine - gap / 2);
+      c.font = "700 20px Montserrat, Arial, sans-serif";
+      c.textAlign = "center";
+      c.fillStyle = "rgba(248,246,238,0.9)";
+      c.fillText("GOAL", X(-0.09), Y(-0.07));
+    }, 520, 340);
+    box(0.26, 0.012, 0.17, turfMat, 0, 0.014, 0, g);
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.17), new THREE.MeshStandardMaterial({ map: mmTex, roughness: 0.95 }));
+    top.rotation.x = -Math.PI / 2;
+    top.position.set(0, 0.0202, 0);
+    g.add(top);
+    // crisp 32-panel match ball (shared museum soccer ball)
+    const ball = createSoccerBall(R, "rotundaMillimeterBall");
+    ball.position.set(ballX, 0.02 + R, lineZ - lineW / 2 + R - 0.004);
+    ball.rotation.set(0.3, 0.6, 0.2);
     g.add(ball);
-    // tiny brass magnifier beside the line
-    const mg = new THREE.Group();
-    mg.position.set(0.075, 0.024, -0.04);
-    g.add(mg);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.003, 8, 28), brass);
-    rim.rotation.x = Math.PI / 2;
-    mg.add(rim);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 24), new THREE.MeshPhysicalMaterial({ color: 0xe8f3f4, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide }));
-    lens.rotation.x = -Math.PI / 2;
-    mg.add(lens);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.04, 8), brassDark);
-    handle.rotation.x = Math.PI / 2;
-    handle.rotation.y = -0.6;
-    handle.position.set(0.018, 0, 0.03);
-    mg.add(handle);
   }
 
-  // ---- 6. 1996 World Cup Final VHS tape with a white paper label reading "(tape delay)".
+  // ---- 6. 1996 Olympic Gold Medal Game VHS tape with a white paper label reading "(tape delay)".
   {
     const g = grp(frontX[1], FRONT_Z);
     walnutBase(g, 0.28, 0.18, 0.008);
@@ -693,12 +783,13 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
       c.fillStyle = "#1d1d22";
       c.textAlign = "center";
       c.font = "800 30px Montserrat, Arial, sans-serif";
-      c.fillText("1996 World Cup Final", w / 2, 100);
+      c.fillText("1996 Olympic", w / 2, 82);
+      c.fillText("Gold Medal Game", w / 2, 118);
       c.font = "italic 600 26px Montserrat, Arial, sans-serif";
-      c.fillText("(tape delay)", w / 2, 146);
+      c.fillText("(tape delay)", w / 2, 156);
       c.strokeStyle = "#8a8274";
       c.lineWidth = 2;
-      for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(40, 190 + i * 20); c.lineTo(w - 40, 190 + i * 20); c.stroke(); }
+      for (let i = 0; i < 2; i++) { c.beginPath(); c.moveTo(40, 200 + i * 20); c.lineTo(w - 40, 200 + i * 20); c.stroke(); }
     }, 384, 256);
     const vhs = new THREE.Group();
     vhs.rotation.y = -0.18;
@@ -737,11 +828,11 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     cyl(0.017, 0.017, 0.02, new THREE.MeshStandardMaterial({ color: 0x2f4a6a, roughness: 0.5 }), 0, 0.008 + 0.208, 0, 20, g);
     const spout = cyl(0.007, 0.009, 0.018, new THREE.MeshStandardMaterial({ color: 0x24384f, roughness: 0.5 }), 0, 0.008 + 0.226, 0, 16, g);
     void spout;
-    // crinkled white tape strip wrapped around the body, with scribbled penalty notes
+    // white tape wrap around the body: CATA COLL #13, Spain and England flag bands, scribbled penalty notes
     const tapeTex = canvasTexture((c, w, h) => {
       c.fillStyle = "#f4f1e8";
       c.fillRect(0, 0, w, h);
-      c.fillStyle = "rgba(180,170,150,.35)";
+      c.fillStyle = "rgba(180,170,150,.25)";
       for (let i = 0; i < 14; i++) {
         c.beginPath();
         c.moveTo((i * 37) % w, 0);
@@ -750,21 +841,65 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
         c.lineTo(((i * 37) % w) + 6, 0);
         c.fill();
       }
+      // Design centred on the canvas middle (u = 0.5); the texture is offset by half so it faces +z.
+      const cx = w * 0.5;
+      const spain = (x: number, y: number) => {
+        c.fillStyle = "#c60b1e"; c.fillRect(x, y, flagW, flagH);
+        c.fillStyle = "#ffc400"; c.fillRect(x, y + flagH / 4, flagW, flagH / 2);
+        c.strokeStyle = "#3a3a3a"; c.lineWidth = 2; c.strokeRect(x, y, flagW, flagH);
+      };
+      const england = (x: number, y: number) => {
+        c.fillStyle = "#ffffff"; c.fillRect(x, y, flagW, flagH);
+        c.fillStyle = "#ce1124";
+        c.fillRect(x + flagW / 2 - 5, y, 10, flagH);
+        c.fillRect(x, y + flagH / 2 - 5, flagW, 10);
+        c.strokeStyle = "#3a3a3a"; c.lineWidth = 2; c.strokeRect(x, y, flagW, flagH);
+      };
+      // Front design (canvas middle, u = 0.5): flags on their own top row so they never cover the name.
+      const flagW = 58, flagH = 36;
+      spain(cx - 150, 12);
+      england(cx + 92, 12);
+      c.fillStyle = "#1d2740";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = "800 24px Montserrat, Arial, sans-serif";
+      c.fillText("v", cx, 30);
+      c.font = "900 54px Montserrat, Arial, sans-serif";
+      c.fillText("CATA COLL", cx, 84);
+      c.font = "800 24px Montserrat, Arial, sans-serif";
+      c.fillText("#13  ·  SPAIN", cx, 122);
       c.strokeStyle = "#26324a";
       c.lineWidth = 3;
-      let s = 3;
-      const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-      for (let row = 0; row < 4; row++) {
-        const y = 22 + row * 26;
+      let s1 = 3;
+      const rnd = () => ((s1 = (s1 * 16807) % 2147483647) / 2147483647);
+      c.font = "800 22px Montserrat, Arial, sans-serif";
+      c.fillText("PENALTY NOTES", cx, 150);
+      for (let row = 0; row < 2; row++) {
+        const y = 176 + row * 22;
         c.beginPath();
-        c.moveTo(12, y);
-        for (let x = 12; x < w - 12; x += 9) c.lineTo(x, y + (rnd() - 0.5) * 12);
+        c.moveTo(cx - 170, y);
+        for (let x = cx - 170; x < cx + 170; x += 9) c.lineTo(x, y + (rnd() - 0.5) * 10);
         c.stroke();
       }
-    }, 256, 128);
-    const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.0375, 0.0415, 0.075, 28, 1, true), new THREE.MeshStandardMaterial({ map: tapeTex, roughness: 0.9, side: THREE.DoubleSide }));
+      // back of the wrap (u = 0, opposite the visitor)
+      for (const bx of [0, w]) {
+        c.fillStyle = "#1d2740";
+        c.textAlign = "center";
+        c.font = "900 44px Montserrat, Arial, sans-serif";
+        c.fillText("CATA COLL #13", bx, 80);
+        c.font = "800 28px Montserrat, Arial, sans-serif";
+        c.fillText("PENALTY NOTES", bx, 130);
+      }
+    }, 1024, 220);
+    const tapeMat = new THREE.MeshStandardMaterial({ map: tapeTex, roughness: 0.9, side: THREE.DoubleSide });
+    tapeTex.offset.x = 0;
+    // taller wrap so the name, flags and penalty notes read clearly through the case glass
+    const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.0378, 0.0418, 0.112, 28, 1, true), tapeMat);
     tape.scale.z = 0.8;
-    tape.position.y = 0.008 + 0.085;
+    tape.position.y = 0.008 + 0.078;
+    // CylinderGeometry puts its UV seam (u = 0/1) on +z. Turn the wrap half a turn so the seam
+    // sits at the back and the front design is never split or smeared across the seam.
+    tape.rotation.y = Math.PI;
     g.add(tape);
   }
 
