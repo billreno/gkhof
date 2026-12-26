@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { geoAlbersUsa, geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
+import { geoAlbersUsa, geoMercator, geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import world from "world-atlas/countries-110m.json";
@@ -22,6 +22,14 @@ import {
   type Room2AtlasPanelSpec,
   type Room2Place,
 } from "./archiveRoom2Data";
+import {
+  ROOM2_COUNTRY_FRAME_DEPTH,
+  ROOM2_COUNTRY_HEADERS,
+  ROOM2_COUNTRY_MAPS,
+  type Room2CountryMapSpec,
+} from "./archiveRoom2CountryMaps";
+import countryDetail from "./data/room2CountryDetail.json";
+import countryContext from "./data/room2CountryContext.json";
 
 export interface Room2Spot {
   id: string;
@@ -437,6 +445,280 @@ function drawIntroPlaqueTexture(): THREE.CanvasTexture {
   return toTexture(c);
 }
 
+
+// ===========================================================================
+// NON-U.S. COUNTRY WALL MAPS (north & south walls)
+// ===========================================================================
+type CountryFC = { type: "FeatureCollection"; features: Array<{ type: "Feature"; properties: { name: string }; geometry: unknown }> };
+const COUNTRY_DETAIL = countryDetail as unknown as CountryFC;
+const COUNTRY_CONTEXT = countryContext as unknown as CountryFC;
+
+/** Drop far-flung overseas parts so metropolitan France / mainland South Africa fill the frame. */
+function countryFeatureForDisplay(name: string): GeoPermissibleObjects | null {
+  const f = COUNTRY_DETAIL.features.find((x) => x.properties.name === name);
+  if (!f) return null;
+  const g = f.geometry as { type: string; coordinates: number[][][] | number[][][][] };
+  if (g.type !== "MultiPolygon") return f as unknown as GeoPermissibleObjects;
+  const polys = g.coordinates as number[][][][];
+  const keep = polys.filter((poly) => {
+    const ring = poly[0];
+    let sx = 0, sy = 0;
+    for (const p of ring) { sx += p[0]; sy += p[1]; }
+    const cx = sx / ring.length, cy = sy / ring.length;
+    if (name === "France") return cx > -6 && cx < 11 && cy > 40 && cy < 52;
+    if (name === "South Africa") return cy > -40;
+    return true;
+  });
+  return { type: "Feature", properties: f.properties, geometry: { type: "MultiPolygon", coordinates: keep } } as unknown as GeoPermissibleObjects;
+}
+
+function keeperCountFor(entries: Room2CountryMapSpec["entries"]): number {
+  return new Set(entries.map((x) => x.keeperRank)).size;
+}
+
+function fitFont(g: CanvasRenderingContext2D, text: string, weight: number, startPx: number, maxW: number, family: string): void {
+  let px = startPx;
+  g.font = weight + " " + px + "px " + family;
+  while (px > 12 && g.measureText(text).width > maxW) {
+    px -= 1;
+    g.font = weight + " " + px + "px " + family;
+  }
+}
+
+const SANS = "Montserrat, 'Helvetica Neue', Arial, sans-serif";
+
+function drawCountryMapTexture(spec: Room2CountryMapSpec): THREE.CanvasTexture {
+  const W = 1200;
+  const H = Math.round((W * spec.height) / spec.width);
+  const [c, g] = makeCanvas(W, H);
+  const wide = spec.width / spec.height > 1.5;
+
+  const bg = g.createRadialGradient(W / 2, H * 0.48, 30, W / 2, H * 0.48, W * 0.62);
+  bg.addColorStop(0, "#fdfbf6");
+  bg.addColorStop(0.75, "#f5efe3");
+  bg.addColorStop(1, "#eae1d0");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
+  g.lineWidth = 5;
+  g.strokeRect(12, 12, W - 24, H - 24);
+
+  // Header
+  const headH = 92;
+  g.fillStyle = ROOM2_PALETTE.sagePatina;
+  g.fillRect(15, 15, W - 30, headH);
+  g.textBaseline = "middle";
+  g.textAlign = "left";
+  g.fillStyle = "#f8f4ec";
+  fitFont(g, spec.title, 700, 46, W * 0.62, SANS);
+  g.fillText(spec.title, 40, spec.subtitle ? 46 : 15 + headH / 2);
+  if (spec.subtitle) {
+    g.fillStyle = "#d9cdb5";
+    g.font = "500 22px " + SANS;
+    g.fillText(spec.subtitle, 40, 82);
+  }
+  const n = keeperCountFor(spec.entries);
+  const badge = n + (n === 1 ? " KEEPER" : " KEEPERS");
+  g.textAlign = "right";
+  g.fillStyle = "#f7e7c0";
+  g.font = "700 30px " + SANS;
+  g.fillText(badge, W - 40, 15 + headH / 2);
+
+  // Layout: portrait-ish frames stack map over footer; wide frames put the footer beside the map.
+  const footLines = spec.entries.length;
+  let mapX: number, mapY: number, mapW: number, mapH: number;
+  let footX: number, footY: number, footW: number, footH: number;
+  if (wide) {
+    mapX = 34; mapY = 15 + headH + 18; mapW = Math.round(W * 0.56); mapH = H - mapY - 34;
+    footX = mapX + mapW + 22; footY = mapY; footW = W - 34 - footX; footH = mapH;
+  } else {
+    const fh = 56 + footLines * 44 + (spec.entries.some((x) => x.note) ? 0 : 0);
+    mapX = 34; mapY = 15 + headH + 18; mapW = W - 68; mapH = H - mapY - fh - 46;
+    footX = 34; footY = mapY + mapH + 14; footW = W - 68; footH = fh;
+  }
+
+  g.fillStyle = "#dfe6e4";
+  g.fillRect(mapX, mapY, mapW, mapH);
+  g.save();
+  g.beginPath();
+  g.rect(mapX, mapY, mapW, mapH);
+  g.clip();
+
+  const target = countryFeatureForDisplay(spec.outline);
+  const proj = geoMercator();
+  if (target) {
+    proj.fitExtent([[mapX + 70, mapY + 56], [mapX + mapW - 70, mapY + mapH - 56]], target);
+  }
+  const path = geoPath(proj, g);
+  // Neighbouring countries as muted context
+  for (const f of COUNTRY_CONTEXT.features) {
+    if (f.properties.name === spec.outline) continue;
+    g.beginPath();
+    path(f as unknown as GeoPermissibleObjects);
+    g.fillStyle = "#efe7d7";
+    g.fill();
+    g.strokeStyle = "#bdb097";
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+  const countryOnly = spec.entries.every((x) => {
+    const p = x.placeKey ? ROOM2_PLACE_BY_KEY.get(x.placeKey) : undefined;
+    if (!x.placeKey) return x.lat === undefined || x.lng === undefined;
+    return p ? !p.pinRecommended : false;
+  });
+  if (target) {
+    g.beginPath();
+    path(target);
+    g.fillStyle = countryOnly ? "#c9a86a" : "#cdbf9f";
+    g.fill();
+    g.strokeStyle = ROOM2_PALETTE.walnutDark;
+    g.lineWidth = 2.6;
+    g.stroke();
+  }
+
+  // Pins + labels
+  type Lab = { x: number; y: number; text: string; lx: number; ly: number; w: number };
+  const labs: Lab[] = [];
+  g.font = "700 27px " + SANS;
+  const placed: Array<{ x: number; y: number }> = [];
+  for (const en of spec.entries) {
+    let lat = en.lat, lng = en.lng;
+    const p = en.placeKey ? ROOM2_PLACE_BY_KEY.get(en.placeKey) : undefined;
+    if (p && p.pinRecommended) { lat = p.lat; lng = p.lng; }
+    if (lat === undefined || lng === undefined) continue;
+    if (p && !p.pinRecommended) continue;
+    const pt = proj([lng, lat]);
+    if (!pt) continue;
+    // Co-located pins (Budapest twice) share one dot
+    const dup = placed.some((q) => Math.hypot(q.x - pt[0], q.y - pt[1]) < 3);
+    if (!dup) {
+      g.beginPath();
+      g.arc(pt[0], pt[1], 15, 0, Math.PI * 2);
+      g.fillStyle = "rgba(179, 154, 98, 0.38)";
+      g.fill();
+      g.beginPath();
+      g.arc(pt[0], pt[1], 9.5, 0, Math.PI * 2);
+      g.fillStyle = ROOM2_PALETTE.sagePatina;
+      g.fill();
+      g.strokeStyle = "#faf6ee";
+      g.lineWidth = 2.4;
+      g.stroke();
+      placed.push({ x: pt[0], y: pt[1] });
+      const text = en.label;
+      labs.push({ x: pt[0], y: pt[1], text, lx: pt[0] + 18, ly: pt[1], w: g.measureText(text).width });
+    }
+  }
+  // Simple label placement: prefer right of pin; flip left if off the map; nudge vertically to avoid overlaps.
+  g.font = "700 27px " + SANS;
+  const boxes: Array<[number, number, number, number]> = [];
+  for (const pin of placed) boxes.push([pin.x - 16, pin.y - 16, pin.x + 16, pin.y + 16]);
+  const hits = (b: [number, number, number, number]) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  for (const L of labs) {
+    const cands: Array<[number, number, CanvasTextAlign]> = [
+      [L.x + 18, L.y, "left"],
+      [L.x - 18, L.y, "right"],
+      [L.x, L.y - 26, "center"],
+      [L.x, L.y + 28, "center"],
+      [L.x + 16, L.y - 24, "left"],
+      [L.x - 16, L.y - 24, "right"],
+      [L.x + 16, L.y + 26, "left"],
+      [L.x - 16, L.y + 26, "right"],
+      [L.x + 18, L.y - 50, "left"],
+      [L.x + 18, L.y + 52, "left"],
+    ];
+    let chosen: [number, number, CanvasTextAlign] | null = null;
+    for (const cd of cands) {
+      const [cx, cy, al] = cd;
+      const x0 = al === "left" ? cx : al === "right" ? cx - L.w : cx - L.w / 2;
+      const b: [number, number, number, number] = [x0 - 3, cy - 16, x0 + L.w + 3, cy + 16];
+      if (b[0] < mapX + 6 || b[2] > mapX + mapW - 6 || b[1] < mapY + 4 || b[3] > mapY + mapH - 4) continue;
+      if (!hits(b)) { chosen = cd; boxes.push(b); break; }
+    }
+    if (!chosen) {
+      // Nothing fit cleanly: keep the label inside the map by flipping it to whichever side has room.
+      const rightRoom = mapX + mapW - (L.x + 18);
+      chosen = rightRoom >= L.w + 8 ? [L.x + 18, L.y, "left"] : [L.x - 18, L.y, "right"];
+    }
+    const [cx, cy, al] = chosen;
+    g.textAlign = al;
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(253, 250, 243, 0.92)";
+    g.lineWidth = 7;
+    g.strokeText(L.text, cx, cy);
+    g.fillStyle = ROOM2_PALETTE.ink;
+    g.fillText(L.text, cx, cy);
+  }
+  g.restore();
+  g.strokeStyle = "rgba(179, 154, 98, 0.55)";
+  g.lineWidth = 2;
+  g.strokeRect(mapX, mapY, mapW, mapH);
+
+  // Footer list of goalkeepers
+  g.fillStyle = "#ebe3d3";
+  g.fillRect(footX, footY, footW, footH);
+  g.strokeStyle = "rgba(179, 154, 98, 0.5)";
+  g.lineWidth = 1.5;
+  g.strokeRect(footX, footY, footW, footH);
+  g.textAlign = "left";
+  g.fillStyle = ROOM2_PALETTE.sagePatina;
+  g.font = "700 21px " + SANS;
+  g.fillText(countryOnly ? "RECORDED FOR" : "GOALKEEPERS", footX + 22, footY + 30);
+
+  const rowH = wide ? Math.min(62, (footH - 64) / Math.max(1, footLines)) : 44;
+  spec.entries.forEach((en, i) => {
+    const y = footY + 62 + rowH * i + rowH / 2 - (wide ? 0 : 0);
+    const p = en.placeKey ? ROOM2_PLACE_BY_KEY.get(en.placeKey) : undefined;
+    const isCountry = !!p && !p.pinRecommended;
+    let place = en.label;
+    if (en.note) place += " (" + en.note + ")";
+    if (isCountry) place = "country recorded, no city listed";
+    g.fillStyle = ROOM2_PALETTE.walnut;
+    g.beginPath();
+    g.arc(footX + 30, y, 6, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = ROOM2_PALETTE.ink;
+    const line = en.keeperName;
+    if (wide) {
+      fitFont(g, line, 700, 30, footW - 64, SANS);
+      g.fillText(line, footX + 48, y - 14);
+      g.fillStyle = ROOM2_PALETTE.inkMuted;
+      fitFont(g, place, 600, 24, footW - 64, SANS);
+      g.fillText(place, footX + 48, y + 16);
+    } else {
+      fitFont(g, line, 700, 29, footW * 0.5, SANS);
+      const nameFont = g.font;
+      g.fillText(line, footX + 48, y);
+      const nw = g.measureText(line).width;
+      g.fillStyle = ROOM2_PALETTE.inkMuted;
+      fitFont(g, "·  " + place, 600, 26, footW - 70 - nw - 16, SANS);
+      g.fillText("·  " + place, footX + 48 + nw + 14, y);
+      g.font = nameFont;
+    }
+  });
+
+  return toTexture(c);
+}
+
+function drawCountryHeaderTexture(title: string, subtitle: string): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 134;
+  const [c, g] = makeCanvas(W, H);
+  g.fillStyle = ROOM2_PALETTE.sagePatina;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = ROOM2_PALETTE.brushedBrassLight;
+  g.lineWidth = 4;
+  g.strokeRect(8, 8, W - 16, H - 16);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#f8f4ec";
+  g.font = "700 46px " + SANS;
+  g.fillText(title, W / 2, 52);
+  g.fillStyle = "#d9cdb5";
+  g.font = "600 24px " + SANS;
+  g.fillText(subtitle, W / 2, 100);
+  return toTexture(c);
+}
+
 export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] } {
   const { group, toWorld, ef, pickables } = input;
   const B = ROOM2_BOUNDS;
@@ -792,6 +1074,79 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
       nx: inorm.nx,
       nz: inorm.nz,
     });
+  }
+
+  // =========================================================================
+  // 7. NORTH & SOUTH WALLS: NON-U.S. COUNTRY MAPS ("BEYOND THE UNITED STATES")
+  //    Frames stand 3 mm off the lining; brass lip, walnut frame and printed face are
+  //    each separated in depth so no two faces are coplanar (no z-fighting).
+  // =========================================================================
+  {
+    const D = ROOM2_COUNTRY_FRAME_DEPTH;
+    const GAP = 0.003;
+    for (const wall of ["north", "south"] as const) {
+      const Hd = ROOM2_COUNTRY_HEADERS[wall];
+      // sign: direction from wall into the room along v (-1 for north wall, +1 for south wall)
+      const s = wall === "north" ? -1 : 1;
+      const faceV = wall === "north" ? B.northFaceV : B.southFaceV;
+      const at = (dist: number) => faceV + s * dist;
+      const faceRotY = wall === "north" ? Math.PI : 0;
+
+      const hb = new THREE.Mesh(new THREE.BoxGeometry(Hd.width, Hd.height, Hd.depth), sageMat);
+      hb.position.set(-Hd.uCenter, Hd.yBot + Hd.height / 2, at(GAP + Hd.depth / 2));
+      hb.name = "r2-country-header-" + wall;
+      roomGroup.add(hb);
+      const hf = new THREE.Mesh(
+        new THREE.PlaneGeometry(Hd.width - 0.02, Hd.height - 0.02),
+        new THREE.MeshBasicMaterial({ map: drawCountryHeaderTexture(Hd.title, Hd.subtitle) }),
+      );
+      hf.rotation.y = faceRotY;
+      hf.position.set(-Hd.uCenter, Hd.yBot + Hd.height / 2, at(GAP + Hd.depth + 0.0015));
+      roomGroup.add(hf);
+
+      for (const spec of ROOM2_COUNTRY_MAPS.filter((m) => m.wall === wall)) {
+        const yc = spec.yBot + spec.height / 2;
+        // Brass lip: from 2.5 mm to 12.5 mm off the lining, 14 mm wider/taller than the frame.
+        const lip = new THREE.Mesh(
+          new THREE.BoxGeometry(spec.width + 0.028, spec.height + 0.028, 0.010),
+          brassMat,
+        );
+        lip.position.set(-spec.uCenter, yc, at(0.0025 + 0.005));
+        lip.name = "r2-country-lip-" + spec.id;
+        roomGroup.add(lip);
+
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.width, spec.height, D), walnutMat);
+        frame.position.set(-spec.uCenter, yc, at(GAP + D / 2));
+        frame.name = "r2-country-frame-" + spec.id;
+        roomGroup.add(frame);
+
+        const first = spec.entries[0];
+        const placeKey = spec.entries.length === 1 && first.placeKey ? first.placeKey : undefined;
+        const face = new THREE.Mesh(
+          new THREE.PlaneGeometry(spec.width - 0.036, spec.height - 0.036),
+          new THREE.MeshBasicMaterial({ map: drawCountryMapTexture(spec) }),
+        );
+        face.rotation.y = faceRotY;
+        face.position.set(-spec.uCenter, yc, at(GAP + D + 0.0016));
+        face.name = "r2-country-map-" + spec.id;
+        face.userData = { exhibit: "archiveRoom2Map", region: "international", placeKey };
+        roomGroup.add(face);
+        pickables.push(face);
+
+        const pw = toWorld(spec.uCenter, at(GAP + D));
+        const pn = normalToWorld(0, s);
+        spots.push({
+          id: "r2-country-" + spec.id,
+          title: spec.title.charAt(0) + spec.title.slice(1).toLowerCase() + " Country Map",
+          kind: "atlas",
+          panelId: "international",
+          x: pw.x,
+          z: pw.z,
+          nx: pn.nx,
+          nz: pn.nz,
+        });
+      }
+    }
   }
 
   return { spots };
