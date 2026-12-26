@@ -1256,8 +1256,13 @@ export const ROOM4_FINISHED_RECT: Room4Rect = {
   v1: ROOM4_BOUNDS.faces.northV,
 };
 
-/** Espresso wall skins: 2 mm proud of each finished face (behind the 20-22 mm baseboards and crown). */
-export const ROOM4_SKIN_PROUD = 0.002;
+/** Espresso wall skins: proud of each finished face (behind the 20-22 mm baseboards and crown).
+ *  Was 2 mm. At 2 mm the north and south skins met the east MLS & NASL skin at the back corners
+ *  with almost no depth separation from the ivory lining and from each other, which drew dashed
+ *  z-fighting seams down both back corners and diagonally across the side walls. 12 mm keeps the
+ *  skins clearly in front of the lining and of each other at the corners, still behind the
+ *  20 mm baseboards and the crown, and behind the front of every wall-mounted frame. */
+export const ROOM4_SKIN_PROUD = 0.012;
 export const ROOM4_WALL_SKINS: readonly { id: string; wall: "east" | "south" | "north" | "west-north" | "west-south"; rect: Room4Rect; y0: number; y1: number }[] = (() => {
   const F = ROOM4_BOUNDS.faces, P = ROOM4_SKIN_PROUD, B = ROOM4_BOUNDS;
   const y1 = B.ceilingY;

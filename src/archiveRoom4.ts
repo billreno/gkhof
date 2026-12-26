@@ -595,7 +595,11 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       return m;
     };
 
-    const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall) });
+    // Even at 12 mm proud, the east MLS & NASL skin still lost the depth test to the ivory lining
+    // behind it along a thin vertical strip near the south-east corner, which drew a faint dashed
+    // seam. Bias the espresso skins toward the camera in depth (positions unchanged) so the lining
+    // can no longer win there.
+    const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     for (const sk of ROOM4_WALL_SKINS) box(sk.rect.u0, sk.rect.u1, sk.y0, sk.y1, sk.rect.v0, sk.rect.v1, wallMat, sk.id);
 
     const ceilMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoCeiling) });
@@ -609,9 +613,15 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       r4Group.add(m);
     }
 
-    const slateMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine) });
-    const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss) });
-    const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine) });
+    // The shared pale terrazzo was cut out from under the Room 4 floor (GKH-351), so the exterior lawn
+    // (y = -0.02) sits directly below the slate border and moss inset. With only 23-25 mm of separation
+    // the lawn won the depth test across one of its large fan triangles and showed as a bright green
+    // patch over the south border and the moss beside it. Pull the Room 4 floor layers toward the
+    // camera in depth so the lawn can no longer win; their heights and the doorway threshold stay put.
+    const floorDepthBias = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
+    const slateMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine), ...floorDepthBias });
+    const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss), ...floorDepthBias });
+    const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine), ...floorDepthBias });
     const o = ROOM4_FLOOR.border.rect, mRect = ROOM4_FLOOR.moss.rect;
     flat(o.u0, o.u1, o.v0, o.v1, ROOM4_FLOOR.border.y, slateMat, "r4-floor-slate-border");
     flat(mRect.u0, mRect.u1, mRect.v0, mRect.v1, ROOM4_FLOOR.moss.y, mossMat, "r4-floor-pitch-moss");
