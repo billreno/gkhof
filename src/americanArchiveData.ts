@@ -297,7 +297,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     ],
     "quotes": [
       {
-        "text": "Americans were always frowned upon. ‘You're not wanted here. We'll take your money but let us play the game.’ But as early as the 1920s, goalkeeper was the one position that Americans were welcomed to play. And the thought was, ‘What do we do well that the rest of the world doesn't?’",
+        "text": "As early as the 1920s, goalkeeper was the one position that Americans were welcomed to play. And the thought was, ‘What do we do well that the rest of the world doesn't?’",
         "cite": "Steve Holroyd, quoted in Bill Reno, “America's 100 Greatest Goalkeepers,” Everybody Soccer, July 1, 2026",
         "url": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2026/1/26/americas-100-greatest-goalkeepers"
       }
