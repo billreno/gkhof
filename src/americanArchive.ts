@@ -696,7 +696,7 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
   g.fillRect(W / 2 - 64, y, 128, 3);
   y += 22;
 
-  // Reserve bottom space for footer cue + optional footnote + featured keepers strip
+  // Reserve bottom space for optional footnote
   const bottomLimit = H - 50;
   const footnoteH = spec.wallFootnote ? 24 : 0;
 
@@ -709,14 +709,10 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
     { bodyPx: 18, bodyLh: 24, qPx: 15.5, qLh: 20.5, citePx: 12.5, featPx: 13, featLh: 17, gap: 10 },
   ];
 
-  const featuredText =
-    spec.featured && spec.featured.length > 0 ? "FEATURED  ·  " + spec.featured.join("  ·  ") : "";
-
   type LayoutPlan = {
     s: (typeof scales)[number];
     paraLines: string[][];
     quoteLayouts: { textLines: string[]; citeLines: string[]; boxH: number }[];
-    featLines: string[];
     totalH: number;
   };
 
@@ -744,15 +740,9 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
       h -= 10;
     }
 
-    let featLines: string[] = [];
-    if (featuredText) {
-      g.font = "600 " + s.featPx + "px " + SANS;
-      featLines = measureWrapLines(g, featuredText, contentW);
-      h += s.gap + 14 + featLines.length * s.featLh;
-    }
     if (footnoteH) h += 10 + footnoteH;
 
-    const plan: LayoutPlan = { s, paraLines, quoteLayouts, featLines, totalH: h };
+    const plan: LayoutPlan = { s, paraLines, quoteLayouts, totalH: h };
     chosen = plan;
     if (y + h <= bottomLimit) break;
   }
@@ -801,19 +791,8 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
     y -= 10;
   }
 
-  // Draw featured keeper strip
-  if (plan.featLines.length > 0) {
-    y += s.gap;
-    g.fillStyle = "rgba(181, 145, 79, 0.45)";
-    g.fillRect(PAD_X, y, contentW, 2);
-    y += 12;
-    g.fillStyle = "#4d3f2d";
-    g.font = "600 " + s.featPx + "px " + SANS;
-    for (const line of plan.featLines) {
-      g.fillText(line, PAD_X, y);
-      y += s.featLh;
-    }
-  }
+  // FEATURED keeper footer strip (and the hairline rule above it) removed at Billy's request;
+  // the remaining header/title/body block is re-centered vertically by the shift pass below.
 
   // Subtle museum footnote (only when a contemporary newspaper clipping is pending)
   if (spec.wallFootnote) {
