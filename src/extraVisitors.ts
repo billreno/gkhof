@@ -225,6 +225,7 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
   const shadowMat = d.trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const group = new THREE.Group();
   group.name = "extra-visitors";
+  group.frustumCulled = false;
   d.scene.add(group);
 
   // ---- frames ----
@@ -436,6 +437,10 @@ export function placeExtraVisitors(d: ExtraVisitorDeps) {
   const buildAgent = (zone: "library" | "outdoor", stops: Stop[], startS: number, dir: 1 | -1, speed: number, child: boolean): Agent => {
     const rig = buildFigure(child ? childLook() : adultLook(), geo, mat, shadowMat);
     if (zone === "outdoor") restyleOutdoorGuest(rig, geo);
+    // Never let frustum culling pop a visitor out of view (same guard as the Archive visitors).
+    rig.root.traverse((o) => {
+      o.frustumCulled = false;
+    });
     group.add(rig.root);
     const cum = [0];
     for (let i = 1; i < stops.length; i++) cum.push(cum[i - 1] + Math.hypot(stops[i].p.x - stops[i - 1].p.x, stops[i].p.z - stops[i - 1].p.z));

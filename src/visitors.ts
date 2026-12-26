@@ -494,6 +494,9 @@ interface Agent {
   z: number;
   partner: Agent | null;
   side: number; // lateral offset for the follower of a pair
+  dx: number; // displayed position (eased toward the desired position so nothing snaps)
+  dz: number;
+  shown: boolean;
   idle: number;
   lookTarget: Pt | null;
   pauseIndex: Set<number>;
@@ -720,6 +723,10 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
   const addAgent = (look: Look, route: Stop[], startSeg: number, startT: number, speed: number): Agent => {
     const rig = buildFigure(look, geo, mat, shadowMat);
     d.scene.add(rig.root);
+    // Never let frustum culling pop a visitor out of view (same guard as the Archive visitors).
+    rig.root.traverse((o) => {
+      o.frustumCulled = false;
+    });
     const nodes: Node[] = route.map((s) => ({ x: s.p.x, z: s.p.z, look: s.dwell > 0 ? s.look : undefined, dwell: s.dwell }));
     const pauseIndex = new Set<number>();
     nodes.forEach((n, i) => {
@@ -742,6 +749,9 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
       z: 0,
       partner: null,
       side: 0,
+      dx: 0,
+      dz: 0,
+      shown: false,
       idle: rnd() * 6,
       lookTarget: null,
       pauseIndex,
@@ -978,10 +988,37 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     // Solid props: never let a visitor stand inside or clip into a keep-out footprint.
     if (keepOuts.length) for (const a of agents) avoidKeepOuts(a);
 
+    // Display easing. Separation pushes, keep-out pushes and a family child's side
+    // offset (which flips across the parent when the parent turns back at a route end,
+    // or swings round at a sharp corner) can move the desired position by up to ~1.2 m
+    // in a single frame, which reads as a teleport. Ease the drawn position toward the
+    // desired one, capping the extra correction so a guest never jumps.
+    for (const a of agents) {
+      if (!a.shown) {
+        a.dx = a.x;
+        a.dz = a.z;
+        a.shown = true;
+        continue;
+      }
+      const ddx = a.x - a.dx;
+      const ddz = a.z - a.dz;
+      const dd = Math.hypot(ddx, ddz);
+      // Normal walking (<= ~1.2 m/s) passes straight through; only sudden corrections are eased.
+      const allow = a.speed * dt * 1.6 + dt * 0.35;
+      if (dd > allow && dd > 1e-9) {
+        const catchUp = Math.min(dd, allow + dt * 1.4);
+        a.dx += (ddx / dd) * catchUp;
+        a.dz += (ddz / dd) * catchUp;
+      } else {
+        a.dx = a.x;
+        a.dz = a.z;
+      }
+    }
+
     // Pose.
     for (const a of agents) {
       const r = a.rig;
-      r.root.position.set(a.x, 0, a.z);
+      r.root.position.set(a.dx, 0, a.dz);
       r.root.rotation.y = a.yaw;
       const w = Math.max(0, Math.min(1, a.walkAmt));
       const ph = a.phase;
@@ -1026,7 +1063,7 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
 
   return {
     update,
-    positions: () => agents.map((a) => [a.x, a.z, a.state === "walk" ? 1 : 0]),
+    positions: () => agents.map((a) => [a.shown ? a.dx : a.x, a.shown ? a.dz : a.z, a.state === "walk" ? 1 : 0]),
     count: agents.length,
   };
 }
