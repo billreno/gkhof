@@ -63,10 +63,12 @@ function defaultFrame(): { origin: { x: number; z: number }; yaw: number } {
 
 // ---- Palette (warm, matte, mid-century illustrated). ----
 const LAWN = 0x77a450; // average colour of the lush outdoor lawn texture (lawnTexture.ts), for seamless blending
-const HILL_SUN = 0xbccb86;
-const HILL_MEADOW = 0xa6bf7c;
-const HILL_SAGE = 0x8fae7a;
-const HILL_SHADE = 0x7f9f70;
+// GKH-355: muted countryside meadow / olive / sage, close to the lawn's own value so the
+// hills read as ordinary grass hills rather than pale yellow-green.
+const HILL_SUN = 0x8ea35c; // sunlit meadow, a touch lighter and warmer than the lawn
+const HILL_MEADOW = 0x7c914f;
+const HILL_SAGE = 0x6b8248;
+const HILL_SHADE = 0x5c7340; // shaded far slope
 const RIDGE_NEAR = 0x8da98a; // soft sage
 const RIDGE_MID = 0x82a3a6; // dusty teal
 const RIDGE_FAR = 0xa3b6c6; // pale slate blue
@@ -526,7 +528,12 @@ export function buildScenicLandscape(opts: ScenicLandscapeOptions = {}): THREE.G
   root.rotation.y = yaw;
 
   // Lambert keeps the shapes softly rounded; the hall's unlit garden stays flat beside it.
-  const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // GKH-355 (Billy t1125u): the hills looked neon bright green. They are Lambert-lit by every
+  // outdoor light rig at once (training pitch, side-volley field, Goalkeeper Wars and the hall
+  // lights), while the lawn, paths and fields are unlit MeshBasicMaterial, so the pale hill
+  // palette was pushed up to a glowing yellow-green. Draw the terrain (hills and ridges) unlit like the ground
+  // around it; the vertex colours carry the sunlit / shaded variation.
+  const terrainMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const trunkMat = new THREE.MeshLambertMaterial({ color: TRUNK });
   const canopyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   // Clouds hang high and face the viewer, so their visible faces get mostly the
@@ -541,6 +548,8 @@ export function buildScenicLandscape(opts: ScenicLandscapeOptions = {}): THREE.G
     { name: "scenic-ridge-mid", rFront: 117, rBack: 130, base: 13, amp: 11, color: RIDGE_MID, haze: 0.2, phase: 2.3, sink: 1 },
     { name: "scenic-ridge-far", rFront: 129, rBack: 144, base: 19, amp: 13, color: RIDGE_FAR, haze: 0.3, phase: 4.1, sink: 1 },
   ];
+  // The distant ridges share the unlit terrain material (GKH-355): lit, the near ridge read as a
+  // pale lime band behind the hills; unlit, the ridges keep their hazy sage / slate colours.
   for (const s of ridges) root.add(buildRidge(s, a0 - 4 * DEG, a1 + 4 * DEG, terrainMat));
 
   const trees = buildTrees(a0, a1, rand, trunkMat, canopyMat);
