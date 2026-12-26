@@ -79,7 +79,7 @@ export function buildCoveFloor(opts: {
 }): THREE.Mesh {
   const { coveRings, toLocal, toWorld, frameAt, floorTexture, trackGeo, trackMat } = opts;
   const last = coveRings[coveRings.length - 1];
-  const poly: LP[] = [];
+  let poly: LP[] = [];
   const j0 = toLocal(coveRings[1].right.x, coveRings[1].right.z);
   poly.push({ u: j0.u, v: 0 });
   for (let i = 1; i < coveRings.length; i++) poly.push(toLocal(coveRings[i].left.x, coveRings[i].left.z));
@@ -107,6 +107,47 @@ export function buildCoveFloor(opts: {
   const extB = { u: mB.u + onu * MOUTH_EXT, v: mB.v + onv * MOUTH_EXT };
   poly.splice(0, 1, extA, extB);
   poly.push({ u: mA.u, v: 0 });
+  // The outward offset is perpendicular to the mouth chord, so each offset end
+  // slides past its jamb and leaves a stray floor tab outside the corner: one
+  // past the library jamb (u < 0) and one past the map-side jamb (outside the
+  // cove back-wall line). Clip those tabs off so the extension stays between
+  // the jambs and the floor meets both corners flush.
+  const clipPoly = (pts: LP[], inside: (p: LP) => boolean, hit: (p: LP, q: LP) => LP): LP[] => {
+    const out: LP[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      const pin = inside(p);
+      const qin = inside(q);
+      if (pin) out.push(p);
+      if (pin !== qin) out.push(hit(p, q));
+    }
+    return out;
+  };
+  poly = clipPoly(
+    poly,
+    (p) => p.u >= -1e-6,
+    (p, q) => {
+      const t = (0 - p.u) / (q.u - p.u);
+      return { u: 0, v: p.v + (q.v - p.v) * t };
+    },
+  );
+  const backA = toLocal(coveRings[1].left.x, coveRings[1].left.z);
+  const backB = toLocal(last.left.x, last.left.z);
+  const bdx = backB.u - backA.u;
+  const bdv = backB.v - backA.v;
+  const sideOf = (p: LP) => bdx * (p.v - backA.v) - bdv * (p.u - backA.u);
+  const insideSign = sideOf(cen) >= 0 ? 1 : -1;
+  poly = clipPoly(
+    poly,
+    (p) => sideOf(p) * insideSign >= -1e-6,
+    (p, q) => {
+      const sp = sideOf(p);
+      const sq = sideOf(q);
+      const t = sp / (sp - sq);
+      return { u: p.u + (q.u - p.u) * t, v: p.v + (q.v - p.v) * t };
+    },
+  );
 
   const worldPoly: WP[] = poly.map((p) => toWorld(p.u, p.v));
 
