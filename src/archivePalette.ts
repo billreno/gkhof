@@ -9,9 +9,9 @@ import * as THREE from "three";
  * side-room part keeps its original material.
  */
 const ARCHIVE_CORRIDOR_PALETTE = {
-  wall: "#aa9b89",
-  ceiling: "#cfc4b4",
-  floor: "#776b5e",
+  wall: "#c4ae90",
+  ceiling: "#e6dac6",
+  floor: "#8d7c67",
   floorFlecks: ["rgba(146,134,118,0.30)", "rgba(166,152,132,0.26)", "rgba(190,176,154,0.26)", "rgba(84,74,64,0.26)", "rgba(150,134,112,0.24)"],
   runner: "#d4c7b3",
   runnerBorder: "#5a4634",
