@@ -295,25 +295,56 @@ function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
   g.lineWidth = 2 * K;
   g.strokeRect(52 * K, 52 * K, W - 104 * K, H - 104 * K);
 
-  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
   const BODY = '"Georgia", "EB Garamond", serif';
+  // Billy t1077u: "I want it to be a bit more elegant in font. right now the title is too demanding".
+  // The headline is set in the museum's Cormorant Garamond at medium 500 (not bold), a little smaller,
+  // with open letter-spacing, in warm deep espresso ink instead of heavy Montserrat Bold.
+  const SERIF_HEAD = '"Cormorant Garamond", "EB Garamond", Georgia, "Times New Roman", serif';
   const C = EVERYBODY_SOCCER_PLAQUE_COPY;
   g.textBaseline = "top";
 
-  // Big headline, two centred lines, sized to fill the panel width inside generous margins.
-  g.textAlign = "center";
-  g.fillStyle = "#1e2731";
-  const headMaxW = W - 2 * 150 * K;
-  let headPx = 150 * K;
-  g.font = "700 " + headPx + "px " + SANS;
-  const widest = Math.max(...C.heading.map((t) => g.measureText(t).width));
-  if (widest > headMaxW) {
-    headPx = Math.floor((headPx * headMaxW) / widest);
-    g.font = "700 " + headPx + "px " + SANS;
-  }
-  const headTop = 150 * K;
-  const headLineH = Math.round(headPx * 1.16);
-  C.heading.forEach((t, i) => g.fillText(t, W / 2, headTop + i * headLineH));
+  const paintHeadline = () => {
+    // Clear the headline band (keep the brass rules) before repainting.
+    g.save();
+    g.beginPath();
+    g.rect(60 * K, 60 * K, W - 120 * K, 470 * K);
+    g.clip();
+    const band = g.createLinearGradient(0, 0, 0, H);
+    band.addColorStop(0, "#f6f1e7");
+    band.addColorStop(1, "#ede6d8");
+    g.fillStyle = band;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    g.fillStyle = "#33291f";
+    const headMaxW = W - 2 * 190 * K;
+    let headPx = 124 * K;
+    const tracking = () => Math.round(headPx * 0.16);
+    const lineWidth = (t: string) => {
+      const chars = Array.from(t);
+      return chars.reduce((n, ch) => n + g.measureText(ch).width, 0) + tracking() * (chars.length - 1);
+    };
+    g.font = "500 " + headPx + "px " + SERIF_HEAD;
+    const widest = Math.max(...C.heading.map(lineWidth));
+    if (widest > headMaxW) {
+      headPx = Math.floor((headPx * headMaxW) / widest);
+      g.font = "500 " + headPx + "px " + SERIF_HEAD;
+    }
+    const headTop = 168 * K;
+    const headLineH = Math.round(headPx * 1.2);
+    C.heading.forEach((t, i) => {
+      // Manual tracking so the centred line is measured exactly (no trailing letter-space offset).
+      let x = (W - lineWidth(t)) / 2;
+      for (const ch of Array.from(t)) {
+        g.fillText(ch, x, headTop + i * headLineH);
+        x += g.measureText(ch).width + tracking();
+      }
+    });
+    return { headTop, headLineH };
+  };
+  const { headTop, headLineH } = paintHeadline();
 
   // Three paragraphs, flush left, comfortable leading and clear gaps between paragraphs.
   const marginX = 170 * K;
@@ -366,7 +397,39 @@ function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
     y += paraGap;
   }
 
-  return canvasTex(c);
+  const tex = canvasTex(c);
+  // Cormorant Garamond arrives from Google Fonts after first paint; repaint the headline once it is ready
+  // so the title is never drawn in a fallback face.
+  if (typeof document !== "undefined" && document.fonts) {
+    if (!document.querySelector("link[data-host-board-font], link[data-lobby-plaque-font]")) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset.lobbyPlaqueFont = "1";
+      link.href =
+        "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Cinzel:wght@500&display=swap";
+      document.head.appendChild(link);
+    }
+    const spec = '500 248px "Cormorant Garamond"';
+    const ensure = async () => {
+      // The stylesheet may still be downloading, so keep asking until the face is really usable.
+      for (let i = 0; i < 60; i++) {
+        try {
+          await document.fonts.load(spec);
+        } catch {
+          /* retry */
+        }
+        if (document.fonts.check(spec)) return true;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return document.fonts.check(spec);
+    };
+    void ensure().then((ok) => {
+      if (!ok) return;
+      paintHeadline();
+      tex.needsUpdate = true;
+    });
+  }
+  return tex;
 }
 
 /** Architectural transom / portal header sign in Montserrat Bold. */
