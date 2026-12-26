@@ -123,22 +123,12 @@ export const EVERYBODY_SOCCER_PLAQUE_COPY = {
   footer: "Full introductory essay coming soon.",
 } as const;
 
-export interface ArchiveMonolithSpot {
-  id: string;
-  title: string;
-  x: number;
-  z: number;
-  nx: number;
-  nz: number;
-}
-
 export interface AmericanArchiveBuild {
   group: THREE.Group;
   /** Animate the automatic sliding main exterior doors from the visitor position. */
   update: (dt: number, pos: { x: number; z: number }) => void;
   obstacles: ArchiveObstacle[];
   pickables: THREE.Object3D[];
-  monolithSpots: ArchiveMonolithSpot[];
   room1Spots: Room1Spot[];
   room2Spots: Room2Spot[];
   room3Spots: Room3InteractiveSpot[];
@@ -606,6 +596,24 @@ function measureWrapLines(g: CanvasRenderingContext2D, text: string, maxW: numbe
   return lines;
 }
 
+const monolithArtLoader = new THREE.TextureLoader();
+const monolithArtBase = (import.meta.env.BASE_URL || "./") + "art/archive-monoliths/";
+
+function loadMonolithBackArt(id: string, mat: THREE.MeshBasicMaterial): void {
+  monolithArtLoader.load(
+    monolithArtBase + id + ".webp",
+    (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      mat.map = tex;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+    },
+  );
+}
+
 /** High-contrast museum reading plaque texture for an Archive monolith (1024px tall, aspect-matched, zero overflow). */
 function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.CanvasTexture {
   const H = 1024;
@@ -815,79 +823,35 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
     g.fillText(spec.wallFootnote, PAD_X, y);
   }
 
-  // Bottom click-to-read cue
-  g.textAlign = "center";
-  g.textBaseline = "bottom";
-  g.fillStyle = "#7a6646";
-  g.font = "700 15px " + SANS;
-  g.fillText("CLICK OR TAP FOR FULL SOURCES & NOTES", W / 2, H - 26);
+  // Click cue removed: ease the visitor text down so the freed bottom strip is shared
+  // with the top, without changing type size or dropping any front text.
+  {
+    const blockTop = BAND_H + 34;
+    const blockBottom = y;
+    const regionTop = BAND_H + 24;
+    const regionBottom = H - 42;
+    const shift = Math.max(0, Math.round(((regionTop + regionBottom) - (blockTop + blockBottom)) / 2));
+    if (shift > 2 && blockBottom > blockTop) {
+      const snap = document.createElement("canvas");
+      snap.width = W;
+      snap.height = H;
+      snap.getContext("2d")!.drawImage(c, 0, 0);
+      const bg = g.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#f8f3e9");
+      bg.addColorStop(1, "#efe8d9");
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H);
+      g.drawImage(snap, 0, 0, W, BAND_H + 5, 0, 0, W, BAND_H + 5);
+      g.strokeStyle = "rgba(181, 145, 79, 0.55)";
+      g.lineWidth = 3;
+      g.strokeRect(20, BAND_H + 18, W - 40, H - BAND_H - 36);
+      const blockH = Math.ceil(blockBottom - blockTop) + 28; // includes a footnote line drawn from its top baseline
+      g.drawImage(snap, 0, blockTop, W, blockH, 0, blockTop + shift, W, blockH);
+    }
+  }
 
   const tex = canvasTex(c);
   tex.anisotropy = 8;
-  return tex;
-}
-
-/** Finished back-face museum medallion for single-sided Archive monoliths (#1-#30). */
-function drawMonolithBackMedallion(spec: ArchiveMonolithSpec): THREE.CanvasTexture {
-  const W = 512;
-  const H = 384;
-  const [c, g] = makeCanvas(W, H);
-  const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#34485e";
-  const walkLabel = archiveWalkLabel(spec.id);
-
-  // Subtle matte warm mineral-parchment backing framed in hairline brass
-  g.fillStyle = isRed ? "#6b2d29" : "#2a3b50";
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = "rgba(181, 145, 79, 0.72)";
-  g.lineWidth = 4;
-  g.strokeRect(14, 14, W - 28, H - 28);
-  g.strokeStyle = "rgba(181, 145, 79, 0.35)";
-  g.lineWidth = 1.5;
-  g.strokeRect(24, 24, W - 48, H - 48);
-
-  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
-  const BODY = '"Georgia", "EB Garamond", serif';
-
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-
-  // Top label
-  g.fillStyle = "rgba(244, 236, 220, 0.78)";
-  g.font = "600 17px " + SANS;
-  g.fillText("AMERICAN GOALKEEPING ARCHIVE", W / 2, 74);
-
-  // Hairline brass divider
-  g.fillStyle = "#b5914f";
-  g.fillRect(W / 2 - 54, 102, 108, 2);
-
-  // Large serif walk number
-  g.fillStyle = "#f7f1e3";
-  g.font = "700 84px " + BODY;
-  g.fillText(walkLabel || "#" + (spec.index + 1), W / 2, 178);
-
-  // Pair theme badge
-  g.fillStyle = "#e6d8bd";
-  let px = 20;
-  g.font = "700 " + px + "px " + SANS;
-  while (g.measureText(spec.badge).width > W - 80 && px > 13) {
-    px -= 1;
-    g.font = "700 " + px + "px " + SANS;
-  }
-  g.fillText(spec.badge, W / 2, 260);
-
-  // Accent pill at bottom
-  g.fillStyle = accentHex;
-  g.fillRect(W / 2 - 90, 294, 180, 34);
-  g.strokeStyle = "rgba(181, 145, 79, 0.65)";
-  g.lineWidth = 1.5;
-  g.strokeRect(W / 2 - 90, 294, 180, 34);
-  g.fillStyle = "#f4ecdc";
-  g.font = "600 14px " + SANS;
-  g.fillText("PAIR " + spec.pairLabel, W / 2, 312);
-
-  const tex = canvasTex(c);
-  tex.anisotropy = 4;
   return tex;
 }
 
@@ -1183,7 +1147,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   const obstacles: ArchiveObstacle[] = [];
   const pickables: THREE.Object3D[] = [];
-  const monolithSpots: ArchiveMonolithSpot[] = [];
   const addColliderUV = (u0: number, u1: number, v0: number, v1: number) => {
     const c = toWorld((u0 + u1) / 2, (v0 + v1) / 2);
     obstacles.push({
@@ -2087,11 +2050,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         bodyMat,
       );
       body.position.y = PLINTH_H + bodyH / 2;
-      body.userData.exhibit = "archiveMonolith";
-      body.userData.monolithId = spec.id;
       body.name = "archive-monolith-body-" + spec.id;
       monoGroup.add(body);
-      pickables.push(body);
 
       // Crisp curved brushed-brass top cap overhanging slightly for clean shadow reveal
       const cap = new THREE.Mesh(
@@ -2127,8 +2087,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
       // High-contrast arc-length-mapped readable plaque on path-facing side (+localZ)
       const plaqueW = Math.max(1.56, spec.widthM - 0.14);
-      const plaqueH = 1.84;
-      const plaqueY = 1.40;
+      const plaqueH = 2.16;
+      const plaqueY = 1.58;
       const plaqueTex = drawMonolithPlaque(spec, plaqueW / plaqueH);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
 
@@ -2137,36 +2097,32 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         plaqueMat,
       );
       frontPlaque.position.y = plaqueY;
-      frontPlaque.userData.exhibit = "archiveMonolith";
-      frontPlaque.userData.monolithId = spec.id;
       frontPlaque.name = "archive-monolith-plaque-" + spec.id;
       monoGroup.add(frontPlaque);
-      pickables.push(frontPlaque);
 
-      // Finished back face: full dual-sided plaque on #31 (lone exit monolith), or matte brass-framed medallion on #1-#30
-      if (spec.dualSided) {
-        const backPlaque = new THREE.Mesh(
-          curvedArcFaceGeo(plaqueW, plaqueH, spec.widthM, spec.depthM, bend, "back", 0.006, CURVE_SEGS),
-          plaqueMat,
+      // Back face: slim curved brushed-brass frame around a 3:4 vintage Americana goalkeeper print.
+      {
+        const artW = 1.58;
+        const artH = 2.107;
+        const border = 0.028;
+        const artY = PLINTH_H + bodyH / 2;
+        const frame = new THREE.Mesh(
+          curvedArcFaceGeo(artW + border * 2, artH + border * 2, spec.widthM, spec.depthM, bend, "back", 0.004, CURVE_SEGS),
+          brassMat,
         );
-        backPlaque.position.y = plaqueY;
-        backPlaque.userData.exhibit = "archiveMonolith";
-        backPlaque.userData.monolithId = spec.id;
-        backPlaque.name = "archive-monolith-plaque-back-" + spec.id;
-        monoGroup.add(backPlaque);
-        pickables.push(backPlaque);
-      } else {
-        const backMat = new THREE.MeshBasicMaterial({ map: drawMonolithBackMedallion(spec) });
-        const backMedallion = new THREE.Mesh(
-          curvedArcFaceGeo(0.86, 0.64, spec.widthM, spec.depthM, bend, "back", 0.005, 10),
-          backMat,
+        frame.position.y = artY;
+        frame.name = "archive-monolith-back-frame-" + spec.id;
+        monoGroup.add(frame);
+
+        const artMat = new THREE.MeshBasicMaterial({ color: 0xf1e6d2 });
+        const art = new THREE.Mesh(
+          curvedArcFaceGeo(artW, artH, spec.widthM, spec.depthM, bend, "back", 0.008, CURVE_SEGS),
+          artMat,
         );
-        backMedallion.position.y = 1.62;
-        backMedallion.userData.exhibit = "archiveMonolith";
-        backMedallion.userData.monolithId = spec.id;
-        backMedallion.name = "archive-monolith-back-medallion-" + spec.id;
-        monoGroup.add(backMedallion);
-        pickables.push(backMedallion);
+        art.position.y = artY;
+        art.name = "archive-monolith-back-art-" + spec.id;
+        monoGroup.add(art);
+        loadMonolithBackArt(spec.id, artMat);
       }
 
       group.add(monoGroup);
@@ -2208,19 +2164,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         });
       }
 
-      // Proximity reading prompt spot with world-space normal
-      const wc = toWorld(spec.u, spec.v);
-      const wnx = ef.lx * spec.nu - ef.tx * spec.nv;
-      const wnz = ef.lz * spec.nu - ef.tz * spec.nv;
-      const wnl = Math.hypot(wnx, wnz) || 1;
-      monolithSpots.push({
-        id: spec.id,
-        title: spec.title,
-        x: wc.x,
-        z: wc.z,
-        nx: wnx / wnl,
-        nz: wnz / wnl,
-      });
     }
   }
 
@@ -2902,7 +2845,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     update: (dt: number, pos: { x: number; z: number }) => slidingUpdate(dt, pos.x, pos.z),
     obstacles,
     pickables,
-    monolithSpots,
     room1Spots,
     room2Spots,
     room3Spots: room3.spots,

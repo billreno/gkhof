@@ -49,7 +49,7 @@ import { buildExteriorRoof } from "./exteriorRoof";
 import { buildFrontParking } from "./frontParking";
 import { buildParkingHillRoad, clearScenicTreesFromHillRoad, hillRoadBlocksWorld } from "./parkingHillRoad";
 import { buildAmericanArchive, ARCHIVE_LAYOUT } from "./americanArchive";
-import { isArchiveMonolithOpen, mountArchiveMonolithModal, openArchiveMonolith } from "./archiveMonolithModal";
+import { isArchiveMonolithOpen, mountArchiveMonolithModal } from "./archiveMonolithModal";
 import { isArchiveRoom1ModalOpen, mountArchiveRoom1Modal, openArchiveRoom1 } from "./archiveRoom1Modal";
 import { isRoom1BookOpen, mountRoom1BookModal, openRoom1Book } from "./archiveRoom1BookModal";
 import { isArchiveRoom2MapOpen, mountArchiveRoom2Modal, openArchiveRoom2Map } from "./archiveRoom2Modal";
@@ -1256,11 +1256,6 @@ async function boot(
       openKatieMeyerTribute();
       return;
     }
-    if (hit.object.userData.exhibit === "archiveMonolith") {
-      const mid = hit.object.userData.monolithId as string | undefined;
-      if (mid) openArchiveMonolith(mid);
-      return;
-    }
     if (hit.object.userData.exhibit === "archiveRoom1College") {
       openArchiveRoom1("college");
       return;
@@ -1623,17 +1618,6 @@ async function boot(
     else if (!blocked && Math.hypot(library.spots.computers.x - camera.position.x, library.spots.computers.z - camera.position.z) < 3.4 && facing(camera, library.spots.computers) && seen(library.spots.computers)) spec = { key: "computers", text: "Open Today's Stars", run: () => openStars(0) };
     else if (!blocked && Math.hypot(gkOutdoor.organizerPos.x - camera.position.x, gkOutdoor.organizerPos.z - camera.position.z) < 4.8 && facing(camera, gkOutdoor.organizerPos, 0.35)) spec = { key: "gkWars", text: "Play Goalkeeper Wars", run: () => openGkWars() };
     else if (!blocked) {
-      let bestMono: (typeof archive.monolithSpots)[number] | null = null;
-      let bestD = 3.2;
-      for (const ms of archive.monolithSpots) {
-        const d = Math.hypot(ms.x - camera.position.x, ms.z - camera.position.z);
-        if (d < bestD && facing(camera, ms, 0.55) && seen(ms, 1.45)) {
-          bestD = d;
-          bestMono = ms;
-        }
-      }
-      if (bestMono) spec = { key: "archiveMono-" + bestMono.id, text: "Read " + bestMono.title, run: () => openArchiveMonolith(bestMono!.id) };
-      else {
         let bestR1: (typeof archive.room1Spots)[number] | null = null;
         let bestR1D = 3.4;
         for (const rs of archive.room1Spots) {
@@ -1695,7 +1679,6 @@ async function boot(
             }
           }
         }
-      }
     }
     else if (
       !blocked &&
