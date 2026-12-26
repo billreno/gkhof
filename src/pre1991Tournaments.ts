@@ -5,6 +5,7 @@
 // wall CanvasTexture and the interactive modal render the exact same high-resolution SVG.
 import * as THREE from "three";
 import { makeModal, type Modal } from "./modal";
+import { PATHWAY_ENRICHMENT } from "./pre1991Enrichment";
 
 type Pt = { x: number; z: number };
 
@@ -54,7 +55,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "2–3 November 1957",
     teams: "4 teams (England [Manchester Corinthian LFC], West Germany, Netherlands, Austria)",
     champion: "England (Manchester Corinthian LFC)",
-    runnerUp: "West Germany (4–0)",
+    runnerUp: "West Germany",
     significance:
       "Organized by the short-lived International Ladies Football Association at Berlin's 1936 Olympic Post-Stadion, this four-nation prelude predated the 1969 Coppa Europa by twelve years. Manchester Corinthian LFC, representing England, beat the Netherlands 2–1 and routed West Germany 4–0 in the final.",
   },
@@ -68,7 +69,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "1–2 November 1969",
     teams: "4 nations (Italy, Denmark, England, France)",
     champion: "Italy",
-    runnerUp: "Denmark (3–1)",
+    runnerUp: "Denmark",
     significance:
       "Organized by the Federazione Italiana Calcio Femminile (FICF), this four-nation invitational was Europe's first cross-border women's international tournament and laid the groundwork for the FIEFF World Cups that followed the next summer.",
   },
@@ -82,7 +83,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "6–15 July 1970",
     teams: "7 nations across Europe & the Americas",
     champion: "Denmark",
-    runnerUp: "Italy (2–0 in Turin)",
+    runnerUp: "Italy",
     significance:
       "Organized by the Federation of Independent European Female Football (FIEFF), this was the first tournament staged under the name 'Women's World Cup,' bringing seven national sides together across Italy.",
     goalkeeperNote: "Jytta Termansen kept a clean sheet in goal for Denmark in the 2–0 final win over hosts Italy in Turin.",
@@ -97,7 +98,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "15 August – 5 September 1971",
     teams: "6 finalists (Denmark, Mexico, Italy, Argentina, England, France)",
     champion: "Denmark",
-    runnerUp: "Mexico (3–0 at Estadio Azteca)",
+    runnerUp: "Mexico",
     significance:
       "The first major women's international tournament hosted in Latin America. Denmark defended its title before 110,000 spectators at Estadio Azteca, while European qualifying produced the April 1971 France–Netherlands match—the first FIFA-recognized women's international.",
     goalkeeperNote: "Birte Kjems stood in net for Denmark, shutting out hosts Mexico 3–0 in front of 110,000 at Estadio Azteca.",
@@ -125,7 +126,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "25 August – 3 September 1975",
     teams: "6 teams (New Zealand, Thailand, Australia, Malaysia, Hong Kong, Singapore)",
     champion: "New Zealand",
-    runnerUp: "Thailand (3–1)",
+    runnerUp: "Thailand",
     significance:
       "The world's first confederation-level women's championship—predating UEFA's official tournament by nearly a decade. Subsequent pre-1991 editions were won by Taiwan (1977, 1980, 1981), Thailand (1983), and China PR (1986, 1989, 1991).",
   },
@@ -139,7 +140,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "28 July – 5 August 1978",
     teams: "6 nations (Italy, Scotland, Belgium, Yugoslavia, Switzerland, Wales)",
     champion: "Italy",
-    runnerUp: "Scotland (4–1 in Pescara)",
+    runnerUp: "Scotland",
     significance:
       "Played across Italy's Abruzzo region between the 1971 FIEFF Mundial and the 1979 Unofficial Euro, this six-nation tournament bridged a quiet stretch in European women's international play, with Italy defeating Scotland 4–1 in the Pescara final and Belgium edging Yugoslavia 1–0 for third.",
   },
@@ -166,7 +167,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "19–27 July 1979",
     teams: "12 European nations",
     champion: "Denmark",
-    runnerUp: "Italy (2–0 at Stadio San Paolo)",
+    runnerUp: "Italy",
     significance:
       "Tripling the field of 1969's Coppa Europa to twelve European nations, the 1979 tournament proved women's international football had taken root across Europe and directly spurred UEFA to launch its own European competition.",
   },
@@ -195,7 +196,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "23–28 March 1982 & 9–16 February 1985",
     teams: "4 nations in 1982 · 5 nations in 1985 (Thailand, Indonesia, Singapore, Malaysia; Philippines added in 1985)",
     champion: "Thailand (1982 & 1985)",
-    runnerUp: "Indonesia (4–1 in 1982; 1–0 in 1985)",
+    runnerUp: "Indonesia",
     significance:
       "Southeast Asia's regional women's championship gave ASEAN nations regular tournament play alongside the AFC Asian Cup. Thailand went unbeaten across both editions, beating Indonesia 4–1 in Bangkok and 1–0 at Kuala Lumpur's Mindef Stadium.",
   },
@@ -224,7 +225,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "8 April – 27 May 1984 (16 nations in qualifying)",
     teams: "4 semi-finalists (Sweden, England, Italy, Denmark)",
     champion: "Sweden",
-    runnerUp: "England (1–1 agg., 4–3 on penalties)",
+    runnerUp: "England",
     significance:
       "UEFA's first women's European competition brought the continent's national teams under official confederation governance, played with 35-minute halves and culminating in a dramatic two-legged final.",
     goalkeeperNote:
@@ -240,7 +241,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "14–24 October 1984",
     teams: "8 teams (Italy, Australia, Japan, Dallas Sting SC U-19 [USA], plus 4 Chinese provincial sides)",
     champion: "Sting SC U-19 (USA)",
-    runnerUp: "Australia (1–0 in final; Italy 3rd)",
+    runnerUp: "Australia",
     significance:
       "Ten months before the official USWNT debuted, Dallas-area club Sting SC U-19 represented the United States in China—stunning powerhouse Italy 3–2 in the semifinals and edging Australia 1–0 on Toni Catchings' 65th-minute goal to win an international tournament abroad.",
   },
@@ -270,7 +271,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "11–14 June 1987",
     teams: "4 finalists (Norway, Sweden, Italy, England)",
     champion: "Norway",
-    runnerUp: "Sweden (2–1 in Oslo)",
+    runnerUp: "Sweden",
     significance:
       "The first UEFA women's finals staged in a single host nation rather than home-and-away legs. Hosts Norway defeated defending champions Sweden in Oslo, marking Norway's arrival among the world's elite.",
     goalkeeperNote: "Janne Andreassen kept goal for Norway in the 2–1 final victory over Sweden.",
@@ -285,7 +286,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "5–11 July 1987 & 5–11 August 1990",
     teams: "6 teams in 1987 (Sweden, USA, USA U-19, Norway, Canada, Changchun) · 5 teams in 1990 (USA, West Germany, England, USSR, USA B)",
     champion: "Sweden (1987) · USA (1990)",
-    runnerUp: "USA U-19 (1987, 5–1) · West Germany (1990, round-robin)",
+    runnerUp: "USA U-19 (1987) · West Germany (1990)",
     significance:
       "Among the earliest U.S.-hosted international women's tournaments, Blaine's North America Cup brought top European and Asian sides to Minnesota. Sweden claimed the 1987 final 5–1, while the USWNT swept the 1990 edition 14–0 on aggregate ahead of West Germany, England, and the Soviet Union.",
   },
@@ -299,7 +300,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "1–12 June 1988",
     teams: "12 nations representing all 6 FIFA confederations",
     champion: "Norway",
-    runnerUp: "Sweden (1–0 in Guangzhou)",
+    runnerUp: "Sweden",
     significance:
       "FIFA's official test event to determine whether a global Women's World Cup was viable. Its six-confederation field and strong crowds in Guangdong convinced FIFA to greenlight the first Women's World Cup in China three years later.",
     goalkeeperNote: "Hege Ludvigsen kept a clean sheet for Norway in the 1–0 final win over Sweden in Guangzhou.",
@@ -314,7 +315,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "Annual spring tournament (1988–89 indoor; 1990–91 outdoor)",
     teams: "8–13 national teams and invited clubs from Europe, Asia & North America",
     champion: "Norway (1988, 1989) · China PR (1990) · USA (1991)",
-    runnerUp: "Renova Budapest (1988, 1989) · France (1990) · Soviet Union (1991, 5–0)",
+    runnerUp: "Renova Budapest (1988, 1989) · France (1990) · Soviet Union (1991)",
     significance:
       "Launched as an indoor event in Varna before moving outdoors across northeastern Bulgaria, the tournament became a key spring testing ground for World Cup contenders—culminating in April 1991 when the USWNT beat the Soviet Union 5–0 in the final.",
   },
@@ -328,7 +329,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "28 June – 2 July 1989",
     teams: "4 finalists (West Germany, Norway, Sweden, Italy)",
     champion: "West Germany",
-    runnerUp: "Norway (4–1 in Osnabrück)",
+    runnerUp: "Norway",
     significance:
       "Drawing 35,500 spectators across four matches, West Germany's breakthrough European title raised the tournament's media profile across Europe and launched Germany's long-standing international dynasty.",
     goalkeeperNote: "Marion Isbert (née Feiden) was in goal for West Germany in the 4–1 final victory over defending champions Norway.",
@@ -357,7 +358,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     dates: "10–14 July 1991",
     teams: "4 finalists (Germany, Norway, Denmark, Italy)",
     champion: "Germany",
-    runnerUp: "Norway (3–1 a.e.t. in Aalborg)",
+    runnerUp: "Norway",
     significance:
       "The first edition played under the official UEFA Women's Championship banner, also serving as Europe's qualifying showcase for China 1991. Reunified Germany retained its title by defeating Norway 3–1 after extra time in Aalborg.",
     goalkeeperNote: "Marion Isbert (née Feiden) guarded the net for Germany in their 1991 UEFA Women's Championship title run.",
@@ -1083,8 +1084,8 @@ function destHalo(): string {
     // dark-espresso outer ring giving the glowing gold tube crisp contrast
     `<circle cx="${cx}" cy="${cy}" r="${R2}" fill="none" stroke="#3c2210" stroke-width="4.4" opacity=".96"/>` +
     // bright luminous warm-gold ring with layered amber bloom (vintage marquee glow)
-    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#ffea70" stroke-width="2.6" filter="url(#targetGlow)"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#fffbd6" stroke-width="1.1"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#efe4cc" stroke-width="2.2" stroke-opacity="0.7" filter="url(#targetGlow)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${R2 - 4}" fill="none" stroke="#fbf7ee" stroke-width="1" stroke-opacity="0.85"/>` +
     // inner burnished-gold ring
     `<circle cx="${cx}" cy="${cy}" r="${R1 - 4}" fill="none" stroke="#c8902e" stroke-width="1.4" opacity=".9"/>` +
     ticks
@@ -1157,9 +1158,9 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
     `<defs>` +
     `<radialGradient id="p91-wal" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#3c3026"/><stop offset="100%" stop-color="#211914"/></radialGradient>` +
     `<radialGradient id="p91-parch" cx="50%" cy="45%" r="76%"><stop offset="0%" stop-color="#f2e8d2"/><stop offset="70%" stop-color="#e9dcc0"/><stop offset="100%" stop-color="#d7c4a0"/></radialGradient>` +
-    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fffff2" stop-opacity="0.95"/><stop offset="40%" stop-color="#fffce0" stop-opacity="0.9"/><stop offset="75%" stop-color="#fff5a8" stop-opacity="0.78"/><stop offset="100%" stop-color="#ffea75" stop-opacity="0.62"/></radialGradient>
-    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff399" stop-opacity="0.6"/><stop offset="80%" stop-color="#ffef85" stop-opacity="0.36"/><stop offset="100%" stop-color="#ffef85" stop-opacity="0"/></radialGradient>
-    <filter id="targetGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceGraphic" stdDeviation="9" result="wide"/><feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="tight"/><feMerge><feMergeNode in="wide"/><feMergeNode in="wide"/><feMergeNode in="tight"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    `<radialGradient id="p91-disc" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fbf8f1" stop-opacity="0.55"/><stop offset="45%" stop-color="#f8f3e8" stop-opacity="0.42"/><stop offset="80%" stop-color="#f6f0e4" stop-opacity="0.26"/><stop offset="100%" stop-color="#f3ecdf" stop-opacity="0.12"/></radialGradient>
+    <radialGradient id="p91-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#f8f3e9" stop-opacity="0.34"/><stop offset="70%" stop-color="#f6f0e4" stop-opacity="0.16"/><stop offset="100%" stop-color="#f6f0e4" stop-opacity="0"/></radialGradient>
+    <filter id="targetGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="wide"/><feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="tight"/><feMerge><feMergeNode in="wide"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <radialGradient id="p91-brass" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#f6e09e"/><stop offset="55%" stop-color="#c39a4b"/><stop offset="100%" stop-color="#6e5020"/></radialGradient>` +
     `<filter id="p91-ds" x="-14%" y="-14%" width="132%" height="136%"><feDropShadow dx="1.5" dy="3.5" stdDeviation="3.2" flood-color="#1b120b" flood-opacity="0.32"/></filter>` +
     `<filter id="p91-sheet" x="-5%" y="-5%" width="110%" height="114%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.52"/></filter>` +
@@ -1431,6 +1432,15 @@ export function mountPre1991Overlay(host: HTMLElement): void {
   sigEl.className = "pre1991-significance";
   const gkEl = document.createElement("div");
   gkEl.className = "pre1991-gk-note";
+  const successEl = document.createElement("div");
+  successEl.className = "pre1991-enrich pre1991-success";
+  const forwardEl = document.createElement("div");
+  forwardEl.className = "pre1991-enrich pre1991-forward";
+  const matchesEl = document.createElement("div");
+  matchesEl.className = "pre1991-matches";
+  const hintEl = document.createElement("div");
+  hintEl.className = "pre1991-keys-hint";
+  hintEl.textContent = "WASD or arrow keys move between tournaments on the board";
 
   const nav = document.createElement("div");
   nav.className = "pre1991-nav";
@@ -1446,7 +1456,7 @@ export function mountPre1991Overlay(host: HTMLElement): void {
   nextBtn.textContent = "Next →";
   nav.append(prevBtn, counterEl, nextBtn);
 
-  detail.append(stepMeta, titleEl, factsEl, sigEl, gkEl, nav);
+  detail.append(stepMeta, titleEl, factsEl, sigEl, gkEl, successEl, forwardEl, nav, matchesEl, hintEl);
   layout.append(mapWrap, detail);
   modal.body.append(layout);
 
@@ -1538,6 +1548,56 @@ export function mountPre1991Overlay(host: HTMLElement): void {
     }
 
     counterEl.textContent = `${idx + 1} / ${PRE1991_STOPS.length}`;
+
+    const extra = PATHWAY_ENRICHMENT[stop.id];
+    const fillNote = (el: HTMLElement, label: string, text?: string) => {
+      el.replaceChildren();
+      if (!text) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      const h = document.createElement("strong");
+      h.className = "pre1991-enrich-label";
+      h.textContent = label;
+      const p = document.createElement("p");
+      p.textContent = text;
+      el.append(h, p);
+    };
+    fillNote(successEl, "Tournament Success", extra?.success);
+    fillNote(forwardEl, "Road to 1991", extra?.forward);
+
+    matchesEl.replaceChildren();
+    if (extra?.matches?.length) {
+      matchesEl.hidden = false;
+      const h = document.createElement("h4");
+      h.className = "pre1991-matches-title";
+      h.textContent = "Match Results";
+      matchesEl.append(h);
+      for (const group of extra.matches) {
+        const g = document.createElement("div");
+        g.className = "pre1991-match-group";
+        const gl = document.createElement("div");
+        gl.className = "pre1991-match-group-label";
+        gl.textContent = group.label;
+        const ul = document.createElement("ul");
+        for (const line of group.games) {
+          const li = document.createElement("li");
+          li.textContent = line;
+          ul.append(li);
+        }
+        g.append(gl, ul);
+        matchesEl.append(g);
+      }
+      if (extra.matchesNote) {
+        const n = document.createElement("p");
+        n.className = "pre1991-matches-note";
+        n.textContent = extra.matchesNote;
+        matchesEl.append(n);
+      }
+    } else {
+      matchesEl.hidden = true;
+    }
 
     if (userInitiated) scrollDetailIntoView();
   }

@@ -1529,6 +1529,71 @@ html.is-fullscreen-game .keeper-list {
   font: 500 12.5px/1.45 Montserrat, sans-serif;
   color: #3b2a1c;
 }
+.pre1991-enrich {
+  border-top: 1px solid #e3d5bd;
+  padding-top: 9px;
+}
+.pre1991-enrich-label {
+  display: block;
+  font: 700 11px Montserrat, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b55a26;
+  margin-bottom: 4px;
+}
+.pre1991-enrich p {
+  margin: 0;
+  font: 400 14.5px/1.55 "EB Garamond", Georgia, serif;
+  color: #36281d;
+}
+.pre1991-forward .pre1991-enrich-label {
+  color: #6b533d;
+}
+.pre1991-matches {
+  border-top: 1px solid #dfd1ba;
+  padding-top: 10px;
+}
+.pre1991-matches-title {
+  margin: 0 0 6px;
+  font: 700 12px Montserrat, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b55a26;
+}
+.pre1991-match-group {
+  margin: 0 0 8px;
+}
+.pre1991-match-group-label {
+  font: 700 11.5px Montserrat, sans-serif;
+  color: #6b533d;
+  margin: 0 0 2px;
+}
+.pre1991-match-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pre1991-match-group li {
+  font: 500 12px/1.5 Montserrat, sans-serif;
+  color: #2b1e16;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid #e6d6ba;
+  overflow-wrap: anywhere;
+}
+.pre1991-match-group li:nth-child(even) {
+  background: rgba(200, 160, 100, 0.07);
+}
+.pre1991-matches-note {
+  margin: 4px 0 0;
+  font: italic 400 12.5px/1.45 "EB Garamond", Georgia, serif;
+  color: #6c5643;
+}
+.pre1991-keys-hint {
+  font: 500 10.5px Montserrat, sans-serif;
+  letter-spacing: 0.03em;
+  color: #8a7259;
+  text-align: center;
+}
 .pre1991-nav {
   display: flex;
   align-items: center;
