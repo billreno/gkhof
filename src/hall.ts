@@ -6968,7 +6968,12 @@ function placeGlassWall(
     const isDive = kind !== 2;
     const high = kind === 1;
     // Which way the body must roll so the head travels toward dir * z.
-    const rollSign = -dir * inward;
+    // Head leads toward the dive: dir * z. With Euler order XYZ the local roll (Rz) is
+    // applied before the facing yaw (Ry); local +x is the keeper's right, and the yaw maps
+    // it to world z by -inward, so a positive roll carries the head toward +inward * z.
+    // The old -dir * inward rolled the keeper the wrong way: the head trailed away from
+    // the ball and the keeper landed on the opposite side.
+    const rollSign = dir * inward;
     // Timeline (fraction of the 5.2 s serve):
     //  0.00-0.30 ready set | 0.30-0.37 crouch load | 0.37-0.43 power step
     //  0.43-0.52 flight to full extension (ball arrives ~0.52) | 0.52-0.62 land + slide
@@ -7123,6 +7128,35 @@ function placeGlassWall(
         c.upper.rotation.y = 0.15 * Math.sin(t * 0.8 + i);
       }
     });
+
+    // Ground lock: the crouch/load drops the root while the legs stay straight, the
+    // landing roll swings shoes and gloves down, and recovery passes through tilted
+    // poses, so parts of the keeper used to sink below the turf. Raise each training
+    // figure by exactly the amount its lowest vertex dips under the turf (y = 0).
+    const groundV = new THREE.Vector3();
+    const keepAboveTurf = (g: THREE.Object3D) => {
+      g.updateMatrixWorld(true);
+      let minY = Infinity;
+      g.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry) return;
+        const pos = mesh.geometry.attributes.position;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++) {
+          groundV.fromBufferAttribute(pos, i);
+          mesh.localToWorld(groundV);
+          pitch.worldToLocal(groundV);
+          if (groundV.y < minY) minY = groundV.y;
+        }
+      });
+      if (minY < 0.002) {
+        g.position.y += 0.002 - minY;
+        g.updateMatrixWorld(true);
+      }
+    };
+    keepAboveTurf(k.g);
+    for (const w of gr.waiting) keepAboveTurf(w.g);
+    for (const c of gr.coaches) keepAboveTurf(c.g);
 
     // Ball: held by server, flies to the keeper, is caught, then rolled back.
     const sp = server.g.position;
