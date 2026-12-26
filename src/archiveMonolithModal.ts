@@ -1,16 +1,33 @@
 import { makeModal, type Modal } from "./modal";
 import { findArchiveMonolith, type ArchiveMonolithSpec } from "./americanArchiveData";
-import { archiveWalkLabel } from "./americanArchive";
+import { archiveWalkLabel, ARCHIVE_UNIFIED_MONOLITHS } from "./americanArchive";
 
 let modal: Modal | null = null;
 let titleEl: HTMLElement | null = null;
 let subEl: HTMLElement | null = null;
+let currentIndex = 0;
 
-const STATUS_META: Record<NonNullable<ArchiveMonolithSpec["reviewStatus"]>, { label: string; bg: string; fg: string }> = {
-  ready: { label: "Ready to review", bg: "rgba(50, 83, 67, 0.14)", fg: "#2a4a3a" },
-  quote: { label: "Clipping check pending", bg: "rgba(181, 145, 79, 0.22)", fg: "#6e511e" },
-  decision: { label: "Editorial check", bg: "rgba(124, 53, 48, 0.13)", fg: "#7c3530" },
-};
+interface UnifiedEntry {
+  primary: ArchiveMonolithSpec;
+  partner: ArchiveMonolithSpec | null;
+}
+
+function unifiedEntries(): UnifiedEntry[] {
+  const out: UnifiedEntry[] = [];
+  for (const layout of ARCHIVE_UNIFIED_MONOLITHS) {
+    const primary = findArchiveMonolith(layout.id);
+    if (!primary) continue;
+    const partner = layout.partnerId ? findArchiveMonolith(layout.partnerId) ?? null : null;
+    out.push({ primary, partner });
+  }
+  return out;
+}
+
+function indexForId(id: string): number {
+  const entries = unifiedEntries();
+  const i = entries.findIndex((e) => e.primary.id === id || e.partner?.id === id);
+  return i < 0 ? 0 : i;
+}
 
 export function mountArchiveMonolithModal(parent: HTMLElement): void {
   if (modal) return;
@@ -18,74 +35,62 @@ export function mountArchiveMonolithModal(parent: HTMLElement): void {
     parent,
     "archive-monolith",
     "American Goalkeeping Archive",
-    "Paired Era Monolith",
+    "Archive Monolith",
     "archive-monolith-overlay",
   );
   modal = created;
   titleEl = created.sheet.querySelector("#archive-monolith-title");
   subEl = created.sheet.querySelector(".map-sheet-head p");
+  // Arrow keys step through the Archive history while the monolith reading view is open.
+  // Escape is left to the modal's own handler.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!modal?.isOpen()) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      event.preventDefault();
+      stepMonolith(event.key === "ArrowRight" ? 1 : -1);
+    },
+    false,
+  );
 }
 
-function renderMonolith(spec: ArchiveMonolithSpec): void {
+function scrollModalTop(): void {
   if (!modal) return;
-  const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#34485e";
-  const accentSoft = isRed ? "rgba(124, 53, 48, 0.09)" : "rgba(52, 72, 94, 0.09)";
-  const walkNum = archiveWalkLabel(spec.id);
-  const seriesLabel =
-    spec.pairLabel === "31"
-      ? "Exit Monolith · #31"
-      : (isRed ? "Brick Red Face" : "Slate-Navy Face") + " · Pair " + spec.pairLabel;
+  modal.body.scrollTo({ top: 0, behavior: "smooth" });
+  modal.sheet.scrollTo({ top: 0, behavior: "smooth" });
+  modal.body.scrollTop = 0;
+}
 
-  if (titleEl) titleEl.textContent = (walkNum ? walkNum + "  " : "") + spec.title;
-  if (subEl) subEl.textContent = spec.badge;
+function stepMonolith(delta: number): void {
+  const entries = unifiedEntries();
+  const next = currentIndex + delta;
+  if (next < 0 || next >= entries.length) return;
+  renderUnified(next);
+  scrollModalTop();
+}
 
-  modal.body.innerHTML = "";
-
-  const wrap = document.createElement("div");
-  wrap.style.cssText =
-    "display:flex;flex-direction:column;gap:16px;padding:6px 2px 10px;color:#241e18;font-family:Georgia,'EB Garamond',serif;";
-
-  // Eyebrow / series banner
-  const banner = document.createElement("div");
-  banner.style.cssText =
-    "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;" +
-    "padding:10px 14px;border-radius:6px;border-left:5px solid " +
-    accentHex +
-    ";background:" +
-    accentSoft +
-    ";font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;";
-
-  const leftCol = document.createElement("div");
-  leftCol.style.cssText = "display:flex;flex-direction:column;gap:3px;";
-
-  const seriesSpan = document.createElement("span");
-  seriesSpan.textContent = seriesLabel;
-  seriesSpan.style.cssText =
-    "font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:" + accentHex + ";";
-
-  const subSpan = document.createElement("span");
-  subSpan.textContent = spec.subtitle;
-  subSpan.style.cssText = "font-size:13px;font-weight:600;color:#4a3e30;";
-
-  leftCol.append(seriesSpan, subSpan);
-  banner.append(leftCol);
-
-  if (spec.reviewStatus && STATUS_META[spec.reviewStatus]) {
-    const st = STATUS_META[spec.reviewStatus];
-    const pill = document.createElement("span");
-    pill.textContent = st.label;
-    pill.style.cssText =
-      "font-size:11px;font-weight:700;letter-spacing:0.04em;padding:4px 9px;border-radius:999px;background:" +
-      st.bg +
-      ";color:" +
-      st.fg +
-      ";";
-    banner.append(pill);
+function appendHalf(wrap: HTMLElement, spec: ArchiveMonolithSpec, accentHex: string, showHeading: boolean): void {
+  if (showHeading) {
+    const head = document.createElement("div");
+    head.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-top:4px;";
+    const eyebrow = document.createElement("div");
+    eyebrow.textContent = spec.subtitle;
+    eyebrow.style.cssText =
+      "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
+      "letter-spacing:0.08em;text-transform:uppercase;color:" + accentHex + ";";
+    const h = document.createElement("h3");
+    const walkNum = archiveWalkLabel(spec.id);
+    h.textContent = spec.title;
+    h.dataset.walk = walkNum;
+    h.style.cssText =
+      "margin:0;font-family:Georgia,'EB Garamond',serif;font-size:24px;font-weight:700;line-height:1.25;color:#1c1813;";
+    head.append(eyebrow, h);
+    wrap.append(head);
   }
-  wrap.append(banner);
 
-  // Main narrative paragraphs
   for (const para of spec.paragraphs) {
     const p = document.createElement("p");
     p.textContent = para;
@@ -93,7 +98,6 @@ function renderMonolith(spec: ArchiveMonolithSpec): void {
     wrap.append(p);
   }
 
-  // Featured verbatim quotes
   if (spec.quotes && spec.quotes.length > 0) {
     for (const q of spec.quotes) {
       const boxEl = document.createElement("blockquote");
@@ -129,114 +133,113 @@ function renderMonolith(spec: ArchiveMonolithSpec): void {
       wrap.append(boxEl);
     }
   }
+}
 
-  // Featured keepers
-  if (spec.featured && spec.featured.length > 0) {
-    const featWrap = document.createElement("div");
-    featWrap.style.cssText =
-      "display:flex;flex-direction:column;gap:8px;padding-top:4px;";
+function navCard(label: string, title: string, dir: -1 | 1, disabled: boolean): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = dir < 0 ? "archive-monolith-prev" : "archive-monolith-next";
+  btn.disabled = disabled;
+  btn.style.cssText =
+    "cursor:" + (disabled ? "default" : "pointer") + ";flex:1 1 0;min-width:0;min-height:78px;display:flex;align-items:center;gap:14px;" +
+    "justify-content:" + (dir < 0 ? "flex-start" : "flex-end") + ";text-align:" + (dir < 0 ? "left" : "right") + ";" +
+    "padding:16px 20px;border-radius:8px;border:1px solid rgba(181,145,79,0.65);" +
+    (dir < 0 ? "border-left:6px solid #8a6f3f;" : "border-right:6px solid #8a6f3f;") +
+    "background:linear-gradient(180deg,#fbf7ee 0%,#f2ead9 100%);color:#241e18;box-shadow:0 1px 2px rgba(36,30,24,0.08);" +
+    "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;opacity:" + (disabled ? "0.38" : "1") + ";";
+  const arrow = document.createElement("span");
+  arrow.textContent = dir < 0 ? "←" : "→";
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.style.cssText =
+    "flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;" +
+    "background:#5a4630;color:#f7f2e8;font-size:21px;line-height:1;";
+  const col = document.createElement("span");
+  col.style.cssText = "display:flex;flex-direction:column;gap:4px;min-width:0;";
+  const cue = document.createElement("span");
+  cue.textContent = label;
+  cue.style.cssText = "font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#8a6f3f;";
+  const t = document.createElement("span");
+  t.textContent = title;
+  t.style.cssText = "font-family:Georgia,'EB Garamond',serif;font-size:18px;font-weight:700;line-height:1.25;color:#1f1912;";
+  col.append(cue, t);
+  if (dir < 0) btn.append(arrow, col);
+  else btn.append(col, arrow);
+  if (!disabled) {
+    btn.addEventListener("click", () => stepMonolith(dir));
+    btn.addEventListener("mouseenter", () => {
+      btn.style.background = "linear-gradient(180deg,#fdfaf3 0%,#efe3cb 100%)";
+      btn.style.boxShadow = "0 3px 10px rgba(36,30,24,0.14)";
+    });
+    btn.addEventListener("mouseleave", () => {
+      btn.style.background = "linear-gradient(180deg,#fbf7ee 0%,#f2ead9 100%)";
+      btn.style.boxShadow = "0 1px 2px rgba(36,30,24,0.08)";
+    });
+  }
+  return btn;
+}
 
-    const featTitle = document.createElement("div");
-    featTitle.textContent = "Featured Keepers";
-    featTitle.style.cssText =
-      "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:700;" +
-      "letter-spacing:0.08em;text-transform:uppercase;color:#6c5a3e;";
+function renderUnified(index: number): void {
+  if (!modal) return;
+  const entries = unifiedEntries();
+  const entry = entries[index];
+  if (!entry) return;
+  currentIndex = index;
+  const spec = entry.primary;
+  const isRed = spec.series === "red";
+  const accentHex = isRed ? "#7c3530" : "#34485e";
 
-    const chipRow = document.createElement("div");
-    chipRow.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+  if (titleEl) titleEl.textContent = spec.title;
+  if (subEl) subEl.textContent = spec.badge;
 
-    for (const f of spec.featured) {
-      const chip = document.createElement("span");
-      chip.textContent = f;
-      chip.style.cssText =
-        "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:600;" +
-        "padding:4px 9px;border-radius:4px;background:rgba(36,30,24,0.06);color:#2d251c;border:1px solid rgba(143,116,75,0.28);";
-      chipRow.append(chip);
-    }
+  modal.body.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText =
+    "display:flex;flex-direction:column;gap:16px;padding:6px 2px 10px;color:#241e18;font-family:Georgia,'EB Garamond',serif;";
 
-    featWrap.append(featTitle, chipRow);
-    wrap.append(featWrap);
+  // First half: its eyebrow, then the story (the modal header already carries the title).
+  const eyebrow = document.createElement("div");
+  eyebrow.textContent = spec.subtitle;
+  eyebrow.style.cssText =
+    "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
+    "letter-spacing:0.08em;text-transform:uppercase;color:" + accentHex + ";";
+  wrap.append(eyebrow);
+  appendHalf(wrap, spec, accentHex, false);
+
+  if (entry.partner) {
+    const partnerAccent = entry.partner.series === "red" ? "#7c3530" : "#34485e";
+    appendHalf(wrap, entry.partner, partnerAccent, true);
   }
 
-  // Curatorial & Source Notes (kept off the 3D wall, shown honestly here for review)
-  if (spec.quoteNote || (spec.editorialNotes && spec.editorialNotes.length > 0)) {
-    const notesBox = document.createElement("div");
-    notesBox.style.cssText =
-      "margin-top:2px;padding:12px 14px;border-radius:6px;background:rgba(36,30,24,0.045);" +
-      "border:1px solid rgba(143,116,75,0.32);display:flex;flex-direction:column;gap:6px;";
-
-    const notesHead = document.createElement("div");
-    notesHead.textContent = "Curatorial & Source Notes";
-    notesHead.style.cssText =
-      "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:700;" +
-      "letter-spacing:0.08em;text-transform:uppercase;color:#6c5a3e;";
-    notesBox.append(notesHead);
-
-    const list = document.createElement("ul");
-    list.style.cssText =
-      "margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;" +
-      "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12.5px;line-height:1.5;color:#4a3f33;";
-
-    if (spec.quoteNote) {
-      const li = document.createElement("li");
-      li.textContent = "Quote provenance: " + spec.quoteNote;
-      list.append(li);
-    }
-    if (spec.editorialNotes) {
-      for (const note of spec.editorialNotes) {
-        const li = document.createElement("li");
-        li.textContent = note;
-        list.append(li);
-      }
-    }
-    notesBox.append(list);
-    wrap.append(notesBox);
-  }
-
-  // Companion monolith navigation
-  if (spec.companionId) {
-    const comp = findArchiveMonolith(spec.companionId);
-    if (comp) {
-      const footer = document.createElement("div");
-      footer.style.cssText =
-        "margin-top:4px;padding-top:14px;border-top:1px solid rgba(143,116,75,0.35);" +
-        "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;";
-
-      const hint = document.createElement("span");
-      hint.textContent =
-        spec.role === "intro"
-          ? "Start of the winding path:"
-          : "Companion monolith in this pairing:";
-      hint.style.cssText =
-        "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:600;color:#6c5a3e;";
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const compNum = archiveWalkLabel(comp.id);
-      btn.textContent = (compNum ? compNum + " " : "") + comp.title + " →";
-      const compAccent = comp.series === "red" ? "#7c3530" : "#34485e";
-      btn.style.cssText =
-        "cursor:pointer;border:1px solid " +
-        compAccent +
-        ";background:" +
-        compAccent +
-        ";color:#f7f2e8;padding:8px 14px;border-radius:5px;" +
-        "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:600;letter-spacing:0.03em;";
-      btn.addEventListener("click", () => renderMonolith(comp));
-
-      footer.append(hint, btn);
-      wrap.append(footer);
-    }
-  }
+  // Sequential reading navigation
+  const nav = document.createElement("div");
+  nav.className = "archive-monolith-nav";
+  nav.style.cssText =
+    "margin-top:8px;padding-top:16px;border-top:1px solid rgba(143,116,75,0.35);display:flex;flex-direction:column;gap:10px;";
+  const progress = document.createElement("div");
+  progress.className = "archive-monolith-progress";
+  progress.textContent = index + 1 + " of " + entries.length;
+  progress.style.cssText =
+    "text-align:center;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
+    "letter-spacing:0.12em;text-transform:uppercase;color:#8a6f3f;";
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:14px;align-items:stretch;";
+  const prev = entries[index - 1];
+  const next = entries[index + 1];
+  row.append(
+    navCard("← Previous", prev ? prev.primary.title : "Start of the Archive", -1, !prev),
+    navCard("Next →", next ? next.primary.title : "End of the Archive", 1, !next),
+  );
+  nav.append(progress, row);
+  wrap.append(nav);
 
   modal.body.append(wrap);
 }
 
 export function openArchiveMonolith(id: string): void {
-  const spec = findArchiveMonolith(id);
-  if (!spec || !modal) return;
-  renderMonolith(spec);
+  if (!modal) return;
+  renderUnified(indexForId(id));
   modal.open();
+  modal.body.scrollTop = 0;
 }
 
 export function isArchiveMonolithOpen(): boolean {

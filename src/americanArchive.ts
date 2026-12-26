@@ -124,12 +124,22 @@ export const EVERYBODY_SOCCER_PLAQUE_COPY = {
   ],
 } as const;
 
+export interface ArchiveMonolithSpot {
+  id: string;
+  title: string;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}
+
 export interface AmericanArchiveBuild {
   group: THREE.Group;
   /** Animate the automatic sliding main exterior doors from the visitor position. */
   update: (dt: number, pos: { x: number; z: number }) => void;
   obstacles: ArchiveObstacle[];
   pickables: THREE.Object3D[];
+  monolithSpots: ArchiveMonolithSpot[];
   room1Spots: Room1Spot[];
   room2Spots: Room2Spot[];
   room3Spots: Room3InteractiveSpot[];
@@ -719,6 +729,41 @@ function loadMonolithBackArt(id: string, mat: THREE.MeshBasicMaterial): void {
 }
 
 /** High-contrast museum reading plaque texture for an Archive monolith (1024px tall, aspect-matched, zero overflow). */
+/**
+ * Billy t1058u: half as many Archive monoliths, each twice as wide. Each face pair is unified into one
+ * double-wide monolith carrying both halves side by side; the unpaired exit monolith #31 is doubled too.
+ * The 13 wide monoliths zig-zag on alternating sides of the runner, fronts angled toward the approaching
+ * walker so the history reads in order without turning around. Positions were checked for clearance from
+ * the runner, walls, the centre stadium and neighbouring monoliths.
+ */
+interface UnifiedMonolithLayout {
+  id: string;
+  partnerId: string | null;
+  backId: string;
+  u: number;
+  v: number;
+  nu: number;
+  nv: number;
+}
+export const ARCHIVE_UNIFIED_MONOLITHS: readonly UnifiedMonolithLayout[] = [
+    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 15.560, v: -6.675, nu: -0.9439, nv: 0.3304 }, // 1+2, L side
+    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 13.655, v: -15.760, nu: 0.7668, nv: 0.6419 }, // 3+4, R side
+    { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 18.711, v: -20.853, nu: -0.2393, nv: 0.9709 }, // 5+6, L side
+    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 19.732, v: -26.989, nu: 0.3227, nv: 0.9465 }, // 7+8, R side
+    { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 27.077, v: -29.536, nu: -0.8702, nv: -0.4927 }, // 9+10, L side
+    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 33.439, v: -39.873, nu: -0.1375, nv: 0.9905 }, // 11+12, R side
+    { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 34.368, v: -31.765, nu: 0.9829, nv: -0.1843 }, // 17+18, L side
+    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 41.451, v: -28.273, nu: -0.9411, nv: 0.3381 }, // 19+20, R side
+    { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 34.603, v: -16.746, nu: 0.9687, nv: -0.2482 }, // 21+22, L side
+    { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 40.815, v: -4.864, nu: -0.7355, nv: -0.6776 }, // 23+24, R side
+    { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 30.960, v: -11.705, nu: 0.4497, nv: 0.8932 }, // 27+28, L side
+    { id: "mono-28", partnerId: "mono-29", backId: "mono-28", u: 25.618, v: -3.492, nu: -0.0068, nv: -1.0000 }, // 29+30, R side
+    { id: "mono-30", partnerId: null, backId: "mono-30", u: 18.917, v: -8.887, nu: 0.3256, nv: 0.9455 }, // 31, L side
+];
+
+/** Walk-order ids of the unified monoliths (primary id of each pair). */
+export const ARCHIVE_UNIFIED_ORDER: readonly string[] = ARCHIVE_UNIFIED_MONOLITHS.map((m) => m.id);
+
 function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.CanvasTexture {
   const H = 1024;
   const W = Math.max(880, Math.round(H * aspect));
@@ -933,6 +978,48 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
     }
   }
 
+  const tex = canvasTex(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Double-wide front plaque: both halves of a unified pair side by side, each drawn by the
+ * single-plaque renderer at its own aspect (no stretching), earlier walk number on the viewer's left,
+ * with a slim brass divider between them.
+ */
+function drawUnifiedMonolithPlaque(
+  primary: ArchiveMonolithSpec,
+  partner: ArchiveMonolithSpec | null,
+  aspect: number,
+): THREE.CanvasTexture {
+  if (!partner) return drawMonolithPlaque(primary, aspect);
+  const H = 1024;
+  const W = Math.max(880, Math.round(H * aspect));
+  const [c, g] = makeCanvas(W, H);
+  const halfW = W / 2;
+  const halves = [primary, partner];
+  const redraw = () => {
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#f8f3e9");
+    bg.addColorStop(1, "#efe8d9");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    halves.forEach((spec, i) => {
+      const tex = drawMonolithPlaque(spec, halfW / H);
+      const img = tex.image as HTMLCanvasElement;
+      // Fit the half canvas into its half without distortion.
+      const k = Math.min(halfW / img.width, H / img.height);
+      const dw = img.width * k;
+      const dh = img.height * k;
+      g.drawImage(img, i * halfW + (halfW - dw) / 2, (H - dh) / 2, dw, dh);
+      tex.dispose();
+    });
+    // Slim brass divider between the two halves
+    g.fillStyle = "rgba(181, 145, 79, 0.75)";
+    g.fillRect(Math.round(halfW) - 2, 96, 4, H - 130);
+  };
+  redraw();
   const tex = canvasTex(c);
   tex.anisotropy = 8;
   return tex;
@@ -2101,13 +2188,18 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   }
 
   // Phase 2: 25 Widened, Gently Curved Readable Archive Monoliths (GKH-310; approved v3 layout
+  const monolithSpots: ArchiveMonolithSpot[] = [];
   // with original walk numbers kept; #13-#16 and #25-#26 remain removed)
   {
     const PLINTH_H = 0.13;
     const CAP_H = 0.04;
     const CURVE_SEGS = 18;
 
-    for (const spec of ARCHIVE_MONOLITHS) {
+    for (const layout of ARCHIVE_UNIFIED_MONOLITHS) {
+      const base = ARCHIVE_MONOLITHS.find((m) => m.id === layout.id)!;
+      const partner = layout.partnerId ? ARCHIVE_MONOLITHS.find((m) => m.id === layout.partnerId) ?? null : null;
+      // Unified double-wide monolith: positioned and oriented by the consolidated layout.
+      const spec: ArchiveMonolithSpec = { ...base, u: layout.u, v: layout.v, nu: layout.nu, nv: layout.nv };
       const monoGroup = new THREE.Group();
       monoGroup.name = "archive-monolith-" + spec.id;
       monoGroup.position.set(-spec.u, 0, spec.v);
@@ -2117,10 +2209,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const bodyMat = spec.series === "red" ? monolithRedMat : monolithGreenMat;
       const bodyH = spec.heightM - PLINTH_H - CAP_H;
       const bend = spec.bendDeg ?? 0;
+      // Billy t1058u: twice the original width (both halves of the pair side by side).
+      const monoW = partner ? base.widthM + partner.widthM : base.widthM * 2;
 
       // Matching curved dark bronze-walnut plinth resting flush at y = 0
       const plinth = new THREE.Mesh(
-        curvedSlabGeo(spec.widthM - 0.04, PLINTH_H, spec.depthM - 0.04, bend, CURVE_SEGS),
+        curvedSlabGeo(monoW - 0.04, PLINTH_H, spec.depthM - 0.04, bend, CURVE_SEGS),
         plinthMat,
       );
       plinth.position.y = PLINTH_H / 2;
@@ -2129,16 +2223,19 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
       // Main curved satin lacquer monolith body
       const body = new THREE.Mesh(
-        curvedSlabGeo(spec.widthM, bodyH, spec.depthM, bend, CURVE_SEGS),
+        curvedSlabGeo(monoW, bodyH, spec.depthM, bend, CURVE_SEGS),
         bodyMat,
       );
       body.position.y = PLINTH_H + bodyH / 2;
       body.name = "archive-monolith-body-" + spec.id;
       monoGroup.add(body);
+      body.userData.exhibit = "archiveMonolith";
+      body.userData.monolithId = spec.id;
+      pickables.push(body);
 
       // Crisp curved brushed-brass top cap overhanging slightly for clean shadow reveal
       const cap = new THREE.Mesh(
-        curvedSlabGeo(spec.widthM + 0.02, CAP_H, spec.depthM + 0.02, bend, CURVE_SEGS),
+        curvedSlabGeo(monoW + 0.02, CAP_H, spec.depthM + 0.02, bend, CURVE_SEGS),
         brassMat,
       );
       cap.position.y = PLINTH_H + bodyH + CAP_H / 2;
@@ -2149,7 +2246,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       {
         const sign = bend >= 0 ? 1 : -1;
         const theta = (Math.abs(bend) * Math.PI) / 180;
-        const R = theta > 1e-4 ? spec.widthM / theta : 0;
+        const R = theta > 1e-4 ? monoW / theta : 0;
         const sag = theta > 1e-4 ? R * (1 - Math.cos(theta / 2)) : 0;
         const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
         const rFront = theta > 1e-4 ? (sign > 0 ? R - spec.depthM / 2 : R + spec.depthM / 2) : 0;
@@ -2162,35 +2259,39 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
             rail.position.set(rx, PLINTH_H + bodyH / 2, rz + 0.002);
             rail.rotation.y = -sign * a;
           } else {
-            rail.position.set(sx * (spec.widthM / 2 - 0.018), PLINTH_H + bodyH / 2, spec.depthM / 2 + 0.002);
+            rail.position.set(sx * (monoW / 2 - 0.018), PLINTH_H + bodyH / 2, spec.depthM / 2 + 0.002);
           }
           monoGroup.add(rail);
         }
       }
 
       // High-contrast arc-length-mapped readable plaque on path-facing side (+localZ)
-      const plaqueW = Math.max(1.56, spec.widthM - 0.14);
+      const plaqueW = monoW - 0.14;
       const plaqueH = 2.16;
       const plaqueY = 1.58;
-      const plaqueTex = drawMonolithPlaque(spec, plaqueW / plaqueH);
+      const plaqueTex = drawUnifiedMonolithPlaque(base, partner, plaqueW / plaqueH);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
 
       const frontPlaque = new THREE.Mesh(
-        curvedArcFaceGeo(plaqueW, plaqueH, spec.widthM, spec.depthM, bend, "front", 0.006, CURVE_SEGS),
+        curvedArcFaceGeo(plaqueW, plaqueH, monoW, spec.depthM, bend, "front", 0.006, CURVE_SEGS),
         plaqueMat,
       );
       frontPlaque.position.y = plaqueY;
       frontPlaque.name = "archive-monolith-plaque-" + spec.id;
+      frontPlaque.userData.exhibit = "archiveMonolith";
+      frontPlaque.userData.monolithId = spec.id;
+      pickables.push(frontPlaque);
       monoGroup.add(frontPlaque);
 
       // Back face: slim curved brushed-brass frame around a 3:4 vintage Americana goalkeeper print.
       {
-        const artW = 1.58;
-        const artH = 2.107;
+        // Keep the approved 3:4 screenprint at its native aspect, centred on the wider back (body colour mats the sides).
+        const artW = 1.58 * 1.12;
+        const artH = 2.107 * 1.12;
         const border = 0.028;
         const artY = PLINTH_H + bodyH / 2;
         const frame = new THREE.Mesh(
-          curvedArcFaceGeo(artW + border * 2, artH + border * 2, spec.widthM, spec.depthM, bend, "back", 0.004, CURVE_SEGS),
+          curvedArcFaceGeo(artW + border * 2, artH + border * 2, monoW, spec.depthM, bend, "back", 0.004, CURVE_SEGS),
           brassMat,
         );
         frame.position.y = artY;
@@ -2199,16 +2300,30 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
         const artMat = new THREE.MeshBasicMaterial({ color: 0xf1e6d2 });
         const art = new THREE.Mesh(
-          curvedArcFaceGeo(artW, artH, spec.widthM, spec.depthM, bend, "back", 0.008, CURVE_SEGS),
+          curvedArcFaceGeo(artW, artH, monoW, spec.depthM, bend, "back", 0.008, CURVE_SEGS),
           artMat,
         );
         art.position.y = artY;
         art.name = "archive-monolith-back-art-" + spec.id;
         monoGroup.add(art);
-        loadMonolithBackArt(spec.id, artMat);
+        loadMonolithBackArt(layout.backId, artMat);
       }
 
       group.add(monoGroup);
+      {
+        const wcSpot = toWorld(spec.u, spec.v);
+        const wnx = ef.lx * spec.nu - ef.tx * spec.nv;
+        const wnz = ef.lz * spec.nu - ef.tz * spec.nv;
+        const wnl = Math.hypot(wnx, wnz) || 1;
+        monolithSpots.push({
+          id: spec.id,
+          title: partner ? base.title + " / " + partner.title : base.title,
+          x: wcSpot.x,
+          z: wcSpot.z,
+          nx: wnx / wnl,
+          nz: wnz / wnl,
+        });
+      }
 
       // Multi-segment OBB colliders (3 segments along the curved arc) for accurate walk-up collision
       const COLL_SEGS = 3;
@@ -2217,10 +2332,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const tu = -spec.nv;
       const tv = spec.nu;
       if (theta > 1e-4) {
-        const R = spec.widthM / theta;
+        const R = monoW / theta;
         const sag = R * (1 - Math.cos(theta / 2));
         const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
-        const segW = spec.widthM / COLL_SEGS;
+        const segW = monoW / COLL_SEGS;
         for (let k = 0; k < COLL_SEGS; k++) {
           const a = ((k + 0.5) / COLL_SEGS - 0.5) * theta;
           const lx = R * Math.sin(a);
@@ -2241,7 +2356,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         obstacles.push({
           x: wc.x,
           z: wc.z,
-          hx: spec.widthM / 2,
+          hx: monoW / 2,
           hz: spec.depthM / 2,
           yaw: groupYaw + localYaw,
         });
@@ -2928,6 +3043,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     update: (dt: number, pos: { x: number; z: number }) => slidingUpdate(dt, pos.x, pos.z),
     obstacles,
     pickables,
+    monolithSpots,
     room1Spots,
     room2Spots,
     room3Spots: room3.spots,
