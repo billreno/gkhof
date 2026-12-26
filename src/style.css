@@ -855,6 +855,44 @@ select, .btn, .text-btn {
 .cb-stats dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .cb-stats dd { margin: 0; font-family: Teko, sans-serif; font-size: 32px; line-height: 1; }
 .cb-acc { margin: 0 0 10px; font-weight: 600; font-size: 14px; }
+.cb-photos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 2px 0 14px;
+}
+.cb-photos[hidden] { display: none; }
+.cb-photo {
+  margin: 0;
+  max-width: 100%;
+  padding: 7px 7px 6px;
+  background: #fbf6ea;
+  border: 1px solid #c9b28c;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(60, 38, 18, 0.18), inset 0 0 0 1px #efe3cc;
+  box-sizing: border-box;
+  text-align: center;
+}
+.cb-photos.is-multi .cb-photo { flex: 1 1 220px; }
+.cb-photo img {
+  display: block;
+  margin: 0 auto;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(46vh, 380px);
+  object-fit: contain;
+  border: 1px solid #e3d4b8;
+  user-select: none;
+}
+.cb-photo figcaption {
+  margin: 6px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-style: italic;
+  color: var(--muted);
+}
 .cb-bio { margin: 0; font-size: 14.5px; line-height: 1.62; }
 .cb-bio p { margin: 0 0 0.8em; }
 .cb-bio p:last-child { margin-bottom: 0; }

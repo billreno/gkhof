@@ -1,5 +1,6 @@
 import raw from "./data/inductees.json";
 import websiteBios from "./data/websiteBios.json";
+import hofBioPhotos from "./data/hofBioPhotos.json";
 import eng from "flag-icons/flags/4x3/gb-eng.svg";
 import it from "flag-icons/flags/4x3/it.svg";
 import dk from "flag-icons/flags/4x3/dk.svg";
@@ -133,4 +134,19 @@ const WEBSITE_BIOS = websiteBios as Record<string, string[]>;
 /** Website bio paragraphs for an induction year; falls back to the card bio only if missing. */
 export function websiteBioParagraphs(keeper: Inductee): string[] {
   return WEBSITE_BIOS[String(keeper.year)] ?? [keeper.bio];
+}
+
+/** Real goalkeeper photos from the Everybody Soccer GKHOF bio pages, keyed by induction year. */
+export interface HofBioPhoto {
+  src: string;
+  w: number;
+  h: number;
+  alt: string;
+  caption?: string;
+}
+const HOF_BIO_PHOTOS = hofBioPhotos as Record<string, HofBioPhoto[]>;
+
+/** Everybody Soccer photos for an inductee's "flip to bio" view (empty if the website has none). */
+export function hofBioPhotosFor(keeper: Inductee): HofBioPhoto[] {
+  return HOF_BIO_PHOTOS[String(keeper.year)] ?? [];
 }

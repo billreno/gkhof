@@ -1,5 +1,5 @@
 import { addWctHelpAfter, renderTextWithWctHelp } from "./wctInfo";
-import { data, cardFile, findKeeper, flagImage, stat, websiteBioParagraphs, type Inductee } from "./data";
+import { data, cardFile, findKeeper, flagImage, stat, websiteBioParagraphs, hofBioPhotosFor, type Inductee } from "./data";
 
 let open = false;
 let showingBack = false;
@@ -60,6 +60,7 @@ export function mountOverlay(parent: HTMLElement): void {
                   <div><dt class="cb-wct-label">WCT</dt><dd class="cb-wct"></dd></div>
                 </dl>
                 <p class="cb-acc"></p>
+                <div class="cb-photos" hidden></div>
                 <p class="cb-bio"></p>
               </div>
               <div class="cb-bar" aria-hidden="true"><div class="cb-thumb"></div></div>
@@ -241,6 +242,31 @@ export function openKeeper(year: number, source?: DOMRect | null, from: KeeperSo
   q(".cb-wct").textContent = stat(keeper.wct, keeper.estimate);
   addWctHelpAfter(q(".cb-stats dt.cb-wct-label"));
   renderTextWithWctHelp(q(".cb-acc"), keeper.accomplishments);
+  const photos = q<HTMLElement>(".cb-photos");
+  photos.textContent = "";
+  const shots = hofBioPhotosFor(keeper);
+  photos.hidden = shots.length === 0;
+  photos.classList.toggle("is-multi", shots.length > 1);
+  for (const shot of shots) {
+    const fig = document.createElement("figure");
+    fig.className = "cb-photo";
+    const img = document.createElement("img");
+    img.src = (import.meta.env.BASE_URL || "./") + shot.src;
+    img.alt = shot.alt;
+    img.width = shot.w;
+    img.height = shot.h;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.draggable = false;
+    img.addEventListener("load", syncBar);
+    fig.append(img);
+    if (shot.caption) {
+      const cap = document.createElement("figcaption");
+      cap.textContent = shot.caption;
+      fig.append(cap);
+    }
+    photos.append(fig);
+  }
   const bioEl = q<HTMLElement>(".cb-bio");
   bioEl.textContent = "";
   if (from === "card") {
