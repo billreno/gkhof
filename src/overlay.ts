@@ -1,3 +1,4 @@
+import { addWctHelpAfter, renderTextWithWctHelp } from "./wctInfo";
 import { data, cardFile, findKeeper, flagImage, stat, websiteBioParagraphs, type Inductee } from "./data";
 
 let open = false;
@@ -56,7 +57,7 @@ export function mountOverlay(parent: HTMLElement): void {
                 <p class="cb-note" hidden></p>
                 <dl class="cb-stats">
                   <div><dt>Caps</dt><dd class="cb-caps"></dd></div>
-                  <div><dt>WCT</dt><dd class="cb-wct"></dd></div>
+                  <div><dt class="cb-wct-label">WCT</dt><dd class="cb-wct"></dd></div>
                 </dl>
                 <p class="cb-acc"></p>
                 <p class="cb-bio"></p>
@@ -238,15 +239,16 @@ export function openKeeper(year: number, source?: DOMRect | null, from: KeeperSo
 
   q(".cb-caps").textContent = stat(keeper.caps, keeper.estimate);
   q(".cb-wct").textContent = stat(keeper.wct, keeper.estimate);
-  q(".cb-acc").textContent = keeper.accomplishments;
+  addWctHelpAfter(q(".cb-stats dt.cb-wct-label"));
+  renderTextWithWctHelp(q(".cb-acc"), keeper.accomplishments);
   const bioEl = q<HTMLElement>(".cb-bio");
   bioEl.textContent = "";
   if (from === "card") {
-    bioEl.textContent = keeper.bio;
+    renderTextWithWctHelp(bioEl, keeper.bio);
   } else {
     for (const para of websiteBioParagraphs(keeper)) {
       const p = document.createElement("p");
-      p.textContent = para;
+      renderTextWithWctHelp(p, para);
       bioEl.append(p);
     }
   }

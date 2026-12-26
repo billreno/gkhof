@@ -110,6 +110,9 @@ function openLayers(): Layer[] {
   const add = (el: HTMLElement, close: () => void, boost = 0, flags: Partial<Layer> = {}) =>
     layers.push({ layer: { el, close, ...flags }, z: zOf(el), boost });
 
+  // WCT "?" infobox on a player portrait: Escape closes only the infobox (Billy t1095u).
+  for (const el of visibleAll(".wct-pop")) add(el, () => clickIn(el, "[data-wct-close]"), 5000);
+
   // College encyclopedia photo lightbox sits inside the book.
   for (const lb of visibleAll(".cb-lightbox-back")) add(lb, () => clickIn(lb, "[data-lightbox-close]"), 1000);
   // Archive monolith #1 enlarged archival photograph sits above the monolith reading view.

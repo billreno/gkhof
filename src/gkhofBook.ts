@@ -11,6 +11,7 @@ import { MILESTONE_SPECS } from "./milestonePosters";
 import { PRE1991_STOPS, buildPathwayPosterSVG } from "./pre1991Tournaments";
 import { STARS, starArtUrl } from "./stars";
 import { TAB_NAMES, TOURNAMENTS } from "./champions";
+import { annotateWctIn } from "./wctInfo";
 import { HONOR_KEEPERS } from "./honors";
 import { ROTUNDA_CURIOSITIES } from "./rotundaCase";
 import { mapTextureCanvas } from "./map";
@@ -494,6 +495,8 @@ function render(dir: -1 | 0 | 1 = 0): void {
     cv.getContext("2d")?.drawImage(src, 0, 0, cv.width, cv.height);
   });
   if (collegeStatsHtml !== null) fillCollege(collegeStatsHtml);
+  // WCT "?" info buttons on the Hall of Fame card pages (Billy t1095u).
+  cover.querySelectorAll<HTMLElement>(".gkb-card").forEach((c) => annotateWctIn(c));
   paintPoster();
   fitPages();
 }

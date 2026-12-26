@@ -362,5 +362,28 @@ for (const native of [true, false]) {
   check(!/exitFullscreen/.test(mapSrc), "World Map: map.ts never calls exitFullscreen");
 }
 
+// Nested: WCT "?" infobox open on a WGKHOF player portrait (HOF card reader) or a GKHOF Book card
+// page. Esc closes only the infobox; the portrait / book stays open and full screen stays on.
+for (const native of [true, false]) {
+  for (const under of ["HOF card reader", "GKHOF book"]) {
+    doc.fullscreenElement = native ? doc.documentElement : null;
+    exitCalls = 0;
+    gameExits = 0;
+    const base = mount(layers.find((l) => l.name === under));
+    const pop = mount({ name: "WCT infobox", cls: "wct-pop", hide: "hidden", btn: { "data-wct-close": "" }, own: null, z: 100000 });
+    dispatch(new KE("Escape"));
+    const stayed1 = native ? exitCalls === 0 && doc.fullscreenElement : gameExits === 0;
+    check(pop.isClosed() && !base.isClosed() && stayed1, `nested WCT infobox over ${under} (${native ? "native" : "immersive"}): first Esc closes only the infobox (pop=${pop.isClosed()}, under=${base.isClosed()}, exitCalls=${exitCalls}, gameExits=${gameExits})`);
+    dispatch(new KE("Escape"));
+    const stayed2 = native ? exitCalls === 0 && doc.fullscreenElement : gameExits === 0;
+    check(base.isClosed() && stayed2, `nested WCT infobox over ${under} (${native ? "native" : "immersive"}): second Esc closes the ${under}, still full screen`);
+    unmount(pop); unmount(base);
+  }
+}
+{
+  const backSrc = readFileSync(join(root, "src/backOut.ts"), "utf8");
+  check(/visibleAll\("\.wct-pop"\)/.test(backSrc), "WCT infobox is registered as an Escape layer in backOut.ts");
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
