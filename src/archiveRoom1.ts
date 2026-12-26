@@ -22,6 +22,7 @@ import {
   room1FloorJoints,
   type Room1WallFixture,
 } from "./archiveRoom1Data";
+import { ROOM1_NCAA_PENNANTS, ROOM1_USOC_PENNANTS, drawPennantCanvas } from "./archiveRoom1Pennants";
 
 export interface Room1Spot {
   id: string;
@@ -583,34 +584,63 @@ export function buildArchiveRoom1(input: Room1BuildInput): { spots: Room1Spot[] 
     }
   }
 
-  // 2. Suspended bleached-oak rails with linen pennants, perpendicular to entry.
+  // 2. Suspended bleached-oak rails with felt crest pennants, perpendicular to entry.
+  //    North half of every rail: most successful U.S. Open Cup clubs. South half: most successful NCAA programs.
   {
-    const linenMat = new THREE.MeshBasicMaterial({ color: hex(P.linen), side: THREE.DoubleSide });
-    const linenAltMat = new THREE.MeshBasicMaterial({ color: hex(P.linenAlt), side: THREE.DoubleSide });
     const ceilY = ROOM1_CEILING_SKIN.y;
+    const texCache = new Map<string, THREE.CanvasTexture>();
+    const textureFor = (group: "usoc" | "ncaa", rank: number) => {
+      const key = group + "-" + rank;
+      let t = texCache.get(key);
+      if (!t) {
+        const list = group === "usoc" ? ROOM1_USOC_PENNANTS : ROOM1_NCAA_PENNANTS;
+        t = toTexture(drawPennantCanvas(list[rank % list.length]));
+        t.anisotropy = 8;
+        texCache.set(key, t);
+      }
+      return t;
+    };
+    const P_ = ROOM1_PENNANT;
+    const makeGeo = (hw: number, mirror: boolean) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-hw, P_.topY);
+      shape.lineTo(hw, P_.topY);
+      shape.lineTo(hw, P_.shoulderY);
+      shape.lineTo(0, P_.tipY);
+      shape.lineTo(-hw, P_.shoulderY);
+      shape.closePath();
+      const geo = new THREE.ShapeGeometry(shape);
+      // ShapeGeometry UVs are raw shape coordinates; normalise to the pennant bounding box.
+      const pos = geo.getAttribute("position");
+      const uv = geo.getAttribute("uv");
+      for (let i = 0; i < pos.count; i++) {
+        let uu = (pos.getX(i) + hw) / (2 * hw);
+        if (mirror) uu = 1 - uu;
+        uv.setXY(i, uu, (pos.getY(i) - P_.tipY) / (P_.topY - P_.tipY));
+      }
+      uv.needsUpdate = true;
+      geo.rotateY(-Math.PI / 2);
+      return geo;
+    };
     for (const rail of ROOM1_PENNANT_RAILS) {
       box(rail.u - 0.05, rail.u + 0.05, rail.railBottomY, rail.railTopY, rail.v0, rail.v1, oakMat, rail.id);
       for (const v of [rail.v0 + 0.1, (rail.v0 + rail.v1) / 2, rail.v1 - 0.1]) {
         box(rail.u - 0.008, rail.u + 0.008, rail.railTopY, ceilY, v - 0.008, v + 0.008, brassMat, rail.id + "-hanger");
       }
       for (const p of rail.pennants) {
-        const shape = new THREE.Shape();
         const hw = p.halfW;
-        shape.moveTo(-hw, ROOM1_PENNANT.topY);
-        shape.lineTo(hw, ROOM1_PENNANT.topY);
-        shape.lineTo(hw, ROOM1_PENNANT.shoulderY);
-        shape.lineTo(0, ROOM1_PENNANT.tipY);
-        shape.lineTo(-hw, ROOM1_PENNANT.shoulderY);
-        shape.closePath();
-        // Shape (x, y) -> rotate so x runs along v and y stays up: rotateY so local +x maps to +z (v).
-        const geo = new THREE.ShapeGeometry(shape);
-        geo.rotateY(-Math.PI / 2);
-        const m = new THREE.Mesh(geo, p.alt ? linenAltMat : linenMat);
-        m.position.set(-rail.u, 0, p.v);
-        m.name = p.id;
-        r1.add(m);
-        // brass band near the top
-        box(rail.u - 0.008, rail.u + 0.008, ROOM1_PENNANT.topY - 0.2, ROOM1_PENNANT.topY - 0.14, p.v - hw, p.v + hw, brassLightMat, p.id + "-band");
+        const map = textureFor(p.group, p.rank);
+        // Two single-sided faces 3 mm apart: the back face uses mirrored UVs so its text is never mirrored.
+        const front = new THREE.Mesh(makeGeo(hw, false), new THREE.MeshBasicMaterial({ map, side: THREE.FrontSide, transparent: true, alphaTest: 0.5 }));
+        front.position.set(-(rail.u - 0.003), 0, p.v);
+        front.name = p.id;
+        r1.add(front);
+        const back = new THREE.Mesh(makeGeo(hw, true), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, transparent: true, alphaTest: 0.5 }));
+        back.position.set(-(rail.u + 0.003), 0, p.v);
+        back.name = p.id + "-back";
+        r1.add(back);
+        // Brass sleeve over the top hem, wrapped around the rail underside so the pennant hangs from the rail.
+        box(rail.u - 0.014, rail.u + 0.014, P_.topY - 0.035, rail.railBottomY + 0.03, p.v - hw - 0.012, p.v + hw + 0.012, brassLightMat, p.id + "-sleeve");
       }
     }
   }

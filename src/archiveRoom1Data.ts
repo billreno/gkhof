@@ -1096,6 +1096,9 @@ export interface Room1Pennant {
   v: number;
   halfW: number;
   alt: boolean;
+  group: "usoc" | "ncaa";
+  /** Index into ROOM1_USOC_PENNANTS / ROOM1_NCAA_PENNANTS (0 = most titles). */
+  rank: number;
 }
 export interface Room1PennantRail {
   id: string;
@@ -1115,20 +1118,31 @@ export const ROOM1_PENNANT = {
   thicknessU: 0.012,
 } as const;
 
-/** Five bleached-oak rails perpendicular to entry (running north–south), each with seven linen pennants. */
+/**
+ * Five bleached-oak rails perpendicular to entry (running north–south), each with six felt crest pennants
+ * (mockup): three U.S. Open Cup club pennants on the north half (the U.S. Open Cup bracket wall side) and
+ * three NCAA program pennants on the south half (the College Cup wall side). Rank 1 of each group hangs on
+ * the rail nearest the entry, beside the central aisle.
+ */
 export const ROOM1_PENNANT_RAILS: readonly Room1PennantRail[] = (() => {
   const xs = [1.9, 3.3, 4.7, 6.1, 7.5]; // plan depth from the back wall
   return xs.map((x, ri) => {
     const u = ROOM1_BOUNDS.uMax - x;
     const v0 = -11.76, v1 = -2.96;
-    const n = 7;
+    const n = 6;
+    const fromEntry = xs.length - 1 - ri; // 0 = rail nearest the west entry
     const pennants: Room1Pennant[] = [];
     for (let k = 0; k < n; k++) {
+      // k = 0..2 south half (NCAA), k = 3..5 north half (USOC); slot 0 is beside the central aisle.
+      const ncaa = k < 3;
+      const slot = ncaa ? 2 - k : k - 3;
       pennants.push({
         id: "r1-pennant-" + (ri + 1) + "-" + (k + 1),
         v: v0 + (v1 - v0) * ((k + 0.5) / n),
-        halfW: 0.46,
+        halfW: 0.56,
         alt: (k + ri) % 2 === 1,
+        group: ncaa ? "ncaa" : "usoc",
+        rank: fromEntry * 3 + slot,
       });
     }
     return { id: "r1-pennant-rail-" + (ri + 1), u, v0, v1, railBottomY: 4.12, railTopY: 4.24, pennants };
