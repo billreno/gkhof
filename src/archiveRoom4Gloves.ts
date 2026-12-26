@@ -253,6 +253,14 @@ function makeGloveGeometry(mirror: boolean): THREE.BufferGeometry {
 
 /** Groups: 0 = backhand (+Z lid), 1 = side walls, 2 = palm (-Z lid). */
 function splitGloveFaces(geo: THREE.BufferGeometry): void {
+  if (!geo.getIndex()) {
+    // three r170 ExtrudeGeometry is non-indexed, so without this the split bailed out and
+    // both lids kept material 0: the palm-up glove showed its backhand art instead of the palm.
+    const n = geo.getAttribute("position").count;
+    const arr = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+    for (let i = 0; i < n; i++) arr[i] = i;
+    geo.setIndex(new THREE.BufferAttribute(arr, 1));
+  }
   const index = geo.getIndex();
   const normal = geo.getAttribute("normal");
   if (!index) return;
@@ -279,7 +287,8 @@ function getGloveGeometry(hand: "left" | "right"): THREE.BufferGeometry {
   return (gloveGeoLeft ??= makeGloveGeometry(true));
 }
 
-const GTEX = 1024;
+const GTEX = 2048;
+const PX = GTEX / 1024; // line widths below are authored in 1024-canvas pixels
 function gx(x: number): number {
   return ((x - GLOVE_BOUNDS.minX) / (GLOVE_BOUNDS.maxX - GLOVE_BOUNDS.minX)) * GTEX;
 }
@@ -294,186 +303,648 @@ function traceGlove(g: CanvasRenderingContext2D): void {
   g.closePath();
 }
 
+type Pt = [number, number];
+
+/** Polyline through glove-space points (meters). */
+function gPath(g: CanvasRenderingContext2D, pts: readonly Pt[], close = false): void {
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? g.moveTo(gx(x), gy(y)) : g.lineTo(gx(x), gy(y))));
+  if (close) g.closePath();
+}
+
+function gPoly(g: CanvasRenderingContext2D, pts: readonly Pt[], fill: string): void {
+  gPath(g, pts, true);
+  g.fillStyle = fill;
+  g.fill();
+}
+
+function gStroke(g: CanvasRenderingContext2D, pts: readonly Pt[], color: string, w: number, close = false): void {
+  gPath(g, pts, close);
+  g.strokeStyle = color;
+  g.lineWidth = w * PX;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.stroke();
+}
+
+/** Smooth curve through glove-space points. */
+function gCurve(g: CanvasRenderingContext2D, pts: readonly Pt[], color: string, w: number): void {
+  g.beginPath();
+  g.moveTo(gx(pts[0][0]), gy(pts[0][1]));
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    g.quadraticCurveTo(gx(pts[i][0]), gy(pts[i][1]), gx(mx), gy(my));
+  }
+  const last = pts[pts.length - 1];
+  g.lineTo(gx(last[0]), gy(last[1]));
+  g.strokeStyle = color;
+  g.lineWidth = w * PX;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.stroke();
+}
+
+/** Dashed stitching along a polyline. */
+function gStitch(g: CanvasRenderingContext2D, pts: readonly Pt[], color: string, w = 1.6, dash: [number, number] = [6, 5]): void {
+  g.save();
+  g.setLineDash([dash[0] * PX, dash[1] * PX]);
+  gStroke(g, pts, color, w);
+  g.restore();
+}
+
+function gEllipse(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, fill: string, rot = 0): void {
+  g.beginPath();
+  g.ellipse(gx(cx), gy(cy), Math.abs(gx(cx + rx) - gx(cx)), Math.abs(gy(cy + ry) - gy(cy)), rot, 0, Math.PI * 2);
+  g.fillStyle = fill;
+  g.fill();
+}
+
+interface TextOpts {
+  size: number; // 1024-canvas px
+  color: string;
+  weight?: number;
+  font?: string;
+  rotate?: number; // radians, canvas space
+  mirror?: boolean;
+  align?: CanvasTextAlign;
+  spacing?: number;
+}
+
+/** Text placed at a glove-space point. mirror pre-reverses lettering for the flipped palm-up glove. */
+function gText(g: CanvasRenderingContext2D, text: string, x: number, y: number, o: TextOpts): void {
+  g.save();
+  g.translate(gx(x), gy(y));
+  if (o.rotate) g.rotate(o.rotate);
+  if (o.mirror) g.scale(-1, 1);
+  g.fillStyle = o.color;
+  g.textAlign = o.align ?? "center";
+  g.textBaseline = "middle";
+  g.font = (o.weight ?? 800) + " " + Math.round(o.size * PX) + "px " + (o.font ?? "Montserrat, Helvetica Neue, Arial, sans-serif");
+  if (o.spacing) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = o.spacing * PX + "px";
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+/** Nike-style swoosh centred near (cx, cy), length len (meters). */
+function drawSwoosh(g: CanvasRenderingContext2D, cx: number, cy: number, len: number, color: string, rot = 0): void {
+  g.save();
+  g.translate(gx(cx), gy(cy));
+  g.rotate(rot);
+  const s = (len / 0.05) * PX * 1.9;
+  g.scale(s, s);
+  g.beginPath();
+  g.moveTo(-46, -6);
+  g.bezierCurveTo(-30, 14, -8, 20, 14, 10);
+  g.bezierCurveTo(30, 2, 42, -14, 50, -30);
+  g.bezierCurveTo(34, -12, 18, -2, 2, 0);
+  g.bezierCurveTo(-14, 2, -30, -2, -46, -6);
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  g.restore();
+}
+
+/** Umbro double-diamond mark. */
+function drawUmbroDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, w: number, color: string, rot = 0): void {
+  g.save();
+  g.translate(gx(cx), gy(cy));
+  g.rotate(rot);
+  const W = Math.abs(gx(cx + w) - gx(cx));
+  const H = W * 0.62;
+  g.strokeStyle = color;
+  g.lineJoin = "miter";
+  g.lineWidth = W * 0.11;
+  g.beginPath();
+  g.moveTo(0, -H); g.lineTo(W, 0); g.lineTo(0, H); g.lineTo(-W, 0); g.closePath();
+  g.stroke();
+  g.lineWidth = W * 0.09;
+  const k = 0.46;
+  g.beginPath();
+  g.moveTo(0, -H * k); g.lineTo(W * k, 0); g.lineTo(0, H * k); g.lineTo(-W * k, 0); g.closePath();
+  g.stroke();
+  g.restore();
+}
+
+/** West Coast swirl roundel: ring with an inner wave. */
+function drawSwirlRoundel(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, ring: string, fill: string | null): void {
+  const R = Math.abs(gx(cx + r) - gx(cx));
+  if (fill) {
+    g.beginPath(); g.arc(gx(cx), gy(cy), R, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+  }
+  g.beginPath(); g.arc(gx(cx), gy(cy), R * 0.86, 0, Math.PI * 2);
+  g.strokeStyle = ring; g.lineWidth = R * 0.13; g.stroke();
+  g.save();
+  g.translate(gx(cx), gy(cy));
+  g.beginPath();
+  g.moveTo(-R * 0.55, R * 0.18);
+  g.bezierCurveTo(-R * 0.35, -R * 0.55, R * 0.25, -R * 0.62, R * 0.5, -R * 0.2);
+  g.bezierCurveTo(R * 0.2, -R * 0.42, -R * 0.12, -R * 0.25, -R * 0.2, R * 0.05);
+  g.bezierCurveTo(-R * 0.26, R * 0.3, -R * 0.05, R * 0.5, R * 0.2, R * 0.42);
+  g.bezierCurveTo(-R * 0.2, R * 0.66, -R * 0.62, R * 0.5, -R * 0.55, R * 0.18);
+  g.closePath();
+  g.fillStyle = ring;
+  g.fill();
+  g.restore();
+}
+
+// Finger centre lines (right-hand contour, thumb on -x): [x, baseY, tipY, halfWidth]
+const FINGERS: readonly [number, number, number, number][] = [
+  [-0.0345, 0.140, 0.205, 0.0150], // index
+  [-0.0010, 0.142, 0.221, 0.0135], // middle
+  [0.0295, 0.142, 0.206, 0.0128], // ring
+  [0.0570, 0.136, 0.174, 0.0105], // pinky
+];
+
+/** Clip to one finger's column. */
+function clipFinger(g: CanvasRenderingContext2D, fi: number, extra = 0.002): void {
+  const [x, y0, y1, hw] = FINGERS[fi];
+  g.beginPath();
+  g.rect(gx(x - hw - extra), gy(y1 + 0.012), gx(x + hw + extra) - gx(x - hw - extra), gy(y0 - 0.01) - gy(y1 + 0.012));
+  g.clip();
+}
+
+function fingerRibs(g: CanvasRenderingContext2D, fi: number, color: string, w: number, step: number, from = 0, to = 1): void {
+  const [x, y0, y1, hw] = FINGERS[fi];
+  g.save();
+  clipFinger(g, fi);
+  for (let t = from; t <= to; t += step) {
+    const y = y0 + (y1 - y0) * t;
+    gStroke(g, [[x - hw - 0.004, y - 0.0015], [x + hw + 0.004, y + 0.0015]], color, w);
+  }
+  g.restore();
+}
+
+/** Latex foam grain: fine speckles. */
+function latexGrain(g: CanvasRenderingContext2D, alpha: number, dark = true): void {
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = dark ? "rgba(0,0,0," + alpha + ")" : "rgba(255,255,255," + alpha + ")";
+  const n = Math.round(9000 * (GTEX / 1024) ** 2 / 4);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * GTEX, y = rnd() * GTEX;
+    g.fillRect(x, y, 1.6 * PX * 0.7, 1.6 * PX * 0.7);
+  }
+}
+
+function softShade(g: CanvasRenderingContext2D, inner: string, outer: string): void {
+  const hl = g.createRadialGradient(gx(-0.004), gy(0.1), 30 * PX, gx(-0.004), gy(0.1), 520 * PX);
+  hl.addColorStop(0, inner);
+  hl.addColorStop(1, outer);
+  g.fillStyle = hl;
+  g.fillRect(0, 0, GTEX, GTEX);
+}
+
+/** Perforated mesh breathability panel: rows of small holes. */
+function meshPanel(g: CanvasRenderingContext2D, pts: readonly Pt[], base: string, hole: string, step = 0.0042): void {
+  g.save();
+  gPath(g, pts, true);
+  g.clip();
+  g.fillStyle = base;
+  g.fill();
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  let row = 0;
+  for (let y = y0; y <= y1; y += step * 0.87, row++) {
+    for (let x = x0 + (row % 2) * step * 0.5; x <= x1; x += step) {
+      gEllipse(g, x, y, 0.0012, 0.0012, hole);
+    }
+  }
+  g.restore();
+  gStroke(g, pts, "rgba(0,0,0,0.28)", 1.4, true);
+}
+
+/** Edge seam + stitching around the whole glove outline. */
+function edgeSeam(g: CanvasRenderingContext2D, seam: string, stitch: string): void {
+  traceGlove(g);
+  g.strokeStyle = seam;
+  g.lineWidth = 5 * PX;
+  g.stroke();
+  g.save();
+  g.setLineDash([6 * PX, 5 * PX]);
+  traceGlove(g);
+  g.strokeStyle = stitch;
+  g.lineWidth = 1.8 * PX;
+  g.stroke();
+  g.restore();
+}
+
+// Finger gusset seams between fingers (inner edges), used for stitching detail.
+const GUSSET_SEAMS: readonly (readonly Pt[])[] = [
+  [[-0.0188, 0.140], [-0.0188, 0.184]],
+  [[-0.0143, 0.140], [-0.0143, 0.198]],
+  [[0.0123, 0.142], [0.0123, 0.198]],
+  [[0.0168, 0.142], [0.0168, 0.186]],
+  [[0.0423, 0.136], [0.0423, 0.184]],
+  [[0.0468, 0.136], [0.0468, 0.152]],
+];
+
+// ---------------------------------------------------------------------------
+// BACKHAND designs, one per verified era glove.
+// ---------------------------------------------------------------------------
+
+function backReusch1970s(g: CanvasRenderingContext2D, m: boolean): void {
+  // Early latex-palm era: padded foam backhand in forest green with navy side panels.
+  g.fillStyle = "#215c3a";
+  g.fillRect(0, 0, GTEX, GTEX);
+  // Navy outer-palm panel and thumb base
+  gPoly(g, [[0.040, -0.01], [0.080, -0.01], [0.080, 0.19], [0.056, 0.19], [0.050, 0.13], [0.044, 0.06]], "#1c2d48");
+  gPoly(g, [[-0.12, 0.05], [-0.05, 0.05], [-0.046, 0.10], [-0.07, 0.125], [-0.12, 0.15]], "#1c2d48");
+  softShade(g, "rgba(255,255,255,0.12)", "rgba(0,0,0,0.14)");
+  latexGrain(g, 0.05);
+  // Quilted padding: diamond stitch across the back of the hand
+  g.save();
+  g.beginPath(); g.rect(gx(-0.05), gy(0.135), gx(0.05) - gx(-0.05), gy(0.045) - gy(0.135)); g.clip();
+  for (let k = -8; k <= 8; k++) {
+    gStitch(g, [[-0.06 + k * 0.014, 0.04], [0.02 + k * 0.014, 0.14]], "rgba(236,228,206,0.55)", 1.5, [4, 3]);
+    gStitch(g, [[-0.06 + k * 0.014, 0.14], [0.02 + k * 0.014, 0.04]], "rgba(236,228,206,0.55)", 1.5, [4, 3]);
+  }
+  g.restore();
+  // Finger panel seams
+  for (const [x, y0, y1, hw] of FINGERS) {
+    gStitch(g, [[x - hw + 0.003, y0], [x - hw + 0.003, y1 - 0.012]], "rgba(236,228,206,0.5)", 1.4, [4, 3]);
+    gStitch(g, [[x + hw - 0.003, y0], [x + hw - 0.003, y1 - 0.012]], "rgba(236,228,206,0.5)", 1.4, [4, 3]);
+  }
+  // Thumb seam
+  gStitch(g, [[-0.052, 0.112], [-0.078, 0.128]], "rgba(236,228,206,0.5)", 1.4, [4, 3]);
+  // Cream knitted wrist cuff with navy stripes (1970s style)
+  g.fillStyle = "#e6dcc4";
+  g.fillRect(0, gy(0.046), GTEX, gy(-0.01) - gy(0.046));
+  g.fillStyle = "#1c2d48";
+  g.fillRect(0, gy(0.040), GTEX, gy(0.035) - gy(0.040));
+  g.fillRect(0, gy(0.006), GTEX, gy(0.001) - gy(0.006));
+  g.strokeStyle = "rgba(0,0,0,0.10)";
+  g.lineWidth = 1.2 * PX;
+  for (let x = 0; x < GTEX; x += 5 * PX) { g.beginPath(); g.moveTo(x, gy(0.046)); g.lineTo(x, gy(-0.01)); g.stroke(); }
+  gStroke(g, [[-0.12, 0.046], [0.08, 0.046]], "rgba(0,0,0,0.35)", 2);
+  // Small period wordmark on the backhand
+  gText(g, "REUSCH", 0.000, 0.058, { size: 22, color: "#ece4ce", weight: 800, spacing: 3, mirror: m });
+}
+
+function backFriedelUmbro(g: CanvasRenderingContext2D, m: boolean): void {
+  // Black backhand with white ribbed finger spines, white-outlined Umbro diamond, "umbro" on the pinky.
+  g.fillStyle = "#15171b";
+  g.fillRect(0, 0, GTEX, GTEX);
+  softShade(g, "rgba(255,255,255,0.07)", "rgba(0,0,0,0.18)");
+  // White ribbed spines on index, middle and ring fingers
+  for (const fi of [0, 1, 2]) {
+    const [x, y0, y1, hw] = FINGERS[fi];
+    g.save();
+    clipFinger(g, fi, 0.0);
+    g.fillStyle = "#f1f0ea";
+    g.fillRect(gx(x - hw + 0.0022), gy(y1 + 0.01), gx(x + hw - 0.0022) - gx(x - hw + 0.0022), gy(y0 - 0.004) - gy(y1 + 0.01));
+    g.restore();
+    fingerRibs(g, fi, "rgba(120,120,116,0.55)", 1.6, 0.075, 0.06, 0.96);
+    fingerRibs(g, fi, "rgba(255,255,255,0.9)", 1.0, 0.075, 0.085, 0.96);
+  }
+  // Thumb: black with a thin white edge line
+  gStitch(g, [[-0.098, 0.104], [-0.092, 0.136]], "rgba(255,255,255,0.35)", 1.4, [5, 4]);
+  // Panel seams on the back of the hand
+  gStroke(g, [[-0.046, 0.128], [-0.020, 0.118], [0.010, 0.124], [0.044, 0.118]], "rgba(255,255,255,0.22)", 1.6);
+  gStroke(g, [[0.040, 0.130], [0.034, 0.080], [0.030, 0.046]], "rgba(255,255,255,0.25)", 1.6);
+  // Umbro diamond, white outline, sitting on the black backhand toward the outer palm
+  drawUmbroDiamond(g, 0.012, 0.094, 0.020, "#f1f0ea", -0.35);
+  // "umbro" down the pinky
+  g.save();
+  clipFinger(g, 3, 0.001);
+  gText(g, "umbro", 0.0575, 0.156, { size: 19, color: "#f1f0ea", weight: 800, rotate: Math.PI / 2, mirror: m });
+  g.restore();
+  // Wrist: black band, white strap with diagonal ribs and grip dots, black pull tab to the side
+  g.fillStyle = "#101114";
+  g.fillRect(0, gy(0.050), GTEX, gy(-0.01) - gy(0.050));
+  g.fillStyle = "#ecebe5";
+  g.fillRect(0, gy(0.043), GTEX, gy(0.004) - gy(0.043));
+  for (let k = -3; k < 12; k++) {
+    gStroke(g, [[-0.12 + k * 0.018, 0.006], [-0.10 + k * 0.018, 0.041]], "rgba(170,170,165,0.75)", 3.2);
+  }
+  g.fillStyle = "rgba(40,40,44,0.55)";
+  for (let y = 0.008; y < 0.041; y += 0.0055) for (let x = -0.112; x < -0.07; x += 0.0055) gEllipse(g, x + ((Math.round(y * 1000) % 2) * 0.0027), y, 0.0011, 0.0011, "rgba(40,40,44,0.55)");
+  gStroke(g, [[-0.12, 0.043], [0.08, 0.043]], "rgba(255,255,255,0.35)", 1.5);
+  gStroke(g, [[-0.12, 0.004], [0.08, 0.004]], "rgba(0,0,0,0.45)", 1.5);
+  // pull tab
+  gPoly(g, [[0.040, 0.040], [0.074, 0.034], [0.074, 0.012], [0.040, 0.008]], "#101114");
+}
+
+function backScurryNike(g: CanvasRenderingContext2D, m: boolean): void {
+  // Predominantly white with dark blue and gold decoration; dark blue swoosh; gold "BioAlign Technology" script.
+  g.fillStyle = "#f1efe6";
+  g.fillRect(0, 0, GTEX, GTEX);
+  softShade(g, "rgba(255,255,255,0.18)", "rgba(90,80,60,0.10)");
+  latexGrain(g, 0.035);
+  const NAVY = "#1b2f5b", GOLD = "#c9a23f";
+  // Gold + navy sweep along the thumb and outer index
+  gPoly(g, [[-0.112, 0.088], [-0.094, 0.080], [-0.070, 0.118], [-0.052, 0.150], [-0.050, 0.206], [-0.060, 0.206], [-0.066, 0.160], [-0.086, 0.140], [-0.104, 0.136], [-0.112, 0.120]], GOLD);
+  gPoly(g, [[-0.112, 0.100], [-0.098, 0.094], [-0.078, 0.124], [-0.062, 0.150], [-0.058, 0.150], [-0.074, 0.128], [-0.094, 0.112], [-0.112, 0.116]], NAVY);
+  // Navy panel on the outer pinky side with gold piping
+  gPoly(g, [[0.050, 0.176], [0.080, 0.176], [0.080, 0.040], [0.056, 0.040], [0.050, 0.090], [0.046, 0.140]], NAVY);
+  gCurve(g, [[0.048, 0.176], [0.044, 0.140], [0.048, 0.090], [0.054, 0.040]], GOLD, 4);
+  // Gold piping tracing the finger spines
+  for (const fi of [0, 1, 2, 3]) {
+    const [x, y0, y1, hw] = FINGERS[fi];
+    gCurve(g, [[x - hw + 0.003, y0 + 0.004], [x - hw + 0.002, (y0 + y1) / 2], [x - hw + 0.004, y1 - 0.012]], GOLD, 2.2);
+    gCurve(g, [[x + hw - 0.003, y0 + 0.004], [x + hw - 0.002, (y0 + y1) / 2], [x + hw - 0.004, y1 - 0.012]], GOLD, 2.2);
+  }
+  // Navy accent flashes on the index and pinky fingertips (existing exhibit cue)
+  for (const fi of [0, 3]) {
+    const [x, , y1, hw] = FINGERS[fi];
+    g.save(); clipFinger(g, fi);
+    gPoly(g, [[x - hw - 0.003, y1 - 0.012], [x + hw + 0.003, y1 - 0.004], [x + hw + 0.003, y1 + 0.02], [x - hw - 0.003, y1 + 0.02]], NAVY);
+    g.restore();
+  }
+  // Embossed finger channels
+  for (const [x, y0, y1] of FINGERS) {
+    gCurve(g, [[x, y0 + 0.012], [x, (y0 + y1) / 2], [x, y1 - 0.022]], "rgba(120,110,90,0.22)", 1.6);
+  }
+  // Dark blue Nike swoosh on the back of the hand
+  drawSwoosh(g, -0.004, 0.104, 0.050, NAVY, -0.25);
+  // Gold script near the thumb joint
+  gText(g, "BioAlign Technology", -0.030, 0.074, { size: 11, color: "#b08c2e", weight: 600, font: "Georgia, 'Times New Roman', serif", rotate: -0.55, mirror: m });
+  // Grey fabric at the thumb joint and wrist
+  gPoly(g, [[-0.056, 0.112], [-0.046, 0.104], [-0.044, 0.122], [-0.054, 0.128]], "#a7a7a4");
+  // Cream velcro wristband with a gold-and-navy "1"
+  g.fillStyle = "#e9e4d6";
+  g.fillRect(0, gy(0.044), GTEX, gy(-0.01) - gy(0.044));
+  g.fillStyle = "#a7a7a4";
+  g.fillRect(0, gy(0.046), GTEX, gy(0.043) - gy(0.046));
+  gStroke(g, [[-0.12, 0.044], [0.08, 0.044]], "rgba(0,0,0,0.25)", 1.5);
+  gStitch(g, [[-0.12, 0.040], [0.08, 0.040]], "rgba(90,80,60,0.45)", 1.3);
+  gStitch(g, [[-0.12, 0.002], [0.08, 0.002]], "rgba(90,80,60,0.45)", 1.3);
+  gText(g, "1", 0.004, 0.022, { size: 30, color: GOLD, weight: 800, mirror: m });
+  g.save();
+  g.translate(1.2 * PX, 1.2 * PX);
+  gText(g, "1", 0.004, 0.022, { size: 30, color: NAVY, weight: 800, mirror: m });
+  g.restore();
+  // Pull tab at the strap end
+  gPoly(g, [[0.040, 0.040], [0.070, 0.036], [0.070, 0.012], [0.040, 0.008]], "#d9d2c0");
+  gStroke(g, [[0.040, 0.040], [0.070, 0.036], [0.070, 0.012], [0.040, 0.008]], "rgba(0,0,0,0.25)", 1.2);
+}
+
+function backHowardVG3(g: CanvasRenderingContext2D, m: boolean): void {
+  // Crisp white backhand, black swoosh, orange finger spines on middle and ring fingers, grey mesh gussets.
+  g.fillStyle = "#f5f4ef";
+  g.fillRect(0, 0, GTEX, GTEX);
+  softShade(g, "rgba(255,255,255,0.2)", "rgba(80,80,80,0.10)");
+  latexGrain(g, 0.03);
+  const ORANGE = "#f05a1e", BLACK = "#1d1e20", GREY = "#c9ccd0";
+  // Grey mesh breathability gussets between fingers and at the thumb web
+  meshPanel(g, [[-0.0205, 0.136], [-0.0125, 0.136], [-0.0125, 0.176], [-0.0205, 0.176]], "#d5d7da", "#7d8288", 0.0036);
+  meshPanel(g, [[0.0110, 0.138], [0.0185, 0.138], [0.0185, 0.172], [0.0110, 0.172]], "#d5d7da", "#7d8288", 0.0036);
+  meshPanel(g, [[0.0410, 0.132], [0.0480, 0.132], [0.0480, 0.160], [0.0410, 0.160]], "#d5d7da", "#7d8288", 0.0036);
+  meshPanel(g, [[-0.056, 0.104], [-0.046, 0.100], [-0.044, 0.120], [-0.054, 0.126]], "#d5d7da", "#7d8288", 0.0036);
+  // Orange spines on middle and ring fingers (rounded tabs with punch holes)
+  for (const fi of [1, 2]) {
+    const [x, y0, y1, hw] = FINGERS[fi];
+    g.save();
+    clipFinger(g, fi, 0.0);
+    const w = hw - 0.0025;
+    g.beginPath();
+    const top = y1 - 0.004, bot = y0 + 0.004;
+    g.moveTo(gx(x - w), gy(bot));
+    g.lineTo(gx(x - w), gy(top - 0.012));
+    g.quadraticCurveTo(gx(x - w), gy(top), gx(x), gy(top));
+    g.quadraticCurveTo(gx(x + w), gy(top), gx(x + w), gy(top - 0.012));
+    g.lineTo(gx(x + w), gy(bot));
+    g.closePath();
+    g.fillStyle = ORANGE;
+    g.fill();
+    g.strokeStyle = "rgba(120,40,10,0.55)";
+    g.lineWidth = 1.4 * PX;
+    g.setLineDash([3 * PX, 2.5 * PX]);
+    g.stroke();
+    g.setLineDash([]);
+    for (let k = 0; k < 4; k++) {
+      const y = bot + 0.012 + k * 0.012;
+      gEllipse(g, x - w * 0.45, y, 0.0016, 0.0016, "rgba(90,30,8,0.55)");
+      gEllipse(g, x + w * 0.45, y, 0.0016, 0.0016, "rgba(90,30,8,0.55)");
+    }
+    g.restore();
+  }
+  // Panel lines on the back of the hand
+  gStroke(g, [[-0.046, 0.130], [-0.020, 0.124], [0.012, 0.128], [0.046, 0.122]], "rgba(60,60,60,0.28)", 1.6);
+  gStitch(g, [[-0.046, 0.127], [-0.020, 0.121], [0.012, 0.125], [0.046, 0.119]], "rgba(60,60,60,0.35)", 1.2, [4, 3]);
+  for (const s of GUSSET_SEAMS) gStitch(g, s, "rgba(60,60,60,0.35)", 1.1, [3, 3]);
+  // Black Nike swoosh
+  drawSwoosh(g, -0.006, 0.098, 0.046, BLACK, -0.2);
+  gText(g, "VAPOR GRIP 3", 0.020, 0.066, { size: 9, color: "rgba(40,40,44,0.8)", weight: 700, spacing: 1, rotate: -0.1, mirror: m });
+  void GREY;
+  // White wrap strap with a black-edged pull tab
+  g.fillStyle = "#eeece5";
+  g.fillRect(0, gy(0.046), GTEX, gy(-0.01) - gy(0.046));
+  gStroke(g, [[-0.12, 0.046], [0.08, 0.046]], "rgba(0,0,0,0.30)", 1.6);
+  gStitch(g, [[-0.12, 0.041], [0.08, 0.041]], "rgba(80,80,80,0.45)", 1.2);
+  gStitch(g, [[-0.12, 0.003], [0.08, 0.003]], "rgba(80,80,80,0.45)", 1.2);
+  // hook-and-loop texture patch
+  g.fillStyle = "rgba(150,150,150,0.18)";
+  g.fillRect(gx(-0.034), gy(0.038), gx(0.030) - gx(-0.034), gy(0.008) - gy(0.038));
+  gPoly(g, [[0.038, 0.042], [0.072, 0.038], [0.072, 0.012], [0.038, 0.008]], "#f7f6f1");
+  gStroke(g, [[0.038, 0.042], [0.072, 0.038], [0.072, 0.012], [0.038, 0.008]], BLACK, 1.6);
+  g.fillStyle = ORANGE;
+  g.fillRect(gx(0.064), gy(0.037), gx(0.070) - gx(0.064), gy(0.013) - gy(0.037));
+}
+
+function backTurnerWestCoast(g: CanvasRenderingContext2D, m: boolean): void {
+  // Crimson backhand with sculpted punch-zone panels, white swirl roundel, WEST COAST on the index, signature on the pinky.
+  const RED = "#c4242b", DARK = "#8f161c", WHITE = "#f5f4f0";
+  g.fillStyle = RED;
+  g.fillRect(0, 0, GTEX, GTEX);
+  softShade(g, "rgba(255,255,255,0.12)", "rgba(40,0,0,0.20)");
+  latexGrain(g, 0.05);
+  // Raised punch-zone panels on each finger (stitched outlines, slightly darker inset)
+  for (let fi = 0; fi < 4; fi++) {
+    const [x, y0, y1, hw] = FINGERS[fi];
+    g.save();
+    clipFinger(g, fi, 0.0);
+    const w = hw - 0.0028;
+    const panel: Pt[] = [[x - w, y0 + 0.004], [x - w, y1 - 0.016], [x, y1 - 0.006], [x + w, y1 - 0.016], [x + w, y0 + 0.004]];
+    gPoly(g, panel, "#cc2a31");
+    gStroke(g, panel, DARK, 1.8);
+    gStitch(g, panel, "rgba(255,210,210,0.55)", 1.1, [3, 3]);
+    // diagonal punch ridges
+    for (let k = 0; k < 3; k++) {
+      const y = y0 + 0.012 + k * 0.013;
+      gStroke(g, [[x - w, y], [x + w, y + 0.006]], "rgba(90,10,14,0.45)", 1.6);
+    }
+    g.restore();
+  }
+  // Mesh breathability between fingers
+  meshPanel(g, [[-0.0205, 0.136], [-0.0125, 0.136], [-0.0125, 0.170], [-0.0205, 0.170]], "#7a1218", "#3a0608", 0.0034);
+  meshPanel(g, [[0.0110, 0.138], [0.0185, 0.138], [0.0185, 0.168], [0.0110, 0.168]], "#7a1218", "#3a0608", 0.0034);
+  // Back-of-hand punch zone: angular panels around the roundel
+  const punch: Pt[] = [[-0.040, 0.124], [-0.020, 0.136], [0.016, 0.134], [0.040, 0.120], [0.034, 0.070], [0.000, 0.056], [-0.034, 0.070]];
+  gPoly(g, punch, "#cb2830");
+  gStroke(g, punch, DARK, 2.2, true);
+  gStitch(g, punch, "rgba(255,210,210,0.5)", 1.1, [3, 3]);
+  gPoly(g, [[-0.034, 0.070], [0.000, 0.056], [0.034, 0.070], [0.026, 0.050], [-0.026, 0.050]], "#b81f26");
+  gStroke(g, [[-0.034, 0.070], [0.000, 0.056], [0.034, 0.070]], DARK, 1.8);
+  drawSwirlRoundel(g, -0.002, 0.098, 0.019, WHITE, "#b21f26");
+  // WEST COAST vertically along the index finger
+  g.save();
+  clipFinger(g, 0, 0.0);
+  gText(g, "WEST COAST", -0.0345, 0.172, { size: 15, color: WHITE, weight: 800, rotate: -Math.PI / 2, spacing: 1, mirror: m });
+  g.restore();
+  // Signature on the pinky
+  g.save();
+  clipFinger(g, 3, 0.001);
+  gText(g, "M. Turner", 0.0575, 0.156, { size: 9, color: WHITE, weight: 500, font: "'Segoe Script', 'Brush Script MT', cursive", rotate: -Math.PI / 2, mirror: m });
+  g.restore();
+  // Thumb edge stitch
+  gStitch(g, [[-0.094, 0.100], [-0.090, 0.136]], "rgba(255,210,210,0.5)", 1.2, [3, 3]);
+  // Red wrist strap with hook-and-loop pad and pull tab with swirl
+  g.fillStyle = "#b01e24";
+  g.fillRect(0, gy(0.048), GTEX, gy(-0.01) - gy(0.048));
+  gStroke(g, [[-0.12, 0.048], [0.08, 0.048]], DARK, 2);
+  gPoly(g, [[-0.030, 0.040], [0.030, 0.040], [0.028, 0.008], [-0.028, 0.008]], "#9c1a20");
+  gStroke(g, [[-0.030, 0.040], [0.030, 0.040], [0.028, 0.008], [-0.028, 0.008]], DARK, 1.6, true);
+  g.fillStyle = "rgba(255,255,255,0.10)";
+  for (let y = 0.011; y < 0.038; y += 0.004) for (let x = -0.026; x < 0.027; x += 0.004) g.fillRect(gx(x), gy(y), 1.4 * PX, 1.4 * PX);
+  gStitch(g, [[-0.12, 0.044], [0.08, 0.044]], "rgba(255,210,210,0.5)", 1.2);
+  gPoly(g, [[0.040, 0.044], [0.072, 0.040], [0.072, 0.010], [0.040, 0.006]], "#c4242b");
+  gStroke(g, [[0.040, 0.044], [0.072, 0.040], [0.072, 0.010], [0.040, 0.006]], DARK, 1.4);
+  drawSwirlRoundel(g, 0.057, 0.025, 0.007, WHITE, null);
+}
+
 function drawGloveBackhandTexture(gl: VerifiedGlovePair, mirrorText = false): THREE.CanvasTexture {
   const [c, g] = makeCanvas(GTEX, GTEX);
-  const st = gl.style;
-  g.fillStyle = st.backhandHex;
+  g.fillStyle = gl.style.backhandHex;
   g.fillRect(0, 0, GTEX, GTEX);
   g.save();
   traceGlove(g);
   g.clip();
-
-  // Padded backhand: soft central highlight
-  const hl = g.createRadialGradient(gx(-0.004), gy(0.09), 20, gx(-0.004), gy(0.09), 520);
-  hl.addColorStop(0, "rgba(255,255,255,0.14)");
-  hl.addColorStop(1, "rgba(0,0,0,0.10)");
-  g.fillStyle = hl;
-  g.fillRect(0, 0, GTEX, GTEX);
-
-  // Punch-zone padding panels across the back of the hand
-  g.strokeStyle = "rgba(0,0,0,0.20)";
-  g.lineWidth = 5;
-  for (let k = 0; k < 3; k++) {
-    const y = 0.066 + k * 0.022;
-    g.beginPath();
-    g.moveTo(gx(-0.040), gy(y));
-    g.quadraticCurveTo(gx(0.004), gy(y + 0.012), gx(0.048), gy(y));
-    g.stroke();
-    g.strokeStyle = "rgba(255,255,255,0.16)";
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(gx(-0.040), gy(y + 0.004));
-    g.quadraticCurveTo(gx(0.004), gy(y + 0.016), gx(0.048), gy(y + 0.004));
-    g.stroke();
-    g.strokeStyle = "rgba(0,0,0,0.20)";
-    g.lineWidth = 5;
+  switch (gl.id) {
+    case "g-1970s-reusch-pioneer": backReusch1970s(g, mirrorText); break;
+    case "g-1990s-friedel-umbro": backFriedelUmbro(g, mirrorText); break;
+    case "g-2004-scurry-nike": backScurryNike(g, mirrorText); break;
+    case "g-2014-howard-vg3": backHowardVG3(g, mirrorText); break;
+    case "g-2024-turner-westcoast": backTurnerWestCoast(g, mirrorText); break;
+    default: backReusch1970s(g, mirrorText);
   }
-
-  // Finger segmentation lines (knuckle padding)
-  const fingerXs: [number, number][] = [[-0.034, 0.150], [-0.002, 0.152], [0.029, 0.150], [0.057, 0.140]];
-  g.strokeStyle = "rgba(0,0,0,0.18)";
-  g.lineWidth = 4;
-  for (const [fx, fy] of fingerXs) {
-    for (const dy of [0, 0.022]) {
-      g.beginPath();
-      g.moveTo(gx(fx - 0.012), gy(fy + dy));
-      g.lineTo(gx(fx + 0.012), gy(fy + dy));
-      g.stroke();
-    }
-  }
-
-  // Fingertip colorways
-  if (st.fingertipHex && st.tipFingers) {
-    const tips: { x: number; y: number }[] = [
-      { x: -0.034, y: 0.206 },
-      { x: -0.001, y: 0.222 },
-      { x: 0.030, y: 0.207 },
-      { x: 0.058, y: 0.174 },
-    ];
-    g.fillStyle = st.fingertipHex;
-    for (const fi of st.tipFingers) {
-      const t = tips[fi];
-      g.beginPath();
-      g.moveTo(gx(t.x - 0.016), gy(t.y - 0.030));
-      g.lineTo(gx(t.x + 0.016), gy(t.y - 0.018));
-      g.lineTo(gx(t.x + 0.016), gy(t.y + 0.02));
-      g.lineTo(gx(t.x - 0.016), gy(t.y + 0.02));
-      g.closePath();
-      g.fill();
-    }
-  }
-
-  // Diagonal accent band + brand wordmark on the backhand
-  g.save();
-  g.translate(gx(0.002), gy(0.112));
-  g.rotate(-0.12);
-  g.fillStyle = st.accentHex;
-  g.globalAlpha = 0.92;
-  const bw = gx(0.046) - gx(-0.046);
-  g.fillRect(-bw / 2, -34, bw, 68);
-  g.globalAlpha = 1;
-  const accentIsLight = st.accentHex.toLowerCase() >= "#b00000" && st.accentHex.toLowerCase() !== "#c4242b";
-  g.fillStyle = accentIsLight ? "#1d1e20" : "#f7f5f0";
-  if (st.accentHex.toLowerCase() === st.backhandHex.toLowerCase()) g.fillStyle = "#f7f5f0";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.font = "800 " + (st.brandMark.length > 6 ? 40 : 52) + "px Montserrat, Helvetica Neue, Arial, sans-serif";
-  // The palm-up glove is turned over about its finger axis, which shows the
-  // backhand artwork from behind and would reverse the wordmark. Pre-reverse
-  // just the lettering so it still reads left-to-right.
-  if (mirrorText) g.scale(-1, 1);
-  g.fillText(st.brandMark, 0, 2);
   g.restore();
-
-  // Wrist strap band
-  g.fillStyle = st.strapHex;
-  g.fillRect(0, gy(0.040), GTEX, gy(0.004) - gy(0.040));
-  g.strokeStyle = "rgba(0,0,0,0.25)";
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(0, gy(0.040)); g.lineTo(GTEX, gy(0.040));
-  g.moveTo(0, gy(0.004)); g.lineTo(GTEX, gy(0.004));
-  g.stroke();
-  // Strap stitch
-  g.strokeStyle = "rgba(255,255,255,0.35)";
-  g.setLineDash([8, 6]);
-  g.beginPath();
-  g.moveTo(0, gy(0.034)); g.lineTo(GTEX, gy(0.034));
-  g.stroke();
-  g.setLineDash([]);
-
-  g.restore();
-
-  // Stitched edge
-  traceGlove(g);
-  g.strokeStyle = "rgba(0,0,0,0.30)";
-  g.lineWidth = 6;
-  g.stroke();
-  g.setLineDash([6, 6]);
-  g.strokeStyle = "rgba(255,255,255,0.30)";
-  g.lineWidth = 2;
-  g.stroke();
-  g.setLineDash([]);
+  const dark = gl.id === "g-1990s-friedel-umbro" || gl.id === "g-2024-turner-westcoast" || gl.id === "g-1970s-reusch-pioneer";
+  edgeSeam(g, "rgba(0,0,0,0.38)", dark ? "rgba(255,255,255,0.32)" : "rgba(70,60,50,0.40)");
   return toTexture(c);
+}
+
+// ---------------------------------------------------------------------------
+// PALM designs.
+// ---------------------------------------------------------------------------
+
+function palmLatexBase(g: CanvasRenderingContext2D, color: string): void {
+  g.fillStyle = color;
+  g.fillRect(0, 0, GTEX, GTEX);
+  latexGrain(g, 0.04);
+  // latex grip texture: faint horizontal tooth
+  g.fillStyle = "rgba(0,0,0,0.022)";
+  for (let y = 0; y < GTEX; y += 5 * PX) g.fillRect(0, y, GTEX, 1.2 * PX);
+  // Palm flex lines
+  gCurve(g, [[-0.044, 0.112], [0.0, 0.092], [0.050, 0.104]], "rgba(0,0,0,0.11)", 3);
+  gCurve(g, [[-0.040, 0.080], [-0.010, 0.060], [0.020, 0.046]], "rgba(0,0,0,0.10)", 3);
+  gCurve(g, [[-0.046, 0.120], [-0.020, 0.080], [0.030, 0.052]], "rgba(0,0,0,0.09)", 3);
+  for (const [x, y0] of FINGERS) {
+    for (const dy of [0.018, 0.038]) gStroke(g, [[x - 0.009, y0 + dy], [x + 0.009, y0 + dy]], "rgba(0,0,0,0.10)", 2.4);
+  }
+  const eg = g.createRadialGradient(gx(0), gy(0.1), 200 * PX, gx(0), gy(0.1), 560 * PX);
+  eg.addColorStop(0, "rgba(255,255,255,0.06)");
+  eg.addColorStop(1, "rgba(0,0,0,0.10)");
+  g.fillStyle = eg;
+  g.fillRect(0, 0, GTEX, GTEX);
+}
+
+/** Latex wrap visible around the finger edges on the palm side. */
+function palmEdgeWrap(g: CanvasRenderingContext2D, color: string, w: number): void {
+  traceGlove(g);
+  g.strokeStyle = color;
+  g.lineWidth = w * PX;
+  g.stroke();
+}
+
+function palmStrap(g: CanvasRenderingContext2D, color: string, edge: string, top = 0.044): void {
+  g.fillStyle = color;
+  g.fillRect(0, gy(top), GTEX, gy(-0.01) - gy(top));
+  gStroke(g, [[-0.12, top], [0.08, top]], edge, 1.8);
+  gStitch(g, [[-0.12, top - 0.005], [0.08, top - 0.005]], edge, 1.2);
 }
 
 function drawGlovePalmTexture(gl: VerifiedGlovePair): THREE.CanvasTexture {
   const [c, g] = makeCanvas(GTEX, GTEX);
   const st = gl.style;
-  g.fillStyle = st.palmHex;
-  g.fillRect(0, 0, GTEX, GTEX);
   g.save();
   traceGlove(g);
   g.clip();
-
-  // Latex grain
-  g.fillStyle = "rgba(0,0,0,0.025)";
-  for (let y = 0; y < GTEX; y += 6) g.fillRect(0, y, GTEX, 1.5);
-
-  // Palm flex lines
-  g.strokeStyle = "rgba(0,0,0,0.13)";
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(gx(-0.044), gy(0.112));
-  g.quadraticCurveTo(gx(0.0), gy(0.092), gx(0.050), gy(0.104));
-  g.stroke();
-  g.beginPath();
-  g.moveTo(gx(-0.040), gy(0.080));
-  g.quadraticCurveTo(gx(-0.010), gy(0.060), gx(0.020), gy(0.046));
-  g.stroke();
-  g.beginPath();
-  g.moveTo(gx(-0.046), gy(0.120));
-  g.quadraticCurveTo(gx(-0.020), gy(0.080), gx(0.030), gy(0.052));
-  g.stroke();
-
-  // Finger flex creases
-  const fx: [number, number][] = [[-0.034, 0.160], [-0.002, 0.164], [0.029, 0.160], [0.057, 0.146]];
-  for (const [x, y] of fx) {
-    for (const dy of [0, 0.020]) {
-      g.beginPath();
-      g.moveTo(gx(x - 0.010), gy(y + dy));
-      g.lineTo(gx(x + 0.010), gy(y + dy));
-      g.stroke();
+  palmLatexBase(g, st.palmHex);
+  switch (gl.id) {
+    case "g-1970s-reusch-pioneer": {
+      // Cream latex palm, early flat palm, simple stitched finger seams, cream knitted cuff with navy stripes
+      palmEdgeWrap(g, "rgba(33,92,58,0.55)", 7);
+      for (const s of GUSSET_SEAMS) gStitch(g, s, "rgba(60,50,40,0.45)", 1.3, [4, 3]);
+      g.fillStyle = "#e6dcc4";
+      g.fillRect(0, gy(0.046), GTEX, gy(-0.01) - gy(0.046));
+      g.fillStyle = "#1c2d48";
+      g.fillRect(0, gy(0.040), GTEX, gy(0.035) - gy(0.040));
+      g.fillRect(0, gy(0.006), GTEX, gy(0.001) - gy(0.006));
+      gStroke(g, [[-0.12, 0.046], [0.08, 0.046]], "rgba(0,0,0,0.35)", 2);
+      break;
+    }
+    case "g-1990s-friedel-umbro": {
+      // Cream latex palm with black finger-edge binding, black wrist, white ribbed wrap strap
+      palmEdgeWrap(g, "#15171b", 8);
+      g.fillStyle = "#101114";
+      g.fillRect(0, gy(0.050), GTEX, gy(-0.01) - gy(0.050));
+      g.fillStyle = "#ecebe5";
+      g.fillRect(0, gy(0.043), GTEX, gy(0.004) - gy(0.043));
+      for (let k = -3; k < 12; k++) gStroke(g, [[-0.12 + k * 0.018, 0.006], [-0.10 + k * 0.018, 0.041]], "rgba(170,170,165,0.75)", 3.2);
+      gStroke(g, [[-0.12, 0.043], [0.08, 0.043]], "rgba(0,0,0,0.45)", 1.5);
+      break;
+    }
+    case "g-2004-scurry-nike": {
+      // Smithsonian: palms completely white; grey fabric at the wrist
+      palmEdgeWrap(g, "rgba(201,162,63,0.55)", 5);
+      palmStrap(g, "#e9e4d6", "rgba(0,0,0,0.25)");
+      g.fillStyle = "#a7a7a4";
+      g.fillRect(0, gy(0.046), GTEX, gy(0.043) - gy(0.046));
+      break;
+    }
+    case "g-2014-howard-vg3": {
+      // White Grip3 latex wrapping around thumb, index and pinky
+      palmEdgeWrap(g, "rgba(190,190,186,0.9)", 6);
+      for (const fi of [0, 3]) {
+        const [x, y0, y1, hw] = FINGERS[fi];
+        g.save(); clipFinger(g, fi);
+        g.strokeStyle = "rgba(150,150,146,0.7)"; g.lineWidth = 5 * PX;
+        g.strokeRect(gx(x - hw), gy(y1 + 0.01), gx(x + hw) - gx(x - hw), gy(y0) - gy(y1 + 0.01));
+        g.restore();
+      }
+      palmStrap(g, "#eeece5", "rgba(0,0,0,0.30)", 0.046);
+      g.fillStyle = "rgba(150,150,150,0.16)";
+      g.fillRect(gx(-0.034), gy(0.038), gx(0.030) - gx(-0.034), gy(0.008) - gy(0.038));
+      break;
+    }
+    case "g-2024-turner-westcoast": {
+      // White latex palm, crimson negative-hybrid gussets and fingertip caps, cream extended-palm strap
+      palmEdgeWrap(g, "#c4242b", 7);
+      for (let fi = 0; fi < 4; fi++) {
+        const [x, , y1, hw] = FINGERS[fi];
+        g.save(); clipFinger(g, fi, 0.001);
+        g.fillStyle = "#c4242b";
+        g.fillRect(gx(x - hw - 0.003), gy(y1 + 0.02), gx(x + hw + 0.003) - gx(x - hw - 0.003), gy(y1 - 0.012) - gy(y1 + 0.02));
+        g.restore();
+      }
+      // thumb tip cap
+      gPoly(g, [[-0.112, 0.128], [-0.080, 0.128], [-0.074, 0.150], [-0.112, 0.150]], "#c4242b");
+      for (const s of GUSSET_SEAMS) gStitch(g, s, "rgba(120,20,24,0.55)", 1.2, [3, 3]);
+      // cream extended palm strap with swirl roundel and STAND YOUR GROUND
+      g.fillStyle = "#f1efe6";
+      g.fillRect(0, gy(0.050), GTEX, gy(-0.01) - gy(0.050));
+      gStroke(g, [[-0.12, 0.050], [0.08, 0.050]], "rgba(120,20,24,0.45)", 1.6);
+      gStitch(g, [[-0.034, 0.046], [-0.034, 0.000]], "rgba(120,20,24,0.4)", 1.1, [3, 3]);
+      gStitch(g, [[0.036, 0.046], [0.036, 0.000]], "rgba(120,20,24,0.4)", 1.1, [3, 3]);
+      gText(g, "STAND YOUR GROUND", 0.001, 0.036, { size: 8, color: "#1d1e20", weight: 700, spacing: 0.5 });
+      drawSwirlRoundel(g, 0.001, 0.017, 0.011, "#1d1e20", null);
+      break;
     }
   }
-
-  // Wraparound strap on the palm side of the wrist
-  g.fillStyle = st.strapHex;
-  g.fillRect(0, gy(0.040), GTEX, gy(0.004) - gy(0.040));
-  g.fillStyle = "rgba(0,0,0,0.18)";
-  g.fillRect(gx(0.012), gy(0.036), gx(0.040) - gx(0.012), gy(0.010) - gy(0.036));
-
-  // Edge shading
-  const eg = g.createRadialGradient(gx(0), gy(0.1), 200, gx(0), gy(0.1), 560);
-  eg.addColorStop(0, "rgba(255,255,255,0.06)");
-  eg.addColorStop(1, "rgba(0,0,0,0.10)");
-  g.fillStyle = eg;
-  g.fillRect(0, 0, GTEX, GTEX);
   g.restore();
-
   traceGlove(g);
-  g.strokeStyle = "rgba(0,0,0,0.26)";
-  g.lineWidth = 6;
+  g.strokeStyle = "rgba(0,0,0,0.30)";
+  g.lineWidth = 5 * PX;
   g.stroke();
   return toTexture(c);
 }
