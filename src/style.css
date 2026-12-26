@@ -965,6 +965,8 @@ button.honor-link:hover, button.honor-link:focus-visible { color: #a84a0c; }
 }
 .foundations-sub { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); max-width: 68ch; }
 .foundations-essay { flex: 1; min-height: 0; overflow: auto; padding-right: 6px; }
+/* Dick, Kerr Ladies essay modal: stat tiles removed (modal cleanup); kept in the shared essay HTML for the companion book. */
+.foundations-overlay .foundations-stats { display: none; }
 .foundations-stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
   margin: 0 0 22px;

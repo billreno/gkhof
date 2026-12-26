@@ -11,7 +11,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </div>
 
     <section class="foundations-section">
-      <h3>I. The Crowds They Feared (1917&ndash;1920)</h3>
+      <h3>I. The Team Everyone Came to See (1917&ndash;1920)</h3>
       <p>
         Before any modern league, broadcast contract, or World Cup existed, women&rsquo;s football had already proved it could fill the largest stadiums in the world. Founded in 1917 by women munitions workers at the Dick, Kerr &amp; Co. factory in Preston, Lancashire, Dick, Kerr Ladies FC began by playing wartime charity matches for wounded soldiers and working-class relief funds. On Christmas Day 1917, they beat Arundel Coulthard Factory 4&ndash;0 in front of 10,000 spectators at Deepdale.
       </p>
@@ -51,7 +51,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     </section>
 
     <section class="foundations-section">
-      <h3>IV. Defiance: The Club That Refused to Fold (1922&ndash;1965)</h3>
+      <h3>IV. Defiance: Playing On Through the Ban (1922&ndash;1965)</h3>
       <p>
         What makes Dick, Kerr Ladies the true foundation of this Hall of Fame is that they refused to obey. Manager Alfred &ldquo;Pop&rdquo; Frankland vowed immediately after the ban that the team would keep playing &ldquo;even if we have to play on ploughed fields.&rdquo; Locked out of FA stadiums, they took their matches to rugby grounds, unaffiliated pitches, and public parks across Britain and continental Europe.
       </p>
@@ -66,7 +66,7 @@ export const FOUNDATIONS_ESSAY_HTML = `
     <aside class="foundations-callout">
       <h4>In Goal: The First Generation</h4>
       <p>
-        Behind Dick, Kerr Ladies&rsquo; unmatched record stood the pioneers of women&rsquo;s goalkeeping: original keeper <strong>E. Clayton</strong> (1917&ndash;20), <strong>Annie Hastie</strong> (1919&ndash;21) &mdash; the Goalkeeper Hall of Fame&rsquo;s inaugural inductee and England&rsquo;s keeper in the 1920 internationals against France &mdash; <strong>Emma Grice</strong> (1921), and <strong>June Gregson</strong> (1950s). Step just past this alcove into <strong>Pioneers</strong> to see Annie Hastie&rsquo;s plaque first on the gallery wall.
+        Behind Dick, Kerr Ladies&rsquo; unmatched record stood the pioneers of women&rsquo;s goalkeeping: original keeper <strong>E. Clayton</strong> (1917&ndash;20), <strong>Annie Hastie</strong> (1919&ndash;21) &mdash; the Goalkeeper Hall of Fame&rsquo;s inaugural inductee and England&rsquo;s keeper in the 1920 internationals against France &mdash; <strong>Emma Grice</strong> (1921), and <strong>June Gregson</strong> (1950s).
       </p>
     </aside>
   `;
@@ -94,9 +94,7 @@ export function mountFoundationsOverlay(parent: HTMLElement): void {
   head.className = "map-sheet-head foundations-dkl-head";
   head.innerHTML =
     '<div>' +
-      '<p class="foundations-kicker">01 &middot; Start Here &middot; Foundations of the Game</p>' +
       '<h2 id="foundations-title">Dick, Kerr Ladies &amp; the 1921 FA Ban</h2>' +
-      '<p class="foundations-sub">Preston, England &middot; 1917&ndash;1965 &middot; The team that packed stadiums, the ban that tried to erase the women&rsquo;s game worldwide, and the club that refused to fold.</p>' +
     '</div>';
 
   const close = document.createElement("button");

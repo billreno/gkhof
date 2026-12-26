@@ -131,29 +131,26 @@ function drawChapterI(): THREE.CanvasTexture {
     const L = 86;
     const maxW = w - 172;
     g.textAlign = "left";
-    g.fillStyle = "#9c4b1e";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER I  ·  1917–1920", L, 128);
     g.fillStyle = "#c89f56";
-    g.fillRect(L, 148, 96, 6);
+    g.fillRect(L, 104, 96, 6);
 
     g.fillStyle = "#261b14";
     g.font = "700 76px " + SER;
-    g.fillText("The Crowds", L, 242);
-    g.fillText("They Feared", L, 326);
+    g.fillText("The Team Everyone", L, 198);
+    g.fillText("Came to See", L, 282);
 
     g.fillStyle = "#2b2018";
-    g.fillRect(L, 384, maxW, 206);
+    g.fillRect(L, 340, maxW, 206);
     g.fillStyle = "#e8c27a";
     g.font = "700 112px " + F;
-    g.fillText("53,000", L + 34, 498);
+    g.fillText("53,000", L + 34, 454);
     g.fillStyle = "#f4ead8";
     g.font = "500 34px " + F;
-    g.fillText("GOODISON PARK  ·  BOXING DAY 1920", L + 34, 556);
+    g.fillText("GOODISON PARK  ·  BOXING DAY 1920", L + 34, 512);
 
     g.fillStyle = "#36281e";
     g.font = "400 38px " + SER;
-    let y = 664;
+    let y = 620;
     y = wrapText(
       g,
       "Formed in 1917 by munitions workers at Dick, Kerr & Co. in Preston, the team drew 10,000 on Christmas Day 1917 and played England’s first recognized women’s internationals against France in 1920.",
@@ -185,19 +182,16 @@ function drawChapterII(): THREE.CanvasTexture {
     const L = 86;
     const maxW = w - 172;
     g.textAlign = "left";
-    g.fillStyle = "#e8bc72";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER II  ·  DECEMBER 5, 1921", L, 128);
     g.fillStyle = "#d96b27";
-    g.fillRect(L, 148, 96, 6);
+    g.fillRect(L, 104, 96, 6);
 
     g.fillStyle = "#faf3e6";
     g.font = "700 78px " + SER;
-    g.fillText("An Unfair Ban", L, 246);
+    g.fillText("An Unfair Ban", L, 202);
 
     // Quote card tall enough for the four wrapped quote lines plus the attribution
     // beneath them (the old 262 px card let the 4th quote line run into the attribution).
-    const quoteTop = 300;
+    const quoteTop = 256;
     const quoteH = 306;
     g.fillStyle = "rgba(184, 72, 34, 0.18)";
     g.fillRect(L, quoteTop, maxW, quoteH);
@@ -209,7 +203,7 @@ function drawChapterII(): THREE.CanvasTexture {
       g,
       "“Council felt impelled to express the strong opinion that the game of football is quite unsuitable for females and should not be encouraged.”",
       L + 36,
-      362,
+      318,
       maxW - 60,
       54,
     );
@@ -220,7 +214,7 @@ function drawChapterII(): THREE.CanvasTexture {
 
     g.fillStyle = "#ece0cc";
     g.font = "400 37px " + SER;
-    let y = 680;
+    let y = 636;
     y = wrapText(
       g,
       "The FA barred women’s matches from every affiliated ground and forbade FA referees from officiating them. Built on hollow pretexts, the real motive was jealousy and control.",
@@ -259,16 +253,13 @@ function drawChapterIII(): THREE.CanvasTexture {
     const L = 86;
     const maxW = w - 172;
     g.textAlign = "left";
-    g.fillStyle = "#e8bc72";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER III  ·  1922–1991", L, 128);
     g.fillStyle = "#d96b27";
-    g.fillRect(L, 148, 96, 6);
+    g.fillRect(L, 104, 96, 6);
 
     g.fillStyle = "#faf3e6";
     g.font = "700 78px " + SER;
-    g.fillText("A Worldwide", L, 244);
-    g.fillText("Setback", L, 328);
+    g.fillText("A Worldwide", L, 200);
+    g.fillText("Setback", L, 284);
 
     // Timeline chips
     const chips: [string, string][] = [
@@ -277,7 +268,7 @@ function drawChapterIII(): THREE.CanvasTexture {
       ["1955", "WEST GERMANY BAN (TO 1970)"],
       ["1991", "FIRST FIFA WOMEN’S WORLD CUP"],
     ];
-    let cy = 376;
+    let cy = 332;
     for (const [yr, label] of chips) {
       g.fillStyle = "rgba(184, 72, 34, 0.18)";
       g.fillRect(L, cy, maxW, 62);
@@ -326,29 +317,26 @@ function drawChapterIV(): THREE.CanvasTexture {
     const L = 86;
     const maxW = w - 172;
     g.textAlign = "left";
-    g.fillStyle = "#9c4b1e";
-    g.font = "700 38px " + F;
-    g.fillText("CHAPTER IV  ·  1922–1965", L, 128);
     g.fillStyle = "#c89f56";
-    g.fillRect(L, 148, 96, 6);
+    g.fillRect(L, 104, 96, 6);
 
     g.fillStyle = "#261b14";
     g.font = "700 76px " + SER;
-    g.fillText("Defiance: The Club", L, 242);
-    g.fillText("That Refused to Fold", L, 326);
+    g.fillText("Defiance: Playing On", L, 198);
+    g.fillText("Through the Ban", L, 282);
 
     g.fillStyle = "#2b2018";
-    g.fillRect(L, 384, maxW, 206);
+    g.fillRect(L, 340, maxW, 206);
     g.fillStyle = "#e8c27a";
     g.font = "700 104px " + F;
-    g.fillText("759 – 46 – 28", L + 34, 496);
+    g.fillText("759 – 46 – 28", L + 34, 452);
     g.fillStyle = "#f4ead8";
     g.font = "500 34px " + F;
-    g.fillText("833 MATCHES  ·  PRESTON LADIES UNTIL 1965", L + 34, 556);
+    g.fillText("833 MATCHES  ·  PRESTON LADIES UNTIL 1965", L + 34, 512);
 
     g.fillStyle = "#36281e";
     g.font = "400 37px " + SER;
-    let y = 662;
+    let y = 618;
     y = wrapText(
       g,
       "Manager Alfred “Pop” Frankland vowed the team would keep playing “even if we have to play on ploughed fields.” Locked out of FA stadiums, they played on rugby grounds, unaffiliated pitches, and public parks.",
