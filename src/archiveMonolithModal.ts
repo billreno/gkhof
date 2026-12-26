@@ -1,6 +1,150 @@
 import { makeModal, type Modal } from "./modal";
 import { findArchiveMonolith, type ArchiveMonolithSpec } from "./americanArchiveData";
-import { archiveWalkLabel, ARCHIVE_UNIFIED_MONOLITHS } from "./americanArchive";
+import { archiveMonolithPhotoUrl, archiveWalkLabel, ARCHIVE_UNIFIED_MONOLITHS, MONO_00_ARCHIVE_PHOTOS } from "./americanArchive";
+
+
+let lightbox: HTMLElement | null = null;
+let lightboxImg: HTMLImageElement | null = null;
+let lightboxCap: HTMLElement | null = null;
+let lightboxReturnFocus: HTMLElement | null = null;
+
+function closeArchivePhotoLightbox(): void {
+  if (!lightbox || lightbox.hidden) return;
+  lightbox.hidden = true;
+  lightbox.style.display = "none";
+  lightboxReturnFocus?.focus();
+  lightboxReturnFocus = null;
+}
+
+function isArchivePhotoLightboxOpen(): boolean {
+  return !!lightbox && !lightbox.hidden;
+}
+
+function ensureArchivePhotoLightbox(): void {
+  if (lightbox || !modal) return;
+  const lb = document.createElement("div");
+  lb.className = "archive-monolith-lightbox";
+  lb.hidden = true;
+  lb.setAttribute("role", "dialog");
+  lb.setAttribute("aria-modal", "true");
+  lb.setAttribute("aria-label", "Archival photograph, enlarged");
+  lb.style.cssText =
+    "position:fixed;inset:0;z-index:10050;display:none;flex-direction:column;align-items:center;justify-content:center;" +
+    "gap:14px;padding:28px;background:rgba(24,17,11,0.965);cursor:zoom-out;";
+  const img = document.createElement("img");
+  img.alt = "";
+  img.style.cssText =
+    "max-width:min(94vw,1200px);max-height:76vh;object-fit:contain;background:#f3ecdf;padding:10px;" +
+    "border:8px solid #4a3424;outline:2px solid #c2a05c;outline-offset:-6px;box-shadow:0 18px 50px rgba(0,0,0,0.45);cursor:default;";
+  const cap = document.createElement("p");
+  cap.style.cssText =
+    "margin:0;max-width:min(92vw,900px);text-align:center;color:#f4ecdc;font-family:Georgia,'EB Garamond',serif;" +
+    "font-size:15px;line-height:1.5;";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Close photo";
+  close.setAttribute("data-archive-photo-close", "");
+  close.style.cssText =
+    "position:absolute;top:16px;right:18px;cursor:pointer;border:1px solid #c2a05c;background:#4a3424;color:#f7f2e8;" +
+    "padding:8px 14px;border-radius:4px;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.04em;";
+  close.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeArchivePhotoLightbox();
+  });
+  lb.append(close, img, cap);
+  lb.addEventListener("click", (e) => {
+    if (e.target === lb) closeArchivePhotoLightbox();
+  });
+  document.body.append(lb);
+  lightbox = lb;
+  lightboxImg = img;
+  lightboxCap = cap;
+  // Window capture runs before the modal's own Escape handler, so the first Escape closes only
+  // the enlarged photo and leaves the monolith reading view open.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!isArchivePhotoLightboxOpen()) return;
+      if (event.key === "Escape" || event.key === "Backspace") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeArchivePhotoLightbox();
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+}
+
+function openArchivePhotoLightbox(src: string, alt: string, caption: string, from: HTMLElement): void {
+  ensureArchivePhotoLightbox();
+  if (!lightbox || !lightboxImg || !lightboxCap) return;
+  lightboxImg.src = src;
+  lightboxImg.alt = alt;
+  lightboxCap.textContent = caption;
+  lightboxReturnFocus = from;
+  lightbox.hidden = false;
+  lightbox.style.display = "flex";
+  (lightbox.querySelector("button") as HTMLButtonElement | null)?.focus();
+}
+
+/** Monolith #1 archival photo gallery: three framed thumbnails, each opening an enlarged view with its caption. */
+function buildArchivePhotoGallery(): HTMLElement {
+  const box = document.createElement("section");
+  box.className = "archive-monolith-photos";
+  box.setAttribute("aria-label", "Archival photographs");
+  box.style.cssText =
+    "margin-top:6px;padding:16px 16px 18px;border:1px solid rgba(181,145,79,0.55);border-radius:8px;" +
+    "background:linear-gradient(180deg,#fbf7ee 0%,#f2ead9 100%);display:flex;flex-direction:column;gap:12px;";
+  const head = document.createElement("div");
+  head.textContent = "Archival Photographs";
+  head.style.cssText =
+    "text-align:center;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
+    "letter-spacing:0.12em;text-transform:uppercase;color:#8a6f3f;";
+  const hint = document.createElement("div");
+  hint.textContent = "Select a photograph to view it enlarged.";
+  hint.style.cssText =
+    "text-align:center;font-family:Georgia,'EB Garamond',serif;font-style:italic;font-size:14px;color:#6b5a42;margin-top:-6px;";
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;";
+  for (const photo of MONO_00_ARCHIVE_PHOTOS) {
+    const src = archiveMonolithPhotoUrl(photo.file);
+    const fullCaption = photo.caption + (photo.credit ? " \u2014 " + photo.credit : "");
+    const fig = document.createElement("figure");
+    fig.style.cssText = "margin:0;flex:0 1 220px;max-width:240px;display:flex;flex-direction:column;gap:8px;align-items:center;";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "archive-monolith-photo";
+    btn.setAttribute("aria-label", "Enlarge: " + photo.alt);
+    btn.style.cssText =
+      "cursor:zoom-in;padding:6px;border:6px solid #4a3424;outline:2px solid #c2a05c;outline-offset:-5px;border-radius:2px;" +
+      "background:#f3ecdf;height:300px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(60,42,24,0.22);";
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = photo.alt;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.style.cssText = "display:block;max-height:276px;max-width:100%;width:auto;height:auto;object-fit:contain;";
+    btn.append(img);
+    btn.addEventListener("click", () => openArchivePhotoLightbox(src, photo.alt, fullCaption, btn));
+    const cap = document.createElement("figcaption");
+    cap.style.cssText =
+      "font-family:Georgia,'EB Garamond',serif;font-size:13.5px;line-height:1.45;color:#3a2f22;text-align:center;";
+    cap.textContent = photo.caption;
+    if (photo.credit) {
+      const cr = document.createElement("div");
+      cr.textContent = photo.credit;
+      cr.style.cssText =
+        "margin-top:3px;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:600;letter-spacing:0.04em;color:#6e5632;";
+      cap.append(cr);
+    }
+    fig.append(btn, cap);
+    row.append(fig);
+  }
+  box.append(head, hint, row);
+  return box;
+}
 
 let modal: Modal | null = null;
 let titleEl: HTMLElement | null = null;
@@ -210,6 +354,11 @@ function renderUnified(index: number): void {
     appendHalf(wrap, entry.partner, partnerAccent, true);
   }
 
+  // Monolith #1 archival photographs
+  if (spec.id === "mono-00") {
+    wrap.append(buildArchivePhotoGallery());
+  }
+
   // Sequential reading navigation
   const nav = document.createElement("div");
   nav.className = "archive-monolith-nav";
@@ -237,6 +386,7 @@ function renderUnified(index: number): void {
 
 export function openArchiveMonolith(id: string): void {
   if (!modal) return;
+  closeArchivePhotoLightbox();
   renderUnified(indexForId(id));
   modal.open();
   modal.body.scrollTop = 0;

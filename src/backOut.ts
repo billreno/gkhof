@@ -112,6 +112,8 @@ function openLayers(): Layer[] {
 
   // College encyclopedia photo lightbox sits inside the book.
   for (const lb of visibleAll(".cb-lightbox-back")) add(lb, () => clickIn(lb, "[data-lightbox-close]"), 1000);
+  // Archive monolith #1 enlarged archival photograph sits above the monolith reading view.
+  for (const lb of visibleAll(".archive-monolith-lightbox")) add(lb, () => clickIn(lb, "[data-archive-photo-close]"), 1000);
   // Bookcase browser volume card sits above the shelves.
   for (const card of visibleAll(".bk-card-backdrop")) add(card, () => clickIn(card, "[data-card-close]"), 1000);
 

@@ -739,6 +739,144 @@ function loadMonolithBackArt(id: string, mat: THREE.MeshBasicMaterial): void {
   );
 }
 
+
+/**
+ * Archival photos for Archive monolith #1 (the double-wide mono-00 + mono-01 multi-sport monolith), Billy V request.
+ * Local copies live under public/art/archive-monoliths/mono-00-photos/ so they never depend on the Squarespace CDN.
+ * The two newspaper clippings are tightly cropped to the photograph, its printed caption and photo credit.
+ */
+export interface ArchiveMonolithPhoto {
+  file: string;
+  alt: string;
+  caption: string;
+  credit?: string;
+}
+export const MONO_00_ARCHIVE_PHOTOS: readonly ArchiveMonolithPhoto[] = [
+  {
+    file: "mono-00-virginia-baseball.webp",
+    alt: "Black-and-white photograph of a baseball player in a Virginia jersey laying down a bunt",
+    caption: "Black-and-white photograph of a baseball player in a Virginia jersey laying down a bunt.",
+  },
+  {
+    file: "mono-00-hope-solo-richland-basketball.webp",
+    alt: "Newspaper photograph of Richland's Hope Solo reaching for a rebound against Kamiakin",
+    caption:
+      "\u201cA first-quarter rebound is up for grabs as Richland's Hope Solo, left, and Kamiakin's Kim Albano (15) and Emily Autrey move in during the Bombers' 42-32 Big Nine victory at Art Dawald Gym in Richland on Friday.\u201d",
+    credit: "Herald/Andr\u00e9 Rarien",
+  },
+  {
+    file: "mono-00-tim-howard-north-brunswick-basketball.webp",
+    alt: "Newspaper photograph of Tim Howard of North Brunswick driving to the basket over a St. Joseph's defender",
+    caption:
+      "\u201cAIR HOWARD: Tim Howard of North Brunswick glides over Brian Wilson of St. Joseph's for a basket Saturday in the GMC Tournament championship game.\u201d",
+    credit: "Mark R. Sullivan/Staff Photographer",
+  },
+];
+const mono00PhotoBase = (import.meta.env.BASE_URL || "./") + "art/archive-monoliths/mono-00-photos/";
+const mono00PhotoImages: (HTMLImageElement | null)[] = MONO_00_ARCHIVE_PHOTOS.map(() => null);
+let mono00PhotosRequested = false;
+const mono00PhotoWaiters: (() => void)[] = [];
+
+export function archiveMonolithPhotoUrl(file: string): string {
+  return mono00PhotoBase + file;
+}
+
+function requestMono00Photos(onEach: () => void): void {
+  mono00PhotoWaiters.push(onEach);
+  if (mono00PhotosRequested) return;
+  mono00PhotosRequested = true;
+  MONO_00_ARCHIVE_PHOTOS.forEach((p, i) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      mono00PhotoImages[i] = img;
+      for (const w of mono00PhotoWaiters) w();
+    };
+    img.src = mono00PhotoBase + p.file;
+  });
+}
+
+/** Draw one archival photo, fully visible (contain), inside a walnut frame with a thin brass liner. */
+function drawFramedArchivePhoto(
+  g: CanvasRenderingContext2D,
+  img: HTMLImageElement | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const frame = Math.max(5, Math.round(h * 0.028));
+  g.save();
+  g.shadowColor = "rgba(60, 42, 24, 0.30)";
+  g.shadowBlur = 12;
+  g.shadowOffsetY = 4;
+  g.fillStyle = "#4a3424";
+  g.fillRect(x, y, w, h);
+  g.restore();
+  const wood = g.createLinearGradient(x, y, x + w, y);
+  wood.addColorStop(0, "#543b28");
+  wood.addColorStop(0.5, "#5e4330");
+  wood.addColorStop(1, "#4a3322");
+  g.fillStyle = wood;
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = "#c2a05c";
+  g.lineWidth = 2;
+  g.strokeRect(x + frame - 1, y + frame - 1, w - 2 * frame + 2, h - 2 * frame + 2);
+  const ix = x + frame + 2;
+  const iy = y + frame + 2;
+  const iw = w - 2 * (frame + 2);
+  const ih = h - 2 * (frame + 2);
+  g.fillStyle = "#f3ecdf";
+  g.fillRect(ix, iy, iw, ih);
+  if (img && img.naturalWidth > 0) {
+    const k = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
+    const dw = img.naturalWidth * k;
+    const dh = img.naturalHeight * k;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+  }
+  g.strokeStyle = "rgba(40, 30, 20, 0.35)";
+  g.lineWidth = 1;
+  g.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
+}
+
+/** Top of the archival photo band on monolith #1 (canvas px, 1024 tall plaque). */
+const MONO_00_PHOTO_BAND_TOP = 690;
+
+/** Three museum-framed archival photos across the lower band of monolith #1's double-wide front plaque. */
+function drawMono00PhotoStrip(g: CanvasRenderingContext2D, W: number, H: number): void {
+  const bandTop = MONO_00_PHOTO_BAND_TOP;
+  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
+  const labelY = bandTop + 16;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#6e5632";
+  g.font = "700 16px " + SANS;
+  const label = "ARCHIVAL PHOTOGRAPHS";
+  g.fillText(label, W / 2, labelY);
+  const lw = g.measureText(label).width;
+  g.fillStyle = "#b5914f";
+  g.fillRect(W / 2 - lw / 2 - 76, labelY - 1, 56, 2);
+  g.fillRect(W / 2 + lw / 2 + 20, labelY - 1, 56, 2);
+
+  const frameTop = bandTop + 36;
+  const frameBottom = H - 44;
+  const frameH = frameBottom - frameTop;
+  const aspects = MONO_00_ARCHIVE_PHOTOS.map((_, i) => {
+    const img = mono00PhotoImages[i];
+    return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : [1440 / 1365, 1522 / 2284, 590 / 1662][i];
+  });
+  const widths = aspects.map((a) => Math.round(frameH * a));
+  const gap = Math.round(W * 0.045);
+  const rowW = widths.reduce((a, b) => a + b, 0) + gap * 2;
+  let x = (W - rowW) / 2;
+  for (let i = 0; i < 3; i++) {
+    drawFramedArchivePhoto(g, mono00PhotoImages[i], x, frameTop, widths[i], frameH);
+    x += widths[i] + gap;
+  }
+}
+
 /** High-contrast museum reading plaque texture for an Archive monolith (1024px tall, aspect-matched, zero overflow). */
 /**
  * Billy t1058u: half as many Archive monoliths, each twice as wide. Each face pair is unified into one
@@ -968,9 +1106,13 @@ function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.Can
     const blockTop = BAND_H + 34;
     const blockBottom = y;
     const regionTop = BAND_H + 24;
-    const regionBottom = H - 42;
-    const shift = Math.max(0, Math.round(((regionTop + regionBottom) - (blockTop + blockBottom)) / 2));
-    if (shift > 2 && blockBottom > blockTop) {
+    // Monolith #1 (both halves) keeps its lower band free for the three archival photographs.
+    const photoHalf = spec.id === "mono-00" || spec.id === "mono-01";
+    const regionBottom = photoHalf ? MONO_00_PHOTO_BAND_TOP - 14 : H - 42;
+    let shift = Math.round(((regionTop + regionBottom) - (blockTop + blockBottom)) / 2);
+    // Only the photo halves may move upward (negative shift); every other plaque keeps its layout.
+    shift = photoHalf ? Math.max(shift, regionTop - blockTop) : Math.max(0, shift);
+    if ((shift > 2 || shift < -2) && blockBottom > blockTop) {
       const snap = document.createElement("canvas");
       snap.width = W;
       snap.height = H;
@@ -1003,6 +1145,7 @@ function drawUnifiedMonolithPlaque(
   primary: ArchiveMonolithSpec,
   partner: ArchiveMonolithSpec | null,
   aspect: number,
+  onPhotosLoaded?: () => void,
 ): THREE.CanvasTexture {
   if (!partner) return drawMonolithPlaque(primary, aspect);
   const H = 1024;
@@ -1026,11 +1169,17 @@ function drawUnifiedMonolithPlaque(
       g.drawImage(img, i * halfW + (halfW - dw) / 2, (H - dh) / 2, dw, dh);
       tex.dispose();
     });
-    // Slim brass divider between the two halves
+    // Slim brass divider between the two halves (stops above the archival photo band on monolith #1)
     g.fillStyle = "rgba(181, 145, 79, 0.75)";
-    g.fillRect(Math.round(halfW) - 2, 96, 4, H - 130);
+    const dividerBottom = primary.id === "mono-00" ? MONO_00_PHOTO_BAND_TOP - 6 : H - 34;
+    g.fillRect(Math.round(halfW) - 2, 96, 4, dividerBottom - 96);
+    if (primary.id === "mono-00") drawMono00PhotoStrip(g, W, H);
   };
   redraw();
+  if (primary.id === "mono-00") requestMono00Photos(() => {
+    redraw();
+    if (onPhotosLoaded) onPhotosLoaded();
+  });
   const tex = canvasTex(c);
   tex.anisotropy = 8;
   return tex;
@@ -2333,8 +2482,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const plaqueW = monoW - 0.14;
       const plaqueH = 2.16;
       const plaqueY = 1.58;
-      const plaqueTex = drawUnifiedMonolithPlaque(base, partner, plaqueW / plaqueH);
-      const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex });
+      const plaqueMat = new THREE.MeshBasicMaterial();
+      const plaqueTex = drawUnifiedMonolithPlaque(base, partner, plaqueW / plaqueH, () => {
+        plaqueTex.needsUpdate = true;
+      });
+      plaqueMat.map = plaqueTex;
+      plaqueMat.needsUpdate = true;
 
       const frontPlaque = new THREE.Mesh(
         curvedArcFaceGeo(plaqueW, plaqueH, monoW, spec.depthM, bend, "front", 0.006, CURVE_SEGS),
