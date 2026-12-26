@@ -116,11 +116,12 @@ export const ARCHIVE_LAYOUT = {
 } as const;
 
 export const EVERYBODY_SOCCER_PLAQUE_COPY = {
-  heading: "EVERYBODY SOCCER",
-  subhead: "EST. 2013  ·  CELEBRATING THE ART & HISTORY OF GOALKEEPING",
-  body1:
-    "Founded by Bill Reno in 2013, Everybody Soccer is dedicated to chronicling goalkeeping—shining a light on the lesser-known yet essential contributions that have shaped the position.",
-  footer: "Full introductory essay coming soon.",
+  heading: ["GOALKEEPER", "HALL OF FAME"],
+  paragraphs: [
+    "Since 2013, Everybody Soccer has been dedicated to highlighting and preserving the often-overlooked craft of goalkeeping. While the men's game has a richly documented past, the histories of both women's international and American goalkeeping have been largely erased, or never recorded in the first place. This Goalkeeper Hall of Fame aims to fill in those gaps and draw a tangible line from past to present. How did we get here? What from the past matters today? Is any of it relevant at all?",
+    "Goalkeeping's long and winding history is built on pioneers passing the baton, generation after generation. From day one, a young keeper has watched the best of their day and thought, \"I want to do that.\" Although goalkeeper remains soccer's most scrutinized position—where a single mistake can be remembered for decades and a brilliant save forgotten overnight—the excitement for young keepers to step back in goal to take on the pressures of the game is as bright as ever.",
+    "This Hall of Fame exists to honor those who came before us and connect their legacy to the game today. While the rules and equipment may have changed, the need for a brave goalkeeper never has.",
+  ],
 } as const;
 
 export interface AmericanArchiveBuild {
@@ -271,14 +272,14 @@ export function paleTerrazzoTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Big Everybody Soccer lobby wall plaque texture (Montserrat + clean editorial hierarchy).
- *  Billy t890u: portrait format, 2.56 m wide x 3.36 m tall.
- *  Billy t905u: the left/right wing explainer panels and their lead-in line are removed (the header
- *  signs over the two lobby doorways already name each wing). The remaining copy is unchanged and
- *  re-spaced down the portrait panel; a matching brass rule closes the composition above the footer. */
+/** Central lobby main plaque texture (GKH-326, Billy t1041u/t1043u): big "GOALKEEPER HALL OF FAME"
+ *  headline over Billy's three approved paragraphs, and nothing else (no subhead, footer, rules or
+ *  dividers). Portrait panel, 2.56 m wide x 3.36 m tall, drawn at 2x for crisp high-DPI lettering.
+ *  Body is set flush-left with a ragged right edge so long paragraphs read evenly from lobby distance. */
 function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
-  const W = 1408;
-  const H = 1848;
+  const K = 2;
+  const W = 1408 * K;
+  const H = 1848 * K;
   const [c, g] = makeCanvas(W, H);
 
   const bg = g.createLinearGradient(0, 0, 0, H);
@@ -288,42 +289,82 @@ function drawEverybodySoccerPlaque(): THREE.CanvasTexture {
   g.fillRect(0, 0, W, H);
 
   g.strokeStyle = "#8f744b";
-  g.lineWidth = 6;
-  g.strokeRect(38, 38, W - 76, H - 76);
+  g.lineWidth = 6 * K;
+  g.strokeRect(38 * K, 38 * K, W - 76 * K, H - 76 * K);
   g.strokeStyle = "rgba(143,116,75,0.45)";
-  g.lineWidth = 2;
-  g.strokeRect(52, 52, W - 104, H - 104);
+  g.lineWidth = 2 * K;
+  g.strokeRect(52 * K, 52 * K, W - 104 * K, H - 104 * K);
 
   const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
   const BODY = '"Georgia", "EB Garamond", serif';
-  g.textAlign = "center";
-  g.textBaseline = "top";
   const C = EVERYBODY_SOCCER_PLAQUE_COPY;
+  g.textBaseline = "top";
 
-  // Heading on two lines so it stays large on the narrower portrait panel.
+  // Big headline, two centred lines, sized to fill the panel width inside generous margins.
+  g.textAlign = "center";
   g.fillStyle = "#1e2731";
-  g.font = "700 150px " + SANS;
-  g.fillText("EVERYBODY", W / 2, 175);
-  g.fillText("SOCCER", W / 2, 345);
+  const headMaxW = W - 2 * 150 * K;
+  let headPx = 150 * K;
+  g.font = "700 " + headPx + "px " + SANS;
+  const widest = Math.max(...C.heading.map((t) => g.measureText(t).width));
+  if (widest > headMaxW) {
+    headPx = Math.floor((headPx * headMaxW) / widest);
+    g.font = "700 " + headPx + "px " + SANS;
+  }
+  const headTop = 150 * K;
+  const headLineH = Math.round(headPx * 1.16);
+  C.heading.forEach((t, i) => g.fillText(t, W / 2, headTop + i * headLineH));
 
-  g.fillStyle = "#5e4726";
-  g.font = "600 36px " + SANS;
-  let y = wrapText(g, C.subhead, W / 2, 640, W - 240, 50);
+  // Three paragraphs, flush left, comfortable leading and clear gaps between paragraphs.
+  const marginX = 170 * K;
+  const bodyW = W - 2 * marginX;
+  g.textAlign = "left";
+  g.fillStyle = "#221f1b";
 
-  g.fillStyle = "#8f744b";
-  g.fillRect(W / 2 - 140, y + 46, 280, 3);
-
-  g.fillStyle = "#1d1c19";
-  g.font = "400 58px " + BODY;
-  y = wrapText(g, C.body1, W / 2, y + 160, W - 236, 92);
-
-  // Closing brass rule (same as the rule under the subhead), centred in the gap above the footer.
-  g.fillStyle = "#8f744b";
-  g.fillRect(W / 2 - 140, 1430, 280, 3);
-
-  g.fillStyle = "#4f493f";
-  g.font = "italic 400 36px " + BODY;
-  g.fillText(C.footer, W / 2, 1555);
+  const wrap = (text: string): string[] => {
+    const lines: string[] = [];
+    let line = "";
+    for (const w of text.split(" ")) {
+      const test = line ? line + " " + w : w;
+      if (line && g.measureText(test).width > bodyW) {
+        lines.push(line);
+        line = w;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const bodyTop = headTop + 2 * headLineH + 90 * K;
+  const bottomLimit = H - 140 * K;
+  // Fit the body: start from a comfortable size and step down until all three paragraphs fit
+  // between the headline and the bottom margin (no clipping).
+  let bodyPx = 46 * K;
+  let lineH = 0;
+  let paraGap = 0;
+  let wrapped: string[][] = [];
+  let blockH = 0;
+  for (;;) {
+    g.font = "400 " + bodyPx + "px " + BODY;
+    lineH = Math.round(bodyPx * 1.46);
+    paraGap = Math.round(bodyPx * 1.05);
+    wrapped = C.paragraphs.map(wrap);
+    const totalLines = wrapped.reduce((n, l) => n + l.length, 0);
+    blockH = totalLines * lineH + (wrapped.length - 1) * paraGap;
+    if (blockH <= bottomLimit - bodyTop || bodyPx <= 24 * K) break;
+    bodyPx -= 1 * K;
+  }
+  g.font = "400 " + bodyPx + "px " + BODY;
+  // Centre the text block vertically in the space under the headline.
+  let y = bodyTop + Math.max(0, (bottomLimit - bodyTop - blockH) / 2);
+  for (const lines of wrapped) {
+    for (const line of lines) {
+      g.fillText(line, marginX, y);
+      y += lineH;
+    }
+    y += paraGap;
+  }
 
   return canvasTex(c);
 }
