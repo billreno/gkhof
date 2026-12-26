@@ -130,6 +130,10 @@ export function openFoundations(): void {
   open = true;
   lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   root.hidden = false;
+  // Free the mouse so clicks land on the sheet instead of turning the 3D view (same fix as the Big Tournaments table).
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch { /* ignore */ }
+  }
   root.querySelector<HTMLElement>(".close")?.focus();
 }
 

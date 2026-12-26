@@ -81,6 +81,15 @@ interface Layer {
   keepQ?: boolean;
 }
 
+/**
+ * Exhibit boards / reading sheets built as .map-overlay where Q must not kick the visitor out
+ * (same "keep Q" rule as the Archive Room screens, Billy t1025u / t1086u). The Research Library
+ * search panel (.hof-search-overlay) is excluded: its hint says "Esc or Q to close".
+ */
+function keepsQExhibitBoard(el: HTMLElement): boolean {
+  return !el.classList.contains("hof-search-overlay");
+}
+
 function zOf(el: HTMLElement): number {
   const z = Number.parseInt(getComputedStyle(el).zIndex, 10);
   return Number.isFinite(z) ? z : 0;
@@ -100,7 +109,9 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".overlay")) {
     if (el.classList.contains("map-overlay")) {
       // Map, Honor Roll, Foundations, milestone posters, and every shared makeModal() sheet.
-      add(el, () => clickIn(el, "button.close"));
+      // Exhibit boards keep Q (Billy t1086u: the Q issue on the Pathway to the 1991 World Cup):
+      // Q never closes them; Escape, Backspace, Close and a backdrop click still do.
+      add(el, () => clickIn(el, "button.close"), 0, keepsQExhibitBoard(el) ? { keepQ: true } : {});
     } else {
       // Hall of Fame card reader: can open above the map, so it always wins over map-style sheets.
       add(el, () => clickIn(el, "[data-close]"), 500);

@@ -1357,6 +1357,32 @@ export function mountPre1991Poster3D(deps: Pre1991Poster3DDeps): { spot: Pt } {
   return { spot };
 }
 
+/**
+ * Spatial neighbour of a stop on the poster grid in direction (dx, dy) (screen axes, +y down).
+ * Picks the closest stop that lies in that direction, preferring ones aligned with the current
+ * row/column. Returns the same index when there is nothing further that way.
+ */
+function neighbourStop(index: number, dx: number, dy: number): number {
+  const [cx, cy] = gridCenter(index);
+  let best = index;
+  let bestScore = Infinity;
+  for (let i = 0; i < PRE1991_STOPS.length; i++) {
+    if (i === index) continue;
+    const [x, y] = gridCenter(i);
+    const along = (x - cx) * dx + (y - cy) * dy;
+    if (along <= 1) continue;
+    const lateral = Math.abs((x - cx) * dy - (y - cy) * dx);
+    // Must be mostly in the requested direction (within ~60 degrees).
+    if (lateral > along * 1.8) continue;
+    const score = along + lateral * 2;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
 // =============================================================================
 // Interactive Modal Overlay
 // =============================================================================
@@ -1519,14 +1545,27 @@ export function mountPre1991Overlay(host: HTMLElement): void {
   selectStopFn = selectStop;
   selectStop(0);
 
-  window.addEventListener("keydown", (e) => {
-    if (!modal?.isOpen()) return;
-    if (e.key === "ArrowRight") {
+  // WASD navigates the board (Billy t1090u): A/D step to the stop on the left/right of the
+  // current one, W/S step to the stop above/below it, following the serpentine poster layout.
+  // Arrow keys keep their previous/next behaviour (Left/Right) and also move up/down.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!modal?.isOpen()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      let next: number | null = null;
+      if (k === "ArrowRight") next = (selectedIndex + 1) % PRE1991_STOPS.length;
+      else if (k === "ArrowLeft") next = (selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length;
+      else if (k === "d") next = neighbourStop(selectedIndex, 1, 0);
+      else if (k === "a") next = neighbourStop(selectedIndex, -1, 0);
+      else if (k === "s" || k === "ArrowDown") next = neighbourStop(selectedIndex, 0, 1);
+      else if (k === "w" || k === "ArrowUp") next = neighbourStop(selectedIndex, 0, -1);
+      else return;
       e.preventDefault();
-      selectStop((selectedIndex + 1) % PRE1991_STOPS.length, true);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      selectStop((selectedIndex - 1 + PRE1991_STOPS.length) % PRE1991_STOPS.length, true);
-    }
-  });
+      e.stopPropagation();
+      if (next !== null && next !== selectedIndex) selectStop(next, true);
+    },
+    true,
+  );
 }
