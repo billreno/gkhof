@@ -7320,18 +7320,11 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
   const gx1 = w - 46 * k;
   const colW = (gx1 - gx0) / columns.length;
   const TOP = 42 * k;
-  const TIER_H = 54 * k;
+  const TIER_H = 0; // banner removed (t1146u): columns start at TOP, no empty strip
   const HEAD_H = 106 * k; // subtitles removed (t1082u): rows start just below the orange underline
   const BOTTOM = 36 * k;
 
-  // Top section banner across all three columns.
-  font(600, 42 * k, "Teko");
-  g.fillStyle = BRONZE;
-  const banner = "THE GLOBAL STAGE  ·  WORLD CUPS & OLYMPIC GOLD";
-  g.fillText(banner, gx0, TOP + 38 * k);
-  const bw = g.measureText(banner).width;
-  g.fillStyle = "#e3d5bd";
-  g.fillRect(gx0 + bw + 24 * k, TOP + 24 * k, gx1 - gx0 - bw - 24 * k, 2.5 * k);
+  // Billy (t1146u): the "THE GLOBAL STAGE · WORLD CUPS & OLYMPIC GOLD" banner and its rule were removed.
 
   const colTop = TOP + TIER_H;
   const maxRows = Math.max(...columns.map((c) => c.rows.length));
