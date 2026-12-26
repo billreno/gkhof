@@ -256,7 +256,7 @@ export const USWNT_ERAS: readonly GoalkeeperEraRecord[] = [
       { name: "Kim Wyant", caps: 9, note: "Started first 6 USWNT matches" },
       { name: "Janine Szpara", caps: 6 },
       { name: "Jen Mead", caps: 6 },
-      { name: "Gretchen Gegg", caps: 2 },
+      { name: "Gretchen Zigante (née Gegg)", caps: 2 },
       { name: "Ruth Harker", caps: 2 },
     ],
   },

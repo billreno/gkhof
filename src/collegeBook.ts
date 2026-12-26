@@ -532,6 +532,7 @@ const KEEPER_PORTRAITS: Record<string, string> = {
   "erin mcnulty": "erin-mcnulty.webp",
   "genevieve richard": "genevieve-richard.webp",
   "gretchen gegg": "gretchen-gegg.webp",
+  "gretchen zigante": "gretchen-gegg.webp",
   "heather taggart": "heather-taggart.webp",
   "hillary beall": "hillary-beall.webp",
   "hope solo": "hope-solo.webp",
@@ -619,7 +620,8 @@ const KEEPER_PORTRAITS: Record<string, string> = {
 };
 
 function keeperPortrait(name: string): string | null {
-  const key = fold(name).replace(/-/g, " ").replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  // "(née Maiden)" notes are display-only; portraits stay keyed by the plain name.
+  const key = fold(name.replace(/\s*\((?:née|nee)\s+[^)]*\)/gi, "")).replace(/-/g, " ").replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
   const file = KEEPER_PORTRAITS[key];
   return file ? PORTRAIT_DIR + file : null;
 }
