@@ -29,6 +29,15 @@ function lockEscape(): void {
   }
 }
 
+/**
+ * Re-assert the Escape lock while native full screen is active. Called when a reading overlay such
+ * as the World Map ("The World in Goal") opens or closes, so a tap of Escape reaches the page and
+ * closes the overlay instead of the browser leaving full screen (holding Escape still exits).
+ */
+export function relockEscapeInFullscreen(): void {
+  if (fsElement()) lockEscape();
+}
+
 function unlockEscape(): void {
   try {
     (navigator as KbNav).keyboard?.unlock?.();

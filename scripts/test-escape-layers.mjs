@@ -118,7 +118,9 @@ globalThis.HTMLElement = El;
 globalThis.HTMLInputElement = class HTMLInputElement extends El {};
 globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends El {};
 globalThis.HTMLSelectElement = class HTMLSelectElement extends El {};
-Object.defineProperty(globalThis, "navigator", { value: { keyboard: { lock: () => Promise.resolve(), unlock: () => {} } }, configurable: true });
+let lockCalls = [];
+let unlockCalls = 0;
+Object.defineProperty(globalThis, "navigator", { value: { keyboard: { lock: (k) => { lockCalls.push(k); return Promise.resolve(); }, unlock: () => { unlockCalls++; } } }, configurable: true });
 globalThis.getComputedStyle = (el) => ({
   display: el.hidden ? "none" : (el.styleDisplay || "block"),
   visibility: "visible",
@@ -209,7 +211,7 @@ const layers = [
   { name: "Shared makeModal sheet (chalkboards / stars / mascot pins / champions / Katie / pre-1991)", cls: "overlay map-overlay foundations-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-capture-nostop" },
   { name: "Research Library search panel", cls: "overlay map-overlay foundations-overlay hof-search-overlay", hide: "hidden", btn: { cls: "close" }, own: "win-capture-swallow", self: true },
   { name: "HOF card reader", cls: "overlay", hide: "shown", btn: { "data-close": "" }, own: "doc-capture-stop" },
-  { name: "Map", cls: "overlay map-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-capture-nostop" },
+  { name: "Map", cls: "overlay map-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-capture-stop" },
   { name: "Honor Roll", cls: "overlay map-overlay honor-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-capture-nostop" },
   { name: "Foundations", cls: "overlay map-overlay foundations-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-bubble" },
   { name: "Milestone posters", cls: "overlay map-overlay foundations-overlay milestone-poster-overlay", hide: "hidden", btn: { cls: "close" }, own: "doc-bubble" },
@@ -338,6 +340,26 @@ for (const native of [true, false]) {
   dispatch(new KE("Escape"));
   check(tee.isClosed() && !shop.isClosed() && exitCalls === 0, `nested tee preview: Esc closes only the tee preview (tee=${tee.isClosed()}, shop=${shop.isClosed()}, exitCalls=${exitCalls})`);
   unmount(tee); unmount(shop);
+}
+
+// World Map ("The World in Goal"): opening / closing the map re-asserts the Escape keyboard lock
+// while native full screen is active, and never locks or unlocks outside full screen.
+{
+  const before = lockCalls.length;
+  const unlockBefore = unlockCalls;
+  doc.fullscreenElement = doc.documentElement;
+  backOutMod.relockEscapeInFullscreen?.();
+  const locked = lockCalls.length === before + 1 && JSON.stringify(lockCalls[lockCalls.length - 1]) === JSON.stringify(["Escape"]);
+  check(typeof backOutMod.relockEscapeInFullscreen === "function" && locked && unlockCalls === unlockBefore, "World Map: relockEscapeInFullscreen locks Escape while in native full screen (locked=" + locked + ")");
+  doc.fullscreenElement = null;
+  const mid = lockCalls.length;
+  backOutMod.relockEscapeInFullscreen?.();
+  check(lockCalls.length === mid && unlockCalls === unlockBefore, "World Map: relockEscapeInFullscreen does nothing outside native full screen");
+  const mapSrc = readFileSync(join(root, "src/map.ts"), "utf8");
+  const openBody = mapSrc.slice(mapSrc.indexOf("export function openMap"), mapSrc.indexOf("export function closeMap"));
+  const closeBody = mapSrc.slice(mapSrc.indexOf("export function closeMap"));
+  check(/relockEscapeInFullscreen\(\)/.test(openBody) && /relockEscapeInFullscreen\(\)/.test(closeBody), "World Map: openMap and closeMap re-assert the Escape lock");
+  check(!/exitFullscreen/.test(mapSrc), "World Map: map.ts never calls exitFullscreen");
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

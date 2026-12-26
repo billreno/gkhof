@@ -7,6 +7,7 @@ import repsJson from "./data/country_reps.json";
 import statesJson from "./data/us_states.json";
 import { data, inductees, stat } from "./data";
 import { isOverlayOpen, openKeeper } from "./overlay";
+import { relockEscapeInFullscreen } from "./backOut";
 import { inducteeYear, TOURNAMENTS, type ChampEntry } from "./champions";
 import { attachMapZoom, type MapZoom } from "./mapZoom";
 
@@ -310,6 +311,8 @@ export function mountMapOverlay(parent: HTMLElement, closed?: () => void): void 
     (event) => {
       if (event.key === "Escape" && open && !isOverlayOpen()) {
         event.preventDefault();
+        // Keep this press from reaching any later handler that could leave full screen.
+        event.stopPropagation();
         closeMap();
       }
     },
@@ -325,6 +328,7 @@ export function openMap(view: "world" | "us" = "world"): void {
   if (document.pointerLockElement) document.exitPointerLock();
   root.hidden = false;
   document.body.classList.add("overlay-open");
+  relockEscapeInFullscreen();
   (root.querySelector(".close") as HTMLButtonElement | null)?.focus();
 }
 
@@ -333,6 +337,7 @@ export function closeMap(): void {
   open = false;
   root.hidden = true;
   document.body.classList.remove("overlay-open");
+  relockEscapeInFullscreen();
   lastFocus?.focus();
   onClose?.();
 }
