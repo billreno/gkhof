@@ -439,7 +439,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     centerV: -43.74,
     nu: 0,
     nv: 1,
-    keeper: "Bella Bixby",
+    keeper: "Bella Bixby (née Geist)",
     number: "1",
     team: "Portland Thorns FC",
     year: 2025,
@@ -448,7 +448,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     colorsLabel: "Green / Dark Green",
     designLabel: "Stripes (Nike NWSL GK 1)",
     verifiedSource: "Football Kit Archive (Portland Thorns 2025 GK 1)",
-    notes: "Portland native Bella Bixby shut out Kansas City Current 2-0 in the 2022 NWSL Championship; represented here in Portland's striped green Nike GK kit.",
+    notes: "Portland native Bella Bixby (née Geist) shut out Kansas City Current 2-0 in the 2022 NWSL Championship; represented here in Portland's striped green Nike GK kit.",
     kit: { baseHex: "#28844c", secondaryHex: "#195a33", accentHex: "#f4f4ee", collarHex: "#195a33", numberHex: "#f7f7f4", pattern: "stripes", longSleeve: false, collarStyle: "crew", crestKind: "club" },
   },
   {
@@ -984,7 +984,7 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     g.fillStyle = k.numberHex;
     g.fillText(j.number, tx(0), numY);
   } else {
-    const surname = j.keeper.split("/")[0].trim().split(/\s+/).pop()!.toUpperCase();
+    const surname = j.keeper.replace(/\s*\((?:née|nee)\s+[^)]*\)/gi, "").split("/")[0].trim().split(/\s+/).pop()!.toUpperCase();
     g.fillStyle = k.numberHex;
     g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
     g.fillText(surname, tx(0), ty(0.19));

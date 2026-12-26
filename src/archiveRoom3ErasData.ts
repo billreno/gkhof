@@ -247,11 +247,11 @@ export const USWNT_ERAS: readonly GoalkeeperEraRecord[] = [
     headline: "Wyant, Griffin & Harvey",
     peakNote: "Griffin 81.2% (Jun '88) · Harvey 100.0% (Jul '89)",
     summary:
-      "Erratic early schedules (11 games in 1987, 1 in 1989, 28 in 1991) limited chances. Kim Wyant (9 caps) started the first six matches, Amy Griffin (Allman, 24 caps) played 16 of 19 games in 1987–88, and Mary Harvey (27 caps) claimed #1 for the inaugural 1991 Women's World Cup title.",
+      "Erratic early schedules (11 games in 1987, 1 in 1989, 28 in 1991) limited chances. Kim Wyant (9 caps) started the first six matches, Amy Griffin (née Allman, 24 caps) played 16 of 19 games in 1987–88, and Mary Harvey (27 caps) claimed #1 for the inaugural 1991 Women's World Cup title.",
     milestones: ["First 6 matches (Wyant)", "1991 WWC Champions (Harvey)", "1994 Scurry debut"],
     keepers: [
       { name: "Mary Harvey", caps: 27, note: "1991 WWC champion; 100% Jul '89" },
-      { name: "Amy Griffin (Allman)", caps: 24, note: "81.2% peak Jun '88" },
+      { name: "Amy Griffin (née Allman)", caps: 24, note: "81.2% peak Jun '88" },
       { name: "Kim Maslin-Kammerdeiner", caps: 17 },
       { name: "Kim Wyant", caps: 9, note: "Started first 6 USWNT matches" },
       { name: "Janine Szpara", caps: 6 },
@@ -275,7 +275,7 @@ export const USWNT_ERAS: readonly GoalkeeperEraRecord[] = [
       { name: "Briana Scurry", caps: 175, note: "#2 all-time; 93.8% peak Feb '95" },
       { name: "Siri Mullinix", caps: 45, note: "2000 Olympic silver; 66.7% Feb '01" },
       { name: "Saskia Webber", caps: 28 },
-      { name: "Tracy Noonan (Ducar)", caps: 24 },
+      { name: "Tracy Noonan (née Ducar)", caps: 24 },
       { name: "LaKeysia Beene", caps: 18 },
       { name: "Kristin Luckenbill", caps: 14 },
       { name: "Hope Solo", caps: 202, note: "Debuted spring 2000" },
@@ -319,7 +319,7 @@ export const USWNT_ERAS: readonly GoalkeeperEraRecord[] = [
       { name: "Casey Murphy", caps: 20 },
       { name: "Adrianna Franch", caps: 10 },
       { name: "Jane Campbell", caps: 10 },
-      { name: "Aubrey Kingsbury", caps: 2 },
+      { name: "Aubrey Kingsbury (née Bledsoe)", caps: 2 },
     ],
   },
   {

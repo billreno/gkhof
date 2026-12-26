@@ -331,7 +331,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     runnerUp: "Norway (4–1 in Osnabrück)",
     significance:
       "Drawing 35,500 spectators across four matches, West Germany's breakthrough European title raised the tournament's media profile across Europe and launched Germany's long-standing international dynasty.",
-    goalkeeperNote: "Marion Isbert was in goal for West Germany in the 4–1 final victory over defending champions Norway.",
+    goalkeeperNote: "Marion Isbert (née Feiden) was in goal for West Germany in the 4–1 final victory over defending champions Norway.",
   },
   {
     id: "1990-asian-games",
@@ -360,7 +360,7 @@ const STOP_DATA: Omit<Pre1991Stop, "num" | "x" | "y">[] = [
     runnerUp: "Norway (3–1 a.e.t. in Aalborg)",
     significance:
       "The first edition played under the official UEFA Women's Championship banner, also serving as Europe's qualifying showcase for China 1991. Reunified Germany retained its title by defeating Norway 3–1 after extra time in Aalborg.",
-    goalkeeperNote: "Marion Isbert guarded the net for Germany in their 1991 UEFA Women's Championship title run.",
+    goalkeeperNote: "Marion Isbert (née Feiden) guarded the net for Germany in their 1991 UEFA Women's Championship title run.",
   },
   {
     id: "1991-qualifiers",
