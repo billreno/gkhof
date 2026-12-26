@@ -93,6 +93,10 @@ export const ARCHIVE_LAYOUT = {
   // OPEN_U_HI the visitor's left (high u) jamb.
   OPEN_U_LO: 5.6,
   OPEN_U_HI: 14.05,
+  // GKH-327 finish: the Museum Shop (entranceGiftShop, u up to ~8.78, its v = 0 end wall) and the
+  // annex closer / west Archive wall (inner face u 9.66) stand inside the low-u part of the widened
+  // vestibule, so the lobby doorway itself opens only from the west Archive wall's inner face.
+  DOOR_U_LO: 9.66,
 
   // American Goalkeeping Archive outer shell (39.6 m x 42.0 m, 1403.6 m^2; +20% deeper, kicked left clear of Women's Hall alcove)
   ARCH_U_MIN: 9.4,
@@ -1389,7 +1393,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // clear opening width between the jambs.
     const thresholds: [number, number, string][] = [
       [L.RIGHT_DOOR_U - L.RIGHT_DOOR_W / 2, L.RIGHT_DOOR_U + L.RIGHT_DOOR_W / 2, "lobby-womens-hall-threshold-bronze"],
-      [L.OPEN_U_LO, L.OPEN_U_HI, "lobby-archive-portal-threshold-bronze"],
+      [L.DOOR_U_LO, L.OPEN_U_HI, "lobby-archive-portal-threshold-bronze"],
     ];
     for (const [t0, t1, nm] of thresholds) {
       // Single upward-facing plane (no underside / side faces near the floors), v = -0.035..0.075
@@ -1611,13 +1615,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   // Inset u by T (inside exterior side walls) and start v at 0.02 (2 cm behind Women's Hall entrance plaster at v = 0) so #5a5d45 never z-fights outdoors or into the foyer.
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, H, 0.02, 0.12, lobbyWallMat);
-  addBox(rDoorL, L.OPEN_U_LO, 0, H, 0.02, 0.12, lobbyWallMat);
+  addBox(rDoorL, L.DOOR_U_LO, 0, H, 0.02, 0.12, lobbyWallMat);
   addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, 0, H, 0.02, 0.12, lobbyWallMat);
   // Transom bottoms sit 0.04 m above the walnut lintel underside (was coplanar at 2.68 -> striped z-fighting).
   addBox(rDoorR, rDoorL, L.RIGHT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
-  addBox(L.OPEN_U_LO, L.OPEN_U_HI, L.LEFT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
+  addBox(L.DOOR_U_LO, L.OPEN_U_HI, L.LEFT_DOOR_H + 0.04, H, 0.02, 0.12, lobbyWallMat);
   addBox(L.LOBBY_U_MIN + T, rDoorR, 0, 0.16, 0.12, 0.14, walnutMat);
-  addBox(rDoorL, L.OPEN_U_LO, 0, 0.16, 0.12, 0.14, walnutMat);
+  addBox(rDoorL, L.DOOR_U_LO, 0, 0.16, 0.12, 0.14, walnutMat);
   addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, 0, 0.16, 0.12, 0.14, walnutMat);
 
   // Right portal casing & Montserrat Bold header sign
@@ -1639,10 +1643,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   }
 
   // Left portal casing & Montserrat Bold header sign
-  addBox(L.OPEN_U_LO - 0.14, L.OPEN_U_LO + 0.02, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
+  addBox(L.DOOR_U_LO - 0.14, L.DOOR_U_LO + 0.02, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
   addBox(L.OPEN_U_HI - 0.02, L.OPEN_U_HI + 0.14, 0, L.LEFT_DOOR_H + 0.10, -0.02, 0.18, walnutMat);
-  addBox(L.OPEN_U_LO - 0.14, L.OPEN_U_HI + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
-  addBox(L.OPEN_U_LO - 0.16, L.OPEN_U_HI + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
+  addBox(L.DOOR_U_LO - 0.14, L.OPEN_U_HI + 0.14, L.LEFT_DOOR_H, L.LEFT_DOOR_H + 0.14, -0.03, 0.19, walnutMat);
+  addBox(L.DOOR_U_LO - 0.16, L.OPEN_U_HI + 0.16, L.LEFT_DOOR_H + 0.14, L.LEFT_DOOR_H + 0.18, 0.14, 0.2, bronzeMat);
   {
     const leftSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.0, 0.56),
@@ -1650,7 +1654,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         map: drawPortalSign("AMERICAN GOALKEEPING ARCHIVE", "#263445", "#f2ebe0", "#9a7b4c"),
       }),
     );
-    leftSign.position.set(-(L.OPEN_U_LO + L.OPEN_U_HI) / 2, 3.22, 0.16);
+    leftSign.position.set(-(L.DOOR_U_LO + L.OPEN_U_HI) / 2, 3.22, 0.16);
     leftSign.name = "lobby-sign-american-archive";
     group.add(leftSign);
   }
@@ -1672,10 +1676,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     addBox(extDoorL, L.LOBBY_U_MAX - T, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
     addBox(extDoorR, extDoorL, H, HC, L.LOBBY_V_FRONT - T - 0.01, L.LOBBY_V_FRONT - T + 0.01, lobbyWallMat, "lobby-front-lining-raised");
     addBox(L.LOBBY_U_MIN + T, rDoorR, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
-    addBox(rDoorL, L.OPEN_U_LO, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(rDoorL, L.DOOR_U_LO, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
     addBox(L.OPEN_U_HI, L.LOBBY_U_MAX - T, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
     addBox(rDoorR, rDoorL, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
-    addBox(L.OPEN_U_LO, L.OPEN_U_HI, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
+    addBox(L.DOOR_U_LO, L.OPEN_U_HI, H, HC, 0.02, 0.12, lobbyWallMat, "lobby-back-lining-raised");
   }
 
   // Big Everybody Soccer Wall Plaque squarely centered at u = 5.575, v = 0.12
