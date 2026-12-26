@@ -7252,7 +7252,6 @@ function champRows(entries: ChampRow[], includeLeagueHeads = true): (ChampRow | 
 function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): void {
   const k = h / 1000;
   const INK = "#2a1e16";
-  const MUTED = "#6d5c4e";
   const FAINT = "#a3948a";
   const RULE = "#d9cbb2";
   const ROW_RULE = "#e6dac4";
@@ -7300,21 +7299,8 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
     174 * k + 3 * tsz * 0.86 + 38 * k,
   );
 
-  // Legend & wayfinding callout at the foot of the title block.
-  g.fillStyle = BRONZE;
-  g.fillRect(tx, h - 330 * k, 58 * k, 4 * k);
-  let by = fitLines(
-    ["Keeper = started the final", "(round robins: the keeper of", "the deciding game)."],
-    17 * k,
-    500,
-    "#d8cab4",
-    h - 290 * k,
-    1.45,
-  );
-  by = fitLines(["“Unrecorded” — no published", "line-up names the keeper."], 17 * k, 500, "#d8cab4", by + 12 * k, 1.45);
-  g.fillStyle = ORANGE;
-  g.fillRect(tx, by + 20 * k, 42 * k, 3 * k);
-  fitLines(["Continental champions →", "on the World Map"], 17 * k, 600, "#f0c896", by + 50 * k, 1.4);
+  // Billy (t1083u–t1085u): the foot legend ("Keeper = started…", "Unrecorded…") and the
+  // "Continental champions → on the World Map" pointer were removed from the title block.
 
   // Build the 3 global columns from verified champions.json entries only.
   const byId = new Map(TOURNAMENTS.map((t) => [t.id, t]));
@@ -7323,10 +7309,11 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
   const pre91 = wwcEntries.filter((e) => e.year < 1991);
   const fifaWwc = wwcEntries.filter((e) => e.year >= 1991);
 
-  const columns: { head: string; sub: string; rows: (ChampRow | string)[] }[] = [
-    { head: "PRE-1991 WORLD CUPS", sub: "Unofficial world championships  ·  1970–1988", rows: champRows(pre91, true) },
-    { head: "FIFA WOMEN’S WORLD CUP", sub: "World Cup finals  ·  1991–2023", rows: champRows(fifaWwc, false) },
-    { head: "OLYMPIC GAMES", sub: "Gold medal match  ·  1996–2024", rows: champRows(olyEntries, false) },
+  const columns: { head: string; rows: (ChampRow | string)[] }[] = [
+    // Billy (t1081u): "Pre-1991 World Cups" renamed. Billy (t1082u): section subtitles removed.
+    { head: "EARLY WORLD TOURNAMENTS", rows: champRows(pre91, true) },
+    { head: "FIFA WOMEN’S WORLD CUP", rows: champRows(fifaWwc, false) },
+    { head: "OLYMPIC GAMES", rows: champRows(olyEntries, false) },
   ];
 
   const gx0 = tb + 54 * k;
@@ -7334,7 +7321,7 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
   const colW = (gx1 - gx0) / columns.length;
   const TOP = 42 * k;
   const TIER_H = 54 * k;
-  const HEAD_H = 128 * k;
+  const HEAD_H = 106 * k; // subtitles removed (t1082u): rows start just below the orange underline
   const BOTTOM = 36 * k;
 
   // Top section banner across all three columns.
@@ -7351,6 +7338,24 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
   const availH = h - colTop - HEAD_H - BOTTOM;
   const rh = availH / maxRows;
 
+  // Year → country spacing (Billy t1080u): years are drawn with tabular (fixed-width) digits so every
+  // year occupies the same width, and the country column starts a fixed, generous gap after that width.
+  // The gap matches the old "1970  Denmark" breathing room measured from the widest year.
+  const YEAR_SCALE = 1.32;
+  const YEAR_GAP = 0.62; // in units of the row font size fs
+  const digitW = (size: number): number => {
+    font(600, size * YEAR_SCALE, "Teko");
+    return Math.max(..."0123456789".split("").map((d) => g.measureText(d).width));
+  };
+  const drawTabularYear = (text: string, x: number, y: number): void => {
+    const dw = digitW(fs);
+    [...text].forEach((ch, i) => {
+      const cw = g.measureText(ch).width;
+      g.fillText(ch, x + i * dw + (dw - cw) / 2, y);
+    });
+  };
+  const yearColFor = (size: number): number => 4 * digitW(size) + size * YEAR_GAP;
+
   // Size the row font so all three columns read crisply with generous breathing room.
   let fs = Math.min(30 * k, rh * 0.42);
   const rowFits = (size: number): boolean => {
@@ -7360,11 +7365,12 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
       const team = Math.max(...plain.map((r) => g.measureText(r.winner).width));
       font(500, size, "Montserrat");
       const gk = Math.max(...plain.map((r) => g.measureText(r.goalkeeper).width));
-      if (size * 2.5 + team + size * 1.2 + gk > colW - 56 * k) return false;
+      if (yearColFor(size) + team + size * 1.2 + gk > colW - 56 * k) return false;
     }
     return true;
   };
   while (!rowFits(fs) && fs > 12) fs -= 0.5;
+  const yearColW = yearColFor(fs);
 
   columns.forEach((col, ci) => {
     const x = gx0 + ci * colW;
@@ -7382,16 +7388,10 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
     g.fillStyle = ORANGE;
     g.fillRect(x, colTop + 82 * k, 64 * k, 6 * k);
 
-    let ss = 22 * k;
-    font(500, ss, "Montserrat");
-    while (g.measureText(col.sub).width > innerW - 80 * k && ss > 10) font(500, (ss -= 0.5), "Montserrat");
-    g.fillStyle = MUTED;
-    g.fillText(col.sub, x + 78 * k, colTop + 91 * k);
-
     // Compute per-column row pitch so shorter columns (8-9 rows) still breathe nicely without looking sparse.
     const colRh = Math.min(rh * 1.18, availH / col.rows.length);
     const plain = col.rows.filter((r): r is ChampRow => typeof r !== "string");
-    const yearW = fs * 2.5;
+    const yearW = yearColW;
     font(600, fs, "Montserrat");
     const teamW = Math.max(...plain.map((r) => g.measureText(r.winner).width)) + fs * 1.2;
 
@@ -7411,7 +7411,7 @@ function drawChampionsBoard(g: CanvasRenderingContext2D, w: number, h: number): 
       const primaryY = yTop + colRh * 0.5 + fs * 0.36;
       font(600, fs * 1.32, "Teko");
       g.fillStyle = INK;
-      g.fillText(String(row.year), x, primaryY);
+      drawTabularYear(String(row.year), x, primaryY);
 
       font(600, fs, "Montserrat");
       g.fillStyle = INK;
