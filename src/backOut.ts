@@ -10,7 +10,8 @@
 //     locked, lets the browser release pointer lock; when nothing is open and the pointer is free,
 //     a tap of Escape leaves full screen;
 //   - adds Q and Backspace as back-out keys (never touching full screen) for every browser,
-//     including Safari and Firefox, ignored while typing in a field.
+//     including Safari and Firefox, ignored while typing in a field. The Archive Room interactive
+//     screens (Rooms 1-4 modals and the Room 4 playable moment) are not closed by Q.
 
 type KbNav = Navigator & { keyboard?: { lock?: (keys?: string[]) => Promise<void>; unlock?: () => void } };
 type FsDoc = Document & { webkitFullscreenElement?: Element | null };
@@ -72,6 +73,12 @@ interface Layer {
   closeOnEscape?: boolean;
   /** Not closed by Q / Backspace (e.g. the host speech bubble, while Q turns the visitor). */
   noBackKey?: boolean;
+  /**
+   * Q is left alone for this layer (not closed, key not swallowed) while Backspace still backs out.
+   * Archive Room interactive screens: Q must never kick the visitor out (Billy t1025u); in the
+   * Room 4 playable moment Q is also the top-left dive key.
+   */
+  keepQ?: boolean;
 }
 
 function zOf(el: HTMLElement): number {
@@ -107,11 +114,11 @@ function openLayers(): Layer[] {
   for (const el of visibleAll(".hd-overlay")) add(el, () => clickIn(el, "[data-hd-close]"));
   for (const el of visibleAll(".rotunda-modal")) add(el, () => clickIn(el, ".rotunda-modal-close"));
   for (const el of visibleAll(".gkw-overlay")) add(el, () => clickIn(el, "[data-close]"));
-  for (const el of visibleAll(".r1-modal-overlay")) add(el, () => clickIn(el, "[data-close]"));
-  for (const el of visibleAll(".r2-modal-overlay")) add(el, () => clickIn(el, "[data-close]"));
-  for (const el of visibleAll(".r3-overlay")) add(el, () => clickIn(el, "[data-r3-close]"));
-  for (const el of visibleAll(".r4-modal-overlay")) add(el, () => clickIn(el, "[data-close]"));
-  for (const el of visibleAll(".r4-game-overlay")) add(el, () => clickIn(el, "[data-close]"));
+  for (const el of visibleAll(".r1-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
+  for (const el of visibleAll(".r2-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
+  for (const el of visibleAll(".r3-overlay")) add(el, () => clickIn(el, "[data-r3-close]"), 0, { keepQ: true });
+  for (const el of visibleAll(".r4-modal-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
+  for (const el of visibleAll(".r4-game-overlay")) add(el, () => clickIn(el, "[data-close]"), 0, { keepQ: true });
   // Museum Shop tee preview (closed by its own x; not previously counted, so Escape could leave full screen).
   for (const el of visibleAll(".hof-tee-modal")) add(el, () => clickIn(el, ".hof-tee-close"), 800);
   // Goalkeeper Wars post-match stats card.
@@ -171,7 +178,8 @@ window.addEventListener(
     if (event.defaultPrevented && event.key !== "Escape") return;
     const key = event.key;
     const isEsc = key === "Escape";
-    const isBack = key === "Backspace" || key === "q" || key === "Q";
+    const isQ = key === "q" || key === "Q";
+    const isBack = key === "Backspace" || isQ;
     if (!isEsc && !isBack) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (document.querySelector(".gate")) return;
@@ -179,6 +187,9 @@ window.addEventListener(
     const layers = openLayers();
 
     if (isBack) {
+      // Archive Room screens keep Q: if the topmost layer keeps Q, leave the key alone and never
+      // close anything with it.
+      if (isQ && layers.length && layers[0].keepQ) return;
       const closable = layers.filter((l) => !l.noBackKey);
       if (!closable.length || typingInField(event.target)) return;
       if (event.repeat) {

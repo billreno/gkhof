@@ -153,6 +153,13 @@ export function openArchiveRoom1(tab: Room1Tab = "overview"): void {
   mountArchiveRoom1Modal();
   activeTab = tab;
   if (overlayEl) overlayEl.hidden = false;
+  // Free the mouse so the visitor can click tabs, filters and rows in the table.
+  // While pointer lock is held, mouse moves keep turning the 3D camera and clicks go to the
+  // canvas instead of the table. Leaving the lock released also means closing the table
+  // returns straight to WASD walking with a free cursor (Billy t1025u).
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch { /* ignore */ }
+  }
   render();
 }
 

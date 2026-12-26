@@ -301,6 +301,13 @@ export function mountArchiveRoom4Modal(): void {
   subEl = sub;
 }
 
+/** Free the mouse while a Room 4 reading modal is open (same fix as the Room 1 table, Billy t1025u). */
+function releasePointerLockForRoom4(): void {
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch { /* ignore */ }
+  }
+}
+
 export function isArchiveRoom4ModalOpen(): boolean {
   return !!overlayEl && !overlayEl.hidden;
 }
@@ -600,6 +607,7 @@ export function openArchiveRoom4Game(rank: number): void {
   if (!game || !overlayEl) return;
   renderGameDetail(game);
   overlayEl.hidden = false;
+  releasePointerLockForRoom4();
 }
 
 export function openArchiveRoom4Ledger(panelIndex?: number): void {
@@ -608,6 +616,7 @@ export function openArchiveRoom4Ledger(panelIndex?: number): void {
   void panelIndex;
   renderLedger("rest");
   overlayEl.hidden = false;
+  releasePointerLockForRoom4();
 }
 
 export function openArchiveRoom4Jersey(jerseyId: string): void {
@@ -644,4 +653,5 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
   wrap.append(meta, note, src);
   bodyEl.appendChild(wrap);
   overlayEl.hidden = false;
+  releasePointerLockForRoom4();
 }

@@ -437,6 +437,10 @@ export function openArchiveRoom4GamePlayable(initialMoment: PlayableMomentId = "
     document.body.appendChild(overlayEl);
   }
   overlayEl.hidden = false;
+  // Free the mouse for the playable moment's on-screen controls (same fix as the Room 1 table, Billy t1025u).
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch { /* ignore */ }
+  }
   sfx = new SynthSfx();
 
   let momentId: PlayableMomentId = initialMoment;
