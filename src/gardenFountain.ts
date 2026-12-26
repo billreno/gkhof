@@ -1011,11 +1011,27 @@ export function buildGardenFountain(
       const u = (t / d.life + d.phase) % 1;
       const tau = u * d.life;
       if (d.ball) {
-        // spray rides with the ball; each jet kick throws it further outward and upward
-        const kick = 1 + 0.9 * js.impulse;
-        dPos[i * 3] = d.ox * (1 + 0.25 * js.impulse) + d.vx * tau * kick + js.x * 0.7;
-        dPos[i * 3 + 1] = d.oy + lift + (d.vy * tau * kick - 0.5 * d.g * tau * tau) + 0.05 * js.impulse * (1 - d.mist);
-        dPos[i * 3 + 2] = d.oz * (1 + 0.25 * js.impulse) + d.vz * tau * kick + js.z * 0.7;
+        // Spray rides with the ball and always travels radially OUTWARD from the ball's
+        // centre. (Billy t1074u: it used to look like it splashed toward the ball, because
+        // the jet-kick envelope multiplies the outward travel by 1 + 0.9 * impulse and the
+        // impulse decays after each launch, which pulled droplets back in; the particles
+        // also followed only 70% of the ball's sideways drift.) The kick now only sets how
+        // far a droplet is thrown, sampled once when the droplet is born, so within a
+        // droplet's life its horizontal distance from the ball strictly increases.
+        const bornAgo = tau; // seconds since this droplet (re)spawned
+        const bornImpulse = fountainJuggleState(Math.max(0, t - bornAgo)).impulse;
+        const kick = 1 + 0.9 * bornImpulse;
+        const r0 = Math.hypot(d.ox, d.oz);
+        const ux = r0 > 1e-6 ? d.ox / r0 : 1;
+        const uz = r0 > 1e-6 ? d.oz / r0 : 0;
+        // outward speed: the droplet's own radial speed (rivulets / mist get a small
+        // outward drift so they never slide back onto the ball)
+        const vRad = Math.max(0, d.vx * ux + d.vz * uz);
+        const outSpeed = (d.mist ? Math.max(vRad, 0.05) : Math.max(vRad, 0.08)) * kick;
+        const rr = r0 * (1 + 0.25 * bornImpulse) + outSpeed * tau;
+        dPos[i * 3] = js.x + ux * rr;
+        dPos[i * 3 + 1] = d.oy + lift + (d.vy * tau * kick - 0.5 * d.g * tau * tau) + 0.05 * bornImpulse * (1 - d.mist);
+        dPos[i * 3 + 2] = js.z + uz * rr;
         dSize[i] = d.size * (1 + 0.25 * js.impulse);
         dAlpha[i] = Math.sin(Math.PI * Math.min(1, u * 1.05)) * 0.8 * (0.85 + 0.35 * js.impulse + 0.2 * falling);
         continue;
