@@ -2513,8 +2513,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // Divider wall solid segments (between main Archive hall and the 4 left-side rooms)
     for (let i = 0; i < ARCHIVE_DIVIDER_WALL_SEGMENTS.length; i++) {
       const seg = ARCHIVE_DIVIDER_WALL_SEGMENTS[i];
-      addBox(seg.u0, seg.u1, 0, H, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-" + i);
-      addBox(seg.u0, seg.u1, H, HA, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-raised-" + i);
+      // One continuous divider from floor to ceiling removes the horizontal joint and overlapping faces.
+      addBox(seg.u0, seg.u1, 0, HA, seg.v0, seg.v1, archiveWallMat, "archive-room-divider-" + i);
       // Walnut baseboards on both faces (hall-facing u0 and room-facing u1)
       // Billy t906u: ends that meet the perimeter walls stop at the front of the perimeter baseboard;
       // opening ends stop at the divider end face (the footer caps close the end faces).

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildArchiveRoom4Jerseys, buildArchiveRoom4WallJerseys, ROOM4_WALL_JERSEYS } from "./archiveRoom4Jerseys";
 import { buildArchiveRoom4Gloves } from "./archiveRoom4Gloves";
 import {
+  ROOM4_BOUNDS,
   ROOM4_GAMES,
   ROOM4_SOURCE_POST,
   ROOM4_PALETTE,
@@ -697,6 +698,61 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       cone.name = sp.id + "-cone";
       r4Group.add(cone);
     }
+    // Billy t1194u: depth bias can pull Room 4's interior surfaces through the corridor divider
+    // when viewed edge-on, drawing a dark vertical line on the Main Archive wall and a pale strip
+    // along its baseboard. Discard only fragments hidden from the corridor by the solid divider.
+    // The original depth bias remains in effect for views into and inside Room 4.
+    const occlusion = {
+      r4WorldToArchive: { value: new THREE.Matrix4() },
+      r4CameraLocal: { value: new THREE.Vector3() },
+    };
+    const occludedMaterials = new Set<THREE.Material>();
+    const hideBehindDivider = (mat: THREE.MeshBasicMaterial) => {
+      occludedMaterials.add(mat);
+      mat.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, occlusion);
+        shader.vertexShader =
+          'uniform mat4 r4WorldToArchive; varying vec3 vR4Local;' + '\n' +
+          shader.vertexShader.replace(
+            '#include <project_vertex>',
+            '#include <project_vertex>' + '\n' + 'vR4Local = (r4WorldToArchive * modelMatrix * vec4(transformed, 1.0)).xyz;'
+          );
+        shader.fragmentShader =
+          'uniform vec3 r4CameraLocal; varying vec3 vR4Local;' + '\n' +
+          shader.fragmentShader.replace(
+            '#include <clipping_planes_fragment>',
+            [
+              '#include <clipping_planes_fragment>',
+              '{',
+              '  float cu = -r4CameraLocal.x;',
+              '  float fu = -vR4Local.x;',
+              '  if (cu < 43.87 && fu >= 43.869) {',
+              '    float du = fu - cu;',
+              '    for (int k = 0; k < 2; k++) {',
+              '      float planeU = k == 0 ? 43.65 : 43.87;',
+              '      if (planeU > cu && du > 0.00001) {',
+              '        vec3 hit = mix(r4CameraLocal, vR4Local, (planeU - cu) / du);',
+              `        if (hit.y >= -0.05 && hit.y <= 4.64 && (hit.z < ${ROOM4_BOUNDS.doorVMin.toFixed(3)} || hit.z > ${ROOM4_BOUNDS.doorVMax.toFixed(3)})) discard;`,
+              '      }',
+              '    }',
+              '  }',
+              '}',
+            ].join('\n'),
+          );
+      };
+      mat.customProgramCacheKey = () => 'archive-room4-divider-occlusion';
+    };
+    for (const mat of [wallMat, slateMat, mossMat, lineMat]) hideBehindDivider(mat);
+    const updateOcclusion = (_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) => {
+      group.updateWorldMatrix(true, false);
+      occlusion.r4WorldToArchive.value.copy(group.matrixWorld).invert();
+      camera.getWorldPosition(occlusion.r4CameraLocal.value).applyMatrix4(occlusion.r4WorldToArchive.value);
+    };
+    r4Group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !Array.isArray(m.material) && occludedMaterials.has(m.material)) m.onBeforeRender = updateOcclusion;
+    });
+
   }
 
   return { spots };
