@@ -12,6 +12,7 @@ import { mountHonorOverlay } from "./honors";
 import { mountFoundationsOverlay } from "./foundations";
 import { mountMilestonePosterOverlay } from "./milestonePosters";
 import { mountKatieMeyerTribute } from "./katieMemorial";
+import { mountMarianneRiisTribute } from "./riisMemorial";
 import { mountChampionsOverlay } from "./champions";
 import { mountStarsOverlay } from "./stars";
 import { mountCards } from "./cards";
@@ -207,6 +208,7 @@ mountHonorOverlay(app);
 mountFoundationsOverlay(app);
 mountMilestonePosterOverlay(app);
 mountKatieMeyerTribute(app);
+mountMarianneRiisTribute(app);
 mountChampionsOverlay(app);
 mountStarsOverlay(app);
 

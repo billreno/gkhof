@@ -81,6 +81,7 @@ import {
 import { isArchiveRoom4GameOpen, openArchiveRoom4GamePlayable } from "./archiveRoom4Game";
 import { buildExteriorLandscaping } from "./exteriorLandscaping";
 import { buildKatieMemorial, openKatieMeyerTribute } from "./katieMemorial";
+import { buildRiisMemorial, openMarianneRiisTribute } from "./riisMemorial";
 import { buildHofRoof } from "./hofRoof";
 import { applyExteriorOption2 } from "./exteriorOption2";
 import { applyOption3Roofline } from "./option3Roofline";
@@ -400,6 +401,10 @@ async function boot(
     const katie = buildKatieMemorial(landscaping.audit);
     landscaping.group.add(katie.group);
     pickables.push(katie.hit);
+    // Marianne Riis memorial bench behind the east goal.
+    const riis = buildRiisMemorial(landscaping.audit);
+    landscaping.group.add(riis.group);
+    pickables.push(riis.hit);
   }
     // Billy (t723u): the outside of the right wall past the map cove (Iconic Moments section,
     // beside the side-volley field) showed its interior muted slate-stone tone. Clad that
@@ -1337,6 +1342,10 @@ async function boot(
     }
     if (hit.object.userData.exhibit === "katieMeyer") {
       openKatieMeyerTribute();
+      return;
+    }
+    if (hit.object.userData.exhibit === "marianneRiis") {
+      openMarianneRiisTribute();
       return;
     }
     if (hit.object.userData.exhibit === "archiveMonolith") {

@@ -1197,7 +1197,17 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const along = { x: -fz, z: fx };
     // pad half-depth 0.75; bed spans 0.92..2.12 m behind the bench centre
     const bc = { x: c.x + back.x * 1.52, z: c.z + back.z * 1.52 };
-    framedBed(batch, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
+    if (c.x > 5 && Math.abs(c.z - 33) < 2.5) {
+      // Marianne Riis memorial: riisMemorial.ts builds this bed without grass.
+      // Consume the original random sequence so every other part of the landscape stays unchanged.
+      const discarded = new Batch();
+      const original: LandscapingAudit = { ...audit, plants: [], beds: [] };
+      framedBed(discarded, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, original);
+      audit.beds.push(...original.beds);
+      for (const list of discarded.buckets.values()) for (const g of list) g.dispose();
+    } else {
+      framedBed(batch, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
+    }
     site.occupied.push({ x: bc.x, z: bc.z, r: 2.0 });
   }
 
