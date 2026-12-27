@@ -340,7 +340,7 @@ function buildPages(): void {
     `<p class="gkb-kicker">Chapter X · The Rotunda</p><h2 class="gkb-h2">The Curiosity Cabinet</h2><div class="gkb-rule"></div>` +
       `<p class="gkb-p">The round Rotunda, home to the 2010s and later inductees, holds a glass vitrine of curious keepsakes.</p>` +
       `<ol class="gkb-list">` +
-      ROTUNDA_CURIOSITIES.map((c) => `<li><i>${c.no}</i><div><b>${esc(c.title)}</b><span>${esc(c.story)}</span></div></li>`).join("") +
+      ROTUNDA_CURIOSITIES.map((c) => `<li><i>${c.no}</i><div><b>${esc(c.title).split("\n").join("<br>")}</b><span>${esc(c.story)}</span></div></li>`).join("") +
       `</ol>`,
   );
 

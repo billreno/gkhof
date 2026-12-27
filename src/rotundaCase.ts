@@ -3,6 +3,7 @@
 // the middle of the rotunda. Self-contained; wired from hall.ts with one call.
 import * as THREE from "three";
 import { createSoccerBall } from "./soccerBall";
+import { createRotundaWhistle } from "./rotundaWhistle";
 
 type Pt = { x: number; z: number };
 type Obstacle = { x: number; z: number; hx: number; hz: number; yaw: number; visitorKeepOut?: boolean };
@@ -37,7 +38,6 @@ const BRASS = 0xb8924f;
 const BRASS_DARK = 0x8c6c38;
 const CREAM = 0xefe5d0;
 const LINEN = 0xe4d6ba;
-const VELVET = 0x3b2430;
 
 // ------------------------------------------------------------------ textures
 
@@ -193,9 +193,9 @@ export const ROTUNDA_CURIOSITIES: Curiosity[] = [
   },
   {
     no: 3,
-    title: "2012 Old Trafford Referee's Whistle",
+    title: "2012 Olympic Semifinal\nUSA-Canada",
     story: "The 6-Second Whistle · USA vs. Canada, 2012 London Olympics semifinal, Old Trafford — Referee Christina Pedersen whistled Canada's Erin McLeod for holding the ball longer than six seconds, a famously rare call. It gave the USA an indirect free kick inside Canada's box; a penalty followed and Abby Wambach tied the match 3–3.",
-    placard: ["2012 SIX-SECOND WHISTLE", "USA v CANADA · OLYMPIC SEMIFINAL", "OLD TRAFFORD · McLEOD 6-SEC CALL"],
+    placard: ["2012 Olympic Semifinal", "USA-Canada"],
   },
   {
     no: 4,
@@ -272,7 +272,10 @@ export function showRotundaCaseModal(host: HTMLElement): void {
       n.textContent = String(c.no);
       const txt = document.createElement("div");
       const b = document.createElement("b");
-      b.textContent = c.title;
+      c.title.split("\n").forEach((line, i) => {
+        if (i > 0) b.appendChild(document.createElement("br"));
+        b.appendChild(document.createTextNode(line));
+      });
       const sp = document.createElement("span");
       sp.textContent = c.story;
       txt.append(b, sp);
@@ -321,7 +324,6 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
   const brassDark = new THREE.MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.38, metalness: 0.8 });
   const cream = new THREE.MeshStandardMaterial({ map: linenTexture(), roughness: 0.85 });
   const linen = new THREE.MeshStandardMaterial({ map: linenTexture("#e4d6ba"), roughness: 0.9 });
-  const velvet = new THREE.MeshStandardMaterial({ color: VELVET, roughness: 0.95 });
   const glass = new THREE.MeshPhysicalMaterial({
     color: 0xe8f3f4,
     transparent: true,
@@ -365,8 +367,8 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
       box(0.56, 0.46, 0.012, walnutDark, px, 0.41, zf);
       box(0.58, 0.012, 0.014, brass, px, 0.645, zf);
       box(0.58, 0.012, 0.014, brass, px, 0.175, zf);
-      box(0.012, 0.48, 0.014, brass, px - 0.29, 0.41, zf);
-      box(0.012, 0.48, 0.014, brass, px + 0.29, 0.41, zf);
+      box(0.012, 0.458, 0.014, brass, px - 0.29, 0.41, zf);
+      box(0.012, 0.458, 0.014, brass, px + 0.29, 0.41, zf);
     }
   }
   for (const sx of [-1, 1]) {
@@ -374,7 +376,7 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     box(0.012, 0.46, 0.56, walnutDark, xf, 0.41, 0);
     box(0.014, 0.012, 0.58, brass, xf, 0.645, 0);
     box(0.014, 0.012, 0.58, brass, xf, 0.175, 0);
-    for (const pz of [-0.29, 0.29]) box(0.014, 0.48, 0.012, brass, xf, 0.41, pz);
+    for (const pz of [-0.29, 0.29]) box(0.014, 0.458, 0.012, brass, xf, 0.41, pz);
   }
   // Brass inlay band around the body just under the top.
   box(W - 0.24, 0.018, D - 0.24, brass, 0, 0.725, 0);
@@ -387,8 +389,8 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
   const VD = D - 0.16;
   box(VW + 0.06, 0.004, 0.012, brass, 0, TOP + 0.002, (VD + 0.06) / 2);
   box(VW + 0.06, 0.004, 0.012, brass, 0, TOP + 0.002, -(VD + 0.06) / 2);
-  box(0.012, 0.004, VD + 0.06, brass, (VW + 0.06) / 2, TOP + 0.002, 0);
-  box(0.012, 0.004, VD + 0.06, brass, -(VW + 0.06) / 2, TOP + 0.002, 0);
+  box(0.012, 0.004, VD + 0.048, brass, (VW + 0.06) / 2, TOP + 0.002, 0);
+  box(0.012, 0.004, VD + 0.048, brass, -(VW + 0.06) / 2, TOP + 0.002, 0);
   // Linen display deck inside the vitrine.
   box(VW - 0.02, 0.012, VD - 0.02, linen, 0, TOP + 0.006, 0);
   const DECK = TOP + 0.012;
@@ -412,14 +414,17 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
   lid.position.y = DECK + GH;
   lid.renderOrder = 5;
   root.add(lid);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(rail, GH + rail, rail, brass, (sx * VW) / 2, DECK + GH / 2, (sz * VD) / 2);
+  // Butt-jointed frame pieces avoid overlapping coplanar brass surfaces.
+  const postBottom = DECK + rail * 0.7;
+  const postTop = DECK + GH - rail / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(rail, postTop - postBottom, rail, brass, (sx * VW) / 2, (postTop + postBottom) / 2, (sz * VD) / 2);
   for (const sz of [-1, 1]) {
     box(VW + rail, rail, rail, brass, 0, DECK + GH, (sz * VD) / 2);
     box(VW + rail, rail * 0.7, rail * 0.7, brassDark, 0, DECK + rail * 0.35, (sz * VD) / 2);
   }
   for (const sx of [-1, 1]) {
-    box(rail, rail, VD + rail, brass, (sx * VW) / 2, DECK + GH, 0);
-    box(rail * 0.7, rail * 0.7, VD + rail, brassDark, (sx * VW) / 2, DECK + rail * 0.35, 0);
+    box(rail, rail, VD - rail, brass, (sx * VW) / 2, DECK + GH, 0);
+    box(rail * 0.7, rail * 0.7, VD - rail * 0.7, brassDark, (sx * VW) / 2, DECK + rail * 0.35, 0);
   }
 
   // Placards.
@@ -428,8 +433,8 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     grp.position.set(x, DECK, z);
     grp.rotation.y = ry;
     root.add(grp);
-    // Three-line context plaques (2012 whistle, 2023 millimeter line) get a wider, taller card.
-    const k = lines.length > 2 ? 1.3 : 1;
+    // Three-line context plaques and the longer two-line 2012 title get a wider, taller card.
+    const k = lines.length > 2 || lines[0] === "2012 Olympic Semifinal" ? 1.3 : 1;
     const stand = box(0.17 * k, 0.005, 0.036 * (k > 1 ? 1.2 : 1), brass, 0, 0.0025, 0, grp);
     void stand;
     const face = new THREE.Mesh(new THREE.BoxGeometry(0.165 * k, 0.048 * k, 0.003), [
@@ -440,6 +445,11 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     face.position.set(0, 0.005 + 0.024 * k * Math.cos(0.42) + 0.0015 * Math.sin(0.42), 0.003);
     face.rotation.x = -0.42;
     grp.add(face);
+    if (lines[0] === "2012 Olympic Semifinal") {
+      // Rest this plaque on top of the felt rather than burying its brass foot in it.
+      grp.name = "rotunda-2012-whistle-plaque";
+      grp.position.y = DECK + 0.004;
+    }
   };
 
   // ---------------------------------------------------------- curiosities
@@ -450,9 +460,7 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
   const turfMat = new THREE.MeshStandardMaterial({ color: 0x4f7d3a, roughness: 0.95 });
   const turfDark = new THREE.MeshStandardMaterial({ color: 0x3f6830, roughness: 0.95 });
   const chalk = new THREE.MeshStandardMaterial({ color: 0xf7f4ea, roughness: 0.9 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.18, metalness: 0.95 });
   const blackMatte = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 0.62 });
-  const lanyardMat = new THREE.MeshStandardMaterial({ color: 0x141312, roughness: 0.85 });
   const walnutBase = (g: THREE.Group, w: number, d: number, h = 0.012) => {
     box(w, h, d, walnut, 0, h / 2, 0, g);
     box(w + 0.008, 0.003, d + 0.008, brassDark, 0, 0.0015, 0, g);
@@ -640,39 +648,10 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     g.add(turfTop);
   }
 
-  // ---- 3. 2012 Old Trafford referee's whistle with coiled black lanyard on a small riser.
+  // ---- 3. 2012 Olympic semifinal referee's whistle with woven lanyard.
   {
     const g = grp(backX[2], BACK_Z);
-    walnutBase(g, 0.22, 0.16, 0.008);
-    cyl(0.07, 0.075, 0.022, velvet, 0, 0.019, 0, 36, g);
-    cyl(0.072, 0.072, 0.003, brassDark, 0, 0.009, 0, 36, g);
-    const top = 0.03;
-    // coiled lanyard: flattened black torus loops
-    for (let i = 0; i < 3; i++) {
-      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.04 - i * 0.004, 0.0032, 8, 40), lanyardMat);
-      loop.rotation.x = Math.PI / 2;
-      loop.scale.y = 0.8;
-      loop.position.set(-0.012, top + 0.003 + i * 0.005, 0.012);
-      g.add(loop);
-    }
-    // whistle body: barrel + mouthpiece, lying on the coil
-    const wy = top + 0.05;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.066, 24), chrome);
-    barrel.rotation.z = Math.PI / 2;
-    barrel.position.set(0.014, wy, -0.005);
-    g.add(barrel);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 14), chrome);
-    ball.position.set(-0.019, wy, -0.005);
-    g.add(ball);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.016, 0.032), chrome);
-    mouth.position.set(0.07, wy - 0.005, -0.005);
-    g.add(mouth);
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.005, 0.024), blackMatte);
-    slot.position.set(0.022, wy + 0.025, -0.005);
-    g.add(slot);
-    const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0022, 8, 20), chrome);
-    ringL.position.set(-0.048, wy, -0.005);
-    g.add(ringL);
+    g.add(createRotundaWhistle(walnut, brassDark));
   }
 
   // ---- 4. Tiny specimen jar of 2015 Canada crumb-rubber turf pellets.
