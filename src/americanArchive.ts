@@ -2194,8 +2194,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(HI - 0.032, HI - 0.012, 0, 0.18, PV0 - T - 0.03, PV1, archiveWalnutMat, "archive-footer-entry-high");
       // annex closer along v = -2 (outer face v = -2.0, inner face v = -2.25), from the low-u wall to the west Archive wall
       wall(LO - T, L.ARCH_U_MIN + T, PV0 - T, PV0, "archive-entry-annex-closer");
-      addBox(LO, L.ARCH_U_MIN + T + 0.012, 0, HA, PV0, PV0 + 0.012, archiveWallMat, "archive-entry-annex-closer-lining");
-      addBox(LO + 0.012, L.ARCH_U_MIN + T + 0.012, 0, 0.18, PV0 + 0.012, PV0 + 0.032, archiveWalnutMat, "archive-footer-entry-annex-closer");
+      // GKH-365: the annex is now closed off by the extended west wall; keep its ends buried behind that wall.
+      addBox(LO, L.ARCH_U_MIN + T - 0.02, 0, HA, PV0, PV0 + 0.012, archiveWallMat, "archive-entry-annex-closer-lining");
+      addBox(LO + 0.012, L.ARCH_U_MIN + T - 0.02, 0, 0.18, PV0 + 0.012, PV0 + 0.032, archiveWalnutMat, "archive-footer-entry-annex-closer");
       // Crown trim under the ceiling along the new walls, continuous around the annex corner.
       const crownRun = (u0: number, u1: number, v0: number, v1: number, name: string) => {
         addBox(u0, u1, 4.506, HA, v0, v1, archiveWalnutMat, "archive-header-crown-" + name);
@@ -2203,7 +2204,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       };
       crownRun(LO + 0.012, LO + 0.034, PV0 + 0.012, PV1, "entry-low");
       crownRun(HI - 0.034, HI - 0.012, PV0 - 0.034, PV1, "entry-high");
-      crownRun(LO + 0.012, L.ARCH_U_MIN + T + 0.012, PV0 + 0.012, PV0 + 0.034, "entry-annex-closer");
+      crownRun(LO + 0.012, L.ARCH_U_MIN + T - 0.02, PV0 + 0.012, PV0 + 0.034, "entry-annex-closer");
+      // GKH-365: solid backing behind the extended west Archive lining, from below the floor to just
+      // above the ceiling, joining the existing west wall and annex closer to the lobby back wall.
+      // Its room-side face stays behind the continuous plaster lining.
+      addBox(L.ARCH_U_MIN + 0.005, L.DOOR_U_LO - 0.012, -0.04, HA + 0.01, PV0 - T + 0.01, 0.06, archiveWallMat, "archive-west-extension-core");
+      addColliderUV(L.ARCH_U_MIN, L.DOOR_U_LO + 0.02, PV0 - T, 0.12);
+
       // Lobby-side end faces of the new side walls (v = 0) seen from the lobby: ivory returns + walnut baseboard.
       addBox(LO - T, LO + 0.012, 0, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-entry-end-low");
       addBox(HI - 0.012, HI + T, 0, HA, PV1, PV1 + 0.012, archiveWallMat, "archive-entry-end-high");
@@ -2496,10 +2503,16 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // behind it stay hidden (GKH-316 look). It stays on the interior face, so no exterior corner changes.
       const lu = -tv, lv = tu;
       const sa: readonly [number, number] = isAfterPortal ? [a[0] + lu * T, a[1] + lv * T] : ia;
-      orientedWall(sa[0], sa[1], ib[0], ib[1], 0, H, -0.01, 0.01, archiveWallMat);
+      // GKH-365 (Billy t1158u): carry the west Archive lining straight on to the Central Lobby wall,
+      // closing the open recess beside the doorway. One continuous skin keeps the plaster seamless.
+      // The lower skin meets the lobby wall's Archive face (v = 0.02) at a square corner; the upper
+      // skin tucks into the raised olive header (v = -0.10..0.03).
+      const saLow: readonly [number, number] = isAfterPortal ? [sa[0], 0.02] : sa;
+      const saHigh: readonly [number, number] = isAfterPortal ? [sa[0], -0.09] : sa;
+      orientedWall(saLow[0], saLow[1], ib[0], ib[1], 0, H, -0.01, 0.01, archiveWallMat, isAfterPortal ? "archive-west-lining-to-lobby" : undefined);
       // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
       orientedWall(oa[0], oa[1], b[0], b[1], H, HA, 0.01, T, extStoneMat, "archive-perimeter-wall-raised");
-      orientedWall(sa[0], sa[1], ib[0], ib[1], H, HA, -0.01, 0.01, archiveWallMat, "archive-lining-raised");
+      orientedWall(saHigh[0], saHigh[1], ib[0], ib[1], H, HA, -0.01, 0.01, archiveWallMat, "archive-lining-raised");
       const yawLocal = Math.atan2(-dv, -du);
       addWallCollider((u0 + u1) / 2 + (-tv) * (T / 2), (v0 + v1) / 2 + tu * (T / 2), len / 2 + T, T / 2, yawLocal);
     }
@@ -3188,7 +3201,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     if (Math.abs(u - L.RIGHT_DOOR_U) <= L.RIGHT_DOOR_W / 2 - R && v >= -0.85 && v <= 0.65) {
       return true;
     }
-    if (u >= L.OPEN_U_LO + R && u <= L.OPEN_U_HI - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
+    // GKH-365: the west side of the vestibule is now the extended west Archive wall.
+    if (u >= L.DOOR_U_LO + R && u <= L.OPEN_U_HI - R && v >= L.PORTAL_V_MIN - R - 0.25 && v <= 0.65) {
       return true;
     }
     if (archiveInsideInset(u, v, R)) {
@@ -3267,12 +3281,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
     // West wall, from the SW mitre to the left doorway cheek face (v = -2.265)
     const CHEEK_L = -2.265;
-    // The west ivory lining (u 9.64..9.66) carries on north past the wall end to v = -2.00, so the
-    // west header and baseboard follow that face to its north end instead of stopping at the cheek.
-    const LINING_N = -2.0;
+    // The west ivory lining (u 9.64..9.66) carries on north to the Central Lobby wall, and the
+    // west header and baseboard follow that face.
     crown([[W_FACE - E, swB[1]], [W_FACE - E, CHEEK_L - D], [W_FACE + D, CHEEK_L + E], [W_FACE + D, swF[1]]], "west");
     // North of the cheek's north face (v = -2.249) the lining face is exposed again up to v = -2.00.
-    crown([[W_FACE - E, CHEEK_L + E], [W_FACE - E, LINING_N], [W_FACE + D, LINING_N], [W_FACE + D, CHEEK_L + E]], "west-lining-north");
+    // GKH-365: crown and bronze bead continue to, and tuck into, the raised olive lobby header.
+    const CROWN_LOBBY_END = -0.09;
+    crown([[W_FACE - E, CHEEK_L + E], [W_FACE - E, CROWN_LOBBY_END], [W_FACE + D, CROWN_LOBBY_END], [W_FACE + D, CHEEK_L + E]], "west-lining-north");
     // Left doorway: cheek face (south-facing, v = -2.265), slot filler face (u = 9.404), jamb return (v = -2.012)
     const SLOT_F = 9.404, RET = -2.012;
     // GKH-327: removed old vestibule trim: 
@@ -3309,7 +3324,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const fsF = angled(0.26 + FD, "v", S_FACE + FD);
       // west wall: SW mitre to the left doorway cheek baseboard (v = -2.265)
       foot([[W_FACE - E, fswB[1]], [W_FACE - E, CHEEK_L], [W_FACE + FD, CHEEK_L], [W_FACE + FD, fswF[1]]], "west");
-      foot([[W_FACE - E, CHEEK_L], [W_FACE - E, LINING_N], [W_FACE + FD, LINING_N], [W_FACE + FD, CHEEK_L]], "west-lining-north");
+      // GKH-365: same 0.18 m baseboard runs to the Archive face of the doorway casing (v = -0.02).
+      // Both project to u = 9.68, so the two pieces butt without overlapping coplanar faces.
+      const FOOT_LOBBY_END = -0.02;
+      foot([[W_FACE - E, CHEEK_L], [W_FACE - E, FOOT_LOBBY_END], [W_FACE + FD, FOOT_LOBBY_END], [W_FACE + FD, CHEEK_L]], "west-lining-north");
       foot([fswB, fsB, fsF, fswF], "angled-sw");
       foot([[fsB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - FD, S_FACE + FD], [fsF[0], S_FACE + FD]], "south");
       foot([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - FD, N_FACE - FD], [E_FACE - FD, S_FACE + FD]], "east");
@@ -3333,7 +3351,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // the lining baseboard stops at the lining's north end, and the cheek baseboard sits behind
       // the cheek, so the recess reads as a broken baseboard. Line the recess and wrap the lining end.
     // GKH-327: removed old vestibule trim: 
-      addBox(9.620, 9.680, 0, 0.18, -2.000, -1.998, archiveWalnutMat, "archive-footer-left-lining-north-cap");
+      // GKH-365: former baseboard end cap removed; the baseboard now continues to the lobby doorway.
     // GKH-327: removed old vestibule trim: 
       // Close the north mouth of the left reveal recess so the slot baseboard meets the lining end cap.
     // GKH-327: removed old vestibule trim: 
