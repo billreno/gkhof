@@ -2,8 +2,8 @@
 export type CupCompetition = "usoc" | "usasa-open" | "usasa-amateur";
 export type CupGapStatus = "unidentified" | "not-held" | "canceled";
 export type CupSlot<T> =
-  | { year: number; record: T; status: "known" }
-  | { year: number; record: null; status: CupGapStatus };
+  | { year: number; startYear?: never; record: T; status: "known" }
+  | { year: number; startYear?: number; record: null; status: CupGapStatus };
 
 const UNAVAILABLE: Record<CupCompetition, Readonly<Record<number, CupGapStatus>>> = {
   // The U.S. Open Cup was canceled in both 2020 and 2021 during the COVID-19 pandemic.
@@ -32,16 +32,39 @@ export function cupTimeline<T extends { year: number; winner: string }>(
       slots.push({ year, record: null, status: UNAVAILABLE[competition][year] ?? "unidentified" });
     }
   }
+  // Condense consecutive Women's Amateur years in which the tournament was not held.
+  if (competition === "usasa-amateur") {
+    const condensed: CupSlot<T>[] = [];
+    for (const slot of slots) {
+      const prev = condensed[condensed.length - 1];
+      if (!slot.record && slot.status === "not-held" && prev && !prev.record &&
+          prev.status === "not-held" && (prev.startYear ?? prev.year) - 1 === slot.year) {
+        prev.startYear = slot.year;
+      } else {
+        condensed.push(slot);
+      }
+    }
+    return condensed;
+  }
   return slots;
+}
+
+export function cupYearLabel<T>(slot: CupSlot<T>): string {
+  if (!slot.record && slot.startYear !== undefined && slot.startYear !== slot.year) {
+    const startCentury = Math.floor(slot.startYear / 100);
+    const endCentury = Math.floor(slot.year / 100);
+    return slot.startYear + "–" + (startCentury === endCentury ? String(slot.year).slice(-2) : String(slot.year));
+  }
+  return String(slot.year);
 }
 
 export function cupGapLabel(status: CupGapStatus | "known"): string {
   return status === "not-held" ? "Not held" : status === "canceled" ? "Canceled" : "—";
 }
 
-export function cupGapDescription(status: CupGapStatus | "known"): string {
+export function cupGapDescription(status: CupGapStatus | "known", range = false): string {
   return status === "not-held"
-    ? "The tournament was not held this year."
+    ? (range ? "The tournament was not held during these years." : "The tournament was not held this year.")
     : status === "canceled"
       ? "The tournament was canceled during the COVID-19 pandemic."
       : "The winning team for this year has not yet been identified.";

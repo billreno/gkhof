@@ -10,7 +10,7 @@ import {
 } from "./archiveRoom1Data";
 import { openRoom1Book } from "./archiveRoom1BookModal";
 import { ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
-import { cupGapLabel, cupTimeline, type CupCompetition } from "./archiveRoom1CupTimeline";
+import { cupGapLabel, cupTimeline, cupYearLabel, type CupCompetition } from "./archiveRoom1CupTimeline";
 
 export type Room1Tab = "college" | "usoc" | "overview";
 
@@ -332,7 +332,7 @@ function cupChampionshipLists(): string {
       const label = slot.status === "unidentified"
         ? '<span class="r1-cup-empty" title="Winning team not yet identified" aria-label="Winning team not yet identified">—</span>'
         : esc(cupGapLabel(slot.status));
-      return '<tr class="r1-cup-gap" data-cup-gap="' + slot.status + '"><td>' + slot.year + "</td><td>" + label + "</td><td></td></tr>";
+      return '<tr class="r1-cup-gap" data-cup-gap="' + slot.status + '"><td>' + cupYearLabel(slot) + "</td><td>" + label + "</td><td></td></tr>";
     }).join("") +
     "</tbody></table></div></section>";
   return '<p class="r1-note">Open &amp; Amateur Cup champions and goalkeepers. Dashed slots mark years whose winning team has not yet been identified.</p><div class="r1-cups">' +

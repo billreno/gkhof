@@ -24,7 +24,7 @@ import {
   ROOM1_USOC_CHAMPIONS,
 } from "./archiveRoom1CupsData";
 
-import { cupGapDescription, cupGapLabel, cupTimeline, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
+import { cupGapDescription, cupGapLabel, cupTimeline, cupYearLabel, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
 
 export type Room1BookTab = "usoc" | "usasa-open" | "usasa-amateur" | "ncaa-women" | "ncaa-men";
 type SubView = "champions" | "bracket" | "keepers";
@@ -276,7 +276,7 @@ function svgBox(x: number, y: number, w: number, h: number, title: string, sub: 
   );
 }
 
-function cupGapRow(year: number, status: CupGapStatus | "known", columns: number): string {
+function cupGapRow(year: number | string, status: CupGapStatus | "known", columns: number): string {
   const label = status === "unidentified"
     ? '<span class="r1b-empty" title="Winning team not yet identified" aria-label="Winning team not yet identified">—</span>'
     : esc(cupGapLabel(status));
@@ -294,8 +294,10 @@ function cupTableRows<T extends { year: number; winner: string }>(
 ): string {
   return cupTimeline(competition, records).map((slot) => {
     if (slot.record) return matches(slot.record) ? renderRow(slot.record) : "";
-    const search = String(slot.year) + " " + (slot.status === "unidentified" ? "not yet identified" : cupGapLabel(slot.status));
-    return !q || search.toLowerCase().includes(q) ? cupGapRow(slot.year, slot.status, columns) : "";
+    const years: number[] = [];
+    for (let y = slot.startYear ?? slot.year; y <= slot.year; y++) years.push(y);
+    const search = cupYearLabel(slot) + " " + years.join(" ") + " " + (slot.status === "unidentified" ? "not yet identified" : cupGapLabel(slot.status));
+    return !q || search.toLowerCase().includes(q) ? cupGapRow(cupYearLabel(slot), slot.status, columns) : "";
   }).join("");
 }
 
@@ -312,12 +314,12 @@ function renderCupGapBracket<T extends { year: number; winner: string }>(
   bodyEl.innerHTML =
     '<div class="r1b-yearbar"><label for="r1b-yr"><strong>Edition:</strong></label><select id="r1b-yr">' +
     slots.map((slot) => '<option value="' + slot.year + '"' + (slot.year === selected.year ? " selected" : "") + ">" +
-      esc(slot.record ? optionLabel(slot.record) : slot.year + " — " + cupGapLabel(slot.status)) + "</option>").join("") +
+      esc(slot.record ? optionLabel(slot.record) : cupYearLabel(slot) + " — " + cupGapLabel(slot.status)) + "</option>").join("") +
     "</select></div>" +
-    '<div class="r1b-spread"><div class="r1b-page"><h3>' + selected.year + " " + esc(title) +
+    '<div class="r1b-spread"><div class="r1b-page"><h3>' + cupYearLabel(selected) + " " + esc(title) +
     '</h3><div class="r1b-empty-detail">' + esc(cupGapLabel(selected.status)) + "</div></div>" +
     '<div class="r1b-page"><h3>Archival Edition Notes</h3><p class="r1b-note">' +
-    esc(cupGapDescription(selected.status)) + "</p></div></div>";
+    esc(cupGapDescription(selected.status, selected.startYear !== undefined)) + "</p></div></div>";
   bodyEl.querySelector<HTMLSelectElement>("#r1b-yr")?.addEventListener("change", (e) => {
     selectedYear[tab] = Number((e.target as HTMLSelectElement).value);
     renderBracketSpread();
@@ -483,7 +485,8 @@ function renderBracketSpread(): void {
   // USASA National Women's Amateur Cup
   if (renderCupGapBracket("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, "USASA National Women's Amateur",
     (r) => r.year + " — " + r.winner)) return;
-  const years = cupTimeline("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS).map((r) => r.year);
+  const amateurSlots = cupTimeline("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS);
+  const years = amateurSlots.map((r) => r.year);
   if (!years.includes(selectedYear["usasa-amateur"])) selectedYear["usasa-amateur"] = years[0];
   const yr = selectedYear["usasa-amateur"];
   const rec = ROOM1_USASA_AMATEUR_CHAMPIONS.find((r) => r.year === yr)!;
@@ -501,9 +504,9 @@ function renderBracketSpread(): void {
     '<div class="r1b-yearbar"><label for="r1b-yr"><strong>Edition:</strong></label><select id="r1b-yr">' +
     years.map((y) => {
       const r = ROOM1_USASA_AMATEUR_CHAMPIONS.find((x) => x.year === y);
-      const gap = cupTimeline("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, y, y)[0];
+      const gap = amateurSlots.find((s) => s.year === y)!;
       const label = r ? r.winner : gap.status !== "known" ? cupGapLabel(gap.status) : "—";
-      return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + y + " — " + esc(label) + "</option>";
+      return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + cupYearLabel(gap) + " — " + esc(label) + "</option>";
     }).join("") +
     "</select></div>" +
     '<div class="r1b-spread">' +

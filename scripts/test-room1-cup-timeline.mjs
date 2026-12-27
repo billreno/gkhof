@@ -13,7 +13,7 @@ async function load(name) {
   return import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
 }
 const data = await load("archiveRoom1CupsData");
-const { cupTimeline } = await load("archiveRoom1CupTimeline");
+const { cupTimeline, cupYearLabel, cupGapLabel } = await load("archiveRoom1CupTimeline");
 const college = await load("archiveRoom1Data");
 
 const cases = [
@@ -21,13 +21,29 @@ const cases = [
   ["usasa-open", data.ROOM1_USASA_OPEN_CHAMPIONS, 1996, 2016, {}],
   ["usasa-amateur", data.ROOM1_USASA_AMATEUR_CHAMPIONS, 1980, 2026,
     Object.fromEntries([
-      ...[2009, 2010, 2011, 2012].map((y) => [y, "not-held"]),
+      [2012, "not-held"],
       ...[2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022].map((y) => [y, "unidentified"]),
     ])],
 ];
 for (const [competition, records, from, to, expected] of cases) {
   const slots = cupTimeline(competition, records);
-  assert.deepEqual(slots.map((s) => s.year), Array.from({ length: to - from + 1 }, (_, i) => to - i));
+  const expectedYears = Array.from({ length: to - from + 1 }, (_, i) => to - i)
+    .filter((y) => competition !== "usasa-amateur" || y < 2009 || y > 2011);
+  assert.deepEqual(slots.map((s) => s.year), expectedYears);
+  if (competition === "usasa-amateur") {
+    const condensed = slots.filter((s) => s.status === "not-held");
+    assert.deepEqual(condensed, [{ year: 2012, startYear: 2009, record: null, status: "not-held" }]);
+    assert.equal(cupYearLabel(condensed[0]), "2009–12");
+    assert.equal(cupGapLabel(condensed[0].status), "Not held");
+    assert.deepEqual(
+      cupTimeline(competition, records, 2008, 2013).map((s) => [cupYearLabel(s), s.status]),
+      [["2013", "known"], ["2009–12", "not-held"], ["2008", "known"]],
+    );
+    assert.deepEqual(
+      cupTimeline(competition, records, 2015, 2022).map((s) => [cupYearLabel(s), s.status]),
+      [2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015].map((y) => [String(y), "unidentified"]),
+    );
+  }
   const gaps = {};
   for (const slot of slots) {
     if (slot.record) {

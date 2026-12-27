@@ -26,7 +26,7 @@ import {
 import { ROOM1_NCAA_PENNANTS, ROOM1_USOC_PENNANTS, drawPennantCanvas } from "./archiveRoom1Pennants";
 import { ROOM1_BOOK_PEDESTAL, ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
 import { buildRoom1BookPedestal } from "./archiveRoom1BookPedestal";
-import { cupGapLabel, cupTimeline, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
+import { cupGapLabel, cupTimeline, cupYearLabel, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
 
 export interface Room1Spot {
   id: string;
@@ -272,15 +272,15 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
   g.font = "600 56px " + SERIF;
   tracked(g, "OPEN & AMATEUR CUP CHAMPIONS & GOALKEEPERS", W / 2, 74, 5);
 
-  type CupRow = { yr: string; team: string; gk: string; gap?: CupGapStatus };
+  type CupRow = { yr: string; startYear: number; endYear: number; team: string; gk: string; gap?: CupGapStatus };
   const cupRows = (
     competition: CupCompetition,
     records: readonly { year: number; winner: string; goalkeeper: string | null }[],
     from?: number,
     to?: number,
   ): CupRow[] => cupTimeline(competition, records, from, to).map((slot) => slot.record
-    ? { yr: String(slot.year), team: slot.record.winner, gk: slot.record.goalkeeper ?? "—" }
-    : { yr: String(slot.year), team: cupGapLabel(slot.status), gk: "", gap: slot.status });
+    ? { yr: cupYearLabel(slot), startYear: slot.year, endYear: slot.year, team: slot.record.winner, gk: slot.record.goalkeeper ?? "—" }
+    : { yr: cupYearLabel(slot), startYear: slot.startYear ?? slot.year, endYear: slot.year, team: cupGapLabel(slot.status), gk: "", gap: slot.status });
 
   const recentMen = ROOM1_USOC_CHAMPIONS.slice(-21);
   const recentAmateur = ROOM1_USASA_AMATEUR_CHAMPIONS.slice(-15);
@@ -350,7 +350,7 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
 
     // Keep every previously displayed champion and fit the intervening years above the footer.
     const dense = col.rows.length > 21;
-    const isBreak = (ri: number) => ri > 0 && Number(col.rows[ri - 1].yr) - Number(col.rows[ri].yr) > 1;
+    const isBreak = (ri: number) => ri > 0 && col.rows[ri - 1].startYear - col.rows[ri].endYear > 1;
     const breaks = col.rows.filter((_, ri) => isBreak(ri)).length;
     const breakH = 22;
     const top = 239;
@@ -370,7 +370,7 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
     col.rows.forEach((row, ri) => {
       if (isBreak(ri)) {
         const by = top + ri * pitch + breakOffset + breakH / 2;
-        const label = (Number(row.yr) + 1) + "–" + (Number(col.rows[ri - 1].yr) - 1) + " · see Corner Book";
+        const label = (row.endYear + 1) + "–" + (col.rows[ri - 1].startYear - 1) + " · see Corner Book";
         g.font = "500 15px " + SANS;
         const half = g.measureText(label).width / 2 + 12;
         g.fillStyle = "#c9bb9e";
@@ -402,7 +402,11 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
         g.restore();
         g.fillStyle = ROOM1_PALETTE.brassLight;
         g.font = "600 " + fontSize + "px " + SANS;
-        g.fillText(row.yr, xYr, y);
+        if (row.startYear !== row.endYear) {
+          drawFitted(row.yr, xYr, y, xTeam - xYr - 12, "600", fontSize);
+        } else {
+          g.fillText(row.yr, xYr, y);
+        }
         g.fillStyle = "#b8ad96";
         g.font = (row.gap === "unidentified" ? "500 " : "italic 500 ") + Math.max(15, fontSize - 1) + "px " + SANS;
         g.fillText(row.team, xTeam, y);
