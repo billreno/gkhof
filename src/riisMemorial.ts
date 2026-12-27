@@ -12,7 +12,8 @@ import type { LandscapingAudit } from "./exteriorLandscaping";
  * opens a short museum tribute card.
  *
  * Final planting (Billy t1165u): the chosen olive-sage ornamental trees (option C),
- * with Danish marguerites, muted crimson accents and a clean, grass-free Nordic base.
+ * with a clean, grass-free Nordic base and a U-shaped bed of Danish marguerites
+ * and muted crimson accents wrapping around the back and sides of the bench.
  */
 
 const LAWN_Y = -0.02;
@@ -232,7 +233,7 @@ function flower(p: Painter, rnd: () => number, x: number, y: number, z: number, 
 }
 
 // ---------------------------------------------------------------- chosen olive-sage ornamental trees
-function optionC(stone: Painter, plants: Painter, tx: number, tz: number, side: number, front: { x: number; z: number }) {
+function optionC(stone: Painter, plants: Painter, tx: number, tz: number, side: number) {
   const rnd = mulberry32(side > 0 ? 901 : 902);
   const R = 1.05;
   const H = 0.14;
@@ -282,85 +283,126 @@ function optionC(stone: Painter, plants: Painter, tx: number, tz: number, side: 
   tips.push(p3.clone().add(V(0, 0.9 * hs, 0)));
   limb(plants, p3, tips[tips.length - 1], 0.06, 0.02, BARK, 6);
   for (const t of tips) leafCluster(plants, blob, rnd, t, 0.62 * hs, OLIVE, 7, 0.75);
-  // low clipped boxwood and silver-green sage, with marguerites and restrained crimson accents
-  const fa = Math.atan2(front.z, front.x);
-  for (let i = 0; i < 8; i++) {
-    const a = fa + (i / 8) * Math.PI * 2 + 0.2;
-    const d = 0.40;
-    mound(plants, rnd, tx + Math.cos(a) * d, yb, tz + Math.sin(a) * d,
-      0.15 + rnd() * 0.025, i % 2 ? SAGE : BOXWOOD, 0.72);
-  }
-  for (let i = 0; i < 22; i++) {
-    const a = fa + (i / 22) * Math.PI * 2 + (rnd() - 0.5) * 0.12;
-    const d = i % 2 ? 0.34 : 0.53;
-    const crimson = i % 5 === 2;
-    flower(plants, rnd, tx + Math.cos(a) * d, yb, tz + Math.sin(a) * d,
-      (i % 2 ? 0.34 : 0.25) + rnd() * 0.12, front, crimson, 0.95 + rnd() * 0.2);
-  }
+  // The circular tree beds contain only the tree, dark mulch, pale gravel and stone.
 }
 
-/** Grass-free backing bed and a pale gravel threshold joining it to the existing bench pad. */
+/** Continuous U-shaped flower bed behind and beside the bench; the front remains open. */
 function memorialBed(stone: Painter, plants: Painter, b: { x: number; z: number; yaw: number }) {
   const rnd = mulberry32(1988);
   const front = { x: Math.sin(b.yaw), z: Math.cos(b.yaw) };
   const along = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
-  const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), b.yaw);
   // local x runs along the bench; local z runs toward its front
-  const P = (x: number, z: number) => V(b.x + along.x * x + front.x * z, 0, b.z + along.z * x + front.z * z);
-  const box = (color: number, x: number, z: number, sx: number, sz: number, bottom: number, top: number) => {
-    const p = P(x, z);
-    stone.add(new THREE.BoxGeometry(1, 1, 1), color,
-      M4().compose(V(p.x, (bottom + top) / 2, p.z), q, V(sx, top - bottom, sz)));
-  };
-  const cz = -1.52;
-  const hl = 1.8, hd = 0.6, t = 0.15;
+  const P = (x: number, y: number, z: number) =>
+    V(b.x + along.x * x + front.x * z, y, b.z + along.z * x + front.z * z);
+
+  // Inner edges meet the existing bench pad. Outer sides leave a lawn gap before each tree bed.
+  const XO = 2.05, XI = 1.35, ZB = -1.80, ZI = -0.75, ZF = 0.62;
+  const T = 0.10, G = 0.08;
   const bottom = LAWN_Y - 0.04;
-  const top = LAWN_Y + 0.14;
-  const gravelY = LAWN_Y + 0.065;
   const mulchY = LAWN_Y + 0.085;
 
+  const inside = (x: number, z: number, d: number) =>
+    Math.abs(x) < XO - d && z > ZB + d && z < ZF - d &&
+    !(Math.abs(x) < XI + d && z > ZI - d);
+
+  // 0 = outside, 1 = stone curb, 2 = gravel, 3 = dark mulch
+  const kind = (x: number, z: number) =>
+    inside(x, z, T + G) ? 3 : inside(x, z, T) ? 2 : inside(x, z, 0) ? 1 : 0;
+
+  const xs = new Set<number>(), zs = new Set<number>();
+  for (const d of [0, T, T + G]) {
+    for (const x of [-XO + d, -XI - d, XI + d, XO - d]) xs.add(+x.toFixed(5));
+    for (const z of [ZB + d, ZI - d, ZF - d]) zs.add(+z.toFixed(5));
+  }
+  const X = [...xs].sort((a, b) => a - b);
+  const Z = [...zs].sort((a, b) => a - b);
+  const heights = [bottom, LAWN_Y + 0.14, LAWN_Y + 0.065, mulchY];
+  const colors = [0, TRAVERTINE, GRAVEL, MULCH];
+
+  // Emit only exposed faces, so adjoining sections have no duplicate internal surfaces.
+  const quad = (pts: THREE.Vector3[], normal: THREE.Vector3, color: number) => {
+    const n = pts[1].clone().sub(pts[0]).cross(pts[2].clone().sub(pts[0]));
+    const v = n.dot(normal) < 0 ? [pts[0], pts[2], pts[1], pts[3]] : pts;
+    const g = new THREE.BufferGeometry();
+    const arr = [v[0], v[1], v[2], v[0], v[2], v[3]];
+    g.setAttribute("position", new THREE.Float32BufferAttribute(arr.flatMap(p => [p.x, p.y, p.z]), 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(arr.flatMap(() => [normal.x, normal.y, normal.z]), 3));
+    stone.add(g, color);
+  };
+
+  for (let i = 0; i < X.length - 1; i++) {
+    for (let j = 0; j < Z.length - 1; j++) {
+      const x0 = X[i], x1 = X[i + 1], z0 = Z[j], z1 = Z[j + 1];
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const k = kind(cx, cz);
+      if (!k) continue;
+      const h = heights[k];
+      quad([P(x0,h,z0), P(x1,h,z0), P(x1,h,z1), P(x0,h,z1)], V(0,1,0), colors[k]);
+      const edges: [number, number, number, number, number, number][] = [
+        [x0,z0, x0,z1, -1, 0],
+        [x1,z0, x1,z1, 1, 0],
+        [x0,z0, x1,z0, 0, -1],
+        [x0,z1, x1,z1, 0, 1],
+      ];
+      for (const [ax, az, bx, bz, nx, nz] of edges) {
+        const nk = kind(cx + nx * ((x1-x0) / 2 + 0.0001), cz + nz * ((z1-z0) / 2 + 0.0001));
+        const nh = heights[nk];
+        if (nh >= h) continue;
+        const normal = V(along.x * nx + front.x * nz, 0, along.z * nx + front.z * nz);
+        quad([P(ax,nh,az), P(bx,nh,bz), P(bx,h,bz), P(ax,h,az)], normal,
+          k === 1 ? TRAVERTINE_SIDE : colors[k]);
+      }
+    }
+  }
+
+  for (let i = 0; i < 1500; i++) {
+    const x = -XO + rnd() * XO * 2;
+    const z = ZB + rnd() * (ZF - ZB);
+    if (kind(x,z) !== 2) continue;
+    if ([[0.035,0],[-0.035,0],[0,0.035],[0,-0.035]].some(([dx,dz]) => kind(x+dx,z+dz) !== 2)) continue;
+    if (rnd() > 0.65) continue;
+    const p = P(x, 0, z);
+    pebble(stone, rnd, p.x, heights[2], p.z);
+  }
+
+  // Back row of low shrubs, continuing around both corners and down the side arms.
+  for (let i = 0; i < 11; i++) {
+    const x = -1.70 + i * 0.34;
+    const p = P(x, 0, -1.43);
+    mound(plants, rnd, p.x, mulchY, p.z, 0.14 + rnd() * 0.02, i % 3 === 1 ? SAGE : BOXWOOD, 0.85);
+  }
   for (const sd of [-1, 1]) {
-    box(TRAVERTINE, 0, cz + sd * (hd - t / 2), hl * 2, t, bottom, top);
-    box(TRAVERTINE, sd * (hl - t / 2), cz, t, (hd - t) * 2, bottom, top);
+    for (let i = 0; i < 5; i++) {
+      const z = -1.08 + i * 0.35;
+      const p = P(sd * 1.72, 0, z);
+      mound(plants, rnd, p.x, mulchY, p.z, 0.125 + rnd() * 0.015,
+        i % 2 ? SAGE : BOXWOOD, 0.72);
+    }
   }
 
-  // Fill the former lawn strip between the bench pad (back edge -0.75) and the bed (-0.92).
-  // The pieces meet edge to edge; no surface overlaps the existing pad or bench feet.
-  box(GRAVEL, 0, -0.835, 2.7, 0.17, bottom, LAWN_Y + 0.045);
-  for (let i = 0; i < 65; i++) {
-    const p = P(-1.29 + rnd() * 2.58, -0.885 + rnd() * 0.10);
-    pebble(stone, rnd, p.x, LAWN_Y + 0.045, p.z);
-  }
-
-  // Pale gravel margin surrounding a dark mulch inset, all as adjoining pieces.
-  const il = hl - t, id = hd - t;
-  const ml = 1.43, md = 0.29;
-  for (const sd of [-1, 1]) {
-    box(GRAVEL, 0, cz + sd * (id + md) / 2, il * 2, id - md, bottom, gravelY);
-    box(GRAVEL, sd * (il + ml) / 2, cz, il - ml, md * 2, bottom, gravelY);
-  }
-  box(MULCH, 0, cz, ml * 2, md * 2, bottom, mulchY);
-  for (let i = 0; i < 150; i++) {
-    const x = -il + 0.04 + rnd() * (il * 2 - 0.08);
-    const z = -id + 0.04 + rnd() * (id * 2 - 0.08);
-    if (Math.abs(x) < ml + 0.035 && Math.abs(z) < md + 0.035) continue;
-    const p = P(x, cz + z);
-    pebble(stone, rnd, p.x, gravelY, p.z);
-  }
-
-  for (let i = 0; i < 9; i++) {
-    const x = -1.24 + i * 0.31;
-    const p = P(x, cz - 0.10);
-    mound(plants, rnd, p.x, mulchY, p.z, 0.15 + rnd() * 0.025, i % 3 === 1 ? SAGE : BOXWOOD, 0.85);
-  }
   for (let i = 0; i < 23; i++) {
-    const x = -1.32 + (i / 22) * 2.64;
-    const z = cz + (i % 2 ? 0.04 : 0.19);
-    const p = P(x + (rnd() - 0.5) * 0.035, z);
+    const x = -1.43 + (i / 22) * 2.86;
+    const z = i % 2 ? -1.23 : -1.05;
+    const p = P(x + (rnd() - 0.5) * 0.025, 0, z);
     const crimson = i % 5 === 1;
-    // Keep the center planting low enough that the brass memorial plaque remains unobstructed.
-    const h = Math.abs(x) < 0.35 ? 0.25 + rnd() * 0.08 : 0.30 + rnd() * 0.17;
-    flower(plants, rnd, p.x, mulchY, p.z, h, front, crimson, 0.95 + rnd() * 0.2);
+    const h = Math.abs(x) < 0.35 ? 0.25 + rnd() * 0.08 : 0.30 + rnd() * 0.15;
+    flower(plants, rnd, p.x, mulchY, p.z, h, front, crimson, 0.90 + rnd() * 0.15);
+  }
+  for (const sd of [-1, 1]) {
+    // Side flowers turn mostly toward the walkway, with a slight inward angle.
+    const dir = {
+      x: front.x * 0.92 - along.x * sd * 0.38,
+      z: front.z * 0.92 - along.z * sd * 0.38,
+    };
+    for (let i = 0; i < 12; i++) {
+      const row = Math.floor(i / 2);
+      const z = -1.40 + row * 0.34 + (i % 2) * 0.08;
+      const x = sd * (i % 2 ? 1.78 : 1.62);
+      const p = P(x, 0, Math.min(z, 0.32));
+      const crimson = i % 5 === 2;
+      const h = 0.25 + rnd() * 0.13 - row * 0.008;
+      flower(plants, rnd, p.x, mulchY, p.z, h, dir, crimson, 0.88 + rnd() * 0.15);
+    }
   }
 }
 
@@ -437,7 +479,7 @@ export function buildRiisMemorial(audit: LandscapingAudit): { group: THREE.Group
     const tx = b.x + along.x * FLANK * sd - front.x * 0.1;
     const tz = b.z + along.z * FLANK * sd - front.z * 0.1;
     flanks.push({ x: tx, z: tz });
-    optionC(stone, plants, tx, tz, sd, front);
+    optionC(stone, plants, tx, tz, sd);
   }
   memorialBed(stone, plants, b);
   if (stone.list.length) group.add(stone.mesh("marianne-riis-planter-stone"));

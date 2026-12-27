@@ -916,19 +916,25 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const bc = { x: c.x + back.x * 1.52, z: c.z + back.z * 1.52 };
     if (c.x > 5 && Math.abs(c.z - 33) < 2.5) {
       // Marianne Riis memorial: riisMemorial.ts builds this bed without grass.
-      // Preserve the audit bed and the planting sequence for every other bed.
+      // Preserve the planting sequence for every other bed.
       garden.skipBed();
-      const hl = 3.6 / 2, hd = 1.2 / 2;
-      const P = (lx: number, lz: number): P2 => ({
-        x: bc.x + along.x * lx + back.x * lz,
-        z: bc.z + along.z * lx + back.z * lz,
-      });
-      audit.beds.push({
-        anchor: "bench-pocket", x: bc.x, z: bc.z,
-        lx: along.x, lz: along.z, bx: back.x, bz: back.z,
-        len: 3.6, depth: 1.2,
-        corners: [P(-hl, -hd), P(hl, -hd), P(hl, hd), P(-hl, hd)],
-      });
+      // Match collision footprints to the U-shaped memorial bed, leaving its front open.
+      const parts: [number, number, number, number][] = [
+        [-2.05, 2.05, -1.80, -0.75],
+        [-2.05, -1.35, -0.75, 0.62],
+        [1.35, 2.05, -0.75, 0.62],
+      ];
+      const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+      const at = (lx: number, lz: number): P2 => ({ x: c.x + rx * lx + fx * lz, z: c.z + rz * lx + fz * lz });
+      for (const [x0, x1, z0, z1] of parts) {
+        const center = at((x0 + x1) / 2, (z0 + z1) / 2);
+        audit.beds.push({
+          anchor: "bench-pocket", x: center.x, z: center.z,
+          lx: rx, lz: rz, bx: fx, bz: fz,
+          len: x1 - x0, depth: z1 - z0,
+          corners: [at(x0,z0), at(x1,z0), at(x1,z1), at(x0,z1)],
+        });
+      }
     } else {
       framedBed(garden, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
     }
