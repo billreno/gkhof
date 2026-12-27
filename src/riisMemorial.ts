@@ -322,7 +322,7 @@ function memorialBed(stone: Painter, plants: Painter, b: { x: number; z: number;
   // Emit only exposed faces, so adjoining sections have no duplicate internal surfaces.
   const quad = (pts: THREE.Vector3[], normal: THREE.Vector3, color: number) => {
     const n = pts[1].clone().sub(pts[0]).cross(pts[2].clone().sub(pts[0]));
-    const v = n.dot(normal) < 0 ? [pts[0], pts[2], pts[1], pts[3]] : pts;
+    const v = n.dot(normal) < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts;
     const g = new THREE.BufferGeometry();
     const arr = [v[0], v[1], v[2], v[0], v[2], v[3]];
     g.setAttribute("position", new THREE.Float32BufferAttribute(arr.flatMap(p => [p.x, p.y, p.z]), 3));
