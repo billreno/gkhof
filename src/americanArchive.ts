@@ -1837,9 +1837,12 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // Billy t890u: "I'd like this first plaque to be more vertical." Portrait plaque, 2.56 x 3.36 m
     // face (was 3.96 x 2.10 m landscape), centred at u = 5.575 between the two doorways, rising into
     // the raised wall; the walnut / bronze frame keeps the same border widths.
-    const pCY = 2.42; // face centre height: face 0.74..4.10
-    addBox(pU - 1.5, pU + 1.5, 0.52, 4.32, 0.12, 0.17, walnutMat, "everybody-soccer-plaque-backing");
-    addBox(pU - 1.38, pU + 1.38, 0.64, 4.2, 0.17, 0.2, bronzeMat);
+    // Billy t1157u: centre the whole assembly (frame bottom through picture-light top) in the
+    // green wall field between the baseboard (0.16 m) and the ceiling crown (4.46 m).
+    // Lowered 0.165 m, leaving 0.195 m of green wall above and below the assembly.
+    const pCY = 2.255; // face centre height: face 0.575..3.935
+    addBox(pU - 1.5, pU + 1.5, 0.355, 4.155, 0.12, 0.17, walnutMat, "everybody-soccer-plaque-backing");
+    addBox(pU - 1.38, pU + 1.38, 0.475, 4.035, 0.17, 0.2, bronzeMat, "everybody-soccer-plaque-brass-frame");
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(2.56, 3.36),
       new THREE.MeshBasicMaterial({ map: drawEverybodySoccerPlaque() }),
@@ -1847,8 +1850,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     face.position.set(-pU, pCY, 0.205);
     face.name = "everybody-soccer-plaque";
     group.add(face);
-    // Brass picture light bar above the frame (top of walnut backing 4.32; beam underside 4.46).
-    addBox(pU - 1.2, pU + 1.2, 4.37, 4.43, 0.14, 0.36, bronzeMat, "everybody-soccer-plaque-picture-light");
+    // Brass picture light bar above the frame (top of walnut backing 4.155; beam underside 4.46).
+    addBox(pU - 1.2, pU + 1.2, 4.205, 4.265, 0.14, 0.36, bronzeMat, "everybody-soccer-plaque-picture-light");
 
     // Focused accent lighting on the Everybody Soccer plaque (no new scene lights).
   // Billy t805u: the old additive glow plane sat 7 mm IN FRONT of the plaque face and washed out the
@@ -1872,13 +1875,13 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     halo.scale.set(3.9 / 5.8, 4.3 / 3.4, 1);
-    halo.position.set(-pU, 2.62, 0.1235);
+    halo.position.set(-pU, 2.455, 0.1235);
     halo.name = "everybody-soccer-plaque-wall-halo";
     group.add(halo);
   }
 
   // (Old short track at H-0.05..H-0.02 floated 2 cm under the ceiling; replaced by lobby-track-rail seated into the ceiling.)
-    const target = new THREE.Vector3(-pU, 2.42, 0.205);
+    const target = new THREE.Vector3(-pU, pCY, 0.205);
     for (const off of [-0.95, 0.95]) {
       const head = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.2, 14), metalDoorMat);
       const hp = new THREE.Vector3(-(pU + off), HC - 0.16, 1.58);
