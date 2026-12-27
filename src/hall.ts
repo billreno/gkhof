@@ -5812,6 +5812,18 @@ function placeDesk(
   clipAlcoveCheekOutOfShop(scene, root);
   cleanFoyerAlcoveSeams(scene);
   clipAlcoveBackWallOutOfShop(scene);
+  // After the color-based geometry cleanup, paint the adjoining alcove and its return
+  // with the same finish as the Dick, Kerr Ladies and Pioneers walls.
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const mat = mesh.material as THREE.MeshBasicMaterial;
+    if (mat === plaster || (mat.color && !mat.map && mat.color.getHex() === 0xe6d8c2)) {
+      mat.color.setHex(WALL_TONES.lobby);
+      applyWallPlaster(mat);
+      mat.needsUpdate = true;
+    }
+  });
   return { papers, page: pagePivot as unknown as THREE.Mesh };
 }
 
@@ -8030,6 +8042,8 @@ function placeFoundationsFeatureWall(scene: THREE.Scene, obstacles: Obstacle[], 
     frame: f,
     frameAt,
     lat: f.hL,
+    wallColor: WALL_TONES.lobby,
+    applyWallPlaster,
   });
   scene.add(adopt(wall.group, garbage));
   obstacles.push(...wall.obstacles.map((o) => ({ ...o, visitorKeepOut: true })));

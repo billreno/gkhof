@@ -39,6 +39,9 @@ export interface FoundationsWallPlacement {
   frameAt: (s: number) => FoundationsWallFrame;
   /** Lateral offset along frame.lx (positive = left, negative = right). */
   lat: number;
+  /** Wall paint of the adjoining Pioneers section. */
+  wallColor: number;
+  applyWallPlaster: <M extends THREE.Material>(mat: M) => M;
 }
 
 export interface FoundationsWall {
@@ -586,7 +589,8 @@ export function buildFoundationsFeatureWall(p: FoundationsWallPlacement): Founda
 
   const walnutDarkMat = new THREE.MeshBasicMaterial({ color: 0x261a12 });
   const brassMat = new THREE.MeshBasicMaterial({ color: 0xc89f56 });
-  const plasterMat = new THREE.MeshBasicMaterial({ color: 0xe3d5be, side: THREE.DoubleSide });
+  // Billy (t1166u): same color and plaster finish as the Pioneers wall, with no paint seam.
+  const plasterMat = p.applyWallPlaster(new THREE.MeshBasicMaterial({ color: p.wallColor, side: THREE.DoubleSide }));
   const baseMat = new THREE.MeshBasicMaterial({ color: 0xc4965a, side: THREE.DoubleSide });
 
   const W = foundationsWaveSamples(frameAt);
