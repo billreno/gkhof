@@ -726,9 +726,26 @@ function measureWrapLines(g: CanvasRenderingContext2D, text: string, maxW: numbe
 const monolithArtLoader = new THREE.TextureLoader();
 const monolithArtBase = (import.meta.env.BASE_URL || "./") + "art/archive-monoliths/";
 
+const americanKeeperBackArt: Record<string, string> = {
+  "mono-00": "01-hope-solo", // Hope Solo — 2015 high claim
+  "mono-02": "02-walter-romanowicz", // Walter Romanowicz — 1947 Fall River
+  "mono-05": "03-tim-howard", // Tim Howard — 2014 vs. Belgium
+  "mono-07": "04-marianne-rogers", // Marianne Rogers — early 1980s UNC
+  "mono-08": "05-mary-harvey", // Mary Harvey — 1991 World Cup final
+  "mono-10": "06-jimmy-douglas", // Jimmy Douglas — 1930 World Cup
+  "mono-16": "07-frank-borghi", // Frank Borghi — 1950 vs. England
+  "mono-19": "08-briana-scurry", // Briana Scurry — 1999 Rose Bowl
+  "mono-21": "09-brad-friedel", // Brad Friedel — 2002 vs. South Korea
+  "mono-22": "10-michelle-betos", // Michelle Betos — 2015 diving header
+  "mono-27": "11-bob-rigby", // Bob Rigby — 1973 Philadelphia Atoms
+  "mono-28": "12-tony-meola", // Tony Meola — 1994 vs. Colombia
+  "mono-30": "13-alyssa-naeher", // Alyssa Naeher — 2019 vs. England
+};
+
 function loadMonolithBackArt(id: string, mat: THREE.MeshBasicMaterial): void {
+  const keeperArt = americanKeeperBackArt[id];
   monolithArtLoader.load(
-    monolithArtBase + id + ".webp",
+    keeperArt ? monolithArtBase + "american-keepers/" + keeperArt + ".webp" : monolithArtBase + id + ".webp",
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
