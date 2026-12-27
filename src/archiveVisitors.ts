@@ -79,6 +79,32 @@ export function placeArchiveVisitors(d: ArchiveVisitorDeps) {
       }
     }
   }
+  // GKH-376: Billy V's adjusted monolith layout moved monoliths #2, #4 and #7 close beside the
+  // walking loop (centre-line clearance 0.05 m, 0.09 m and 0.25 m). Ease the route away from each
+  // of them over a short stretch so visitors' bodies never brush the displays.
+  {
+    const eases: { u: number; v: number; du: number; dv: number; shift: number }[] = [
+      { u: 13.106, v: -14.537, du: 0.7576, dv: 0.6528, shift: 0.75 }, // monolith #2 (mono-02)
+      { u: 19.2, v: -26.5, du: 0.9998, dv: -0.0175, shift: 0.81 }, // monolith #4 (mono-06)
+      { u: 33.001, v: -39.435, du: -0.9477, dv: -0.3192, shift: 0.49 }, // monolith #7 (mono-16)
+    ];
+    const n = nodes.length;
+    const span = Math.round(n * 0.05); // ~8 of 160 samples, about 3-4 m each side
+    for (const e of eases) {
+      let bi = 0;
+      let bd = Infinity;
+      nodes.forEach((p, i) => {
+        const dd = Math.hypot(p.u - e.u, p.v - e.v);
+        if (dd < bd) { bd = dd; bi = i; }
+      });
+      const orig = nodes.map((p) => ({ ...p }));
+      for (let k = -span; k <= span; k++) {
+        const i = (bi + k + n) % n;
+        const w = 0.5 * (1 + Math.cos((Math.PI * k) / span));
+        nodes[i] = { u: orig[i].u + e.du * e.shift * w, v: orig[i].v + e.dv * e.shift * w };
+      }
+    }
+  }
   const cum = [0];
   for (let i = 1; i <= nodes.length; i++) {
     const a = nodes[i - 1];

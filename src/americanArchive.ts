@@ -879,20 +879,21 @@ interface UnifiedMonolithLayout {
   nu: number;
   nv: number;
 }
+// GKH-376: Billy V's adjusted Main Archive layout (floor-plan submission, t1179u).
 export const ARCHIVE_UNIFIED_MONOLITHS: readonly UnifiedMonolithLayout[] = [
-    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 15.252, v: -7.627, nu: -0.9439, nv: 0.3304 }, // 1+2, L side
-    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 11.947, v: -15.830, nu: 0.9850, nv: 0.1725 }, // 3+4, R side
-    { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 18.711, v: -20.853, nu: -0.2393, nv: 0.9709 }, // 5+6, L side
-    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 18.839, v: -27.939, nu: 0.5567, nv: 0.8307 }, // 7+8, R side
-    { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 27.077, v: -29.536, nu: -0.8702, nv: -0.4927 }, // 9+10, L side
-    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 33.052, v: -40.620, nu: 0.6032, nv: 0.7976 }, // 11+12, R side
-    { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 34.368, v: -31.765, nu: 0.9829, nv: -0.1843 }, // 17+18, L side
-    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 41.801, v: -28.273, nu: -0.9411, nv: 0.3381 }, // 19+20, R side
-    { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 34.603, v: -16.746, nu: 0.9687, nv: -0.2482 }, // 21+22, L side
-    { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 40.815, v: -4.864, nu: -0.7355, nv: -0.6776 }, // 23+24, R side
-    { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 30.960, v: -11.705, nu: 0.4497, nv: 0.8932 }, // 27+28, L side
-    { id: "mono-28", partnerId: "mono-29", backId: "mono-28", u: 25.618, v: -3.492, nu: -0.0068, nv: -1.0000 }, // 29+30, R side
-    { id: "mono-30", partnerId: null, backId: "mono-30", u: 18.917, v: -8.887, nu: 0.3256, nv: 0.9455 }, // 31, L side
+    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 14.702, v: -8.027, nu: -0.9962, nv: -0.0872 }, // 1+2, L side
+    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 11.794, v: -13.221, nu: 0.848, nv: 0.5299 }, // 3+4, R side
+    { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 18.492, v: -19.471, nu: -0.766, nv: 0.6428 }, // 5+6, L side
+    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 16.859, v: -26.23, nu: 0.1908, nv: 0.9816 }, // 7+8, R side
+    { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 24.873, v: -23.593, nu: -0.7986, nv: -0.6018 }, // 9+10, L side
+    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 23.126, v: -32.942, nu: 0.7071, nv: 0.7071 }, // 11+12, R side
+    { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 35.358, v: -38.668, nu: -0.2924, nv: 0.9563 }, // 17+18, L side
+    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 35.046, v: -28.233, nu: -0.9411, nv: 0.3381 }, // 19+20, R side
+    { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 41.789, v: -22.63, nu: -0.9511, nv: -0.309 }, // 21+22, L side
+    { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 35.176, v: -15.263, nu: 0.9994, nv: 0.0349 }, // 23+24, R side
+    { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 39.619, v: -4.49, nu: -0.6947, nv: -0.7193 }, // 27+28, L side
+    { id: "mono-28", partnerId: "mono-29", backId: "mono-28", u: 29.9, v: -10.415, nu: 0.0523, nv: 0.9986 }, // 29+30, R side
+    { id: "mono-30", partnerId: null, backId: "mono-30", u: 23.518, v: -4.046, nu: 0, nv: -1 }, // 31, L side
 ];
 
 /** Walk-order ids of the unified monoliths (primary id of each pair). */
