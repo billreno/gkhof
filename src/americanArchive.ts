@@ -15,8 +15,10 @@ import {
   archiveGlassCaseFootprint,
   archivePointInPoly,
   type ArchiveMonolithSpec,
+  type ArchiveMonolithQuote,
 } from "./americanArchiveData";
 import { applyArchivePalette } from "./archivePalette";
+import { archiveChapterContent, type ArchiveChapterItem } from "./archiveChapters";
 import { buildArchiveRoom1, type Room1Spot } from "./archiveRoom1";
 import { buildArchiveRoom2, type Room2Spot } from "./archiveRoom2";
 import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
@@ -841,42 +843,6 @@ function drawFramedArchivePhoto(
   g.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
 }
 
-/** Top of the archival photo band on monolith #1 (canvas px, 1024 tall plaque). */
-const MONO_00_PHOTO_BAND_TOP = 690;
-
-/** Three museum-framed archival photos across the lower band of monolith #1's double-wide front plaque. */
-function drawMono00PhotoStrip(g: CanvasRenderingContext2D, W: number, H: number): void {
-  const bandTop = MONO_00_PHOTO_BAND_TOP;
-  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
-  const labelY = bandTop + 16;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#6e5632";
-  g.font = "700 16px " + SANS;
-  const label = "ARCHIVAL PHOTOGRAPHS";
-  g.fillText(label, W / 2, labelY);
-  const lw = g.measureText(label).width;
-  g.fillStyle = "#b5914f";
-  g.fillRect(W / 2 - lw / 2 - 76, labelY - 1, 56, 2);
-  g.fillRect(W / 2 + lw / 2 + 20, labelY - 1, 56, 2);
-
-  const frameTop = bandTop + 36;
-  const frameBottom = H - 44;
-  const frameH = frameBottom - frameTop;
-  const aspects = MONO_00_ARCHIVE_PHOTOS.map((_, i) => {
-    const img = mono00PhotoImages[i];
-    return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : [1440 / 1365, 1522 / 2284, 590 / 1662][i];
-  });
-  const widths = aspects.map((a) => Math.round(frameH * a));
-  const gap = Math.round(W * 0.045);
-  const rowW = widths.reduce((a, b) => a + b, 0) + gap * 2;
-  let x = (W - rowW) / 2;
-  for (let i = 0; i < 3; i++) {
-    drawFramedArchivePhoto(g, mono00PhotoImages[i], x, frameTop, widths[i], frameH);
-    x += widths[i] + gap;
-  }
-}
-
 /** High-contrast museum reading plaque texture for an Archive monolith (1024px tall, aspect-matched, zero overflow). */
 /**
  * Billy t1058u: half as many Archive monoliths, each twice as wide. Each face pair is unified into one
@@ -913,270 +879,448 @@ export const ARCHIVE_UNIFIED_MONOLITHS: readonly UnifiedMonolithLayout[] = [
 /** Walk-order ids of the unified monoliths (primary id of each pair). */
 export const ARCHIVE_UNIFIED_ORDER: readonly string[] = ARCHIVE_UNIFIED_MONOLITHS.map((m) => m.id);
 
-function drawMonolithPlaque(spec: ArchiveMonolithSpec, aspect = 1.05): THREE.CanvasTexture {
-  const H = 1024;
-  const W = Math.max(880, Math.round(H * aspect));
-  const [c, g] = makeCanvas(W, H);
-  const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#34485e";
-  const accentLight = isRed ? "#96463f" : "#3f5872";
-  const walkLabel = archiveWalkLabel(spec.id);
-
-  // Warm museum parchment reading field
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#f8f3e9");
-  bg.addColorStop(1, "#efe8d9");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, W, H);
-
-  // Top series color header band
-  const BAND_H = 78;
-  g.fillStyle = accentHex;
-  g.fillRect(0, 0, W, BAND_H);
-  g.fillStyle = "#b5914f";
-  g.fillRect(0, BAND_H, W, 5);
-
-  // Subtle brass inner hairline frame
-  g.strokeStyle = "rgba(181, 145, 79, 0.55)";
-  g.lineWidth = 3;
-  g.strokeRect(20, BAND_H + 18, W - 40, H - BAND_H - 36);
-
-  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
-  const BODY = '"Georgia", "EB Garamond", serif';
-
-  // Header band: walk number + pair theme badge
-  const headerText = (walkLabel ? walkLabel + "  ·  " : "") + spec.badge;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#f8f3e9";
-  let badgePx = 23;
-  g.font = "700 " + badgePx + "px " + SANS;
-  while (g.measureText(headerText).width > W - 56 && badgePx > 15) {
-    badgePx -= 1;
-    g.font = "700 " + badgePx + "px " + SANS;
-  }
-  g.fillText(headerText, W / 2, BAND_H / 2 + 1);
-
-  const PAD_X = 52;
-  const contentW = W - PAD_X * 2;
-  let y = BAND_H + 34;
-
-  // Eyebrow / era
-  g.textAlign = "center";
-  g.textBaseline = "top";
-  g.fillStyle = accentLight;
-  g.font = "600 17px " + SANS;
-  const eyeLines = measureWrapLines(g, spec.subtitle.toUpperCase(), contentW);
-  for (const l of eyeLines) {
-    g.fillText(l, W / 2, y);
-    y += 23;
-  }
-  y += 6;
-
-  // Title
-  g.fillStyle = "#1c1813";
-  let titlePx = 37;
-  g.font = "700 " + titlePx + "px " + SANS;
-  let titleLines = measureWrapLines(g, spec.title, contentW);
-  while (titleLines.length > 2 && titlePx > 26) {
-    titlePx -= 2;
-    g.font = "700 " + titlePx + "px " + SANS;
-    titleLines = measureWrapLines(g, spec.title, contentW);
-  }
-  for (const l of titleLines) {
-    g.fillText(l, W / 2, y);
-    y += Math.round(titlePx * 1.22);
-  }
-
-  // Brass divider rule
-  y += 6;
-  g.fillStyle = "#b5914f";
-  g.fillRect(W / 2 - 64, y, 128, 3);
-  y += 22;
-
-  // Reserve bottom space for optional footnote
-  const bottomLimit = H - 50;
-  const footnoteH = spec.wallFootnote ? 24 : 0;
-
-  // Pick the largest crisp body/quote typography scale that fits completely with zero clipping
-  const scales = [
-    { bodyPx: 25, bodyLh: 35, qPx: 21, qLh: 29, citePx: 15, featPx: 15, featLh: 21, gap: 18 },
-    { bodyPx: 23, bodyLh: 32, qPx: 19, qLh: 26, citePx: 14, featPx: 15, featLh: 20, gap: 15 },
-    { bodyPx: 21, bodyLh: 29, qPx: 18, qLh: 24, citePx: 13.5, featPx: 14, featLh: 19, gap: 13 },
-    { bodyPx: 19.5, bodyLh: 26.5, qPx: 16.5, qLh: 22, citePx: 13, featPx: 13.5, featLh: 18, gap: 11 },
-    { bodyPx: 18, bodyLh: 24, qPx: 15.5, qLh: 20.5, citePx: 12.5, featPx: 13, featLh: 17, gap: 10 },
-  ];
-
-  type LayoutPlan = {
-    s: (typeof scales)[number];
-    paraLines: string[][];
-    quoteLayouts: { textLines: string[]; citeLines: string[]; boxH: number }[];
-    totalH: number;
-  };
-
-  let chosen: LayoutPlan | null = null;
-  for (const s of scales) {
-    g.font = "400 " + s.bodyPx + "px " + BODY;
-    const paraLines = spec.paragraphs.map((p) => measureWrapLines(g, p, contentW));
-    let h = 0;
-    for (let i = 0; i < paraLines.length; i++) {
-      h += paraLines[i].length * s.bodyLh + (i < paraLines.length - 1 ? 10 : 0);
-    }
-
-    const quoteLayouts: { textLines: string[]; citeLines: string[]; boxH: number }[] = [];
-    if (spec.quotes && spec.quotes.length > 0) {
-      h += s.gap;
-      for (const q of spec.quotes) {
-        g.font = "italic 400 " + s.qPx + "px " + BODY;
-        const textLines = measureWrapLines(g, "“" + q.text + "”", contentW - 36);
-        g.font = "600 " + s.citePx + "px " + SANS;
-        const citeLines = measureWrapLines(g, "— " + q.cite, contentW - 36);
-        const boxH = 16 + textLines.length * s.qLh + 6 + citeLines.length * (s.citePx + 4) + 12;
-        quoteLayouts.push({ textLines, citeLines, boxH });
-        h += boxH + 10;
-      }
-      h -= 10;
-    }
-
-    if (footnoteH) h += 10 + footnoteH;
-
-    const plan: LayoutPlan = { s, paraLines, quoteLayouts, totalH: h };
-    chosen = plan;
-    if (y + h <= bottomLimit) break;
-  }
-
-  const plan = chosen!;
-  const s = plan.s;
-
-  // Draw body paragraphs
-  g.textAlign = "left";
-  g.textBaseline = "top";
-  g.fillStyle = "#262019";
-  g.font = "400 " + s.bodyPx + "px " + BODY;
-  for (let pIdx = 0; pIdx < plan.paraLines.length; pIdx++) {
-    for (const line of plan.paraLines[pIdx]) {
-      g.fillText(line, PAD_X, y);
-      y += s.bodyLh;
-    }
-    if (pIdx < plan.paraLines.length - 1) y += 10;
-  }
-
-  // Draw verbatim quote card(s)
-  if (plan.quoteLayouts.length > 0) {
-    y += s.gap;
-    for (const ql of plan.quoteLayouts) {
-      g.fillStyle = "rgba(181, 145, 79, 0.13)";
-      g.fillRect(PAD_X, y, contentW, ql.boxH);
-      g.fillStyle = accentHex;
-      g.fillRect(PAD_X, y, 5, ql.boxH);
-
-      let qy = y + 14;
-      g.fillStyle = "#1d1710";
-      g.font = "italic 400 " + s.qPx + "px " + BODY;
-      for (const line of ql.textLines) {
-        g.fillText(line, PAD_X + 20, qy);
-        qy += s.qLh;
-      }
-      qy += 6;
-      g.fillStyle = "#5b4a33";
-      g.font = "600 " + s.citePx + "px " + SANS;
-      for (const line of ql.citeLines) {
-        g.fillText(line, PAD_X + 20, qy);
-        qy += s.citePx + 4;
-      }
-      y += ql.boxH + 10;
-    }
-    y -= 10;
-  }
-
-  // FEATURED keeper footer strip (and the hairline rule above it) removed at Billy's request;
-  // the remaining header/title/body block is re-centered vertically by the shift pass below.
-
-  // Subtle museum footnote (only when a contemporary newspaper clipping is pending)
-  if (spec.wallFootnote) {
-    y += 8;
-    g.fillStyle = "#7a6646";
-    g.font = "italic 400 14.5px " + BODY;
-    g.fillText(spec.wallFootnote, PAD_X, y);
-  }
-
-  // Click cue removed: ease the visitor text down so the freed bottom strip is shared
-  // with the top, without changing type size or dropping any front text.
-  {
-    const blockTop = BAND_H + 34;
-    const blockBottom = y;
-    const regionTop = BAND_H + 24;
-    // Monolith #1 (both halves) keeps its lower band free for the three archival photographs.
-    const photoHalf = spec.id === "mono-00" || spec.id === "mono-01";
-    const regionBottom = photoHalf ? MONO_00_PHOTO_BAND_TOP - 14 : H - 42;
-    let shift = Math.round(((regionTop + regionBottom) - (blockTop + blockBottom)) / 2);
-    // Only the photo halves may move upward (negative shift); every other plaque keeps its layout.
-    shift = photoHalf ? Math.max(shift, regionTop - blockTop) : Math.max(0, shift);
-    if ((shift > 2 || shift < -2) && blockBottom > blockTop) {
-      const snap = document.createElement("canvas");
-      snap.width = W;
-      snap.height = H;
-      snap.getContext("2d")!.drawImage(c, 0, 0);
-      const bg = g.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#f8f3e9");
-      bg.addColorStop(1, "#efe8d9");
-      g.fillStyle = bg;
-      g.fillRect(0, 0, W, H);
-      g.drawImage(snap, 0, 0, W, BAND_H + 5, 0, 0, W, BAND_H + 5);
-      g.strokeStyle = "rgba(181, 145, 79, 0.55)";
-      g.lineWidth = 3;
-      g.strokeRect(20, BAND_H + 18, W - 40, H - BAND_H - 36);
-      const blockH = Math.ceil(blockBottom - blockTop) + 28; // includes a footnote line drawn from its top baseline
-      g.drawImage(snap, 0, blockTop, W, blockH, 0, blockTop + shift, W, blockH);
-    }
-  }
-
-  const tex = canvasTex(c);
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * Double-wide front plaque: both halves of a unified pair side by side, each drawn by the
- * single-plaque renderer at its own aspect (no stretching), earlier walk number on the viewer's left,
- * with a slim brass divider between them.
- */
+/** Double-wide front plaque: one museum chapter, one warm palette, one continuous story. */
 function drawUnifiedMonolithPlaque(
   primary: ArchiveMonolithSpec,
   partner: ArchiveMonolithSpec | null,
   aspect: number,
   onPhotosLoaded?: () => void,
 ): THREE.CanvasTexture {
-  if (!partner) return drawMonolithPlaque(primary, aspect);
+  const { chapter, paragraphs, quotes, footnotes } = archiveChapterContent(primary, partner);
   const H = 1024;
   const W = Math.max(880, Math.round(H * aspect));
-  const [c, g] = makeCanvas(W, H);
-  const halfW = W / 2;
-  const halves = [primary, partner];
+  const RES = 1.5;
+  const [c, g] = makeCanvas(Math.round(W * RES), Math.round(H * RES));
+  const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
+  const BODY = '"Georgia", "EB Garamond", serif';
+  const INK = "#2b2118";
+  const WALNUT = "#4d3624";
+  const OCHRE = "#805a2b";
+  const BRASS = "#b5914f";
+  const CREAM = "#f8f0df";
+  const items = chapter.items ?? [];
+
   const redraw = () => {
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#f8f3e9");
-    bg.addColorStop(1, "#efe8d9");
+    g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
+    g.textBaseline = "top";
+    g.textAlign = "left";
+
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#f7efdf");
+    bg.addColorStop(0.55, "#f1e6d0");
+    bg.addColorStop(1, "#eadcc2");
     g.fillStyle = bg;
     g.fillRect(0, 0, W, H);
-    halves.forEach((spec, i) => {
-      const tex = drawMonolithPlaque(spec, halfW / H);
-      const img = tex.image as HTMLCanvasElement;
-      // Fit the half canvas into its half without distortion.
-      const k = Math.min(halfW / img.width, H / img.height);
-      const dw = img.width * k;
-      const dh = img.height * k;
-      g.drawImage(img, i * halfW + (halfW - dw) / 2, (H - dh) / 2, dw, dh);
-      tex.dispose();
-    });
-    // Slim brass divider between the two halves (stops above the archival photo band on monolith #1)
-    g.fillStyle = "rgba(181, 145, 79, 0.75)";
-    const dividerBottom = primary.id === "mono-00" ? MONO_00_PHOTO_BAND_TOP - 6 : H - 34;
-    g.fillRect(Math.round(halfW) - 2, 96, 4, dividerBottom - 96);
-    if (primary.id === "mono-00") drawMono00PhotoStrip(g, W, H);
+
+    // Faint travertine veining, deterministic across redraws.
+    let seed = 367 + primary.index * 31;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    g.save();
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * W, y = rnd() * H, len = 80 + rnd() * 420;
+      g.strokeStyle = "rgba(130, 96, 52, " + (0.025 + rnd() * 0.035).toFixed(3) + ")";
+      g.lineWidth = 1 + rnd() * 3;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.bezierCurveTo(x + len * 0.3, y - 5, x + len * 0.65, y + 6, x + len, y + 1);
+      g.stroke();
+    }
+    g.restore();
+
+    g.fillStyle = WALNUT;
+    g.fillRect(0, 0, W, 18);
+    g.fillStyle = BRASS;
+    g.fillRect(0, 18, W, 4);
+    g.strokeStyle = "rgba(150, 112, 60, 0.48)";
+    g.lineWidth = 2;
+    g.strokeRect(22, 40, W - 44, H - 62);
+
+    const PAD = 76;
+    const X = PAD;
+    const CW = W - PAD * 2;
+    const BOTTOM = H - 66;
+    const centered = chapter.layout === "closing";
+
+    // Single chapter title and subtitle.
+    let y = 72;
+    g.textAlign = centered ? "center" : "left";
+    const hx = centered ? W / 2 : X;
+    let titlePx = 66;
+    g.font = "700 " + titlePx + "px " + BODY;
+    while (g.measureText(chapter.title).width > CW && titlePx > 40) {
+      titlePx -= 2;
+      g.font = "700 " + titlePx + "px " + BODY;
+    }
+    g.fillStyle = WALNUT;
+    g.fillText(chapter.title, hx, y);
+    y += titlePx + 14;
+    if (chapter.subtitle) {
+      g.font = "500 23px " + SANS;
+      g.fillStyle = OCHRE;
+      g.fillText(chapter.subtitle, hx, y);
+      y += 40;
+    }
+    g.fillStyle = BRASS;
+    g.fillRect(X, y + 6, CW, 2);
+    y += 38;
+    g.textAlign = "left";
+    const TOP = y;
+
+    type Block =
+      | { t: "p"; text: string; lead?: boolean; center?: boolean }
+      | { t: "q"; q: ArchiveMonolithQuote; dark?: boolean; plain?: boolean }
+      | { t: "item"; item: ArchiveChapterItem; dark?: boolean; stat?: boolean };
+
+    const P = (text: string, lead = false, center = false): Block => ({ t: "p", text, lead, center });
+    const Q = (q: ArchiveMonolithQuote, dark = false, plain = false): Block => ({ t: "q", q, dark, plain });
+    const I = (item: ArchiveChapterItem, dark = false, stat = false): Block => ({ t: "item", item, dark, stat });
+
+    const lines = (text: string, font: string, width: number): string[] => {
+      g.font = font;
+      return measureWrapLines(g, text, Math.max(20, width));
+    };
+    const write = (ls: string[], x: number, yy: number, font: string, lh: number, color: string, align: CanvasTextAlign = "left") => {
+      g.font = font;
+      g.fillStyle = color;
+      g.textAlign = align;
+      g.textBaseline = "top";
+      ls.forEach((l, i) => g.fillText(l, x, yy + i * lh));
+      g.textAlign = "left";
+    };
+
+    const block = (b: Block, x: number, yy: number, w: number, s: number, draw: boolean): number => {
+      if (b.t === "p") {
+        const px = (b.lead ? 39 : 31) * s;
+        const lh = px * 1.34;
+        const font = (b.lead ? "italic 400 " : "400 ") + px + "px " + BODY;
+        const ls = lines(b.text, font, w);
+        if (draw) write(ls, b.center ? x + w / 2 : x, yy, font, lh, b.lead ? WALNUT : INK, b.center ? "center" : "left");
+        return ls.length * lh;
+      }
+      if (b.t === "q") {
+        const pad = b.plain ? 0 : 28;
+        const px = 29 * s;
+        const lh = px * 1.32;
+        const font = "italic 400 " + px + "px " + BODY;
+        const cpx = Math.max(16, 18 * s);
+        const cfont = "600 " + cpx + "px " + SANS;
+        const ls = lines("“" + b.q.text + "”", font, w - pad * 2);
+        const cs = lines("— " + b.q.cite, cfont, w - pad * 2);
+        const top = b.plain ? 0 : 26;
+        const h = top + ls.length * lh + 14 + cs.length * (cpx + 6) + (b.plain ? 0 : 20);
+        if (draw) {
+          if (!b.plain) {
+            g.fillStyle = b.dark ? WALNUT : "rgba(181, 145, 79, 0.16)";
+            g.fillRect(x, yy, w, h);
+            if (!b.dark) {
+              g.fillStyle = BRASS;
+              g.fillRect(x, yy, 5, h);
+            }
+          }
+          write(ls, x + pad, yy + top, font, lh, b.dark ? CREAM : "#352719");
+          write(cs, x + pad, yy + top + ls.length * lh + 14, cfont, cpx + 6, b.dark ? "#e5c991" : "#6c4d29");
+        }
+        return h;
+      }
+      const it = b.item;
+      const fg = b.dark ? CREAM : WALNUT;
+      const sub = b.dark ? "#f0e2c8" : INK;
+      if (b.stat) {
+        const bigPx = 132 * s;
+        const bigFont = "700 " + bigPx + "px " + BODY;
+        const font = "400 " + 29 * s + "px " + BODY;
+        const ls = lines(it.text, font, w);
+        const h = bigPx + 12 + ls.length * 29 * s * 1.3;
+        if (draw) {
+          write([it.big], x, yy, bigFont, bigPx, fg);
+          write(ls, x, yy + bigPx + 12, font, 29 * s * 1.3, sub);
+        }
+        return h;
+      }
+      if (it.bar !== undefined) {
+        const bigFont = "700 " + 48 * s + "px " + BODY;
+        const font = "500 " + 27 * s + "px " + SANS;
+        const h = 92 * s;
+        if (draw) {
+          write([it.big], x, yy, bigFont, 50 * s, fg);
+          write([it.text], x + 100 * s, yy + 12 * s, font, 30 * s, sub);
+          g.fillStyle = b.dark ? "rgba(248,240,223,0.16)" : "rgba(77,54,36,0.12)";
+          g.fillRect(x, yy + 62 * s, w, 10 * s);
+          g.fillStyle = b.dark ? "#d2ae6c" : OCHRE;
+          g.fillRect(x, yy + 62 * s, w * it.bar, 10 * s);
+        }
+        return h;
+      }
+      // Timeline / milestone row: date or short label above its description.
+      const bigPx = 34 * s;
+      const bigFont = "700 " + bigPx + "px " + BODY;
+      const px = 24 * s;
+      const font = "400 " + px + "px " + BODY;
+      const lh = px * 1.3;
+      g.font = bigFont;
+      const dateW = Math.min(w * 0.43, Math.max(112 * s, g.measureText(it.big).width + 22));
+      const stacked = g.measureText(it.big).width + 22 > w * 0.43;
+      if (stacked) {
+        const bs = lines(it.big, bigFont, w);
+        const ls = lines(it.text, font, w);
+        const h = bs.length * bigPx * 1.15 + 5 + ls.length * lh;
+        if (draw) {
+          write(bs, x, yy, bigFont, bigPx * 1.15, fg);
+          write(ls, x, yy + bs.length * bigPx * 1.15 + 5, font, lh, sub);
+        }
+        return h;
+      }
+      const ls = lines(it.text, font, w - dateW);
+      const h = Math.max(bigPx * 1.15, ls.length * lh);
+      if (draw) {
+        write([it.big], x, yy, bigFont, bigPx * 1.15, b.dark ? "#e5c991" : OCHRE);
+        write(ls, x + dateW, yy + 5 * s, font, lh, sub);
+      }
+      return h;
+    };
+
+    const stack = (bs: Block[], x: number, yy: number, w: number, s: number, draw: boolean, gap = 24): number => {
+      let h = 0;
+      bs.forEach((b, i) => {
+        if (i > 0) h += (b.t === "item" && bs[i - 1].t === "item" ? gap * 0.85 : gap) * Math.min(1.15, s);
+        h += block(b, x, yy + h, w, s, draw);
+      });
+      return h;
+    };
+
+    const place = (bs: Block[], x: number, top: number, w: number, bottom: number, s: number, gap = 24): void => {
+      const h = stack(bs, x, top, w, s, false, gap);
+      stack(bs, x, top + Math.max(0, (bottom - top - h) / 2), w, s, true, gap);
+    };
+
+    const footBlocks = footnotes.map((f) => P(f));
+    const body = [...paragraphs.map((p) => P(p)), ...footBlocks];
+    const avail = BOTTOM - TOP;
+
+    // Choose the largest common scale for which every region fits.
+    const fit = (check: (s: number) => boolean, max = 1.35): number => {
+      for (let s = max; s >= 0.45; s -= 0.025) if (check(s)) return s;
+      return 0.45;
+    };
+
+    const railBlocks = (dark: boolean): Block[] => {
+      const stat = primary.id === "mono-22";
+      const out: Block[] = [];
+      if (stat) items.forEach((it) => out.push(I(it, dark, true)));
+      quotes.forEach((q) => out.push(Q(q, dark, true)));
+      if (!stat) items.forEach((it) => out.push(I(it, dark)));
+      return out;
+    };
+
+    const drawRail = (narrative: Block[], top: number, s: number, draw: boolean): boolean => {
+      const gap = 64;
+      const split = chapter.split ?? 0.6;
+      const lw = Math.round((CW - gap) * split);
+      const rw = CW - gap - lw;
+      const rx = X + lw + gap;
+      const pad = 36;
+      const dark = !!chapter.dark;
+      const rb = railBlocks(dark);
+      const lh = stack(narrative, 0, 0, lw, s, false);
+      const rh = stack(rb, 0, 0, rw - pad * 2, s, false, 34);
+      const bottom = BOTTOM;
+      const fits = lh <= bottom - top && rh + pad * 2 <= bottom - top;
+      if (!draw) return fits;
+      place(narrative, X, top, lw, bottom, s);
+      const panelH = Math.min(bottom - top, Math.max(rh + pad * 2 + 40, (bottom - top) * 0.78));
+      const py = top + (bottom - top - panelH) / 2;
+      g.fillStyle = dark ? WALNUT : "rgba(181, 145, 79, 0.17)";
+      g.fillRect(rx, py, rw, panelH);
+      g.fillStyle = BRASS;
+      g.fillRect(rx, py, rw, 5);
+      // Draw rail content with subtle separators between distinct highlights.
+      let ry = py + (panelH - rh) / 2;
+      rb.forEach((b, i) => {
+        if (i > 0) {
+          const gg = (b.t === "item" && rb[i - 1].t === "item" ? 34 * 0.85 : 34) * Math.min(1.15, s);
+          if (b.t !== "item" || rb[i - 1].t !== "item") {
+            g.fillStyle = dark ? "rgba(229,201,145,0.38)" : "rgba(150,112,60,0.38)";
+            g.fillRect(rx + pad, ry + gg / 2, rw - pad * 2, 1.5);
+          }
+          ry += gg;
+        }
+        ry += block(b, rx + pad, ry, rw - pad * 2, s, true);
+      });
+      return fits;
+    };
+
+    if (chapter.layout === "photos") {
+      const gap = 70;
+      const lw = Math.round((CW - gap) * 0.535);
+      const rw = CW - gap - lw;
+      const rx = X + lw + gap;
+      const left: Block[] = [...paragraphs.map((p) => P(p)), ...quotes.map((q) => Q(q)), ...footBlocks];
+      const s = fit((sc) => stack(left, 0, 0, lw, sc, false) <= avail);
+      place(left, X, TOP, lw, BOTTOM, s);
+
+      const aspects = MONO_00_ARCHIVE_PHOTOS.map((_, i) => {
+        const img = mono00PhotoImages[i];
+        return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : [1440 / 1365, 1522 / 2284, 590 / 1662][i];
+      });
+      const captions = [
+        "Virginia baseball",
+        "Hope Solo, Richland basketball, 1998",
+        "Tim Howard, North Brunswick basketball, 1997",
+      ];
+      const pg = 24;
+      const capFont = "600 19px " + SANS;
+      const capLh = 25;
+
+      // Compare a single row with a two-tier gallery and keep the arrangement
+      // that shows the three photographs largest, preserving their order.
+      type Slot = { x: number; y: number; w: number; h: number; cx: number; cw: number };
+      const candidates: { slots: Slot[]; height: number; area: number }[] = [];
+      const addCandidate = (slots: Slot[]) => {
+        let bottom = 0;
+        let area = 0;
+        for (let i = 0; i < slots.length; i++) {
+          const sl = slots[i];
+          const cl = lines(captions[i], capFont, sl.cw);
+          bottom = Math.max(bottom, sl.y + sl.h + 12 + cl.length * capLh);
+          area += sl.w * sl.h;
+          if (sl.x < -0.5 || sl.x + sl.w > rw + 0.5 || sl.cx < -0.5 || sl.cx + sl.cw > rw + 0.5) return;
+        }
+        if (bottom <= avail) candidates.push({ slots, height: bottom, area });
+      };
+
+      // Single row.
+      {
+        const h = Math.min(avail - 120, (rw - pg * 2) / aspects.reduce((a, b) => a + b, 0));
+        const ws = aspects.map((a) => h * a);
+        const total = ws.reduce((a, b) => a + b, 0) + pg * 2;
+        let x = (rw - total) / 2;
+        const slots: Slot[] = ws.map((w) => {
+          const sl = { x, y: 0, w, h, cx: x, cw: w };
+          x += w + pg;
+          return sl;
+        });
+        // Give the narrow portraits wider caption cells, without overlapping neighbours.
+        const bounds = [0, slots[1].x - pg / 2, slots[2].x - pg / 2, rw];
+        // Shift the boundary between the two basketball captions leftward if needed.
+        if (bounds[3] - bounds[2] < 180) bounds[2] = bounds[3] - 180;
+        slots.forEach((sl, i) => {
+          sl.cx = bounds[i] + (i === 0 ? 0 : 6);
+          sl.cw = bounds[i + 1] - sl.cx - (i === 2 ? 0 : 6);
+        });
+        addCandidate(slots);
+      }
+
+      // Two tiers: Virginia above; Hope Solo and Tim Howard below.
+      for (let topH = 240; topH <= avail - 200; topH += 10) {
+        const vw = topH * aspects[0];
+        if (vw > rw) break;
+        const by = topH + 12 + capLh + 34;
+        const half = (rw - 60) / 2;
+        const bottomH = Math.min(avail - by - 12 - capLh * 2, half / aspects[1], half / aspects[2]);
+        if (bottomH < 150) continue;
+        addCandidate([
+          { x: (rw - vw) / 2, y: 0, w: vw, h: topH, cx: 0, cw: rw },
+          { x: half / 2 - (bottomH * aspects[1]) / 2, y: by, w: bottomH * aspects[1], h: bottomH, cx: 0, cw: half },
+          { x: half + 60 + half / 2 - (bottomH * aspects[2]) / 2, y: by, w: bottomH * aspects[2], h: bottomH, cx: half + 60, cw: half },
+        ]);
+      }
+
+      const best = candidates.reduce((a, b) => (b.area > a.area ? b : a), candidates[0]);
+      if (best) {
+        const oy = TOP + Math.max(0, (avail - best.height) / 2);
+        best.slots.forEach((sl, i) => {
+          drawFramedArchivePhoto(g, mono00PhotoImages[i], rx + sl.x, oy + sl.y, sl.w, sl.h);
+          const cl = lines(captions[i], capFont, sl.cw);
+          write(cl, rx + sl.cx + sl.cw / 2, oy + sl.y + sl.h + 12, capFont, capLh, "#5b432b", "center");
+        });
+      }
+    } else if (chapter.layout === "rail") {
+      const s = fit((sc) => drawRail(body, TOP, sc, false));
+      drawRail(body, TOP, s, true);
+    } else if (chapter.layout === "lead") {
+      // A full-width opening sentence introduces the whole chapter; the story continues below.
+      const first = paragraphs[0] ?? "";
+      const cut = first.indexOf(". ");
+      const lead = cut > 0 ? first.slice(0, cut + 1) : first;
+      const rest = cut > 0 ? first.slice(cut + 2) : "";
+      const remainder = [rest, ...paragraphs.slice(1)].filter(Boolean).map((p) => P(p)).concat(footBlocks);
+      const leadBlock = [P(lead, true)];
+      const s = fit((sc) => {
+        const h = stack(leadBlock, 0, 0, CW, sc, false);
+        return drawRail(remainder, TOP + h + 38, sc, false);
+      });
+      const h = stack(leadBlock, X, TOP, CW, s, true);
+      drawRail(remainder, TOP + h + 38, s, true);
+    } else if (chapter.layout === "bottom") {
+      // Full-width continuous narrative above a single horizontal band of highlights.
+      const inset = 36;
+      const nw = CW - inset * 2;
+      const cols = quotes.length > 0 ? quotes.length : items.length;
+      const dark = !!chapter.dark;
+      const pad = 30;
+      const colGap = 34;
+      const colW = (CW - pad * 2 - colGap * (cols - 1)) / Math.max(1, cols);
+
+      const cell = (i: number, x: number, yy: number, s: number, draw: boolean): number => {
+        if (quotes.length > 0) return block(Q(quotes[i], dark, true), x, yy, colW, s, draw);
+        const it = items[i];
+        const bp = 32 * s;
+        const bf = "700 " + bp + "px " + BODY;
+        const px = 22 * s;
+        const f = "400 " + px + "px " + BODY;
+        const bs = lines(it.big, bf, colW);
+        const ls = lines(it.text, f, colW);
+        const h = 22 + bs.length * bp * 1.15 + 8 + ls.length * px * 1.3;
+        if (draw) {
+          g.fillStyle = dark ? "#d2ae6c" : BRASS;
+          g.beginPath();
+          g.arc(x + 6, yy + 6, 6, 0, Math.PI * 2);
+          g.fill();
+          write(bs, x, yy + 22, bf, bp * 1.15, dark ? "#ecd29f" : OCHRE);
+          write(ls, x, yy + 22 + bs.length * bp * 1.15 + 8, f, px * 1.3, dark ? CREAM : INK);
+        }
+        return h;
+      };
+      const bandH = (s: number) => {
+        let m = 0;
+        for (let i = 0; i < cols; i++) m = Math.max(m, cell(i, 0, 0, s, false));
+        return m + pad * 2;
+      };
+      const s = fit((sc) => stack(body, 0, 0, nw, sc, false, 28) + 42 + bandH(sc) <= avail);
+      const nh = stack(body, 0, 0, nw, s, false, 28);
+      const bh = bandH(s);
+      const free = Math.max(0, avail - nh - bh - 42);
+      const ny = TOP + free * 0.35;
+      stack(body, X + inset, ny, nw, s, true, 28);
+      const by = ny + nh + 42 + free * 0.3;
+      g.fillStyle = dark ? WALNUT : "rgba(181, 145, 79, 0.17)";
+      g.fillRect(X, by, CW, bh);
+      for (let i = 0; i < cols; i++) {
+        const cx = X + pad + i * (colW + colGap);
+        cell(i, cx, by + pad, s, true);
+        if (i > 0) {
+          g.fillStyle = dark ? "rgba(229,201,145,0.30)" : "rgba(150,112,60,0.32)";
+          g.fillRect(cx - colGap / 2, by + pad, 1.5, bh - pad * 2);
+        }
+      }
+    } else {
+      // Closing chapter: a broad, centered final statement.
+      const sentences = paragraphs.join(" ").split(/(?<=\.)\s+/);
+      const last = sentences.length > 1 ? sentences[sentences.length - 1] : "";
+      const main = sentences.length > 1 ? sentences.slice(0, -1).join(" ") : paragraphs.join(" ");
+      const w = CW - 180;
+      const bs: Block[] = [P(main, false, true), ...(last ? [P(last, true, true)] : []), ...footBlocks];
+      const s = fit((sc) => stack(bs, 0, 0, w, sc, false, 48) <= avail, 1.65);
+      place(bs, X + 90, TOP, w, BOTTOM, s, 48);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
   };
+
   redraw();
-  if (primary.id === "mono-00") requestMono00Photos(() => {
+  if (chapter.layout === "photos") requestMono00Photos(() => {
     redraw();
     if (onPhotosLoaded) onPhotosLoaded();
   });
@@ -1410,6 +1554,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
   const archiveWalnutMat = new THREE.MeshBasicMaterial({ color: 0x4a3424 }); // Combo B walnut baseboards & trim
   const monolithRedMat = new THREE.MeshBasicMaterial({ color: 0x7c3530 }); // muted museum oxblood-crimson (Era A)
   const monolithGreenMat = new THREE.MeshBasicMaterial({ color: 0x34485e }); // muted dusty slate-navy blue (Era B; series key stays "green")
+  const monolithWalnutMat = new THREE.MeshBasicMaterial({ color: 0x5a3e29 }); // unified warm walnut front and sides
   const plinthMat = new THREE.MeshBasicMaterial({ color: 0x382e26 }); // recessed dark bronze-walnut plinth
   const slateAccentMat = new THREE.MeshBasicMaterial({ color: 0x2c3b4d });
   const ceilingLobbyMat = new THREE.MeshBasicMaterial({ color: 0x87815f }); // recessed pale-sage central lobby ceiling (Billy t821u; was 0x7d766b)
@@ -2438,10 +2583,19 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       monoGroup.add(plinth);
 
       // Main curved satin lacquer monolith body
-      const body = new THREE.Mesh(
-        curvedSlabGeo(monoW, bodyH, spec.depthM, bend, CURVE_SEGS),
-        bodyMat,
-      );
+      const bodyGeo = curvedSlabGeo(monoW, bodyH, spec.depthM, bend, CURVE_SEGS);
+      let bodyMaterial: THREE.Material | THREE.Material[] = bodyMat;
+      if (Math.abs(bend) >= 0.05) {
+        // curvedSlabGeo stores front, back, top, bottom, then the two ends.
+        // Only the front, top and sides become walnut; the back keeps its approved matting.
+        const face = CURVE_SEGS * 6;
+        const total = bodyGeo.index!.count;
+        bodyGeo.addGroup(0, face, 0);
+        bodyGeo.addGroup(face, face, 1);
+        bodyGeo.addGroup(face * 2, total - face * 2, 0);
+        bodyMaterial = [monolithWalnutMat, bodyMat];
+      }
+      const body = new THREE.Mesh(bodyGeo, bodyMaterial);
       body.position.y = PLINTH_H + bodyH / 2;
       body.name = "archive-monolith-body-" + spec.id;
       monoGroup.add(body);
@@ -2467,7 +2621,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         const zCenter = sign > 0 ? R - sag / 2 : -R + sag / 2;
         const rFront = theta > 1e-4 ? (sign > 0 ? R - spec.depthM / 2 : R + spec.depthM / 2) : 0;
         for (const sx of [-1, 1]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, bodyH, 0.014), brassMat);
+          // Keep the rail ends 4 mm inside the body so they are not coplanar with the body's top and bottom.
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, bodyH - 0.008, 0.014), brassMat);
           if (theta > 1e-4) {
             const a = sx * (theta / 2 - 0.018 / rFront);
             const rx = rFront * Math.sin(a);
@@ -2537,7 +2692,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
         const wnl = Math.hypot(wnx, wnz) || 1;
         monolithSpots.push({
           id: spec.id,
-          title: partner ? base.title + " / " + partner.title : base.title,
+          title: archiveChapterContent(base, partner).chapter.title,
           x: wcSpot.x,
           z: wcSpot.z,
           nx: wnx / wnl,

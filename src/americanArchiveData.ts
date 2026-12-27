@@ -360,7 +360,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "quotes": [
       {
         "text": "As early as the 1920s, goalkeeper was the one position that Americans were welcomed to play. And the thought was, ‘What do we do well that the rest of the world doesn't?’",
-        "cite": "Steve Holroyd, quoted in Bill Reno, “America's 100 Greatest Goalkeepers,” Everybody Soccer, July 1, 2026",
+        "cite": "Steve Holroyd, storied soccer historian",
         "url": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2026/1/26/americas-100-greatest-goalkeepers"
       }
     ],
@@ -1087,7 +1087,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "quotes": [
       {
         "text": "We had it going, it was boiling. We were getting coaching education out and that's the key.",
-        "cite": "Peter Mellor, quoted by Bill Reno, “USSF struggles to maintain GK dominance,” TopDrawerSoccer, February 10, 2020",
+        "cite": "Peter Mellor",
         "url": "https://www.topdrawersoccer.com/club-soccer-articles/ussf-struggles-to-maintain-gk-dominance_aid47628"
       }
     ],

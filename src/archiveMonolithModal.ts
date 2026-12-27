@@ -1,6 +1,7 @@
 import { makeModal, type Modal } from "./modal";
+import { archiveChapterContent } from "./archiveChapters";
 import { findArchiveMonolith, type ArchiveMonolithSpec } from "./americanArchiveData";
-import { archiveMonolithPhotoUrl, archiveWalkLabel, ARCHIVE_UNIFIED_MONOLITHS, MONO_00_ARCHIVE_PHOTOS } from "./americanArchive";
+import { archiveMonolithPhotoUrl, ARCHIVE_UNIFIED_MONOLITHS, MONO_00_ARCHIVE_PHOTOS } from "./americanArchive";
 
 
 let lightbox: HTMLElement | null = null;
@@ -27,7 +28,7 @@ function ensureArchivePhotoLightbox(): void {
   lb.hidden = true;
   lb.setAttribute("role", "dialog");
   lb.setAttribute("aria-modal", "true");
-  lb.setAttribute("aria-label", "Archival photograph, enlarged");
+  lb.setAttribute("aria-label", "Photograph, enlarged");
   lb.style.cssText =
     "position:fixed;inset:0;z-index:10050;display:none;flex-direction:column;align-items:center;justify-content:center;" +
     "gap:14px;padding:28px;background:rgba(24,17,11,0.965);cursor:zoom-out;";
@@ -93,19 +94,14 @@ function openArchivePhotoLightbox(src: string, alt: string, caption: string, fro
 function buildArchivePhotoGallery(): HTMLElement {
   const box = document.createElement("section");
   box.className = "archive-monolith-photos";
-  box.setAttribute("aria-label", "Archival photographs");
+  box.setAttribute("aria-label", "Photographs");
   box.style.cssText =
     "margin-top:6px;padding:16px 16px 18px;border:1px solid rgba(181,145,79,0.55);border-radius:8px;" +
     "background:linear-gradient(180deg,#fbf7ee 0%,#f2ead9 100%);display:flex;flex-direction:column;gap:12px;";
-  const head = document.createElement("div");
-  head.textContent = "Archival Photographs";
-  head.style.cssText =
-    "text-align:center;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
-    "letter-spacing:0.12em;text-transform:uppercase;color:#8a6f3f;";
   const hint = document.createElement("div");
   hint.textContent = "Select a photograph to view it enlarged.";
   hint.style.cssText =
-    "text-align:center;font-family:Georgia,'EB Garamond',serif;font-style:italic;font-size:14px;color:#6b5a42;margin-top:-6px;";
+    "text-align:center;font-family:Georgia,'EB Garamond',serif;font-style:italic;font-size:14px;color:#6b5a42;";
   const row = document.createElement("div");
   row.style.cssText = "display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;";
   for (const photo of MONO_00_ARCHIVE_PHOTOS) {
@@ -142,7 +138,7 @@ function buildArchivePhotoGallery(): HTMLElement {
     fig.append(btn, cap);
     row.append(fig);
   }
-  box.append(head, hint, row);
+  box.append(hint, row);
   return box;
 }
 
@@ -216,34 +212,17 @@ function stepMonolith(delta: number): void {
   scrollModalTop();
 }
 
-function appendHalf(wrap: HTMLElement, spec: ArchiveMonolithSpec, accentHex: string, showHeading: boolean): void {
-  if (showHeading) {
-    const head = document.createElement("div");
-    head.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-top:4px;";
-    const eyebrow = document.createElement("div");
-    eyebrow.textContent = spec.subtitle;
-    eyebrow.style.cssText =
-      "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
-      "letter-spacing:0.08em;text-transform:uppercase;color:" + accentHex + ";";
-    const h = document.createElement("h3");
-    const walkNum = archiveWalkLabel(spec.id);
-    h.textContent = spec.title;
-    h.dataset.walk = walkNum;
-    h.style.cssText =
-      "margin:0;font-family:Georgia,'EB Garamond',serif;font-size:24px;font-weight:700;line-height:1.25;color:#1c1813;";
-    head.append(eyebrow, h);
-    wrap.append(head);
-  }
-
-  for (const para of spec.paragraphs) {
+function appendChapter(wrap: HTMLElement, primary: ArchiveMonolithSpec, partner: ArchiveMonolithSpec | null, accentHex: string): void {
+  const content = archiveChapterContent(primary, partner);
+  for (const para of content.paragraphs) {
     const p = document.createElement("p");
     p.textContent = para;
     p.style.cssText = "margin:0;font-size:17px;line-height:1.64;color:#241e18;";
     wrap.append(p);
   }
 
-  if (spec.quotes && spec.quotes.length > 0) {
-    for (const q of spec.quotes) {
+  if (content.quotes && content.quotes.length > 0) {
+    for (const q of content.quotes) {
       const boxEl = document.createElement("blockquote");
       boxEl.style.cssText =
         "margin:2px 0;padding:12px 16px;border-left:4px solid #b5914f;border-radius:0 6px 6px 0;" +
@@ -276,6 +255,12 @@ function appendHalf(wrap: HTMLElement, spec: ArchiveMonolithSpec, accentHex: str
       boxEl.append(qText, citeRow);
       wrap.append(boxEl);
     }
+  }
+  for (const note of content.footnotes) {
+    const p = document.createElement("p");
+    p.textContent = note;
+    p.style.cssText = "margin:0;font-size:14px;font-style:italic;color:#6b5a42;";
+    wrap.append(p);
   }
 }
 
@@ -329,32 +314,20 @@ function renderUnified(index: number): void {
   if (!entry) return;
   currentIndex = index;
   const spec = entry.primary;
-  const isRed = spec.series === "red";
-  const accentHex = isRed ? "#7c3530" : "#34485e";
+  const accentHex = "#6c4d29";
+  const { chapter } = archiveChapterContent(spec, entry.partner);
 
-  if (titleEl) titleEl.textContent = spec.title;
-  if (subEl) subEl.textContent = spec.badge;
+  if (titleEl) titleEl.textContent = chapter.title;
+  if (subEl) subEl.textContent = chapter.subtitle;
 
   modal.body.innerHTML = "";
   const wrap = document.createElement("div");
   wrap.style.cssText =
     "display:flex;flex-direction:column;gap:16px;padding:6px 2px 10px;color:#241e18;font-family:Georgia,'EB Garamond',serif;";
 
-  // First half: its eyebrow, then the story (the modal header already carries the title).
-  const eyebrow = document.createElement("div");
-  eyebrow.textContent = spec.subtitle;
-  eyebrow.style.cssText =
-    "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;" +
-    "letter-spacing:0.08em;text-transform:uppercase;color:" + accentHex + ";";
-  wrap.append(eyebrow);
-  appendHalf(wrap, spec, accentHex, false);
+  appendChapter(wrap, spec, entry.partner, accentHex);
 
-  if (entry.partner) {
-    const partnerAccent = entry.partner.series === "red" ? "#7c3530" : "#34485e";
-    appendHalf(wrap, entry.partner, partnerAccent, true);
-  }
-
-  // Monolith #1 archival photographs
+  // Monolith #1 photographs
   if (spec.id === "mono-00") {
     wrap.append(buildArchivePhotoGallery());
   }
@@ -375,8 +348,8 @@ function renderUnified(index: number): void {
   const prev = entries[index - 1];
   const next = entries[index + 1];
   row.append(
-    navCard("← Previous", prev ? prev.primary.title : "Start of the Archive", -1, !prev),
-    navCard("Next →", next ? next.primary.title : "End of the Archive", 1, !next),
+    navCard("← Previous", prev ? archiveChapterContent(prev.primary, prev.partner).chapter.title : "Start of the Archive", -1, !prev),
+    navCard("Next →", next ? archiveChapterContent(next.primary, next.partner).chapter.title : "End of the Archive", 1, !next),
   );
   nav.append(progress, row);
   wrap.append(nav);
