@@ -367,11 +367,12 @@ function mountWallFixture(
   parent.add(frameMesh);
 
   const rimT = 0.018;
+  // Recess the brass rim 4 mm behind the walnut frame front; its outer border remains visible.
   const rimGeo = isEastWest
-    ? new THREE.BoxGeometry(d + 0.004, h + rimT, w + rimT)
-    : new THREE.BoxGeometry(w + rimT, h + rimT, d + 0.004);
+    ? new THREE.BoxGeometry(d, h + rimT, w + rimT)
+    : new THREE.BoxGeometry(w + rimT, h + rimT, d);
   const rimMesh = new THREE.Mesh(rimGeo, brassMat);
-  rimMesh.position.set(-(spec.centerU + spec.nu * (d / 2 - 0.002)), spec.centerY, spec.centerV + spec.nv * (d / 2 - 0.002));
+  rimMesh.position.set(-(spec.centerU + spec.nu * (d / 2 - 0.004)), spec.centerY, spec.centerV + spec.nv * (d / 2 - 0.004));
   rimMesh.name = name + "-brass-rim";
   parent.add(rimMesh);
 
