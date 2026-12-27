@@ -24,6 +24,7 @@ import { buildArchiveRoom1, type Room1Spot } from "./archiveRoom1";
 import { buildArchiveRoom2, type Room2Spot } from "./archiveRoom2";
 import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
 import { buildArchiveRoom4, type Room4Spot } from "./archiveRoom4";
+import { hideArchiveRoom4BackingWalls } from "./archiveRoom4Backing";
 import { buildArchiveMiniStadium, MINI_STADIUM_SPEC } from "./archiveMiniStadium";
 
 /**
@@ -3415,6 +3416,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     obstacles,
     pickables,
   });
+  hideArchiveRoom4BackingWalls(group);
   const { spots: stadiumSpots } = buildArchiveMiniStadium({
     group,
     centerU: MINI_STADIUM_SPEC.centerU,

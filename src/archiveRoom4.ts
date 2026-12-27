@@ -573,11 +573,9 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       return m;
     };
 
-    // Even at 12 mm proud, the east MLS & NASL skin still lost the depth test to the ivory lining
-    // behind it along a thin vertical strip near the south-east corner, which drew a faint dashed
-    // seam. Bias the espresso skins toward the camera in depth (positions unchanged) so the lining
-    // can no longer win there.
-    const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    // Physical depth keeps the jerseys, shadowbox linings and LED strips visible at every
+    // distance and angle. hideArchiveRoom4BackingWalls omits the covered lining behind these skins.
+    const wallMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoWall) });
     for (const sk of ROOM4_WALL_SKINS) box(sk.rect.u0, sk.rect.u1, sk.y0, sk.y1, sk.rect.v0, sk.rect.v1, wallMat, sk.id);
 
     const ceilMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.espressoCeiling) });
@@ -700,28 +698,6 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       r4Group.add(cone);
     }
   }
-
-  // GKH-380 (Billy t1195u): the espresso wall skins are biased toward the camera
-  // (polygonOffset -4/-4) so the ivory lining behind them cannot win at the back corners.
-  // That bias grows with distance and with viewing angle, so from the Main Archive —
-  // especially when the doorway is seen obliquely — the dark skin was pulled in front of
-  // the shadowbox linen, the case LED strips and, at stronger angles, the jerseys.
-  // The cases then looked unlit and the shirts seemed to load in only after walking up
-  // or turning to face the room. Give every other Room 4 surface the same depth bias so
-  // their physical order in front of the skins is preserved, while the skins still cover
-  // the lining behind them.
-  r4Group.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    if (mesh.name.startsWith("r4-skin-")) return;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of mats) {
-      if (!m || m.polygonOffset) continue;
-      m.polygonOffset = true;
-      m.polygonOffsetFactor = -4;
-      m.polygonOffsetUnits = -4;
-    }
-  });
 
   return { spots };
 }
