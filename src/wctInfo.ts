@@ -14,7 +14,7 @@ let swallowNextClick = false;
 
 function explanation(): { title: string; body: string } {
   const text = data.wct.trim();
-  const m = /^(Weighted Cap Total)\s+(.*)$/.exec(text);
+  const m = /^(Weighted Cap Total)\s+([\s\S]+)$/.exec(text);
   if (m) return { title: "WCT · " + m[1], body: m[2] };
   return { title: "WCT", body: text };
 }
@@ -39,11 +39,15 @@ function ensurePop(): HTMLElement {
   });
   const h = document.createElement("p");
   h.className = "wct-pop-title";
-  const b = document.createElement("p");
+  const b = document.createElement("div");
   b.className = "wct-pop-body";
   const ex = explanation();
   h.textContent = ex.title;
-  b.textContent = ex.body;
+  for (const paragraph of ex.body.split(/\n\s*\n/)) {
+    const p = document.createElement("p");
+    p.textContent = paragraph;
+    b.append(p);
+  }
   pop.append(close, h, b);
   pop.addEventListener("click", (e) => e.stopPropagation());
   pop.addEventListener("pointerdown", (e) => e.stopPropagation());

@@ -1,6 +1,6 @@
 {
   "source": "https://everybodysoccer.com/even-the-goalkeepers-like-to/2020/6/12/goalkeeper-hall-of-fame",
-  "wct": "Weighted Cap Total balances international caps by how many games were available between ages 19 and 34. A crowded era is scaled down. A thin calendar is scaled up.",
+  "wct": "Weighted Cap Total adjusts international caps for how many matches were available in each goalkeeper's era.\n\nGoalkeepers who had fewer opportunities to play internationally have their WCT raised, reflecting the impact they made with the chances they had.\n\nGoalkeepers who had more opportunities have their WCT lowered to even out the difference, so careers across eras can be compared fairly.",
   "countries": {
     "England": {
       "flag": "gb-eng",
