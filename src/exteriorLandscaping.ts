@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { pavingContains, doorFrameUV, MAIN_LOOP, PATH_HALF_W, DOOR_OUT_DIR, DOOR_WALL_DIR, type PavingSpec } from "./outdoorPaving";
 import { Mask, chaikin, simplifyCollinear, signedArea, pointInLoops, type P2 } from "./outdoorUnion";
-import { buildCourtyardBenchPlanters } from "./courtyardBenchPlanters";
+import { buildCourtyardBenchPlanters, COURTYARD_BENCH_ARCS, COURTYARD_CX, COURTYARD_CZ, CBP } from "./courtyardBenchPlanters";
+import { MuseumPlanters } from "./museumPlanters";
 
 /**
  * Exterior grounds planting for the Hall of Fame: living Mediterranean museum
@@ -156,23 +157,6 @@ const WALNUT = 0x6e4c31;
 const BRASS = 0xb08d4f;
 const BRASS_DARK = 0x8c6e3b;
 const LENS = 0xffe6b0;
-const TERRACOTTA = 0xb5724f;
-const TERRACOTTA_DARK = 0x9d5f40;
-const GRASS_BLADE = [0x9aa86a, 0xa8b276, 0x8c9d62, 0xb3b581];
-const ROSEMARY = [0x6f8466, 0x7c8f6c];
-const BOXWOOD = [0x5d7a48, 0x68844f, 0x557142];
-const AGAVE = [0x8fa08a, 0x9aaa90];
-const BLOOMS = [0xe9dcc4, 0xd9c38f, 0xc9c0d6, 0xe6d3c8];
-// Billy (t798u) "i hate these flowers": the spiky purple lavender cones on thin stalks are gone.
-// Flowering accent shrubs: rich natural greens with low rounded multi-lobe bloom clusters
-// nestled into the foliage (muted warm cream, soft coral / terracotta-rose, dusty periwinkle).
-const FLOWERING_LEAF = [0x4f6d3c, 0x587644, 0x466438, 0x62794a];
-const CLUSTER_BLOOMS = [
-  [0xefe6d0, 0xe3d6b8], // warm cream
-  [0xd79a80, 0xc9836c, 0xcf8f86], // soft coral / terracotta-rose
-  [0x9a9cc0, 0xa6a6c6], // dusty periwinkle
-];
-
 // ---------------------------------------------------------------- building footprint (world)
 function buildingPolys(frameAt: ExteriorLandscapingOptions["frameAt"]): { polys: P2[][]; rotC: P2 } {
   const polys: P2[][] = [];
@@ -354,34 +338,13 @@ const GEO = {
   blobB: blob(1, 23, 0.2),
   blobC: blob(0, 37, 0.18),
   cyBlob: blob(1, 51, 0.1),
-  tuft: blob(0, 67, 0.22),
   trunk: new THREE.CylinderGeometry(0.7, 1, 1, 7, 1),
   branch: new THREE.CylinderGeometry(0.55, 1, 1, 5, 1),
-  cyl: new THREE.CylinderGeometry(1, 1, 1, 16, 1),
-  cylLow: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
   disc: new THREE.CircleGeometry(1, 20),
   curbOuter: new THREE.CylinderGeometry(1, 1, 1, 20, 1, true),
   curbInner: (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true); g.scale(-1, 1, 1); return g; })(),
   ring: new THREE.RingGeometry(0.8, 1, 24),
   box: new THREE.BoxGeometry(1, 1, 1),
-  blade: (() => {
-    // slender curved grass blade: tapered 3-segment strip
-    const g = new THREE.PlaneGeometry(0.05, 1, 1, 3);
-    const p = g.getAttribute("position");
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i) + 0.5;
-      p.setX(i, p.getX(i) * (1 - t * 0.85));
-      p.setZ(i, 0.28 * t * t);
-      p.setY(i, t);
-    }
-    g.computeVertexNormals();
-    return g;
-  })(),
-  spike: (() => {
-    const g = new THREE.ConeGeometry(0.07, 1, 4, 1);
-    g.translate(0, 0.5, 0);
-    return g;
-  })(),
 };
 
 function canopyCluster(batch: Batch, rnd: () => number, cx: number, cy: number, cz: number, r: number, palette: number[], flat = 0.78) {
@@ -546,124 +509,6 @@ function treeCurb(batch: Batch, r: number, paved: boolean) {
 // ---------------------------------------------------------------- border plantings
 type PlantKind = "grass" | "lavender" | "rosemary" | "boxwood" | "agave" | "bloom" | "shrub";
 
-function grassTuft(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  const n = 9 + Math.floor(rnd() * 5);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.28 + rnd() * 0.6;
-    const tilt = 0.18 + rnd() * 0.42;
-    const h = s * (0.55 + rnd() * 0.45);
-    const rr = rnd() * 0.08 * s;
-    batch.add("foliage", GEO.blade, GRASS_BLADE[Math.floor(rnd() * GRASS_BLADE.length)],
-      trs(x + Math.sin(a) * rr, y - 0.01, z + Math.cos(a) * rr, tilt, a, 0, s * 0.9, h, s * 0.9));
-  }
-  // a few soft seed plumes
-  for (let i = 0; i < 3; i++) {
-    const a = rnd() * 6.28;
-    const h = s * (0.85 + rnd() * 0.25);
-    batch.add("foliage", GEO.blade, 0xc9bd93, trs(x, y - 0.01, z, 0.12 + rnd() * 0.15, a, 0, s * 0.5, h, s * 0.5));
-  }
-}
-
-function mound(batch: Batch, rnd: () => number, x: number, y: number, z: number, r: number, cols: number[], flat = 0.7) {
-  const n = 3;
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * 6.28;
-    const d = i === 0 ? 0 : r * 0.45;
-    const rr = i === 0 ? r : r * 0.7;
-    batch.add("foliage", i % 2 ? GEO.blobA : GEO.tuft, cols[Math.floor(rnd() * cols.length)],
-      trs(x + Math.sin(a) * d, y + rr * flat * 0.75, z + Math.cos(a) * d, 0, a, 0, rr, rr * flat, rr * (0.9 + rnd() * 0.2)));
-  }
-}
-
-/** Flowering accent shrub (replaces the former lavender spikes): a rounded multi-lobe
- *  mound in rich greens, rooted in the mulch, with a few low rounded bloom clusters
- *  (each 3-4 small overlapping spheres) nestled into the top of the foliage. */
-let floweringSeq = 0;
-function floweringShrub(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  const palIdx = floweringSeq++ % 3;
-  const lobes: { x: number; y: number; z: number; r: number; sy: number }[] = [];
-  const n = 4;
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * 6.28;
-    const d = i === 0 ? 0 : 0.11 * s;
-    const rr = i === 0 ? 0.27 * s : 0.18 * s;
-    const sy = 0.66;
-    const lx = x + Math.sin(a) * d;
-    const lz = z + Math.cos(a) * d;
-    const ly = y - 0.02 + rr * sy;
-    batch.add("foliage", i % 2 ? GEO.blobA : GEO.blobC, FLOWERING_LEAF[Math.floor(rnd() * FLOWERING_LEAF.length)],
-      trs(lx, ly, lz, 0, a, 0, rr, rr * sy, rr * (0.9 + rnd() * 0.15)),
-      (_x, yy) => 0.84 + 0.22 * clamp01((yy - (y - 0.02)) / Math.max(0.1, 2 * rr * sy)));
-    lobes.push({ x: lx, y: ly, z: lz, r: rr, sy });
-  }
-  // bloom clusters on the upper surface of the mound
-  const clusters = 3 + Math.floor(rnd() * 2);
-  const pal = CLUSTER_BLOOMS[palIdx];
-  const yaw0 = rnd() * 6.28;
-  for (let c = 0; c < clusters; c++) {
-    const a = yaw0 + (c / clusters) * 6.28 + (rnd() - 0.5) * 0.6;
-    const L = lobes[c % lobes.length];
-    const t = 0.12 + rnd() * 0.26; // radial fraction from lobe centre (upper dome)
-    const hx = L.x + Math.sin(a) * L.r * t;
-    const hz = L.z + Math.cos(a) * L.r * t;
-    const surf = L.y + L.r * L.sy * Math.sqrt(Math.max(0, 1 - t * t));
-    const bs = 0.052 * s * (0.9 + rnd() * 0.2);
-    const petals = 4;
-    for (let j = 0; j < petals; j++) {
-      const b = (j / petals) * 6.28 + rnd() * 0.8;
-      const dd = j === 0 ? 0 : bs * 0.6;
-      const col = pal[Math.floor(rnd() * pal.length)];
-      // centre sits slightly below the foliage surface so every bloom is nestled in, never floating
-      batch.add("bloom", GEO.tuft, col,
-        trs(hx + Math.sin(b) * dd, surf - bs * 1.45 + (j === 0 ? bs * 0.1 : 0), hz + Math.cos(b) * dd, 0, b, 0, bs, bs * 0.8, bs));
-    }
-  }
-}
-
-function rosemary(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  mound(batch, rnd, x, y, z, 0.36 * s, ROSEMARY, 0.6);
-  for (let i = 0; i < 4; i++) {
-    const a = rnd() * 6.28;
-    batch.add("foliage", GEO.blade, ROSEMARY[i % 2], trs(x + Math.sin(a) * 0.15 * s, y + 0.1 * s, z + Math.cos(a) * 0.15 * s, 0.5 + rnd() * 0.4, a, 0, s * 0.5, s * 0.35, s * 0.5));
-  }
-}
-
-function boxwood(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  mound(batch, rnd, x, y, z, 0.4 * s, BOXWOOD, 0.85);
-}
-
-function agave(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  const n = 11;
-  const yaw = rnd() * 6.28;
-  for (let i = 0; i < n; i++) {
-    const a = yaw + (i / n) * 6.28;
-    const t = i / n;
-    const tilt = 0.45 + 0.55 * ((i * 7) % 5) / 5;
-    const len = s * (0.5 + 0.25 * (1 - Math.abs(t - 0.5)));
-    batch.add("foliage", GEO.spike, AGAVE[i % 2], trs(x, y - 0.01, z, tilt, a, 0, s * 1.1, len, s * 0.55));
-  }
-  batch.add("foliage", GEO.tuft, AGAVE[0], trs(x, y + 0.08 * s, z, 0, 0, 0, 0.16 * s, 0.12 * s, 0.16 * s));
-}
-
-function bloom(batch: Batch, rnd: () => number, x: number, y: number, z: number, s: number) {
-  mound(batch, rnd, x, y, z, 0.3 * s, BOXWOOD, 0.6);
-  const col = BLOOMS[Math.floor(rnd() * BLOOMS.length)];
-  for (let i = 0; i < 6; i++) {
-    const a = rnd() * 6.28;
-    const d = rnd() * 0.22 * s;
-    batch.add("bloom", GEO.tuft, col, trs(x + Math.sin(a) * d, y + s * (0.2 + rnd() * 0.08), z + Math.cos(a) * d, 0, a, 0, 0.055 * s, 0.04 * s, 0.055 * s));
-  }
-}
-
-function plant(batch: Batch, kind: PlantKind, rnd: () => number, x: number, y: number, z: number, s: number) {
-  if (kind === "grass") grassTuft(batch, rnd, x, y, z, s);
-  else if (kind === "lavender") floweringShrub(batch, rnd, x, y, z, s);
-  else if (kind === "rosemary") rosemary(batch, rnd, x, y, z, s);
-  else if (kind === "boxwood") boxwood(batch, rnd, x, y, z, s);
-  else if (kind === "agave") agave(batch, rnd, x, y, z, s);
-  else bloom(batch, rnd, x, y, z, s);
-}
-
 // ---------------------------------------------------------------- furniture
 
 /** Travertine-and-walnut museum bench; local +z is the seat's front. */
@@ -689,97 +534,19 @@ function benchPad(batch: Batch, x: number, z: number, yaw: number) {
   batch.add("stone", GEO.box, TRAVERTINE, trs(x, y0 + 0.046, z, 0, yaw, 0, 2.6, 0.006, 1.4));
 }
 
-function planter(batch: Batch, x: number, y: number, z: number, r: number, rnd: () => number) {
-  const h = 0.62;
-  batch.add("terra", GEO.cylLow, TERRACOTTA_DARK, trs(x, y + 0.04, z, 0, 0, 0, r * 0.78, 0.08, r * 0.78));
-  batch.add("terra", GEO.trunk, TERRACOTTA, trs(x, y + h / 2, z, 0, 0, 0, r, h, r));
-  batch.add("terra", GEO.cylLow, TERRACOTTA_DARK, trs(x, y + h - 0.04, z, 0, 0, 0, r * 1.08, 0.09, r * 1.08));
-  const soil = GEO.disc.clone();
-  soil.rotateX(-Math.PI / 2);
-  batch.add("soil", soil, MULCH, trs(x, y + h - 0.06, z, 0, 0, 0, r * 0.95, 1, r * 0.95));
-  // clipped olive-green topiary ball on a short stem, with a ring of trailing rosemary
-  batch.add("bark", GEO.trunk, BARK, trs(x, y + h + 0.25, z, 0, 0, 0, 0.04, 0.6, 0.04));
-  batch.add("foliage", GEO.blobA, BOXWOOD[0], trs(x, y + h + 0.72, z, 0, rnd() * 6, 0, 0.4, 0.42, 0.4));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * 6.28;
-    batch.add("foliage", GEO.tuft, ROSEMARY[i % 2], trs(x + Math.sin(a) * r * 0.7, y + h - 0.02, z + Math.cos(a) * r * 0.7, 0, a, 0, 0.16, 0.08, 0.16));
-  }
+function planter(garden: MuseumPlanters, x: number, y: number, z: number, r: number) {
+  garden.pot(x, y, z, r);
 }
 
 // ---------------------------------------------------------------- curated framed planting beds
-const CURB_W = 0.16; // sandstone curb-frame width
-const CURB_H = 0.12; // curb top above the lawn
-const MULCH_TOP = 0.045; // mulch surface above the lawn
-const HEDGE_W = 0.46; // former clipped-hedge strip depth; the shrub row keeps this footprint
-const SHRUB_MAX_H = 0.6; // tallest shrub top above the mulch
-const SHRUB_TONES = [0x5d7a48, 0x68844f, 0x557142, 0x74875c, 0x4f6a42, 0x7f8f66, 0x637a52];
-
-/** Radius of the largest blob vertex relative to its unit scale (blob noise grows vertices slightly). */
-function blobExtent(g: THREE.BufferGeometry): number {
-  const p = g.getAttribute("position");
-  let m = 0;
-  for (let i = 0; i < p.count; i++) m = Math.max(m, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
-  return m;
-}
 
 /**
- * Soft, irregular multi-lobe rounded shrub: a main dome with 3-4 overlapping
- * smaller lobes of varied radius around it, each a noise-displaced icosahedron,
- * in mixed sage / olive / deep-green tones. All lobes stay inside the given
- * half-extents (half along the bed, half across it) and below maxH.
- */
-function organicShrub(
-  batch: Batch,
-  rnd: () => number,
-  P: (lx: number, lz: number) => P2,
-  lx: number,
-  lz: number,
-  y: number,
-  halfL: number,
-  halfD: number,
-  maxH: number,
-) {
-  const blobs = [GEO.blobA, GEO.blobB, GEO.tuft];
-  const lobes = 4 + Math.floor(rnd() * 2);
-  const base = Math.min(halfL, halfD);
-  for (let i = 0; i < lobes; i++) {
-    const g = blobs[Math.floor(rnd() * blobs.length)];
-    const ext = blobExtent(g);
-    const main = i === 0;
-    const r = main ? base * (0.78 + rnd() * 0.08) : base * (0.42 + rnd() * 0.22);
-    const flat = main ? 0.78 + rnd() * 0.12 : 0.7 + rnd() * 0.2;
-    const a = rnd() * 6.28;
-    const tilt = main ? 0 : 0.2;
-    const hr = ext * r * (1 + 0.25 * tilt);
-    const sx = hr * (0.95 + rnd() * 0.1);
-    const sz = hr * (0.9 + rnd() * 0.15);
-    const roomL = Math.max(0, halfL - sx);
-    const roomD = Math.max(0, halfD - sz);
-    const ox = main ? 0 : Math.sin(a) * roomL * (0.7 + rnd() * 0.3);
-    const oz = main ? 0 : Math.cos(a) * roomD * (0.6 + rnd() * 0.4);
-    const hTop = main ? maxH * (0.86 + rnd() * 0.14) : maxH * (0.55 + rnd() * 0.3);
-    const sy = Math.min(r * flat, (hTop + 0.03) / (2 * ext));
-    const cy = y - 0.03 + sy * ext * 0.9;
-    const p = P(lx + ox, lz + oz);
-    batch.add(
-      "foliage",
-      g,
-      SHRUB_TONES[Math.floor(rnd() * SHRUB_TONES.length)],
-      trs(p.x, cy, p.z, (rnd() - 0.5) * tilt, rnd() * 6.28, (rnd() - 0.5) * tilt, r, sy, r * (0.92 + rnd() * 0.16)),
-      (_x, yy) => 0.86 + 0.2 * clamp01((yy - (y - 0.03)) / Math.max(0.1, hTop)),
-    );
-  }
-}
-
-/**
- * Crisp contemporary-museum planting bed: a continuous low sandstone curb frame,
- * a dark mulch bed, a soft row of rounded multi-lobe shrubs along the back edge and one
- * rhythmic drift of alternating fountain grass and rounded flowering shrubs toward the front.
+ * Crisp contemporary-museum planting bed: a continuous bevelled sandstone curb frame,
+ * dark textured mulch and layered evergreen, fountain-grass and perennial planting.
  * Local frame: +x along the bed length, +z toward the back (shrub) side.
  */
 function framedBed(
-  batch: Batch,
-  rnd: () => number,
+  garden: MuseumPlanters,
   anchor: BedAudit["anchor"],
   c: P2,
   l: P2,
@@ -788,60 +555,9 @@ function framedBed(
   depth: number,
   audit: LandscapingAudit,
 ) {
-  const yaw = Math.atan2(-l.z, l.x); // rotation about Y mapping local +x onto l
   const P = (lx: number, lz: number): P2 => ({ x: c.x + l.x * lx + b.x * lz, z: c.z + l.z * lx + b.z * lz });
-  const put = (bucket: string, col: number, lx: number, y: number, lz: number, sx: number, sy: number, sz: number) => {
-    const p = P(lx, lz);
-    batch.add(bucket, GEO.box, col, trs(p.x, y, p.z, 0, yaw, 0, sx, sy, sz));
-  };
-  const y0 = LAWN_Y;
-  const hl = len / 2;
-  const hd = depth / 2;
-  // continuous curb frame (long sides full length, short sides between them)
-  for (const sz of [-1, 1]) put("stone", SANDSTONE, 0, y0 + (CURB_H - 0.04) / 2, sz * (hd - CURB_W / 2), len, CURB_H + 0.04, CURB_W);
-  for (const sx of [-1, 1]) put("stone", SANDSTONE, sx * (hl - CURB_W / 2), y0 + (CURB_H - 0.04) / 2, 0, CURB_W, CURB_H + 0.04, depth - 2 * CURB_W);
-  // dark mulch bed inside the frame, slightly raised above the lawn
-  put("soil", MULCH, 0, y0 + (MULCH_TOP - 0.03) / 2, 0, len - 2 * CURB_W, MULCH_TOP + 0.03, depth - 2 * CURB_W);
-  const yM = y0 + MULCH_TOP;
-
-  // back: soft row of organic rounded shrubs filling the former clipped-hedge strip,
-  // varied in size and height, with the odd tuft of ornamental grass between them
-  const hedgeLen = len - 2 * CURB_W - 0.2;
-  const hedgeZ = hd - CURB_W - 0.08 - HEDGE_W / 2;
-  const nS = Math.max(3, Math.round(hedgeLen / 0.56));
-  const step = hedgeLen / nS;
-  const halfD = HEDGE_W / 2 - 0.01;
-  for (let i = 0; i < nS; i++) {
-    const lx = -hedgeLen / 2 + step * (i + 0.5) + (rnd() - 0.5) * step * 0.12;
-    const lz = hedgeZ + (rnd() - 0.5) * 0.04;
-    const halfL = step * 0.5 * (1.08 + rnd() * 0.08); // neighbours overlap softly
-    const maxH = SHRUB_MAX_H * (0.78 + rnd() * 0.22);
-    organicShrub(batch, rnd, P, lx, lz, yM, Math.min(halfL, hedgeLen / 2 - Math.abs(lx) + 0.02), halfD, maxH);
-    const pc = P(lx, lz);
-    audit.plants.push({ x: pc.x, z: pc.z, kind: "shrub", r: halfD });
-    if (i < nS - 1 && rnd() < 0.45) {
-      const gp = P(lx + step * 0.5, hedgeZ - halfD + 0.1);
-      grassTuft(batch, rnd, gp.x, yM, gp.z, 0.42 + rnd() * 0.1);
-    }
-  }
-
-  // front: rhythmic drift alternating fountain grass and rounded flowering shrubs (Billy t798u)
-  const driftLen = len - 2 * CURB_W - 0.7;
-  const n = Math.max(3, Math.round(driftLen / 0.6) + 1);
-  const frontZ = -hd + CURB_W + 0.12;
-  const backZ = hedgeZ - HEDGE_W / 2 - 0.1;
-  const driftZ = (frontZ + backZ) / 2;
-  for (let i = 0; i < n; i++) {
-    const lx = n === 1 ? 0 : -driftLen / 2 + (driftLen * i) / (n - 1);
-    const kind: PlantKind = i % 2 === 0 ? "grass" : "lavender";
-    // shallow bench-pocket beds: nudge the rounded flowering shrubs back toward the shrub row
-    // so their lower lobes stay inside the inner curb face (no clipping through the front curb)
-    const backShift = kind !== "grass" && depth < 1.5 ? 0.08 : 0;
-    const p = P(lx, driftZ + backShift);
-    plant(batch, kind, rnd, p.x, yM, p.z, kind === "grass" ? 0.62 : 0.8);
-    audit.plants.push({ x: p.x, z: p.z, kind, r: 0.3 });
-  }
-
+  audit.plants.push(...garden.bed(c, l, b, len, depth, LAWN_Y));
+  const hl = len / 2, hd = depth / 2;
   audit.beds.push({
     anchor,
     x: c.x,
@@ -889,6 +605,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
   const root = new THREE.Group();
   root.name = "exterior-landscaping";
   const batch = new Batch();
+  const garden = new MuseumPlanters();
   const audit: LandscapingAudit = { trees: [], plants: [], benches: [], planters: [], beds: [] };
 
   const clearOfOccupied = (x: number, z: number, r: number) => !site.occupied.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r);
@@ -1136,7 +853,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     planters.push(p);
   }
   for (const p of planters) {
-    planter(batch, p.x, LAWN_Y, p.z, 0.42, rnd);
+    planter(garden, p.x, LAWN_Y, p.z, 0.42);
     site.occupied.push({ x: p.x, z: p.z, r: 0.8 });
     audit.planters.push({ ...p, r: 0.42 });
   }
@@ -1170,7 +887,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const along = Fdir(0, 1);
     for (const sd of [-1, 1]) {
       // bed spans |u| 3.0..5.6, v 3.7..7.9; back (shrub) side faces away from the walkway
-      framedBed(batch, rnd, "front-forecourt", F(sd * 4.3, 5.8), along, Fdir(sd, 0), 4.2, 2.6, audit);
+      framedBed(garden, "front-forecourt", F(sd * 4.3, 5.8), along, Fdir(sd, 0), 4.2, 2.6, audit);
     }
   }
 
@@ -1184,7 +901,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const along: P2 = { x: DOOR_OUT_DIR.x, z: DOOR_OUT_DIR.z };
     for (const sd of [-1, 1]) {
       // bed spans |a| 2.15..3.75, b 2.9..5.3 (walkway edge at |a| 1.7)
-      framedBed(batch, rnd, "courtyard-door", D(sd * 2.95, 4.1), along, { x: sd * DOOR_WALL_DIR.x, z: sd * DOOR_WALL_DIR.z }, 2.4, 1.6, audit);
+      framedBed(garden, "courtyard-door", D(sd * 2.95, 4.1), along, { x: sd * DOOR_WALL_DIR.x, z: sd * DOOR_WALL_DIR.z }, 2.4, 1.6, audit);
     }
   }
 
@@ -1199,14 +916,21 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     const bc = { x: c.x + back.x * 1.52, z: c.z + back.z * 1.52 };
     if (c.x > 5 && Math.abs(c.z - 33) < 2.5) {
       // Marianne Riis memorial: riisMemorial.ts builds this bed without grass.
-      // Consume the original random sequence so every other part of the landscape stays unchanged.
-      const discarded = new Batch();
-      const original: LandscapingAudit = { ...audit, plants: [], beds: [] };
-      framedBed(discarded, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, original);
-      audit.beds.push(...original.beds);
-      for (const list of discarded.buckets.values()) for (const g of list) g.dispose();
+      // Preserve the audit bed and the planting sequence for every other bed.
+      garden.skipBed();
+      const hl = 3.6 / 2, hd = 1.2 / 2;
+      const P = (lx: number, lz: number): P2 => ({
+        x: bc.x + along.x * lx + back.x * lz,
+        z: bc.z + along.z * lx + back.z * lz,
+      });
+      audit.beds.push({
+        anchor: "bench-pocket", x: bc.x, z: bc.z,
+        lx: along.x, lz: along.z, bx: back.x, bz: back.z,
+        len: 3.6, depth: 1.2,
+        corners: [P(-hl, -hd), P(hl, -hd), P(hl, hd), P(-hl, hd)],
+      });
     } else {
-      framedBed(batch, rnd, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
+      framedBed(garden, "bench-pocket", bc, along, back, 3.6, 1.2, audit);
     }
     site.occupied.push({ x: bc.x, z: bc.z, r: 2.0 });
   }
@@ -1228,7 +952,7 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
     for (const sd of [-1, 1]) {
       // terracotta planters flanking the walkway-to-lot transition
       const pp = F(sd * 6.3, 4.0);
-      planter(batch, pp.x, LAWN_Y, pp.z, 0.42, rnd);
+      planter(garden, pp.x, LAWN_Y, pp.z, 0.42);
       audit.planters.push({ ...pp, r: 0.42 });
     }
 
@@ -1272,7 +996,24 @@ export function buildExteriorLandscaping(o: ExteriorLandscapingOptions): { group
 
   batch.build(root, "exterior-landscaping");
   // Fountain courtyard: four curved travertine bench-planters (Option 1).
-  root.add(buildCourtyardBenchPlanters().group);
+  // Preserve the approved bench structure and replace its planting with the same
+  // layered foliage, fountain grasses and perennial flowers used in the framed beds.
+  const courtyard = buildCourtyardBenchPlanters();
+  for (const child of [...courtyard.group.children]) {
+    const mesh = child as THREE.Mesh;
+    if (/^courtyard-bench-planters-(soil|foliage|bloom)$/.test(child.name)) {
+      courtyard.group.remove(child);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+  }
+  for (const arc of COURTYARD_BENCH_ARCS) {
+    const mid = (CBP.rSeatOuter + CBP.rBedOuter) / 2;
+    garden.courtyard(COURTYARD_CX + arc.dx, COURTYARD_CZ + arc.dz, arc.a0, arc.a1,
+      CBP.rSeatOuter, CBP.rBedOuter, CBP.mulchTop, 0.16 / mid);
+  }
+  garden.build(root);
+  root.add(courtyard.group);
   root.userData.audit = audit;
   publishOutdoorSolids(audit);
   return { group: root, audit };
