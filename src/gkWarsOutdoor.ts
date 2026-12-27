@@ -317,7 +317,7 @@ const SCOREBOARD_ADVERT_SLOTS = 4;
 type ScoreboardAdvert = { src: string; label: string };
 const SCOREBOARD_ADVERTS: ScoreboardAdvert[] = [
   { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/camp-shutout.png", label: "Camp Shutout" },
-  { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/everybody-soccer.jpg", label: "Everybody Soccer" },
+  { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/everybody-soccer.png", label: "Everybody Soccer" },
   { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/inside-the-18.png", label: "Inside the 18" },
   // Slot 4 remains open for a future advert.
 ];
