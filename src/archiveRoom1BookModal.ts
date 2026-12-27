@@ -24,6 +24,8 @@ import {
   ROOM1_USOC_CHAMPIONS,
 } from "./archiveRoom1CupsData";
 
+import { cupGapDescription, cupGapLabel, cupTimeline, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
+
 export type Room1BookTab = "usoc" | "usasa-open" | "usasa-amateur" | "ncaa-women" | "ncaa-men";
 type SubView = "champions" | "bracket" | "keepers";
 
@@ -96,6 +98,9 @@ function injectStyles(): void {
 .r1b-table tr:nth-child(even) td{background:#f0e7d6}
 .r1b-gk{font-weight:600;color:#263445}
 .r1b-unv{color:#8a7d6b;font-style:italic}
+.r1b-table tr.r1b-gap td{background:rgba(38,52,69,.035);color:#6d6252;font-weight:400}
+.r1b-empty{display:block;min-height:20px;line-height:20px;padding:0 8px;border:1px dashed rgba(138,111,65,.55);border-radius:3px;color:#6d6252}
+.r1b-empty-detail{padding:42px 20px;text-align:center;border:1px dashed rgba(138,111,65,.65);border-radius:5px;color:#6d6252;font-size:22px}
 .r1b-pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#e6d9be;color:#263445;font-size:11px;font-weight:700;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif}
 .r1b-footer{padding:8px 22px;background:#e8dec9;border-top:1px solid rgba(169,138,82,.45);display:flex;justify-content:space-between;align-items:center;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:11.5px;color:#5a4c3a}
 `;
@@ -271,6 +276,55 @@ function svgBox(x: number, y: number, w: number, h: number, title: string, sub: 
   );
 }
 
+function cupGapRow(year: number, status: CupGapStatus | "known", columns: number): string {
+  const label = status === "unidentified"
+    ? '<span class="r1b-empty" title="Winning team not yet identified" aria-label="Winning team not yet identified">—</span>'
+    : esc(cupGapLabel(status));
+  return '<tr class="r1b-gap" data-cup-gap="' + status + '"><td>' + year + "</td><td>" + label + "</td>" +
+    "<td></td>".repeat(columns - 2) + "</tr>";
+}
+
+function cupTableRows<T extends { year: number; winner: string }>(
+  competition: CupCompetition,
+  records: readonly T[],
+  matches: (r: T) => boolean,
+  renderRow: (r: T) => string,
+  columns: number,
+  q: string,
+): string {
+  return cupTimeline(competition, records).map((slot) => {
+    if (slot.record) return matches(slot.record) ? renderRow(slot.record) : "";
+    const search = String(slot.year) + " " + (slot.status === "unidentified" ? "not yet identified" : cupGapLabel(slot.status));
+    return !q || search.toLowerCase().includes(q) ? cupGapRow(slot.year, slot.status, columns) : "";
+  }).join("");
+}
+
+function renderCupGapBracket<T extends { year: number; winner: string }>(
+  tab: CupCompetition,
+  records: readonly T[],
+  title: string,
+  optionLabel: (r: T) => string,
+): boolean {
+  if (!bodyEl) return true;
+  const slots = cupTimeline(tab, records);
+  const selected = slots.find((slot) => slot.year === selectedYear[tab]);
+  if (!selected || selected.record) return false;
+  bodyEl.innerHTML =
+    '<div class="r1b-yearbar"><label for="r1b-yr"><strong>Edition:</strong></label><select id="r1b-yr">' +
+    slots.map((slot) => '<option value="' + slot.year + '"' + (slot.year === selected.year ? " selected" : "") + ">" +
+      esc(slot.record ? optionLabel(slot.record) : slot.year + " — " + cupGapLabel(slot.status)) + "</option>").join("") +
+    "</select></div>" +
+    '<div class="r1b-spread"><div class="r1b-page"><h3>' + selected.year + " " + esc(title) +
+    '</h3><div class="r1b-empty-detail">' + esc(cupGapLabel(selected.status)) + "</div></div>" +
+    '<div class="r1b-page"><h3>Archival Edition Notes</h3><p class="r1b-note">' +
+    esc(cupGapDescription(selected.status)) + "</p></div></div>";
+  bodyEl.querySelector<HTMLSelectElement>("#r1b-yr")?.addEventListener("change", (e) => {
+    selectedYear[tab] = Number((e.target as HTMLSelectElement).value);
+    renderBracketSpread();
+  });
+  return true;
+}
+
 function renderBracketSpread(): void {
   if (!bodyEl) return;
 
@@ -341,7 +395,9 @@ function renderBracketSpread(): void {
   }
 
   if (activeTab === "usoc") {
-    const years = ROOM1_USOC_CHAMPIONS.map((r) => r.year).sort((a, b) => b - a);
+    if (renderCupGapBracket("usoc", ROOM1_USOC_CHAMPIONS, "Lamar Hunt U.S. Open Cup",
+      (r) => r.season + " — " + r.winner + (r.goalkeeper ? " (GK: " + r.goalkeeper + ")" : ""))) return;
+    const years = cupTimeline("usoc", ROOM1_USOC_CHAMPIONS).map((r) => r.year);
     if (!years.includes(selectedYear.usoc)) selectedYear.usoc = years[0];
     const yr = selectedYear.usoc;
     const rec = ROOM1_USOC_CHAMPIONS.find((r) => r.year === yr)!;
@@ -359,8 +415,10 @@ function renderBracketSpread(): void {
     bodyEl.innerHTML =
       '<div class="r1b-yearbar"><label for="r1b-yr"><strong>Edition:</strong></label><select id="r1b-yr">' +
       years.map((y) => {
-        const r = ROOM1_USOC_CHAMPIONS.find((x) => x.year === y)!;
-        return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + esc(r.season) + " — " + esc(r.winner) + (r.goalkeeper ? " (GK: " + esc(r.goalkeeper) + ")" : "") + "</option>";
+        const r = ROOM1_USOC_CHAMPIONS.find((x) => x.year === y);
+        const gap = cupTimeline("usoc", ROOM1_USOC_CHAMPIONS, y, y)[0];
+        const label = r ? r.season + " — " + r.winner + (r.goalkeeper ? " (GK: " + r.goalkeeper + ")" : "") : y + " — " + (gap.status !== "known" ? cupGapLabel(gap.status) : "—");
+        return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + esc(label) + "</option>";
       }).join("") +
       "</select></div>" +
       '<div class="r1b-spread">' +
@@ -423,7 +481,9 @@ function renderBracketSpread(): void {
   }
 
   // USASA National Women's Amateur Cup
-  const years = ROOM1_USASA_AMATEUR_CHAMPIONS.map((r) => r.year).sort((a, b) => b - a);
+  if (renderCupGapBracket("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, "USASA National Women's Amateur",
+    (r) => r.year + " — " + r.winner)) return;
+  const years = cupTimeline("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS).map((r) => r.year);
   if (!years.includes(selectedYear["usasa-amateur"])) selectedYear["usasa-amateur"] = years[0];
   const yr = selectedYear["usasa-amateur"];
   const rec = ROOM1_USASA_AMATEUR_CHAMPIONS.find((r) => r.year === yr)!;
@@ -440,8 +500,10 @@ function renderBracketSpread(): void {
   bodyEl.innerHTML =
     '<div class="r1b-yearbar"><label for="r1b-yr"><strong>Edition:</strong></label><select id="r1b-yr">' +
     years.map((y) => {
-      const r = ROOM1_USASA_AMATEUR_CHAMPIONS.find((x) => x.year === y)!;
-      return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + y + " — " + esc(r.winner) + "</option>";
+      const r = ROOM1_USASA_AMATEUR_CHAMPIONS.find((x) => x.year === y);
+      const gap = cupTimeline("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, y, y)[0];
+      const label = r ? r.winner : gap.status !== "known" ? cupGapLabel(gap.status) : "—";
+      return '<option value="' + y + '"' + (y === yr ? " selected" : "") + ">" + y + " — " + esc(label) + "</option>";
     }).join("") +
     "</select></div>" +
     '<div class="r1b-spread">' +
@@ -462,17 +524,17 @@ function renderChampionsTable(): void {
   const q = searchQuery.trim().toLowerCase();
 
   if (activeTab === "usoc") {
-    const rows = [...ROOM1_USOC_CHAMPIONS].reverse().filter((r) =>
-      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.runnerUp ?? "").toLowerCase().includes(q),
-    );
+    const matches = (r: (typeof ROOM1_USOC_CHAMPIONS)[number]): boolean =>
+      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.runnerUp ?? "").toLowerCase().includes(q);
+    const rows = [...ROOM1_USOC_CHAMPIONS].reverse().filter(matches);
     bodyEl.innerHTML =
-      '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USOC_CHAMPIONS.length + ' Men&#39;s U.S. Open Cup editions shown (1914–2026). Starting final goalkeepers verified for 2010–2026; earlier editions marked &ldquo;&mdash;&rdquo;.</p>' +
+      '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USOC_CHAMPIONS.length + ' Men&#39;s U.S. Open Cup editions shown (1914–2026). 2020 and 2021 were canceled during the COVID-19 pandemic. Starting final goalkeepers verified for 2010–2026; earlier editions marked &ldquo;&mdash;&rdquo;.</p>' +
       '<table class="r1b-table"><thead><tr><th>Season</th><th>Champion</th><th>Winning Goalkeeper</th><th>Runner-Up</th><th>Score</th></tr></thead><tbody>' +
-      rows.map((r) =>
+      cupTableRows("usoc", ROOM1_USOC_CHAMPIONS, matches, (r) => (
         "<tr><td>" + esc(r.season) + "</td><td><strong>" + esc(r.winner) + "</strong></td><td>" +
         (r.goalkeeper ? '<span class="r1b-gk">' + esc(r.goalkeeper) + "</span>" : '<span class="r1b-unv">—</span>') +
-        "</td><td>" + esc(r.runnerUp ?? "—") + "</td><td>" + esc(r.score ?? "—") + "</td></tr>",
-      ).join("") +
+        "</td><td>" + esc(r.runnerUp ?? "—") + "</td><td>" + esc(r.score ?? "—") + "</td></tr>"
+      ), 5, q) +
       "</tbody></table>";
     return;
   }
@@ -493,16 +555,16 @@ function renderChampionsTable(): void {
   }
 
   if (activeTab === "usasa-amateur") {
-    const rows = [...ROOM1_USASA_AMATEUR_CHAMPIONS].reverse().filter((r) =>
-      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.state ?? "").toLowerCase().includes(q),
-    );
+    const matches = (r: (typeof ROOM1_USASA_AMATEUR_CHAMPIONS)[number]): boolean =>
+      !q || String(r.year).includes(q) || r.winner.toLowerCase().includes(q) || (r.goalkeeper ?? "").toLowerCase().includes(q) || (r.state ?? "").toLowerCase().includes(q);
+    const rows = [...ROOM1_USASA_AMATEUR_CHAMPIONS].reverse().filter(matches);
     bodyEl.innerHTML =
-      '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USASA_AMATEUR_CHAMPIONS.length + " documented USASA National Women's Amateur Cup champions (1980–2026; not held 2009–2012; 2015–2022 unrecorded in USASA summary). Goalkeepers marked &ldquo;&mdash;&rdquo; pending archival match sheets.</p>" +
+      '<p class="r1b-note"><strong>' + rows.length + '</strong> of ' + ROOM1_USASA_AMATEUR_CHAMPIONS.length + " documented USASA National Women's Amateur Cup champions (1980–2026; not held 2009–2012; 2015–2022 unrecorded in USASA summary). Dashed slots mark years whose winning team has not yet been identified. Goalkeepers marked &ldquo;&mdash;&rdquo; pending archival match sheets.</p>" +
       '<table class="r1b-table"><thead><tr><th>Year</th><th>Champion</th><th>State</th><th>Winning Goalkeeper</th><th>Era</th></tr></thead><tbody>' +
-      rows.map((r) =>
+      cupTableRows("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, matches, (r) => (
         "<tr><td>" + r.year + "</td><td><strong>" + esc(r.winner) + "</strong>" + (r.note ? ' <span class="r1b-unv">(' + esc(r.note) + ")</span>" : "") +
-        "</td><td>" + esc(r.state ?? "—") + '</td><td>' + (r.goalkeeper ? '<span class="r1b-gk">' + esc(r.goalkeeper) + '</span>' : '<span class="r1b-unv">—</span>') + '</td><td><span class="r1b-pill">' + esc(r.era) + "</span></td></tr>",
-      ).join("") +
+        "</td><td>" + esc(r.state ?? "—") + '</td><td>' + (r.goalkeeper ? '<span class="r1b-gk">' + esc(r.goalkeeper) + '</span>' : '<span class="r1b-unv">—</span>') + '</td><td><span class="r1b-pill">' + esc(r.era) + "</span></td></tr>"
+      ), 5, q) +
       "</tbody></table>";
     return;
   }

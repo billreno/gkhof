@@ -26,6 +26,7 @@ import {
 import { ROOM1_NCAA_PENNANTS, ROOM1_USOC_PENNANTS, drawPennantCanvas } from "./archiveRoom1Pennants";
 import { ROOM1_BOOK_PEDESTAL, ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
 import { buildRoom1BookPedestal } from "./archiveRoom1BookPedestal";
+import { cupGapLabel, cupTimeline, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
 
 export interface Room1Spot {
   id: string;
@@ -271,16 +272,26 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
   g.font = "600 56px " + SERIF;
   tracked(g, "OPEN & AMATEUR CUP CHAMPIONS & GOALKEEPERS", W / 2, 74, 5);
 
-  const cols: { x0: number; x1: number; title: string; sub: string; rows: { yr: string; team: string; gk: string }[]; footer: string }[] = [
+  type CupRow = { yr: string; team: string; gk: string; gap?: CupGapStatus };
+  const cupRows = (
+    competition: CupCompetition,
+    records: readonly { year: number; winner: string; goalkeeper: string | null }[],
+    from?: number,
+    to?: number,
+  ): CupRow[] => cupTimeline(competition, records, from, to).map((slot) => slot.record
+    ? { yr: String(slot.year), team: slot.record.winner, gk: slot.record.goalkeeper ?? "—" }
+    : { yr: String(slot.year), team: cupGapLabel(slot.status), gk: "", gap: slot.status });
+
+  const recentMen = ROOM1_USOC_CHAMPIONS.slice(-21);
+  const recentAmateur = ROOM1_USASA_AMATEUR_CHAMPIONS.slice(-15);
+  const firstAmateur = ROOM1_USASA_AMATEUR_CHAMPIONS.slice(0, 6);
+  const cols: { x0: number; x1: number; title: string; sub: string; rows: CupRow[]; footer: string }[] = [
     {
       x0: 54,
       x1: 816,
       title: "MEN'S U.S. OPEN CUP",
       sub: "1914–2026 · 111 Editions (Recent & Verified GKs)",
-      rows: [...ROOM1_USOC_CHAMPIONS]
-        .reverse()
-        .slice(0, 21)
-        .map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
+      rows: cupRows("usoc", ROOM1_USOC_CHAMPIONS, recentMen[0].year, recentMen[recentMen.length - 1].year),
       footer: "1914–2004 (90 earlier champions) in Corner Book",
     },
     {
@@ -288,9 +299,7 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
       x1: 1580,
       title: "USASA WOMEN'S OPEN",
       sub: "1996–2016 · All 21 Championship Editions",
-      rows: [...ROOM1_USASA_OPEN_CHAMPIONS]
-        .reverse()
-        .map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
+      rows: cupRows("usasa-open", ROOM1_USASA_OPEN_CHAMPIONS),
       footer: "Complete 1996–2016 list · Corner Book for brackets & GKs",
     },
     {
@@ -299,10 +308,10 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
       title: "USASA WOMEN'S AMATEUR",
       sub: "1980–2026 · 35 Documented Champions",
       rows: [
-        ...[...ROOM1_USASA_AMATEUR_CHAMPIONS].reverse().slice(0, 15),
-        ...ROOM1_USASA_AMATEUR_CHAMPIONS.slice(0, 6).reverse(),
-      ].map((r) => ({ yr: String(r.year), team: r.winner, gk: r.goalkeeper ?? "—" })),
-      footer: "Not held 2009–12 · Full 35-edition list in Corner Book",
+        ...cupRows("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, recentAmateur[0].year, recentAmateur[recentAmateur.length - 1].year),
+        ...cupRows("usasa-amateur", ROOM1_USASA_AMATEUR_CHAMPIONS, firstAmateur[0].year, firstAmateur[firstAmateur.length - 1].year),
+      ],
+      footer: "Dashed: winner not yet identified · 1986–1999 in Corner Book",
     },
   ];
 
@@ -339,31 +348,86 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
     g.fillText("WINNING TEAM", xTeam, yHdr);
     g.fillText("GOALKEEPER", xGk, yHdr);
 
-    // Rows (21 rows, 32px pitch -> fits cleanly from y=250 to y=922)
+    // Keep every previously displayed champion and fit the intervening years above the footer.
+    const dense = col.rows.length > 21;
+    const isBreak = (ri: number) => ri > 0 && Number(col.rows[ri - 1].yr) - Number(col.rows[ri].yr) > 1;
+    const breaks = col.rows.filter((_, ri) => isBreak(ri)).length;
+    const breakH = 22;
+    const top = 239;
+    const bottom = 944;
+    const pitch = dense ? (bottom - top - breaks * breakH) / col.rows.length : 32.5;
+    const fontSize = dense ? Math.min(20, Math.floor(pitch * 0.82)) : 20;
+    const drawFitted = (text: string, x: number, y: number, maxW: number, weight: string, size: number) => {
+      let px = size;
+      g.font = weight + " " + px + "px " + SANS;
+      while (g.measureText(text).width > maxW && px > 10) {
+        px -= 0.5;
+        g.font = weight + " " + px + "px " + SANS;
+      }
+      g.fillText(text, x, y);
+    };
+    let breakOffset = 0;
     col.rows.forEach((row, ri) => {
-      const y = 252 + ri * 32.5;
+      if (isBreak(ri)) {
+        const by = top + ri * pitch + breakOffset + breakH / 2;
+        const label = (Number(row.yr) + 1) + "–" + (Number(col.rows[ri - 1].yr) - 1) + " · see Corner Book";
+        g.font = "500 15px " + SANS;
+        const half = g.measureText(label).width / 2 + 12;
+        g.fillStyle = "#c9bb9e";
+        g.textAlign = "center";
+        g.fillText(label, cx, by);
+        g.textAlign = "left";
+        g.strokeStyle = "rgba(169,138,82,0.55)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(col.x0 + 16, by);
+        g.lineTo(cx - half, by);
+        g.moveTo(cx + half, by);
+        g.lineTo(col.x1 - 16, by);
+        g.stroke();
+        breakOffset += breakH;
+      }
+      const y = dense ? top + (ri + 0.5) * pitch + breakOffset : 252 + ri * 32.5;
+      if (row.gap) {
+        const slotH = pitch - (dense ? 3 : 5);
+        g.save();
+        if (row.gap === "unidentified") {
+          g.fillStyle = "rgba(12,18,26,0.22)";
+          g.fillRect(xTeam - 8, y - slotH / 2, col.x1 - 16 - (xTeam - 8), slotH);
+          g.strokeStyle = "rgba(169,138,82,0.48)";
+          g.lineWidth = 1;
+          g.setLineDash([5, 5]);
+          g.strokeRect(xTeam - 8, y - slotH / 2, col.x1 - 16 - (xTeam - 8), slotH);
+        }
+        g.restore();
+        g.fillStyle = ROOM1_PALETTE.brassLight;
+        g.font = "600 " + fontSize + "px " + SANS;
+        g.fillText(row.yr, xYr, y);
+        g.fillStyle = "#b8ad96";
+        g.font = (row.gap === "unidentified" ? "500 " : "italic 500 ") + Math.max(15, fontSize - 1) + "px " + SANS;
+        g.fillText(row.team, xTeam, y);
+        return;
+      }
       if (ri % 2 === 1) {
         g.fillStyle = "rgba(255,255,255,0.035)";
-        g.fillRect(col.x0 + 12, y - 15, cw - 24, 31);
+        g.fillRect(col.x0 + 12, y - (dense ? pitch / 2 : 15), cw - 24, dense ? pitch - 1 : 31);
       }
       g.fillStyle = ROOM1_PALETTE.brassLight;
-      g.font = "600 20px " + SANS;
+      g.font = "600 " + fontSize + "px " + SANS;
       g.fillText(row.yr, xYr, y);
 
       g.fillStyle = ROOM1_PALETTE.ivoryText;
-      g.font = "500 20px " + SANS;
-      g.fillText(fitText(g, row.team, xGk - xTeam - 16), xTeam, y);
+      drawFitted(row.team, xTeam, y, xGk - xTeam - 16, "500", fontSize);
 
       g.fillStyle = row.gk === "—" ? "#9e937d" : "#d9c391";
-      g.font = (row.gk === "—" ? "500 " : "600 ") + "19px " + SANS;
-      g.fillText(fitText(g, row.gk, col.x1 - xGk - 18), xGk, y);
+      drawFitted(row.gk, xGk, y, col.x1 - xGk - 18, row.gk === "—" ? "500" : "600", Math.min(19, fontSize));
     });
 
     // Column footer
     g.textAlign = "center";
     g.fillStyle = "#c9bb9e";
     g.font = "500 18px " + SANS;
-    g.fillText(fitText(g, col.footer, cw - 36), cx, 962);
+    drawFitted(col.footer, cx, 962, cw - 36, "500", 18);
     void ci;
   });
 

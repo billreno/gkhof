@@ -9,6 +9,8 @@ import {
   type Room1Gender,
 } from "./archiveRoom1Data";
 import { openRoom1Book } from "./archiveRoom1BookModal";
+import { ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
+import { cupGapLabel, cupTimeline, type CupCompetition } from "./archiveRoom1CupTimeline";
 
 export type Room1Tab = "college" | "usoc" | "overview";
 
@@ -61,6 +63,17 @@ function injectStyles(): void {
 .r1-table th{position:sticky;top:0;background:#263445;color:#f1e5c9;text-align:left;padding:8px 10px;font-weight:600}
 .r1-table td{padding:7px 10px;border-bottom:1px solid rgba(169,138,82,.35)}
 .r1-table tr:nth-child(even) td{background:#f0e6d3}
+.r1-cups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.r1-cups h3{font-size:18px;margin:0 0 8px;color:#263445}
+.r1-cups .r1-table{font-size:12px;table-layout:fixed}
+.r1-cups .r1-table th:first-child{width:48px}
+.r1-cups .r1-table td,.r1-cups .r1-table th{padding:5px 6px;overflow-wrap:anywhere}
+.r1-cups .r1-table th{position:static}
+.r1-cup-scroll{max-height:440px;overflow:auto;border:1px solid rgba(169,138,82,.4)}
+.r1-cup-scroll .r1-table th{position:sticky;top:0}
+.r1-cups tr.r1-cup-gap td{background:rgba(38,52,69,.035);color:#6d6252}
+.r1-cup-empty{display:block;border:1px dashed rgba(138,111,65,.55);border-radius:3px;padding:0 6px;color:#6d6252}
+@media(max-width:860px){.r1-cups{grid-template-columns:1fr}}
 .r1-role-champ{font-weight:700;color:#6b4e1e}
 .r1-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .r1-card{border:1px solid #a98a52;border-radius:8px;background:#faf4e8;padding:16px;cursor:pointer;text-align:left;font:inherit;color:inherit}
@@ -304,11 +317,37 @@ function bracketSvg(season: string | null): string {
   return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="U.S. Open Cup bracket shell">' + parts.join("") + "</svg>";
 }
 
+function cupChampionshipLists(): string {
+  const list = (
+    competition: CupCompetition,
+    title: string,
+    records: readonly { year: number; winner: string; goalkeeper: string | null }[],
+  ): string =>
+    '<section data-cup="' + competition + '"><h3>' + esc(title) + '</h3><div class="r1-cup-scroll"><table class="r1-table">' +
+    '<thead><tr><th>Year</th><th>Winning team</th><th>Goalkeeper</th></tr></thead><tbody>' +
+    cupTimeline(competition, records).map((slot) => {
+      if (slot.record) {
+        return "<tr><td>" + slot.year + "</td><td>" + esc(slot.record.winner) + "</td><td>" + esc(slot.record.goalkeeper ?? "—") + "</td></tr>";
+      }
+      const label = slot.status === "unidentified"
+        ? '<span class="r1-cup-empty" title="Winning team not yet identified" aria-label="Winning team not yet identified">—</span>'
+        : esc(cupGapLabel(slot.status));
+      return '<tr class="r1-cup-gap" data-cup-gap="' + slot.status + '"><td>' + slot.year + "</td><td>" + label + "</td><td></td></tr>";
+    }).join("") +
+    "</tbody></table></div></section>";
+  return '<p class="r1-note">Open &amp; Amateur Cup champions and goalkeepers. Dashed slots mark years whose winning team has not yet been identified.</p><div class="r1-cups">' +
+    list("usoc", "Men's U.S. Open Cup", ROOM1_USOC_CHAMPIONS) +
+    list("usasa-open", "USASA Women's Open", ROOM1_USASA_OPEN_CHAMPIONS) +
+    list("usasa-amateur", "USASA Women's Amateur", ROOM1_USASA_AMATEUR_CHAMPIONS) +
+    "</div>";
+}
+
 function renderUsoc(): void {
   if (!bodyEl) return;
   const seasons = Object.keys(ROOM1_USOC_EDITIONS).sort();
   const season = state.season && seasons.includes(state.season) ? state.season : null;
   bodyEl.innerHTML =
+    cupChampionshipLists() +
     '<div class="r1-forthcoming">' + esc(ROOM1_USOC_MODAL_NOTE) + "</div>" +
     '<p class="r1-note">No structured U.S. Open Cup bracket data is on hand locally yet, so every round below is an empty shell. No teams, scores, winners, dates or goalkeepers are shown until verified data is imported. ' +
     esc("Data forthcoming — bracket shell ready for import") + ".</p>" +
