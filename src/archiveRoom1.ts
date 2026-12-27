@@ -292,7 +292,7 @@ function drawUsocWallTexture(): THREE.CanvasTexture {
       title: "MEN'S U.S. OPEN CUP",
       sub: "1914–2026 · 111 Editions (Recent & Verified GKs)",
       rows: cupRows("usoc", ROOM1_USOC_CHAMPIONS, recentMen[0].year, recentMen[recentMen.length - 1].year),
-      footer: "1914–2004 (90 earlier champions) in Corner Book",
+      footer: "1914–2003 (90 earlier champions) in Corner Book",
     },
     {
       x0: 842,
@@ -476,8 +476,12 @@ function drawCollegeWallTexture(): THREE.CanvasTexture {
       g.fillText(String(r.year), x, y);
       g.fillStyle = ROOM1_PALETTE.ivoryText;
       g.font = "500 26px " + SANS;
-      let label = r.school + " · " + r.keeper;
-      while (g.measureText(label).width > (x1 - x0) / 2 - 120 && label.length > 4) label = label.slice(0, -2) + "…";
+      const label = r.school + " · " + r.keeper;
+      let px = 26;
+      while (g.measureText(label).width > (x1 - x0) / 2 - 120 && px > 12) {
+        px -= 0.5;
+        g.font = "500 " + px + "px " + SANS;
+      }
       g.fillText(label, x + 78, y);
     });
     g.textAlign = "center";
