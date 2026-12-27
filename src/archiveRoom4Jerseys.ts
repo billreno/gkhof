@@ -13,7 +13,9 @@ export type JerseyPattern =
   | "shoulder-yoke"
   | "harvey-stripes"
   | "wave-graphic"
-  | "sleeve-stripes";
+  | "sleeve-stripes"
+  | "italia90-scribble"
+  | "adidas-shoulder-stripes";
 
 export interface JerseyKitSpec {
   baseHex: string;
@@ -37,6 +39,14 @@ export interface JerseyKitSpec {
   frontNumber?: string;
   /** Contrasting side/underarm panels (e.g. purple panels on the 2021 Sounders pink GK shirt). */
   sidePanelHex?: string;
+  /** Draw no crest at all (e.g. plain historical shirt whose chest mark is a wordmark). */
+  noCrest?: boolean;
+  /** adidas trefoil on the wearer's right chest instead of the brand name in text (1990 GK). */
+  trefoilBrand?: boolean;
+  /** Chest mark is the plain red "USA" lettering sewn on by the team (1985 USWNT). */
+  usaLettering?: boolean;
+  /** Pale chest patch visible in a period photo; its lettering is illegible. */
+  paleChestPatch?: boolean;
 }
 
 export interface VerifiedJerseyEntry {
@@ -426,10 +436,30 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
   // SOUTH WALL (v = -43.74, facing +v): 3 NWSL + 2 WPS + 1 WUSA Champions
   // =========================================================================
   {
+    id: "j-uswnt-1985-wyant",
+    category: "USWNT",
+    wall: "south",
+    centerU: 45.241,
+    centerV: -43.74,
+    nu: 0,
+    nv: 1,
+    keeper: "Kim Wyant",
+    number: "",
+    team: "USWNT",
+    year: 1985,
+    tournament: "Mundialito, Jesolo · First USWNT Match",
+    brand: "Unconfirmed",
+    colorsLabel: "Yellow / Dark collar",
+    designLabel: "Long sleeves, dark collar, pale chest patch",
+    verifiedSource: "Mike Ryan collection team photo of the first USWNT before its debut v Italy, Jesolo, 18 Aug 1985 (Sounder at Heart, Aug 2025; SI, Jun 2022); Wikipedia, 1985 USWNT season (men's uniforms, 'USA' decal sewn on the front); WeLoveFootballShirts match-worn USA adidas yellow goalkeeper shirt 1985/87",
+    notes: "Kim Wyant started in goal for the first-ever USWNT match, a 1-0 loss to Italy in Jesolo on August 18, 1985. The team was issued hand-me-down men's uniforms, and the players sewed 'USA' onto their shirts. In the team photo taken before that match, the goalkeepers wear long-sleeve keeper shirts rather than the white field shirts: one yellow with a dark collar and a pale patch on the left chest, one maroon with a white collar. No source identifies which of those two shirts Wyant wore, so this display shows the yellow goalkeeper shirt and notes the uncertainty.",
+    kit: { baseHex: "#e8c22e", secondaryHex: "#1d2230", accentHex: "#f1efe8", collarHex: "#1d2230", numberHex: "#1d2230", pattern: "plain", longSleeve: true, collarStyle: "crew", noCrest: true, paleChestPatch: true, noBrand: true, noNumber: true },
+  },
+  {
     id: "j-uswnt-1991-harvey",
     category: "USWNT",
     wall: "south",
-    centerU: 46.19,
+    centerU: 47.222,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -450,7 +480,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nwsl-2025-bixby",
     category: "NWSL",
     wall: "south",
-    centerU: 48.19,
+    centerU: 49.203,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -470,7 +500,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-nwsl-2026-murphy",
     category: "NWSL",
     wall: "south",
-    centerU: 50.19,
+    centerU: 51.184,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -490,7 +520,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wps-2010-barnhart",
     category: "WPS",
     wall: "south",
-    centerU: 52.19,
+    centerU: 53.165,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -510,7 +540,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wps-2010-harris",
     category: "WPS",
     wall: "south",
-    centerU: 54.19,
+    centerU: 55.146,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -530,7 +560,7 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     id: "j-wusa-2001-beene",
     category: "WUSA",
     wall: "south",
-    centerU: 56.19,
+    centerU: 57.127,
     centerV: -43.74,
     nu: 0,
     nv: 1,
@@ -596,6 +626,26 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
   // (GKH-350: replaces the "Step Into the Crease" poster and the Room 4 intro poster)
   // =========================================================================
   {
+    id: "j-usmnt-1950-borghi",
+    category: "USMNT",
+    wall: "north",
+    centerU: 45.32,
+    centerV: -33.54,
+    nu: 0,
+    nv: -1,
+    keeper: "Frank Borghi",
+    number: "",
+    team: "USMNT",
+    year: 1950,
+    tournament: "1950 FIFA World Cup · USA 1–0 England",
+    brand: "Unbranded",
+    colorsLabel: "Light shirt (B&W photos)",
+    designLabel: "Short sleeves, crew neck, centered USA shield",
+    verifiedSource: "1950 USA team photograph (Alamy GBD14C: back row, Frank Borghi fourth from left, in the plain keeper shirt); match photographs from England v USA, Belo Horizonte, 29 June 1950 (Wikimedia Commons, El Gráfico; SI)",
+    notes: "Frank Borghi kept a clean sheet as the United States beat England 1-0 in Belo Horizonte on June 29, 1950, the 'Miracle on Grass'. Period photographs show him in a plain light short-sleeve shirt with a round crew neck and the USA shield centered on the chest, without the red diagonal sash worn by his outfield teammates. The surviving photographs are black and white, so the shirt's exact color is not documented; it is shown as a light shirt.",
+    kit: { baseHex: "#e6e3da", secondaryHex: "#d6d2c7", accentHex: "#f4f2ec", collarHex: "#e6e3da", numberHex: "#f4f2ec", pattern: "plain", longSleeve: false, collarStyle: "crew", crestKind: "usa", centerCrest: true, noNumber: true, noBrand: true },
+  },
+  {
     id: "j-usmnt-1930-douglas",
     category: "USMNT",
     wall: "north",
@@ -634,6 +684,26 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     verifiedSource: "NASLJerseys.com (Tampa Bay Rowdies 77–78 & 1978 Goalie Winston DuBose photos; DuBose born Orlando, Florida, USA, #18 in 1977–78)",
     notes: "Orlando-born Winston DuBose, a United States international from 1979 to 1985, wore the Rowdies' red goalkeeper shirt with gold sleeve stripes and the script 'Rowdies' across the chest.",
     kit: { baseHex: "#b3202a", secondaryHex: "#d8a93a", accentHex: "#f3efe4", collarHex: "#f3efe4", numberHex: "#f3efe4", pattern: "sleeve-stripes", longSleeve: true, collarStyle: "vneck", crestKind: "club", chestWordmark: "Rowdies", noBrand: true, frontNumber: "18" },
+  },
+  {
+    id: "j-usmnt-1990-meola",
+    category: "USMNT",
+    wall: "north",
+    centerU: 57.055,
+    centerV: -33.54,
+    nu: 0,
+    nv: -1,
+    keeper: "Tony Meola",
+    number: "1",
+    team: "USMNT",
+    year: 1990,
+    tournament: "1990 FIFA World Cup · Italia '90",
+    brand: "adidas",
+    colorsLabel: "Yellow / Black / Gray",
+    designLabel: "Black scribble graphic, gray collar and stripes",
+    verifiedSource: "Museum of Jerseys, '1990 World Cup – all of the kits worn' (USA 1990 adidas goalkeeper jersey, Meola); George Herringshaw photograph of Tony Meola v Czechoslovakia, Florence, 10 June 1990 (sporting-heroes.net)",
+    notes: "Tony Meola played every minute in goal for the United States at Italia '90, the country's first World Cup in 40 years. His adidas goalkeeper shirt was bright yellow with a black scribble graphic over faint gray vertical marks, a gray polo collar, gray cuffs and gray adidas three-stripes running over the shoulders and down the sleeves, The front carried no number. Chest markings are not clearly visible in the match photograph and are omitted here.",
+    kit: { baseHex: "#f2dc3a", secondaryHex: "#9a9da1", accentHex: "#1c1c1e", collarHex: "#9a9da1", numberHex: "#1c1c1e", pattern: "italia90-scribble", longSleeve: true, collarStyle: "polo", noCrest: true, noNumber: true, noBrand: true },
   },
 ];
 
@@ -949,6 +1019,63 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
         g.stroke();
       }
     }
+  } else if (k.pattern === "italia90-scribble") {
+    // 1990 USMNT adidas GK (Meola, Italia '90): faint gray vertical marks under a black scribble
+    // graphic across the torso, gray adidas three-stripes over the shoulders and down the sleeves.
+    g.fillStyle = k.secondaryHex;
+    g.globalAlpha = 0.55;
+    for (let x = -0.21; x < 0.21; x += 0.034) {
+      const top = 0.30 - Math.abs(x) * 0.25;
+      for (let y = top; y > -0.40; y -= 0.075) {
+        const h = 0.03 + 0.025 * Math.abs(Math.sin(x * 37 + y * 11));
+        g.fillRect(tx(x), ty(y), tx(0.009) - tx(0), ty(y - h) - ty(y));
+      }
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = k.accentHex;
+    g.lineCap = "round";
+    let seed = 1990;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 46; i++) {
+      g.lineWidth = 3 + rnd() * 5;
+      let x = -0.23 + rnd() * 0.46;
+      let y = 0.30 - rnd() * 0.70;
+      g.beginPath();
+      g.moveTo(tx(x), ty(y));
+      const segs = 2 + Math.floor(rnd() * 3);
+      for (let q = 0; q < segs; q++) {
+        const nx = x + (rnd() - 0.35) * 0.16;
+        const ny = y - 0.03 - rnd() * 0.10;
+        const cx = (x + nx) / 2 + (rnd() - 0.5) * 0.08;
+        const cy = (y + ny) / 2 + (rnd() - 0.5) * 0.05;
+        g.quadraticCurveTo(tx(cx), ty(cy), tx(nx), ty(ny));
+        x = nx; y = ny;
+      }
+      g.stroke();
+    }
+    g.strokeStyle = k.secondaryHex;
+    g.lineWidth = 5;
+    for (const sgn of [-1, 1]) {
+      for (const off of [0.0, 0.014, 0.028]) {
+        g.beginPath();
+        g.moveTo(tx(sgn * (0.125 + off * 0.6)), ty(0.345));
+        g.quadraticCurveTo(tx(sgn * (0.25 + off)), ty(0.27), tx(sgn * (0.318 + off)), ty(0.12));
+        g.quadraticCurveTo(tx(sgn * (0.335 + off)), ty(-0.05), tx(sgn * (0.318 + off)), ty(-0.27));
+        g.stroke();
+      }
+    }
+  } else if (k.pattern === "adidas-shoulder-stripes") {
+    // 1985 USWNT field shirt: three stripes over each shoulder and down the sleeve
+    g.strokeStyle = k.secondaryHex;
+    g.lineWidth = 5;
+    for (const sgn of [-1, 1]) {
+      for (const off of [0.0, 0.013, 0.026]) {
+        g.beginPath();
+        g.moveTo(tx(sgn * (0.13 + off * 0.6)), ty(0.345));
+        g.quadraticCurveTo(tx(sgn * (0.25 + off)), ty(0.25), tx(sgn * (0.33 + off * 0.5)), ty(0.02));
+        g.stroke();
+      }
+    }
   } else if (k.pattern === "graphic") {
     g.fillStyle = k.secondaryHex;
     g.globalAlpha = 0.30;
@@ -1067,7 +1194,12 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     // Crest on wearer's left chest (viewer's right)
     const cx = k.centerCrest ? tx(0) : tx(0.118), cy = k.centerCrest ? ty(0.19) : ty(0.205);
     const cw = tx(0.028) - tx(0);
-    if (k.crestKind === "usa" || !k.crestKind) {
+    if (k.paleChestPatch) {
+      g.fillStyle = "#eee9d8";
+      g.fillRect(cx - cw * 1.25, cy - cw * 0.55, cw * 2.5, cw * 1.1);
+    } else if (k.noCrest) {
+      // no crest
+    } else if (k.crestKind === "usa" || !k.crestKind) {
       g.fillStyle = "#f4f2ec";
       g.beginPath();
       g.moveTo(cx - cw, cy - cw * 1.15); g.lineTo(cx + cw, cy - cw * 1.15); g.lineTo(cx + cw, cy + cw * 0.25);
@@ -1092,7 +1224,22 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     }
 
     // Brand mark on wearer's right chest
-    if (!k.noBrand) {
+    if (k.trefoilBrand) {
+      // adidas trefoil: three rounded leaves over three horizontal bars
+      const bx = tx(-0.118), by = ty(0.205);
+      const u = tx(0.006) - tx(0);
+      g.fillStyle = k.accentHex;
+      for (let i = -1; i <= 1; i++) {
+        g.save();
+        g.translate(bx, by + u * 0.6);
+        g.rotate(i * 0.62);
+        g.beginPath();
+        g.ellipse(0, -u * (i === 0 ? 1.9 : 1.55), u * 0.42, u * (i === 0 ? 1.7 : 1.35), 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      for (let i = 0; i < 3; i++) g.fillRect(bx - u * 1.7 + i * u * 0.12, by + u * 1.0 + i * u * 0.62, u * 3.4 - i * u * 0.24, u * 0.36);
+    } else if (!k.noBrand) {
       g.fillStyle = k.numberHex;
       g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
       g.fillText(j.brand.toUpperCase(), tx(-0.118), ty(0.205));
@@ -1119,7 +1266,9 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     const surname = j.keeper.replace(/\s*\((?:née|nee)\s+[^)]*\)/gi, "").split("/")[0].trim().split(/\s+/).pop()!.toUpperCase();
     g.fillStyle = k.numberHex;
     g.font = "700 40px Montserrat, Helvetica Neue, Arial, sans-serif";
-    g.fillText(surname, tx(0), k.noNumber ? ty(0.08) : ty(0.19));
+    // These early national-team shirts are not documented as carrying the keeper's surname.
+    const omitSurname = ["j-usmnt-1950-borghi", "j-usmnt-1990-meola", "j-uswnt-1985-wyant"].includes(j.id);
+    if (!omitSurname) g.fillText(surname, tx(0), k.noNumber ? ty(0.08) : ty(0.19));
     g.font = "700 190px Montserrat, Helvetica Neue, Arial, sans-serif";
     if (k.numberOutlineHex && !k.noNumber) {
       g.strokeStyle = k.numberOutlineHex;
@@ -1313,7 +1462,16 @@ function drawJerseyPlaqueTexture(j: VerifiedJerseyEntry): THREE.CanvasTexture {
 
   g.fillStyle = "#473c32";
   g.font = "600 19px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText(j.colorsLabel + " — " + j.designLabel, 32, 200);
+  const detail = j.colorsLabel + " — " + j.designLabel;
+  if (["j-usmnt-1950-borghi", "j-usmnt-1990-meola", "j-uswnt-1985-wyant"].includes(j.id)) {
+    let size = 23;
+    g.font = "600 " + size + "px Montserrat, Helvetica Neue, Arial, sans-serif";
+    while (size > 12 && g.measureText(detail).width > W - 64) {
+      size -= 1;
+      g.font = "600 " + size + "px Montserrat, Helvetica Neue, Arial, sans-serif";
+    }
+  }
+  g.fillText(detail, 32, 200);
   return toTexture(c);
 }
 
@@ -1524,8 +1682,9 @@ export function buildArchiveRoom4WallJerseys(input: Room4JerseysBuildInput): voi
     const bT = 0.016;
     addBox(CASE_W + 0.012, bT, 0.018, 0, CASE_Y + CASE_H / 2 + 0.002, CASE_D - 0.005, brassMat);
     addBox(CASE_W + 0.012, bT, 0.018, 0, CASE_Y - CASE_H / 2 - 0.002, CASE_D - 0.005, brassMat);
-    addBox(bT, CASE_H + 0.016, 0.018, -CASE_W / 2 - 0.002, CASE_Y, CASE_D - 0.005, brassMat);
-    addBox(bT, CASE_H + 0.016, 0.018, CASE_W / 2 + 0.002, CASE_Y, CASE_D - 0.005, brassMat);
+    // Side brass trim butts against the horizontal trim instead of overlapping its coplanar corners.
+    addBox(bT, CASE_H - 0.012, 0.018, -CASE_W / 2 - 0.002, CASE_Y, CASE_D - 0.005, brassMat);
+    addBox(bT, CASE_H - 0.012, 0.018, CASE_W / 2 + 0.002, CASE_Y, CASE_D - 0.005, brassMat);
 
     addBox(CASE_W - FRAME_T * 2 - 0.04, 0.014, 0.032, 0, CASE_Y + CASE_H / 2 - FRAME_T - 0.008, CASE_D - 0.06, coveLightMat);
 

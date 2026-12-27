@@ -638,7 +638,7 @@ export function openArchiveRoom4Jersey(jerseyId: string): void {
     ["Manufacturer", j.brand],
     ["Verified Colors", j.colorsLabel],
     ["Design", j.designLabel],
-    ["Squad Number", j.number ? "#" + j.number : "None (no shirt numbers in 1930)"],
+    ["Squad Number", j.number ? "#" + j.number : (j.year === 1930 ? "None (no shirt numbers in 1930)" : "Not documented")],
   ];
   for (const [k, v] of items) {
     const box = document.createElement("div");
