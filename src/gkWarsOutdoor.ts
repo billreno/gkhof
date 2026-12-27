@@ -317,6 +317,9 @@ const SCOREBOARD_ADVERT_SLOTS = 4;
 type ScoreboardAdvert = { src: string; label: string };
 const SCOREBOARD_ADVERTS: ScoreboardAdvert[] = [
   { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/camp-shutout.png", label: "Camp Shutout" },
+  { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/everybody-soccer.jpg", label: "Everybody Soccer" },
+  { src: (import.meta.env.BASE_URL || "./") + "art/sponsors/inside-the-18.png", label: "Inside the 18" },
+  // Slot 4 remains open for a future advert.
 ];
 const scoreboardAdvertImages: (HTMLImageElement | null)[] = SCOREBOARD_ADVERTS.map(() => null);
 
@@ -351,14 +354,24 @@ function drawScoreboardAdverts(g: CanvasRenderingContext2D, W: number): void {
   for (let i = 0; i < SCOREBOARD_ADVERT_SLOTS; i++) {
     const img = scoreboardAdvertImages[i];
     if (!img || !img.naturalWidth) continue;
-    const pad = 8;
-    const maxH = panelBot - panelTop - pad * 2;
-    const maxW = slotW - pad * 2;
+    const cx = left + slotW * i + slotW / 2;
+    const cy = (panelTop + panelBot) / 2;
+    // Matching painted backing and brass frame for each occupied slot.
+    const frameW = slotW - 16;
+    const frameH = panelBot - panelTop;
+    g.fillStyle = "#08090b";
+    g.fillRect(cx - frameW / 2, panelTop, frameW, frameH);
+    g.strokeStyle = "rgba(168,135,74,0.55)";
+    g.lineWidth = 1.5;
+    g.strokeRect(cx - frameW / 2, panelTop, frameW, frameH);
+    const pad = 5;
+    const maxH = frameH - pad * 2;
+    const maxW = frameW - pad * 2;
     const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
     const dw = img.naturalWidth * scale;
     const dh = img.naturalHeight * scale;
-    const cx = left + slotW * i + slotW / 2;
-    const cy = (panelTop + panelBot) / 2;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
     g.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
   }
 }
@@ -486,7 +499,9 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   trimTop.position.set(0, top - trimT / 2 + 0.02 * k, fz);
   const trimBot = trimTop.clone();
   trimBot.position.y = S.bottom + trimT / 2 - 0.02 * k;
-  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, cabinetH + 0.04 * k, 0.03 * k), frameMat);
+  // Side trims butt between the top and bottom trims, avoiding overlapping coplanar corners.
+  const sideTrimH = cabinetH + 0.04 * k - 2 * trimT;
+  const trimL = new THREE.Mesh(new THREE.BoxGeometry(trimT, sideTrimH, 0.03 * k), frameMat);
   trimL.position.set(-S.cabinetW / 2 + trimT / 2 - 0.02 * k, cy, fz);
   const trimR = trimL.clone();
   trimR.position.x = S.cabinetW / 2 - trimT / 2 + 0.02 * k;
