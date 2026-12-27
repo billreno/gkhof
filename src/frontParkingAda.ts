@@ -77,12 +77,12 @@ function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, w: numbe
 export const ADA_LINE_W = 0.12;
 
 /**
- * One opaque-where-painted decal contains the stall lines, symbol and access aisle,
+ * One opaque-where-painted decal contains the stall lines and symbol,
  * so none of the new painted markings overlap one another.
  * Coordinates are absolute distances from the central walkway.
  */
 export function buildAdaMarkings(
-  side: 1 | -1, inner: number, divider: number, outer: number,
+  side: 1 | -1, inner: number, outer: number,
   v0: number, v1: number, asphaltY: number,
 ): THREE.Mesh {
   const lw = ADA_LINE_W;
@@ -109,57 +109,26 @@ export function buildAdaMarkings(
     g.fillRect(x0, y0, x1 - x0, y1 - y0);
   };
 
-  // Access aisle: blue field with white diagonal hatching, clipped to its interior.
-  const aisle0 = a0 + lw;
-  const aisle1 = divider - lw / 2;
+  // Blue stall boundaries with narrow white pinstripes.
   const head1 = v0 + lw / 2;
-  rect(aisle0, aisle1, head1, v1, ADA_BLUE);
-  g.save();
-  g.beginPath();
-  const cx0 = Math.min(X(aisle0), X(aisle1)), cx1 = Math.max(X(aisle0), X(aisle1));
-  g.rect(cx0, Y(head1), cx1 - cx0, Y(v1) - Y(head1));
-  g.clip();
-  for (let v = head1 - 2; v < v1 + 2; v += 0.72) {
-    // Diagonals run toward the central walkway as they approach the museum.
-    const pts: [number, number][] = [
-      [aisle0 - 0.1, v - 0.1],
-      [aisle1 + 0.1, v + (aisle1 - aisle0) + 0.1],
-      [aisle1 + 0.1, v + (aisle1 - aisle0) + 0.34],
-      [aisle0 - 0.1, v + 0.14],
-    ];
-    g.beginPath();
-    pts.forEach(([a, b], i) => i === 0 ? g.moveTo(X(a), Y(b)) : g.lineTo(X(a), Y(b)));
-    g.closePath();
-    g.fillStyle = WHITE;
-    g.fill();
-  }
-  g.restore();
-
-  // Blue stall and aisle boundaries with narrow white pinstripes.
   const vertical = (p0: number, p1: number) => {
     rect(p0, p1, b0, b1, ADA_BLUE);
     rect(p0, p0 + 0.022, b0, b1, WHITE);
     rect(p1 - 0.022, p1, b0, b1, WHITE);
   };
-  rect(a0, a1, b0, head1, ADA_BLUE);
-  rect(a0, a1, b0, b0 + 0.022, WHITE);
-  rect(a0, a1, head1 - 0.022, head1, WHITE);
   vertical(a0, a0 + lw);
-  vertical(divider - lw / 2, divider + lw / 2);
   vertical(outer - lw / 2, outer + lw / 2);
 
-  // Clean up the head corners: redraw a continuous head stripe over the joints.
+  // Continuous head stripe over the joints.
   rect(a0, a1, b0, head1, ADA_BLUE);
   rect(a0, a1, b0, b0 + 0.022, WHITE);
   rect(a0, a0 + 0.022, b0, head1, WHITE);
   rect(a1 - 0.022, a1, b0, head1, WHITE);
-  // Inner white pinstripe of the head stops at each longitudinal line.
-  rect(a0 + lw, divider - lw / 2, head1 - 0.022, head1, WHITE);
-  rect(divider + lw / 2, outer - lw / 2, head1 - 0.022, head1, WHITE);
+  rect(a0 + lw, outer - lw / 2, head1 - 0.022, head1, WHITE);
 
   // Large access symbol in the rear half of the stall.
   const size = 1.9;
-  const centerA = (divider + outer) / 2;
+  const centerA = (inner + outer) / 2;
   const centerV = (v0 + v1) / 2 + 0.45;
   const sx = X(centerA) - (size / W) * c.width / 2;
   const sy = Y(centerV) - (size / H) * c.height / 2;

@@ -49,7 +49,7 @@ export const FRONT_PARKING = {
   Y_WALK: 0.0,
 } as const;
 
-export type Stall = { u0: number; u1: number; ada?: boolean; aisle?: boolean; car?: CarKind };
+export type Stall = { u0: number; u1: number; ada?: boolean; car?: CarKind };
 export type CarKind = { color: number; kind: "sedan" | "suv"; name: string };
 
 const SILVER: CarKind = { color: 0xb9bab6, kind: "sedan", name: "warm silver sedan" };
@@ -58,22 +58,23 @@ const GREEN: CarKind = { color: 0x2f4438, kind: "sedan", name: "forest green sed
 const CHARCOAL: CarKind = { color: 0x3a3b3d, kind: "suv", name: "charcoal SUV" };
 const SAND: CarKind = { color: 0xb8a98c, kind: "sedan", name: "sandstone-beige sedan" };
 
-/** Near rows: each accessible stall has a 1.55 m access aisle beside the central crossing. */
-// GKH-362: both accessible stalls open directly onto the paved pedestrian crossing.
-// The remaining stalls shift outward slightly; all parked cars and stall counts are retained.
-function nearRow(side: 1 | -1, cars: (CarKind | undefined)[]): Stall[] {
-  const aisle = { a0: 2.1, a1: 3.65, aisle: true };
-  const ada = { a0: 3.65, a1: 6.4, ada: true };
-  const regular = cars.map((car, i) => ({
-    a0: +(6.4 + i * 2.52).toFixed(3),
-    a1: +(6.4 + (i + 1) * 2.52).toFixed(3),
-    ...(car ? { car } : {}),
-  }));
-  return [aisle, ada, ...regular].map(({ a0, a1, ...rest }) =>
-    side > 0 ? { u0: a0, u1: a1, ...rest } : { u0: -a1, u1: -a0, ...rest });
-}
-export const NEAR_LEFT: Stall[] = nearRow(1, [SILVER, undefined, GREEN]);
-export const NEAR_RIGHT: Stall[] = nearRow(-1, [NAVY, undefined, undefined]);
+/** Near row, hall-left half (positive u): ADA stall beside the crossing. */
+// GKH-258: the crossing widened from 2.7 m to the walkway's 4.2 m, so both near-row blocks
+// move 0.75 m outward; every stall keeps its 3.4 m (ADA) / 2.6 m width. Outer stalls end at
+// |u| 13.30, inside the lot edge |u| 14.3.
+export const NEAR_LEFT: Stall[] = [
+  { u0: 2.1, u1: 5.5, ada: true },
+  { u0: 5.5, u1: 8.1, car: SILVER },
+  { u0: 8.1, u1: 10.7 },
+  { u0: 10.7, u1: 13.3, car: GREEN },
+];
+/** Near row, hall-right half (negative u). */
+export const NEAR_RIGHT: Stall[] = [
+  { u0: -5.5, u1: -2.1, ada: true },
+  { u0: -8.1, u1: -5.5, car: NAVY },
+  { u0: -10.7, u1: -8.1 },
+  { u0: -13.3, u1: -10.7 },
+];
 // The far row is split into two blocks by the hill access road (GKH-247), which enters the lot
 // through the middle of the far side (|u| <= 3.0). The two centre stalls of the original 10
 // (u -2.6..0 and 0..2.6) are removed so the road runs straight into the drive aisle; the
@@ -251,11 +252,10 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
   const drawBlock = (stalls: Stall[], v0: number, v1: number, noseAtV0: boolean) => {
     const us = new Set<number>();
     const ada = stalls.find((s) => s.ada);
-    const aisle = stalls.find((s) => s.aisle);
     const side: 1 | -1 = ada && ada.u0 >= 0 ? 1 : -1;
-    const hasAda = !!(ada && aisle);
+    const hasAda = !!ada;
     const adaOuter = ada ? Math.max(Math.abs(ada.u0), Math.abs(ada.u1)) : 0;
-    const adaInner = aisle ? Math.min(Math.abs(aisle.u0), Math.abs(aisle.u1)) : 0;
+    const adaInner = ada ? Math.min(Math.abs(ada.u0), Math.abs(ada.u1)) : 0;
 
     for (const s of stalls) {
       us.add(+s.u0.toFixed(3));
@@ -268,17 +268,16 @@ export function buildFrontParking(fr: FrontParkingFrame): THREE.Group {
     const uMin = Math.min(...stalls.map((s) => s.u0));
     const uMax = Math.max(...stalls.map((s) => s.u1));
     const hv = noseAtV0 ? v0 : v1;
-    if (hasAda && ada && aisle) {
+    if (hasAda && ada) {
       const edge = adaOuter + ADA_LINE_W / 2;
       if (side > 0) paint(edge, uMax + LW / 2, hv - LW / 2, hv + LW / 2);
       else paint(uMin - LW / 2, -edge, hv - LW / 2, hv + LW / 2);
-      root.add(buildAdaMarkings(side, adaInner, Math.min(Math.abs(ada.u0), Math.abs(ada.u1)), adaOuter, v0, v1, P.Y_ASPHALT));
+      root.add(buildAdaMarkings(side, adaInner, adaOuter, v0, v1, P.Y_ASPHALT));
       root.add(buildAdaSign((ada.u0 + ada.u1) / 2, P.LOT_V0 + P.CURB_W / 2, P.CURB_H));
     } else {
       paint(uMin - LW / 2, uMax + LW / 2, hv - LW / 2, hv + LW / 2);
     }
     for (const s of stalls) {
-      if (s.aisle) continue;
       const cu = (s.u0 + s.u1) / 2;
       wheelStop(cu, noseAtV0 ? v0 + 0.75 : v1 - 0.75);
     }
