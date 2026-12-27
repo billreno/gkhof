@@ -2,7 +2,9 @@ import { reportBuildProgress } from "./loadingProgress";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import {
-  FLIGHT_OVERFLY_Y,
+  FLIGHT_MAX_ALT,
+  canMoveAt,
+  glideToLanding,
   createFlightState,
   flightPressF,
   flightPressV,
@@ -1041,6 +1043,7 @@ async function boot(
   // Hold F to climb, release F to hover at that altitude, tap V to glide back down to the ground.
   // Only starts outdoors (never inside the hall, lobby, wings, rotunda, Research Library or Archive).
   const flight = createFlightState();
+  let lastFlightFloor: number | null = null;
   const indoorAt = (x: number, z: number) =>
     insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || archive.walkable(x, z);
   const overComplexAt = (x: number, z: number) => gkOutdoor.overComplex(x, z) || indoorAt(x, z);
@@ -1549,6 +1552,27 @@ async function boot(
   const inWalkRegion = (x: number, z: number) => insideAny(corridors, x, z) || shopWalkable(x, z) || library.walkable(x, z) || archive.walkable(x, z) || gkOutdoor.walkable(x, z);
   const slideMove = makeSlider(obstacles, inWalkRegion);
 
+  const safeFlightLanding = (x: number, z: number) =>
+    gkOutdoor.flightBounds(x, z) && outdoorsAt(x, z) && gkOutdoor.walkable(x, z) && canWalk(x, z);
+  /** Glide tangentially along the hillside instead of stopping dead on an oblique approach. */
+  const slideAlongHill = (ox: number, oz: number, tx: number, tz: number) => {
+    const e = 0.25;
+    const m = gkOutdoor.flightMargin;
+    const gx = m(ox + e, oz) - m(ox - e, oz);
+    const gz = m(ox, oz + e) - m(ox, oz - e);
+    const gl = Math.hypot(gx, gz);
+    if (gl < 1e-9) return null;
+    const nx = gx / gl;
+    const nz = gz / gl;
+    const dx = tx - ox;
+    const dz = tz - oz;
+    const outward = dx * nx + dz * nz;
+    const sx = ox + dx - outward * nx;
+    const sz = oz + dz - outward * nz;
+    if (gkOutdoor.flightBounds(sx, sz) && Math.hypot(sx - ox, sz - oz) > 1e-9) return { x: sx, z: sz };
+    return null;
+  };
+
   const move = (dt: number) => {
     let turn = 0;
     if (keys.has("q") || held.tl) turn += 1;
@@ -1589,11 +1613,16 @@ async function boot(
     const str = ix !== 0 ? probe(false, true) : { x: 0, z: 0 };
     // Collision is resolved in sub-steps of at most MOVE_MAX_SUBSTEP so sprinting can never skip through
     // walls, doors, monoliths, desks or the scenic hill toe.
-    // GKH-358: while flying at/above the roofline clearance, glide over the building and outdoor props,
-    // staying inside the grounds perimeter (short of the scenic hill). Lower down, normal walking collision.
-    const freeFlight = isAirborne(flight) && camera.position.y >= FLIGHT_OVERFLY_Y - 1e-3;
+    // GKH-360: at every airborne altitude, the only horizontal barrier is the surrounding hillside.
+    // Ground walking keeps all of its normal collisions.
+    const freeFlight = isAirborne(flight);
+    // An automatic landing over a building or obstacle glides to safe ground; F cancels it.
+    if (freeFlight && flight.descending && !flight.fHeld && !safeFlightLanding(ox, oz)) return;
     const res = freeFlight
-      ? resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk: gkOutdoor.flightBounds, slide: () => null })
+      ? resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, {
+          canWalk: (x, z) => canMoveAt(flight, x, z, canWalk, gkOutdoor.flightBounds),
+          slide: slideAlongHill,
+        })
       : resolveWalkStep(ox, oz, full.x, full.z, fwd.x, fwd.z, str.x, str.z, { canWalk, slide: slideMove });
     camera.position.set(res.x, EYE, res.z);
   };
@@ -1644,13 +1673,34 @@ async function boot(
     } else bubble.hidden = true;
     crouchSpeedScale = updateCrouch(dt);
     if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
+    if (isAirborne(flight) && flight.descending && !flightUiBlocked()) {
+      const landing = glideToLanding(flight, dt, camera.position.x, camera.position.z, safeFlightLanding, gkOutdoor.flightBounds);
+      camera.position.x = landing.x;
+      camera.position.z = landing.z;
+    }
     // GKH-213: stand on the far-side GK Wars bleacher rows / stairs / rear deck.
     const standY = eyeY + gkOutdoor.floorHeight(camera.position.x, camera.position.z);
     {
       const px = camera.position.x;
       const pz = camera.position.z;
+      // Keep a level flight path across raised bleachers instead of bobbing with the floor below.
+      if (isAirborne(flight) && lastFlightFloor !== null) {
+        const floor = gkOutdoor.floorHeight(px, pz);
+        const delta = lastFlightFloor - floor;
+        if (Math.abs(delta) > 1e-9) {
+          const adjusted = flight.alt + delta;
+          if (adjusted > 1e-4) flight.alt = Math.min(FLIGHT_MAX_ALT, adjusted);
+          else if (flight.descending && safeFlightLanding(px, pz)) {
+            flight.alt = 0;
+            flight.descending = false;
+            flight.landing = null;
+          } else flight.alt = 0.01;
+        }
+      }
       if (flightUiBlocked()) flightReleaseAll(flight);
-      stepFlight(flight, dt, standY, overComplexAt(px, pz), !flightUiBlocked() && (isAirborne(flight) || outdoorsAt(px, pz)));
+      const unsafe = isAirborne(flight) && !safeFlightLanding(px, pz);
+      stepFlight(flight, dt, standY, overComplexAt(px, pz), !flightUiBlocked() && (isAirborne(flight) || outdoorsAt(px, pz)), unsafe);
+      lastFlightFloor = gkOutdoor.floorHeight(px, pz);
       updateFlightHint();
     }
     const flyY = standY + flight.alt;
