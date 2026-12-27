@@ -689,6 +689,7 @@ export function buildHofRoof(cove: RoofRing[]): THREE.Group {
   }
   addDisc(0.62, ROT_H + 2.17, COPING);
   group.add(drum);
+  group.userData.roofOutline = { outer: copOutLoop, rotC };
   return group;
 }
 
