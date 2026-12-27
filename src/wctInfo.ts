@@ -15,7 +15,7 @@ let swallowNextClick = false;
 function explanation(): { title: string; body: string } {
   const text = data.wct.trim();
   const m = /^(Weighted Cap Total)\s+([\s\S]+)$/.exec(text);
-  if (m) return { title: "WCT · " + m[1], body: m[2] };
+  if (m) return { title: "WCT · " + m[1], body: "WCT " + m[2] };
   return { title: "WCT", body: text };
 }
 
