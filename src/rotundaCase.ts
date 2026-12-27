@@ -2,8 +2,8 @@
 // vitrine holding women's-goalkeeping curiosities, set on the compass medallion in
 // the middle of the rotunda. Self-contained; wired from hall.ts with one call.
 import * as THREE from "three";
-import { createSoccerBall } from "./soccerBall";
 import { createRotundaWhistle } from "./rotundaWhistle";
+import { buildGoalLineMonitor } from "./goalLineMonitor";
 
 type Pt = { x: number; z: number };
 type Obstacle = { x: number; z: number; hx: number; hz: number; yaw: number; visitorKeepOut?: boolean };
@@ -684,65 +684,11 @@ export function placeRotundaCase(d: RotundaCaseDeps): RotundaCasePlacement {
     cyl(0.0525, 0.0525, 0.006, brass, 0, 0.121, 0, 32, g);
   }
 
-  // ---- 5. The "1-Millimeter" goal-line model (2023): crisp paneled ball overhanging the line by a sliver,
-  // with a painted millimeter bracket on the turf. No brass magnifier.
+  // ---- 5. The "1-Millimeter" goal-line display (2023): the broadcast goal-line
+  // technology graphic on a single centered monitor.
   {
     const g = grp(frontX[0], FRONT_Z);
-    walnutBase(g, 0.28, 0.19, 0.008);
-    const lineZ = -0.035;
-    const lineW = 0.014;
-    const R = 0.034;
-    const ballX = -0.03;
-    const mmTex = canvasTexture((c, w, h) => {
-      const X = (lx: number) => ((lx + 0.13) / 0.26) * w;
-      const Y = (lz: number) => ((lz + 0.085) / 0.17) * h;
-      c.fillStyle = "#4f7d3a";
-      c.fillRect(0, 0, w, h);
-      let s0 = 5;
-      const rnd = () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647);
-      for (let i = 0; i < 1100; i++) {
-        c.fillStyle = rnd() < 0.5 ? "rgba(30,60,20,0.25)" : "rgba(150,190,100,0.22)";
-        c.fillRect(rnd() * w, rnd() * h, 2, 3);
-      }
-      c.fillStyle = "#f8f6ee";
-      c.fillRect(0, Y(lineZ - lineW / 2), w, Y(lineZ + lineW / 2) - Y(lineZ - lineW / 2));
-      // millimeter bracket on the goal side of the line, beside the ball (gap exaggerated)
-      const bx = X(0.07);
-      const yLine = Y(lineZ - lineW / 2);
-      const gap = 16;
-      c.strokeStyle = "#d62828";
-      c.fillStyle = "#d62828";
-      c.lineWidth = 4;
-      c.beginPath();
-      c.moveTo(bx, yLine);
-      c.lineTo(bx, yLine - gap);
-      c.moveTo(bx - 16, yLine);
-      c.lineTo(bx + 16, yLine);
-      c.moveTo(bx - 16, yLine - gap);
-      c.lineTo(bx + 16, yLine - gap);
-      c.stroke();
-      c.font = "800 30px Montserrat, Arial, sans-serif";
-      c.textAlign = "left";
-      c.textBaseline = "middle";
-      c.lineWidth = 6;
-      c.strokeStyle = "rgba(20,40,15,0.8)";
-      c.strokeText("1 mm", bx + 22, yLine - gap / 2);
-      c.fillText("1 mm", bx + 22, yLine - gap / 2);
-      c.font = "700 20px Montserrat, Arial, sans-serif";
-      c.textAlign = "center";
-      c.fillStyle = "rgba(248,246,238,0.9)";
-      c.fillText("GOAL", X(-0.09), Y(-0.07));
-    }, 520, 340);
-    box(0.26, 0.012, 0.17, turfMat, 0, 0.014, 0, g);
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.17), new THREE.MeshStandardMaterial({ map: mmTex, roughness: 0.95 }));
-    top.rotation.x = -Math.PI / 2;
-    top.position.set(0, 0.0202, 0);
-    g.add(top);
-    // crisp 32-panel match ball (shared museum soccer ball)
-    const ball = createSoccerBall(R, "rotundaMillimeterBall");
-    ball.position.set(ballX, 0.02 + R, lineZ - lineW / 2 + R - 0.004);
-    ball.rotation.set(0.3, 0.6, 0.2);
-    g.add(ball);
+    buildGoalLineMonitor(g);
   }
 
   // ---- 6. 1996 Olympic Gold Medal Game VHS tape with a white paper label reading "(tape delay)".
