@@ -19,11 +19,12 @@ import {
 } from "./americanArchiveData";
 import { applyArchivePalette } from "./archivePalette";
 import { archiveChapterContent, type ArchiveChapterItem } from "./archiveChapters";
+import { applyArchiveFloor } from "./archiveFloor";
 import { buildArchiveRoom1, type Room1Spot } from "./archiveRoom1";
 import { buildArchiveRoom2, type Room2Spot } from "./archiveRoom2";
 import { buildArchiveRoom3, type Room3InteractiveSpot } from "./archiveRoom3";
 import { buildArchiveRoom4, type Room4Spot } from "./archiveRoom4";
-import { buildArchiveMiniStadium, buildStadiumSurroundingsMat, MINI_STADIUM_SPEC, STADIUM_MAT_SPEC } from "./archiveMiniStadium";
+import { buildArchiveMiniStadium, MINI_STADIUM_SPEC } from "./archiveMiniStadium";
 
 /**
  * Central Everybody Soccer Lobby + American Goalkeeping Archive (Phase 1 architectural shell).
@@ -3414,11 +3415,6 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     obstacles,
     pickables,
   });
-  buildStadiumSurroundingsMat({
-    group,
-    centerU: STADIUM_MAT_SPEC.centerU,
-    centerV: STADIUM_MAT_SPEC.centerV,
-  });
   const { spots: stadiumSpots } = buildArchiveMiniStadium({
     group,
     centerU: MINI_STADIUM_SPEC.centerU,
@@ -3430,6 +3426,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     pickables,
   });
   const room4Spots = [...r4RoomSpots, ...stadiumSpots];
+
+  applyArchiveFloor(group);
 
   return {
     group,
