@@ -9,6 +9,7 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import world from "world-atlas/countries-110m.json";
 import usAtlas from "us-atlas/states-10m.json";
+import { ROOM2_ALL_STATES } from "./archiveRoom2StateMaps";
 import {
   ARCHIVE_ROOM2_KEEPERS,
   ARCHIVE_ROOM2_PLACES,
@@ -34,6 +35,7 @@ type MapViewMode = "us" | "world";
 type ModalTab = "map" | "nonpin" | "unmapped";
 
 export interface Room2MapOpenOptions {
+  state?: string;
   region?: Room2RegionFilter;
   placeKey?: string;
   tab?: ModalTab;
@@ -73,7 +75,7 @@ for (const k of ARCHIVE_ROOM2_KEEPERS) {
 const UNMAPPED_KEEPERS = ARCHIVE_ROOM2_KEEPERS.filter((k) => k.placeKeys.length === 0);
 
 const ALL_STATES_COUNTRIES = Array.from(
-  new Set(ARCHIVE_ROOM2_PLACES.map((p) => p.stateOrRegion || p.place).filter(Boolean)),
+  new Set([...ARCHIVE_ROOM2_PLACES.map((p) => p.stateOrRegion || p.place).filter(Boolean), ...ROOM2_ALL_STATES]),
 ).sort((a, b) => a.localeCompare(b));
 
 let overlayEl: HTMLDivElement | null = null;
@@ -311,8 +313,10 @@ function renderSvgMap(matchingPlaces: Array<{ place: Room2Place; keepers: Room2K
     if (!d) continue;
     const pEl = document.createElementNS(SVG_NS, "path");
     pEl.setAttribute("d", d);
-    pEl.setAttribute("fill", "#e2d8c4");
-    pEl.setAttribute("stroke", "#a99b82");
+    const selectedState = viewMode === "us" && !!stateFilter &&
+      String((f.properties as { name?: string } | null)?.name ?? "") === stateFilter;
+    pEl.setAttribute("fill", selectedState ? "#c9b88f" : "#e2d8c4");
+    pEl.setAttribute("stroke", selectedState ? ROOM2_PALETTE.walnutDark : "#a99b82");
     pEl.setAttribute("stroke-width", String(0.9 / zoom));
     gBase.appendChild(pEl);
   }
@@ -425,7 +429,7 @@ function renderSidePanel(matchingPlaces: Array<{ place: Room2Place; keepers: Roo
   }
 
   const topCities = [...matchingPlaces].sort((a, b) => b.keepers.length - a.keepers.length || a.place.place.localeCompare(b.place.place));
-  head.innerHTML = '<div style="font-weight:700;font-size:13.5px;">Top Cities in Current Filter</div>' +
+  head.innerHTML = '<div style="font-weight:700;font-size:13.5px;">' + escHtml(stateFilter ? stateFilter + ' — Cities' : 'Top Cities in Current Filter') + '</div>' +
     '<div style="font-size:11.5px;color:' + ROOM2_PALETTE.inkMuted + ';">Click any pin or city below to list every keeper from that hometown</div>';
 
   if (topCities.length === 0) {
@@ -767,7 +771,7 @@ export function openArchiveRoom2Map(opts: Room2MapOpenOptions = {}): void {
 
   activeTab = opts.tab ?? "map";
   regionFilter = opts.region ?? "all";
-  stateFilter = "";
+  stateFilter = opts.state ?? "";
   searchQuery = "";
   selectedPlaceKey = opts.placeKey ?? null;
   selectedKeeperRank = null;
@@ -781,7 +785,7 @@ export function openArchiveRoom2Map(opts: Room2MapOpenOptions = {}): void {
   const sInput = overlayEl.querySelector<HTMLInputElement>("[data-r2-search]");
   if (sInput) sInput.value = "";
   const sSel = overlayEl.querySelector<HTMLSelectElement>("[data-r2-state]");
-  if (sSel) sSel.value = "";
+  if (sSel) sSel.value = stateFilter;
 
   overlayEl.classList.add("open");
   render();

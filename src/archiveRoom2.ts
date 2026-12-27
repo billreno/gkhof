@@ -1,16 +1,13 @@
 import * as THREE from "three";
-import { geoAlbersUsa, geoMercator, geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
+import { geoMercator, geoPath, type GeoPermissibleObjects } from "d3-geo";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
-import world from "world-atlas/countries-110m.json";
 import usAtlas from "us-atlas/states-10m.json";
 import type { ArchiveFrame, ArchiveObstacle } from "./americanArchive";
 import {
   ARCHIVE_ROOM2_KEEPERS,
   ARCHIVE_ROOM2_PLACES,
-  ROOM2_ATLAS_PANELS,
   ROOM2_BOUNDS,
-  ROOM2_EAST_HEADER,
   ROOM2_FLOOR_INLAY,
   ROOM2_INTRO_PLAQUE,
   ROOM2_OCULUS,
@@ -28,6 +25,7 @@ import {
   ROOM2_COUNTRY_MAPS,
   type Room2CountryMapSpec,
 } from "./archiveRoom2CountryMaps";
+import { ROOM2_STATE_HEADERS, ROOM2_STATE_MAPS, type Room2StateMapSpec } from "./archiveRoom2StateMaps";
 import countryDetail from "./data/room2CountryDetail.json";
 import countryContext from "./data/room2CountryContext.json";
 
@@ -36,6 +34,7 @@ export interface Room2Spot {
   title: string;
   kind: "table" | "atlas" | "plaque";
   panelId?: Room2AtlasPanelId;
+  state?: string;
   x: number;
   z: number;
   nx: number;
@@ -51,25 +50,8 @@ export interface Room2BuildInput {
   pickables: THREE.Object3D[];
 }
 
-const worldTopo = world as unknown as Topology;
-const worldCountries = feature(worldTopo, worldTopo.objects.countries as GeometryCollection);
 const usTopo = usAtlas as unknown as Topology;
 const usStates = feature(usTopo, usTopo.objects.states as GeometryCollection);
-
-const US_EAST_SOUTH_NAMES = new Set([
-  "Connecticut", "Maine", "Massachusetts", "New Hampshire", "New Jersey", "New York",
-  "Pennsylvania", "Rhode Island", "Vermont",
-  "Alabama", "Arkansas", "Delaware", "District of Columbia", "Florida", "Georgia",
-  "Kentucky", "Louisiana", "Maryland", "Mississippi", "North Carolina", "Oklahoma",
-  "South Carolina", "Tennessee", "Texas", "Virginia", "West Virginia",
-]);
-
-const US_MIDWEST_WEST_NAMES = new Set([
-  "Illinois", "Indiana", "Iowa", "Kansas", "Michigan", "Minnesota", "Missouri",
-  "Nebraska", "North Dakota", "Ohio", "South Dakota", "Wisconsin",
-  "Alaska", "Arizona", "California", "Colorado", "Hawaii", "Idaho", "Montana",
-  "Nevada", "New Mexico", "Oregon", "Utah", "Washington", "Wyoming",
-]);
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
@@ -84,17 +66,6 @@ function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
-}
-
-/** Precompute keeper counts per geocoded place key. */
-function buildPlaceKeeperCounts(): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const k of ARCHIVE_ROOM2_KEEPERS) {
-    for (const pk of k.placeKeys) {
-      counts.set(pk, (counts.get(pk) ?? 0) + 1);
-    }
-  }
-  return counts;
 }
 
 /** Subtle pale travertine floor texture for Room 2. */
@@ -145,211 +116,7 @@ function drawOculusDomeTexture(): THREE.CanvasTexture {
   return toTexture(c);
 }
 
-/** Sage patina header band above the 3 backlit regional atlas panels on the east wall. */
-function drawEastHeaderTexture(): THREE.CanvasTexture {
-  const W = 1792;
-  const H = 128;
-  const [c, g] = makeCanvas(W, H);
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.fillRect(0, 0, W, H);
-
-  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
-  g.lineWidth = 3;
-  g.strokeRect(8, 8, W - 16, H - 16);
-
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#f7f3ea";
-  g.font = "700 40px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(ROOM2_EAST_HEADER.title, W / 2, 48);
-
-  g.fillStyle = "#dcd1b8";
-  g.font = "600 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(ROOM2_EAST_HEADER.subtitle, W / 2, 92);
-  return toTexture(c);
-}
-
-/** Backlit regional atlas panel texture rendered with real d3-geo outlines + real geocoded city dots. */
-function drawAtlasPanelTexture(
-  panel: Room2AtlasPanelSpec,
-  placeCounts: Map<string, number>,
-): THREE.CanvasTexture {
-  const W = 768;
-  const H = 648;
-  const [c, g] = makeCanvas(W, H);
-
-  // Warm backlit vellum background
-  const bg = g.createRadialGradient(W / 2, H * 0.48, 30, W / 2, H * 0.48, W * 0.65);
-  bg.addColorStop(0, "#fdfbf6");
-  bg.addColorStop(0.75, "#f5efe3");
-  bg.addColorStop(1, "#eae1d0");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, W, H);
-
-  // Outer brass rule & sage top bar
-  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
-  g.lineWidth = 4;
-  g.strokeRect(10, 10, W - 20, H - 20);
-
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.fillRect(12, 12, W - 24, 72);
-
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillStyle = "#f8f4ec";
-  g.font = "700 27px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(panel.title, 30, 38);
-
-  g.fillStyle = "#d9cdb5";
-  g.font = "500 16px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(panel.subtitle, 30, 66);
-
-  // Right-aligned keeper count badge in header
-  g.textAlign = "right";
-  g.fillStyle = "#f7e7c0";
-  g.font = "700 24px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(`${panel.keeperCount} KEEPERS`, W - 30, 48);
-
-  // Map viewport
-  const mapX = 28;
-  const mapY = 104;
-  const mapW = W - 56;
-  const mapH = 420;
-
-  g.fillStyle = "#f2ece0";
-  g.fillRect(mapX, mapY, mapW, mapH);
-  g.strokeStyle = "rgba(179, 154, 98, 0.45)";
-  g.lineWidth = 1.5;
-  g.strokeRect(mapX, mapY, mapW, mapH);
-
-  // Subtle lat/long graticule lines
-  g.strokeStyle = "rgba(140, 125, 100, 0.16)";
-  g.lineWidth = 1;
-  for (let i = 1; i < 6; i++) {
-    const gx = mapX + (mapW * i) / 6;
-    g.beginPath();
-    g.moveTo(gx, mapY);
-    g.lineTo(gx, mapY + mapH);
-    g.stroke();
-  }
-  for (let i = 1; i < 4; i++) {
-    const gy = mapY + (mapH * i) / 4;
-    g.beginPath();
-    g.moveTo(mapX, gy);
-    g.lineTo(mapX + mapW, gy);
-    g.stroke();
-  }
-
-  g.save();
-  g.beginPath();
-  g.rect(mapX, mapY, mapW, mapH);
-  g.clip();
-
-  const panelPlaces = ARCHIVE_ROOM2_PLACES.filter(
-    (p) => p.atlasPanel === panel.id && p.pinRecommended,
-  );
-
-  if (panel.id === "international") {
-    const proj = geoNaturalEarth1().fitExtent(
-      [
-        [mapX + 10, mapY + 12],
-        [mapX + mapW - 10, mapY + mapH - 12],
-      ],
-      worldCountries as unknown as GeoPermissibleObjects,
-    );
-    const path = geoPath(proj, g);
-    for (const feat of worldCountries.features) {
-      g.beginPath();
-      path(feat as unknown as GeoPermissibleObjects);
-      g.fillStyle = "#e3d9c5";
-      g.fill();
-      g.strokeStyle = "#b5a78f";
-      g.lineWidth = 0.8;
-      g.stroke();
-    }
-    for (const p of panelPlaces) {
-      const pt = proj([p.lng, p.lat]);
-      if (!pt) continue;
-      const cnt = placeCounts.get(p.key) ?? 1;
-      const r = Math.min(11, 4.2 + Math.sqrt(cnt) * 2.1);
-      g.beginPath();
-      g.arc(pt[0], pt[1], r + 2.2, 0, Math.PI * 2);
-      g.fillStyle = "rgba(179, 154, 98, 0.35)";
-      g.fill();
-      g.beginPath();
-      g.arc(pt[0], pt[1], r, 0, Math.PI * 2);
-      g.fillStyle = ROOM2_PALETTE.sagePatina;
-      g.fill();
-      g.strokeStyle = "#faf6ee";
-      g.lineWidth = 1.4;
-      g.stroke();
-    }
-  } else {
-    const proj = geoAlbersUsa().fitExtent(
-      [
-        [mapX + 12, mapY + 12],
-        [mapX + mapW - 12, mapY + mapH - 12],
-      ],
-      usStates as unknown as GeoPermissibleObjects,
-    );
-    const path = geoPath(proj, g);
-    const activeSet = panel.id === "east_south" ? US_EAST_SOUTH_NAMES : US_MIDWEST_WEST_NAMES;
-    for (const feat of usStates.features) {
-      const name = String((feat.properties as { name?: string } | null)?.name ?? "");
-      const active = activeSet.has(name);
-      g.beginPath();
-      path(feat as unknown as GeoPermissibleObjects);
-      g.fillStyle = active ? "#dfd5c0" : "#ece6da";
-      g.fill();
-      g.strokeStyle = active ? "#8c7f69" : "#ccc3b2";
-      g.lineWidth = active ? 1.15 : 0.7;
-      g.stroke();
-    }
-    for (const p of panelPlaces) {
-      const pt = proj([p.lng, p.lat]);
-      if (!pt) continue;
-      const cnt = placeCounts.get(p.key) ?? 1;
-      const r = Math.min(13, 4.0 + Math.sqrt(cnt) * 2.2);
-      g.beginPath();
-      g.arc(pt[0], pt[1], r + 2.4, 0, Math.PI * 2);
-      g.fillStyle = "rgba(179, 154, 98, 0.35)";
-      g.fill();
-      g.beginPath();
-      g.arc(pt[0], pt[1], r, 0, Math.PI * 2);
-      g.fillStyle = cnt >= 4 ? "#6B4E36" : ROOM2_PALETTE.sagePatina;
-      g.fill();
-      g.strokeStyle = "#faf6ee";
-      g.lineWidth = 1.4;
-      g.stroke();
-    }
-  }
-  g.restore();
-
-  // Footer summary strip
-  g.fillStyle = "#ebe3d3";
-  g.fillRect(28, 540, W - 56, 80);
-  g.strokeStyle = "rgba(179, 154, 98, 0.5)";
-  g.lineWidth = 1.5;
-  g.strokeRect(28, 540, W - 56, 80);
-
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillStyle = ROOM2_PALETTE.ink;
-  g.font = "700 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(
-    `${panel.cityPinCount} Mapped Cities  ·  ${panel.entryCount} Hometown Entries`,
-    48,
-    568,
-  );
-
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.font = "600 17px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("Click panel to open interactive atlas filtered to this region  →", 48, 600);
-
-  return toTexture(c);
-}
-
-/** Research note plaque mounted below the 3 regional atlas panels. */
+/** Research note plaque mounted on the entrance wall. */
 function drawResearchPlaqueTexture(): THREE.CanvasTexture {
   const W = 1280;
   const H = 192;
@@ -440,7 +207,7 @@ function drawIntroPlaqueTexture(): THREE.CanvasTexture {
   g.fillRect(32, H - 58, W - 64, 2);
   g.fillStyle = ROOM2_PALETTE.walnut;
   g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("Click any atlas panel on the east wall to explore", 32, H - 32);
+  g.fillText("Click any state or country map to explore", 32, H - 32);
 
   return toTexture(c);
 }
@@ -490,7 +257,9 @@ const SANS = "Montserrat, 'Helvetica Neue', Arial, sans-serif";
 function drawCountryMapTexture(spec: Room2CountryMapSpec): THREE.CanvasTexture {
   const W = 1200;
   const H = Math.round((W * spec.height) / spec.width);
-  const [c, g] = makeCanvas(W, H);
+  const scale = 0.8;
+  const [c, g] = makeCanvas(Math.round(W * scale), Math.round(H * scale));
+  g.scale(scale, scale);
   const wide = spec.width / spec.height > 1.5;
 
   const bg = g.createRadialGradient(W / 2, H * 0.48, 30, W / 2, H * 0.48, W * 0.62);
@@ -699,9 +468,9 @@ function drawCountryMapTexture(spec: Room2CountryMapSpec): THREE.CanvasTexture {
   return toTexture(c);
 }
 
-function drawCountryHeaderTexture(title: string, subtitle: string): THREE.CanvasTexture {
+function drawCountryHeaderTexture(title: string, subtitle: string, aspect = 2048 / 134): THREE.CanvasTexture {
   const W = 2048;
-  const H = 134;
+  const H = Math.round(W / aspect);
   const [c, g] = makeCanvas(W, H);
   g.fillStyle = ROOM2_PALETTE.sagePatina;
   g.fillRect(0, 0, W, H);
@@ -711,11 +480,218 @@ function drawCountryHeaderTexture(title: string, subtitle: string): THREE.Canvas
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#f8f4ec";
-  g.font = "700 46px " + SANS;
-  g.fillText(title, W / 2, 52);
+  if (!subtitle) {
+    fitFont(g, title, 700, Math.round(H * 0.56), W - 100, SANS);
+    g.fillText(title, W / 2, H / 2 + 2);
+    return toTexture(c);
+  }
+  fitFont(g, title, 700, Math.round(H * 0.36), W - 100, SANS);
+  g.fillText(title, W / 2, H * 0.38);
   g.fillStyle = "#d9cdb5";
-  g.font = "600 24px " + SANS;
-  g.fillText(subtitle, W / 2, 100);
+  fitFont(g, subtitle, 600, Math.round(H * 0.19), W - 100, SANS);
+  g.fillText(subtitle, W / 2, H * 0.74);
+  return toTexture(c);
+}
+
+function drawStateMapTexture(spec: Room2StateMapSpec): THREE.CanvasTexture {
+  const W = 1200;
+  const H = Math.round((W * spec.height) / spec.width);
+  const scale = 0.7;
+  const [c, g] = makeCanvas(Math.round(W * scale), Math.round(H * scale));
+  g.scale(scale, scale);
+
+  g.fillStyle = "#f8f3e9";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
+  g.lineWidth = 5;
+  g.strokeRect(12, 12, W - 24, H - 24);
+
+  g.fillStyle = ROOM2_PALETTE.sagePatina;
+  g.fillRect(15, 15, W - 30, 100);
+  g.textBaseline = "middle";
+  g.textAlign = "left";
+  g.fillStyle = "#f8f4ec";
+  const title = spec.state.toUpperCase();
+  fitFont(g, title, 700, 52, W * 0.62, SANS);
+  g.fillText(title, 40, 66);
+
+  const badge = spec.keeperCount === 0 ? "AWAITING RESEARCH" : spec.keeperCount + (spec.keeperCount === 1 ? " KEEPER" : " KEEPERS");
+  g.textAlign = "right";
+  g.fillStyle = "#f7e7c0";
+  g.font = "700 30px " + SANS;
+  g.fillText(badge, W - 40, 66);
+
+  const shown = spec.entries.length > 6 ? spec.entries.slice(0, 5) : spec.entries;
+  const more = spec.entries.length - shown.length;
+  const slots = shown.length + (more > 0 ? 1 : 0);
+  const cols = slots > 3 ? 2 : 1;
+  const rows = Math.max(1, Math.ceil(slots / cols));
+  const rowH = 48;
+  const footH = 54 + rows * rowH + 10;
+  const mapX = 34;
+  const mapY = 133;
+  const mapW = W - 68;
+  const footY = H - 34 - footH;
+  const mapH = footY - 14 - mapY;
+
+  g.fillStyle = "#dfe6e4";
+  g.fillRect(mapX, mapY, mapW, mapH);
+  g.save();
+  g.beginPath();
+  g.rect(mapX, mapY, mapW, mapH);
+  g.clip();
+
+  const nameOf = (f: (typeof usStates.features)[number]) =>
+    String((f.properties as { name?: string } | null)?.name ?? "");
+  const target = usStates.features.find((f) => nameOf(f) === spec.state);
+  const proj = geoMercator();
+  if (spec.state === "Alaska") proj.rotate([152, 0]);
+  if (spec.state === "Hawaii") proj.rotate([157, 0]);
+  if (target) {
+    proj.fitExtent(
+      [[mapX + 90, mapY + 55], [mapX + mapW - 90, mapY + mapH - 55]],
+      target as unknown as GeoPermissibleObjects,
+    );
+  }
+  proj.clipExtent([[mapX, mapY], [mapX + mapW, mapY + mapH]]);
+  const path = geoPath(proj, g);
+  for (const f of usStates.features) {
+    const name = nameOf(f);
+    if (name === spec.state || name === "Alaska" || name === "Hawaii") continue;
+    if (spec.state === "Alaska" || spec.state === "Hawaii") continue;
+    g.beginPath();
+    path(f as unknown as GeoPermissibleObjects);
+    g.fillStyle = "#efe7d7";
+    g.fill();
+    g.strokeStyle = "#bdb097";
+    g.lineWidth = 1.4;
+    g.stroke();
+  }
+  if (target) {
+    g.beginPath();
+    path(target as unknown as GeoPermissibleObjects);
+    g.fillStyle = spec.places.some((p) => p.pinRecommended) ? "#cdbf9f" : "#c9a86a";
+    g.fill();
+    g.strokeStyle = ROOM2_PALETTE.walnutDark;
+    g.lineWidth = 3;
+    g.stroke();
+  }
+
+  const counts = new Map<string, number>();
+  for (const k of ARCHIVE_ROOM2_KEEPERS) {
+    for (const p of spec.places) {
+      if (k.placeKeys.includes(p.key)) counts.set(p.key, (counts.get(p.key) ?? 0) + 1);
+    }
+  }
+  const pinned = spec.places
+    .filter((p) => p.pinRecommended)
+    .sort((a, b) => (counts.get(b.key) ?? 0) - (counts.get(a.key) ?? 0));
+  const pins: Array<{ x: number; y: number; text: string }> = [];
+  for (const p of pinned) {
+    const pt = proj([p.lng, p.lat]);
+    if (!pt) continue;
+    const cnt = counts.get(p.key) ?? 1;
+    const r = Math.min(15, 8 + Math.sqrt(cnt - 1) * 2.2);
+    g.beginPath();
+    g.arc(pt[0], pt[1], r + 6, 0, Math.PI * 2);
+    g.fillStyle = "rgba(179, 154, 98, 0.38)";
+    g.fill();
+    g.beginPath();
+    g.arc(pt[0], pt[1], r, 0, Math.PI * 2);
+    g.fillStyle = ROOM2_PALETTE.sagePatina;
+    g.fill();
+    g.strokeStyle = "#faf6ee";
+    g.lineWidth = 2.4;
+    g.stroke();
+    pins.push({ x: pt[0], y: pt[1], text: p.city ?? p.place });
+  }
+
+  g.font = "700 27px " + SANS;
+  const boxes: Array<[number, number, number, number]> = pins.map((p) => [p.x - 12, p.y - 12, p.x + 12, p.y + 12]);
+  let labelled = 0;
+  for (const pin of pins) {
+    if (labelled >= 6) break;
+    const w = g.measureText(pin.text).width;
+    const candidates: Array<[number, number]> = [
+      [pin.x + 20, pin.y],
+      [pin.x - 20 - w, pin.y],
+      [pin.x - w / 2, pin.y - 32],
+      [pin.x - w / 2, pin.y + 32],
+      [pin.x + 20, pin.y - 30],
+      [pin.x + 20, pin.y + 30],
+      [pin.x - 20 - w, pin.y - 30],
+      [pin.x - 20 - w, pin.y + 30],
+    ];
+    for (const [lx, ly] of candidates) {
+      const b: [number, number, number, number] = [lx - 4, ly - 16, lx + w + 4, ly + 16];
+      if (b[0] < mapX + 6 || b[2] > mapX + mapW - 6 || b[1] < mapY + 4 || b[3] > mapY + mapH - 4) continue;
+      if (boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+      boxes.push(b);
+      g.textAlign = "left";
+      g.lineJoin = "round";
+      g.strokeStyle = "rgba(253, 250, 243, 0.94)";
+      g.lineWidth = 7;
+      g.strokeText(pin.text, lx, ly);
+      g.fillStyle = ROOM2_PALETTE.ink;
+      g.fillText(pin.text, lx, ly);
+      labelled++;
+      break;
+    }
+  }
+  g.restore();
+  g.strokeStyle = "rgba(179, 154, 98, 0.55)";
+  g.lineWidth = 2;
+  g.strokeRect(mapX, mapY, mapW, mapH);
+
+  g.fillStyle = "#ebe3d3";
+  g.fillRect(mapX, footY, mapW, footH);
+  g.strokeStyle = "rgba(179, 154, 98, 0.5)";
+  g.lineWidth = 1.5;
+  g.strokeRect(mapX, footY, mapW, footH);
+  g.textAlign = "left";
+  g.fillStyle = ROOM2_PALETTE.sagePatina;
+  g.font = "700 21px " + SANS;
+  g.fillText("GOALKEEPERS", mapX + 22, footY + 30);
+
+  const lines = shown.map((en) => ({
+    name: en.keeperName,
+    place: en.place.city ?? en.place.place,
+  }));
+  if (lines.length === 0) {
+    g.fillStyle = ROOM2_PALETTE.inkMuted;
+    g.font = "600 27px " + SANS;
+    g.fillText("No hometown recorded yet", mapX + 22, footY + 54 + rowH / 2 - 4);
+  }
+  if (more > 0) lines.push({ name: "+" + more + " more", place: "Open atlas" });
+  const colW = (mapW - 32) / cols;
+  lines.forEach((ln, i) => {
+    const col = Math.floor(i / rows);
+    const row = i % rows;
+    const x = mapX + 22 + col * colW;
+    const y = footY + 54 + row * rowH + rowH / 2 - 4;
+    g.fillStyle = ROOM2_PALETTE.walnut;
+    g.beginPath();
+    g.arc(x + 7, y, 5.5, 0, Math.PI * 2);
+    g.fill();
+
+    const avail = colW - 48;
+    const text = ln.name + "  ·  " + ln.place;
+    if (cols === 1) {
+      fitFont(g, ln.name, 700, 29, avail * 0.52, SANS);
+      g.fillStyle = ROOM2_PALETTE.ink;
+      g.fillText(ln.name, x + 24, y);
+      const nw = g.measureText(ln.name).width;
+      const rest = "·  " + ln.place;
+      fitFont(g, rest, 600, 26, avail - nw - 14, SANS);
+      g.fillStyle = ROOM2_PALETTE.inkMuted;
+      g.fillText(rest, x + 24 + nw + 14, y);
+    } else {
+      fitFont(g, text, 700, 27, avail, SANS);
+      g.fillStyle = ROOM2_PALETTE.ink;
+      g.fillText(text, x + 24, y);
+    }
+  });
+
   return toTexture(c);
 }
 
@@ -728,7 +704,6 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   roomGroup.name = "archive-room-2";
   group.add(roomGroup);
 
-  const placeCounts = buildPlaceKeeperCounts();
 
   // Materials matching the approved Room 2 concept palette
   const chalkWallMat = new THREE.MeshBasicMaterial({ color: ROOM2_PALETTE.chalkLinen });
@@ -941,105 +916,6 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   }
 
   // =========================================================================
-  // 5. BACK (EAST) WALL: SAGE HEADER + 3 BACKLIT REGIONAL ATLAS PANELS + RESEARCH PLAQUE
-  //    All mounted 0.000 m flush to Room 2 east wall face (u = 58.497)
-  // =========================================================================
-  {
-    const H = ROOM2_EAST_HEADER;
-    const headerBox = new THREE.Mesh(
-      new THREE.BoxGeometry(H.depth, H.height, H.width),
-      sageMat,
-    );
-    headerBox.position.set(-(B.eastFaceU - H.depth / 2), H.yBot + H.height / 2, H.vCenter);
-    headerBox.name = "r2-east-header";
-    roomGroup.add(headerBox);
-
-    const headerFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(H.width - 0.02, H.height - 0.02),
-      new THREE.MeshBasicMaterial({ map: drawEastHeaderTexture() }),
-    );
-    headerFace.rotation.y = Math.PI / 2;
-    headerFace.position.set(-(B.eastFaceU - H.depth) + 0.001, H.yBot + H.height / 2, H.vCenter);
-    roomGroup.add(headerFace);
-
-    // 3 backlit regional atlas panels
-    for (const panel of ROOM2_ATLAS_PANELS) {
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(panel.depth, panel.height, panel.width),
-        walnutMat,
-      );
-      frame.position.set(
-        -(B.eastFaceU - panel.depth / 2),
-        panel.yBot + panel.height / 2,
-        panel.vCenter,
-      );
-      frame.name = `r2-atlas-frame-${panel.id}`;
-      roomGroup.add(frame);
-
-      // Slim brass outer trim lip
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(0.012, panel.height + 0.024, panel.width + 0.024),
-        brassMat,
-      );
-      trim.position.set(
-        -(B.eastFaceU - 0.006),
-        panel.yBot + panel.height / 2,
-        panel.vCenter,
-      );
-      roomGroup.add(trim);
-
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(panel.width - 0.04, panel.height - 0.04),
-        new THREE.MeshBasicMaterial({ map: drawAtlasPanelTexture(panel, placeCounts) }),
-      );
-      face.rotation.y = Math.PI / 2;
-      face.position.set(
-        -(B.eastFaceU - panel.depth) + 0.001,
-        panel.yBot + panel.height / 2,
-        panel.vCenter,
-      );
-      face.name = `r2-atlas-panel-${panel.id}`;
-      face.userData = { exhibit: "archiveRoom2Atlas", panelId: panel.id };
-      roomGroup.add(face);
-      pickables.push(face);
-
-      const pw = toWorld(B.eastFaceU - panel.depth, panel.vCenter);
-      const pn = normalToWorld(-1, 0);
-      spots.push({
-        id: `r2-atlas-${panel.id}`,
-        title: `${panel.title} Atlas (${panel.keeperCount} Keepers)`,
-        kind: "atlas",
-        panelId: panel.id,
-        x: pw.x,
-        z: pw.z,
-        nx: pn.nx,
-        nz: pn.nz,
-      });
-    }
-
-    // Research coverage note plaque (flush to east wall, centered beneath the 3 panels)
-    const R = ROOM2_RESEARCH_PLAQUE;
-    const rBack = new THREE.Mesh(
-      new THREE.BoxGeometry(R.depth, R.height, R.width),
-      brassMat,
-    );
-    rBack.position.set(-(B.eastFaceU - R.depth / 2), R.yBot + R.height / 2, R.vCenter);
-    rBack.name = "r2-research-plaque-frame";
-    roomGroup.add(rBack);
-
-    const rFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(R.width - 0.024, R.height - 0.024),
-      new THREE.MeshBasicMaterial({ map: drawResearchPlaqueTexture() }),
-    );
-    rFace.rotation.y = Math.PI / 2;
-    rFace.position.set(-(B.eastFaceU - R.depth) + 0.001, R.yBot + R.height / 2, R.vCenter);
-    rFace.name = "r2-research-plaque";
-    rFace.userData = { exhibit: "archiveRoom2Map", region: "all" };
-    roomGroup.add(rFace);
-    pickables.push(rFace);
-  }
-
-  // =========================================================================
   // 6. WEST ENTRY DOORWAY INTRO PLAQUE (flush to u = 43.873 on interior north pier)
   // =========================================================================
   {
@@ -1077,75 +953,161 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   }
 
   // =========================================================================
-  // 7. NORTH & SOUTH WALLS: NON-U.S. COUNTRY MAPS ("BEYOND THE UNITED STATES")
-  //    Frames stand 3 mm off the lining; brass lip, walnut frame and printed face are
-  //    each separated in depth so no two faces are coplanar (no z-fighting).
+  // 5–7. WALL MAPS
+  //    Looking in from the Main Archive doorway:
+  //    left (north) and right (south) = U.S. states; far (east) = rest of the world.
+  //    Each layer is separated in depth to avoid coplanar faces.
   // =========================================================================
   {
+    type Wall = "north" | "south" | "east" | "west";
     const D = ROOM2_COUNTRY_FRAME_DEPTH;
     const GAP = 0.003;
-    for (const wall of ["north", "south"] as const) {
-      const Hd = ROOM2_COUNTRY_HEADERS[wall];
-      // sign: direction from wall into the room along v (-1 for north wall, +1 for south wall)
-      const s = wall === "north" ? -1 : 1;
-      const faceV = wall === "north" ? B.northFaceV : B.southFaceV;
-      const at = (dist: number) => faceV + s * dist;
-      const faceRotY = wall === "north" ? Math.PI : 0;
 
-      const hb = new THREE.Mesh(new THREE.BoxGeometry(Hd.width, Hd.height, Hd.depth), sageMat);
-      hb.position.set(-Hd.uCenter, Hd.yBot + Hd.height / 2, at(GAP + Hd.depth / 2));
-      hb.name = "r2-country-header-" + wall;
-      roomGroup.add(hb);
+    const mount = (wall: Wall, along: number, y: number, name: string) => {
+      const holder = new THREE.Group();
+      holder.name = name;
+      let u = along;
+      let v = along;
+      let nu = 0;
+      let nv = 0;
+      if (wall === "north") { v = B.northFaceV; nv = -1; holder.rotation.y = Math.PI; }
+      if (wall === "south") { v = B.southFaceV; nv = 1; holder.rotation.y = 0; }
+      if (wall === "east") { u = B.eastFaceU; nu = -1; holder.rotation.y = Math.PI / 2; }
+      if (wall === "west") { u = B.westFaceU; nu = 1; holder.rotation.y = -Math.PI / 2; }
+      holder.position.set(-u, y, v);
+      roomGroup.add(holder);
+      return { holder, u, v, nu, nv };
+    };
+
+    const addHeader = (
+      wall: Wall,
+      along: number,
+      hd: { width: number; height: number; yBot: number; depth: number; title: string; subtitle: string },
+      name: string,
+    ) => {
+      const { holder } = mount(wall, along, hd.yBot + hd.height / 2, name);
+      const hb = new THREE.Mesh(new THREE.BoxGeometry(hd.width, hd.height, hd.depth), sageMat);
+      hb.position.z = GAP + hd.depth / 2;
+      hb.name = name + "-back";
+      holder.add(hb);
       const hf = new THREE.Mesh(
-        new THREE.PlaneGeometry(Hd.width - 0.02, Hd.height - 0.02),
-        new THREE.MeshBasicMaterial({ map: drawCountryHeaderTexture(Hd.title, Hd.subtitle) }),
+        new THREE.PlaneGeometry(hd.width - 0.02, hd.height - 0.02),
+        new THREE.MeshBasicMaterial({
+          map: drawCountryHeaderTexture(hd.title, hd.subtitle, (hd.width - 0.02) / (hd.height - 0.02)),
+        }),
       );
-      hf.rotation.y = faceRotY;
-      hf.position.set(-Hd.uCenter, Hd.yBot + Hd.height / 2, at(GAP + Hd.depth + 0.0015));
-      roomGroup.add(hf);
+      hf.position.z = GAP + hd.depth + 0.0015;
+      hf.name = name + "-face";
+      holder.add(hf);
+    };
 
-      for (const spec of ROOM2_COUNTRY_MAPS.filter((m) => m.wall === wall)) {
-        const yc = spec.yBot + spec.height / 2;
-        // Brass lip: from 2.5 mm to 12.5 mm off the lining, 14 mm wider/taller than the frame.
-        const lip = new THREE.Mesh(
-          new THREE.BoxGeometry(spec.width + 0.028, spec.height + 0.028, 0.010),
-          brassMat,
-        );
-        lip.position.set(-spec.uCenter, yc, at(0.0025 + 0.005));
-        lip.name = "r2-country-lip-" + spec.id;
-        roomGroup.add(lip);
+    const addMap = (
+      wall: Wall,
+      along: number,
+      spec: { id: string; yBot: number; width: number; height: number },
+      kind: "country" | "state",
+      texture: THREE.CanvasTexture,
+      userData: Record<string, unknown>,
+      spot: { title: string; panelId?: Room2AtlasPanelId; state?: string },
+    ) => {
+      const m = mount(wall, along, spec.yBot + spec.height / 2, "r2-" + kind + "-" + spec.id);
+      const lip = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.width + 0.028, spec.height + 0.028, 0.010),
+        brassMat,
+      );
+      lip.position.z = 0.0025 + 0.005;
+      lip.name = "r2-" + kind + "-lip-" + spec.id;
+      m.holder.add(lip);
 
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.width, spec.height, D), walnutMat);
-        frame.position.set(-spec.uCenter, yc, at(GAP + D / 2));
-        frame.name = "r2-country-frame-" + spec.id;
-        roomGroup.add(frame);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.width, spec.height, D), walnutMat);
+      frame.position.z = GAP + D / 2;
+      frame.name = "r2-" + kind + "-frame-" + spec.id;
+      frame.userData = { ...userData };
+      m.holder.add(frame);
+      pickables.push(frame);
 
-        const first = spec.entries[0];
-        const placeKey = spec.entries.length === 1 && first.placeKey ? first.placeKey : undefined;
-        const face = new THREE.Mesh(
-          new THREE.PlaneGeometry(spec.width - 0.036, spec.height - 0.036),
-          new THREE.MeshBasicMaterial({ map: drawCountryMapTexture(spec) }),
-        );
-        face.rotation.y = faceRotY;
-        face.position.set(-spec.uCenter, yc, at(GAP + D + 0.0016));
-        face.name = "r2-country-map-" + spec.id;
-        face.userData = { exhibit: "archiveRoom2Map", region: "international", placeKey };
-        roomGroup.add(face);
-        pickables.push(face);
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(spec.width - 0.036, spec.height - 0.036),
+        new THREE.MeshBasicMaterial({ map: texture }),
+      );
+      face.position.z = GAP + D + 0.0016;
+      face.name = "r2-" + kind + "-map-" + spec.id;
+      face.userData = userData;
+      m.holder.add(face);
+      pickables.push(face);
 
-        const pw = toWorld(spec.uCenter, at(GAP + D));
-        const pn = normalToWorld(0, s);
-        spots.push({
-          id: "r2-country-" + spec.id,
+      const dist = GAP + D;
+      const pw = toWorld(m.u + m.nu * dist, m.v + m.nv * dist);
+      const pn = normalToWorld(m.nu, m.nv);
+      spots.push({
+        id: "r2-" + kind + "-" + spec.id,
+        title: spot.title,
+        kind: "atlas",
+        panelId: spot.panelId,
+        state: spot.state,
+        x: pw.x,
+        z: pw.z,
+        nx: pn.nx,
+        nz: pn.nz,
+      });
+    };
+
+    for (const wall of ["north", "south"] as const) {
+      const hd = ROOM2_STATE_HEADERS[wall];
+      addHeader(wall, hd.uCenter, hd, "r2-state-header-" + wall);
+    }
+    for (const spec of ROOM2_STATE_MAPS) {
+      addMap(
+        spec.wall,
+        spec.uCenter,
+        spec,
+        "state",
+        drawStateMapTexture(spec),
+        { exhibit: "archiveRoom2Map", region: "all", state: spec.state },
+        { title: spec.state + " State Map", state: spec.state },
+      );
+    }
+
+    for (const [key, hd] of Object.entries(ROOM2_COUNTRY_HEADERS)) {
+      addHeader("east", hd.vCenter, hd, "r2-country-header-" + key);
+    }
+    for (const spec of ROOM2_COUNTRY_MAPS) {
+      const first = spec.entries[0];
+      const placeKey = spec.entries.length === 1 && first.placeKey ? first.placeKey : undefined;
+      addMap(
+        "east",
+        spec.vCenter,
+        spec,
+        "country",
+        drawCountryMapTexture(spec),
+        { exhibit: "archiveRoom2Map", region: "international", placeKey },
+        {
           title: spec.title.charAt(0) + spec.title.slice(1).toLowerCase() + " Country Map",
-          kind: "atlas",
           panelId: "international",
-          x: pw.x,
-          z: pw.z,
-          nx: pn.nx,
-          nz: pn.nz,
-        });
-      }
+        },
+      );
+    }
+
+    // Research coverage note, preserved on the entrance wall south of the doorway.
+    {
+      const R = ROOM2_RESEARCH_PLAQUE;
+      const width = 3.2;
+      const height = width * (R.height / R.width);
+      const vCenter = (B.southFaceV + B.doorV0) / 2;
+      const { holder } = mount("west", vCenter, 1.90, "r2-research-plaque-mount");
+      const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, R.depth), brassMat);
+      back.position.z = GAP + R.depth / 2;
+      back.name = "r2-research-plaque-frame";
+      holder.add(back);
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(width - 0.024, height - 0.024),
+        new THREE.MeshBasicMaterial({ map: drawResearchPlaqueTexture() }),
+      );
+      face.position.z = GAP + R.depth + 0.0016;
+      face.name = "r2-research-plaque";
+      face.userData = { exhibit: "archiveRoom2Map", region: "all" };
+      holder.add(face);
+      pickables.push(face);
     }
   }
 

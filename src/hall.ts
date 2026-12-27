@@ -1372,7 +1372,8 @@ async function boot(
     if (hit.object.userData.exhibit === "archiveRoom2Map") {
       const region = hit.object.userData.region as Room2RegionFilter | undefined;
       const placeKey = hit.object.userData.placeKey as string | undefined;
-      openArchiveRoom2Map({ region, placeKey });
+      const state = hit.object.userData.state as string | undefined;
+      openArchiveRoom2Map({ region, placeKey, state });
       return;
     }
     if (hit.object.userData.exhibit === "archiveRoom2Atlas") {
@@ -1811,7 +1812,7 @@ async function boot(
             spec = {
               key: "r2-" + chosen.id,
               text: "Explore " + chosen.title,
-              run: () => openArchiveRoom2Map({ region: chosen.panelId ?? "all" }),
+              run: () => openArchiveRoom2Map({ region: chosen.panelId ?? "all", state: chosen.state }),
             };
           } else {
             let bestR3: (typeof archive.room3Spots)[number] | null = null;
