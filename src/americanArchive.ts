@@ -792,6 +792,18 @@ export const MONO_00_ARCHIVE_PHOTOS: readonly ArchiveMonolithPhoto[] = [
       "\u201cAIR HOWARD: Tim Howard of North Brunswick glides over Brian Wilson of St. Joseph's for a basket Saturday in the GMC Tournament championship game.\u201d",
     credit: "Mark R. Sullivan/Staff Photographer",
   },
+  {
+    file: "mono-00-red-sox-baseball.webp",
+    alt: "Black-and-white photograph of three baseball players in Red Sox uniforms holding bats",
+    caption: "Black-and-white photograph of three baseball players in Red Sox uniforms holding bats.",
+  },
+  {
+    file: "mono-00-baltimore-sun-1995-zach-thornton.webp",
+    alt: "The Baltimore Sun clipping with lists of top lacrosse players and a photograph of Loyola midfielder Zach Thornton",
+    caption:
+      "The Baltimore Sun, Feb. 24, 1995, p. 154. “Loyola midfielder Zach Thornton is considered the fastest player in Division I.”",
+    credit: "Kim Hairston/Sun Staff Photo",
+  },
 ];
 const mono00PhotoBase = (import.meta.env.BASE_URL || "./") + "art/archive-monoliths/mono-00-photos/";
 const mono00PhotoImages: (HTMLImageElement | null)[] = MONO_00_ARCHIVE_PHOTOS.map(() => null);
@@ -1173,85 +1185,100 @@ function drawUnifiedMonolithPlaque(
     };
 
     if (chapter.layout === "photos") {
-      const gap = 70;
-      const lw = Math.round((CW - gap) * 0.535);
+      const gap = 60;
+      const lw = Math.round((CW - gap) * 0.50);
       const rw = CW - gap - lw;
       const rx = X + lw + gap;
       const left: Block[] = [...paragraphs.map((p) => P(p)), ...quotes.map((q) => Q(q)), ...footBlocks];
       const s = fit((sc) => stack(left, 0, 0, lw, sc, false) <= avail);
       place(left, X, TOP, lw, BOTTOM, s);
 
+      const fallbackAspects = [1440 / 1365, 1522 / 2284, 590 / 1662, 1022 / 800, 2473 / 1457];
       const aspects = MONO_00_ARCHIVE_PHOTOS.map((_, i) => {
         const img = mono00PhotoImages[i];
-        return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : [1440 / 1365, 1522 / 2284, 590 / 1662][i];
+        return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : fallbackAspects[i];
       });
       const captions = [
         "Virginia baseball",
         "Hope Solo, Richland basketball, 1998",
         "Tim Howard, North Brunswick basketball, 1997",
+        "Red Sox baseball",
+        "The Baltimore Sun, Feb. 24, 1995",
       ];
-      const pg = 24;
       const capFont = "600 19px " + SANS;
       const capLh = 25;
-
-      // Compare a single row with a two-tier gallery and keep the arrangement
-      // that shows the three photographs largest, preserving their order.
       type Slot = { x: number; y: number; w: number; h: number; cx: number; cw: number };
-      const candidates: { slots: Slot[]; height: number; area: number }[] = [];
-      const addCandidate = (slots: Slot[]) => {
-        let bottom = 0;
-        let area = 0;
-        for (let i = 0; i < slots.length; i++) {
-          const sl = slots[i];
-          const cl = lines(captions[i], capFont, sl.cw);
-          bottom = Math.max(bottom, sl.y + sl.h + 12 + cl.length * capLh);
-          area += sl.w * sl.h;
-          if (sl.x < -0.5 || sl.x + sl.w > rw + 0.5 || sl.cx < -0.5 || sl.cx + sl.cw > rw + 0.5) return;
-        }
-        if (bottom <= avail) candidates.push({ slots, height: bottom, area });
-      };
 
-      // Single row.
-      {
-        const h = Math.min(avail - 120, (rw - pg * 2) / aspects.reduce((a, b) => a + b, 0));
-        const ws = aspects.map((a) => h * a);
-        const total = ws.reduce((a, b) => a + b, 0) + pg * 2;
+      // Two tiers: the existing three photographs above, the two additions below.
+      // Justified rows preserve each photograph's full frame and native aspect ratio.
+      const rows = [[0, 1, 2], [3, 4]];
+      const pg = 24;
+      const rowGap = 26;
+      const maxHeights = rows.map((row) =>
+        (rw - pg * (row.length - 1)) / row.reduce((sum, i) => sum + aspects[i], 0),
+      );
+
+      const makeRow = (r: number, h: number, y: number): Slot[] => {
+        const row = rows[r];
+        const total = row.reduce((sum, i) => sum + h * aspects[i], 0) + pg * (row.length - 1);
         let x = (rw - total) / 2;
-        const slots: Slot[] = ws.map((w) => {
-          const sl = { x, y: 0, w, h, cx: x, cw: w };
+        const out: Slot[] = row.map((i) => {
+          const w = h * aspects[i];
+          const sl = { x, y, w, h, cx: x, cw: w };
           x += w + pg;
           return sl;
         });
-        // Give the narrow portraits wider caption cells, without overlapping neighbours.
-        const bounds = [0, slots[1].x - pg / 2, slots[2].x - pg / 2, rw];
-        // Shift the boundary between the two basketball captions leftward if needed.
-        if (bounds[3] - bounds[2] < 180) bounds[2] = bounds[3] - 180;
-        slots.forEach((sl, i) => {
-          sl.cx = bounds[i] + (i === 0 ? 0 : 6);
-          sl.cw = bounds[i + 1] - sl.cx - (i === 2 ? 0 : 6);
+        // Spread the caption cells across the row, giving narrow portraits enough room.
+        const bounds = [0];
+        for (let j = 1; j < out.length; j++) bounds.push(out[j].x - pg / 2);
+        bounds.push(rw);
+        if (row.length === 3 && bounds[3] - bounds[2] < 250) {
+          bounds[2] = bounds[3] - 250;
+          if (bounds[2] - bounds[1] < 250) bounds[1] = bounds[2] - 250;
+        }
+        out.forEach((sl, j) => {
+          sl.cx = bounds[j] + (j === 0 ? 0 : 8);
+          sl.cw = bounds[j + 1] - sl.cx - (j === out.length - 1 ? 0 : 8);
         });
-        addCandidate(slots);
-      }
+        return out;
+      };
 
-      // Two tiers: Virginia above; Hope Solo and Tim Howard below.
-      for (let topH = 240; topH <= avail - 200; topH += 10) {
-        const vw = topH * aspects[0];
-        if (vw > rw) break;
-        const by = topH + 12 + capLh + 34;
-        const half = (rw - 60) / 2;
-        const bottomH = Math.min(avail - by - 12 - capLh * 2, half / aspects[1], half / aspects[2]);
-        if (bottomH < 150) continue;
-        addCandidate([
-          { x: (rw - vw) / 2, y: 0, w: vw, h: topH, cx: 0, cw: rw },
-          { x: half / 2 - (bottomH * aspects[1]) / 2, y: by, w: bottomH * aspects[1], h: bottomH, cx: 0, cw: half },
-          { x: half + 60 + half / 2 - (bottomH * aspects[2]) / 2, y: by, w: bottomH * aspects[2], h: bottomH, cx: half + 60, cw: half },
-        ]);
+      let best: Slot[] | null = null;
+      let bestHeight = 0;
+      let bestScore = -Infinity;
+      for (let h0 = 120; h0 <= maxHeights[0]; h0 += 2) {
+        const top = makeRow(0, h0, 0);
+        const topCap = 12 + capLh * Math.max(...top.map((sl, j) => lines(captions[rows[0][j]], capFont, sl.cw).length));
+        const by = h0 + topCap + rowGap;
+        const bottomCap = 12 + capLh * 2;
+        let h1 = Math.min(maxHeights[1], avail - by - bottomCap);
+        if (h1 < 120) continue;
+        let bottom = makeRow(1, h1, by);
+        let actualCap = 12 + capLh * Math.max(...bottom.map((sl, j) => lines(captions[rows[1][j]], capFont, sl.cw).length));
+        // Use the extra line only when the caption actually needs it.
+        if (actualCap < bottomCap) {
+          const taller = Math.min(maxHeights[1], avail - by - actualCap);
+          const candidate = makeRow(1, taller, by);
+          const candidateCap = 12 + capLh * Math.max(...candidate.map((sl, j) => lines(captions[rows[1][j]], capFont, sl.cw).length));
+          if (by + taller + candidateCap <= avail) {
+            h1 = taller;
+            bottom = candidate;
+            actualCap = candidateCap;
+          }
+        }
+        const slots: Slot[] = [];
+        rows[0].forEach((i, j) => { slots[i] = top[j]; });
+        rows[1].forEach((i, j) => { slots[i] = bottom[j]; });
+        const score = slots.reduce((sum, sl) => sum + Math.log(sl.w * sl.h), 0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = slots;
+          bestHeight = by + h1 + actualCap;
+        }
       }
-
-      const best = candidates.reduce((a, b) => (b.area > a.area ? b : a), candidates[0]);
       if (best) {
-        const oy = TOP + Math.max(0, (avail - best.height) / 2);
-        best.slots.forEach((sl, i) => {
+        const oy = TOP + Math.max(0, (avail - bestHeight) / 2);
+        best.forEach((sl, i) => {
           drawFramedArchivePhoto(g, mono00PhotoImages[i], rx + sl.x, oy + sl.y, sl.w, sl.h);
           const cl = lines(captions[i], capFont, sl.cw);
           write(cl, rx + sl.cx + sl.cw / 2, oy + sl.y + sl.h + 12, capFont, capLh, "#5b432b", "center");

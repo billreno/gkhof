@@ -90,7 +90,7 @@ function openArchivePhotoLightbox(src: string, alt: string, caption: string, fro
   (lightbox.querySelector("button") as HTMLButtonElement | null)?.focus();
 }
 
-/** Monolith #1 archival photo gallery: three framed thumbnails, each opening an enlarged view with its caption. */
+/** Monolith #1 archival photo gallery: five framed thumbnails, each opening an enlarged view with its caption. */
 function buildArchivePhotoGallery(): HTMLElement {
   const box = document.createElement("section");
   box.className = "archive-monolith-photos";
@@ -104,11 +104,14 @@ function buildArchivePhotoGallery(): HTMLElement {
     "text-align:center;font-family:Georgia,'EB Garamond',serif;font-style:italic;font-size:14px;color:#6b5a42;";
   const row = document.createElement("div");
   row.style.cssText = "display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;";
-  for (const photo of MONO_00_ARCHIVE_PHOTOS) {
+  for (const [photoIndex, photo] of MONO_00_ARCHIVE_PHOTOS.entries()) {
+    const landscapeAddition = photoIndex >= 3;
     const src = archiveMonolithPhotoUrl(photo.file);
     const fullCaption = photo.caption + (photo.credit ? " \u2014 " + photo.credit : "");
     const fig = document.createElement("figure");
-    fig.style.cssText = "margin:0;flex:0 1 220px;max-width:240px;display:flex;flex-direction:column;gap:8px;align-items:center;";
+    fig.style.cssText = landscapeAddition
+      ? "margin:0;flex:0 1 340px;max-width:min(100%,380px);display:flex;flex-direction:column;gap:8px;align-items:center;"
+      : "margin:0;flex:0 1 220px;max-width:240px;display:flex;flex-direction:column;gap:8px;align-items:center;";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "archive-monolith-photo";
@@ -116,6 +119,11 @@ function buildArchivePhotoGallery(): HTMLElement {
     btn.style.cssText =
       "cursor:zoom-in;padding:6px;border:6px solid #4a3424;outline:2px solid #c2a05c;outline-offset:-5px;border-radius:2px;" +
       "background:#f3ecdf;height:300px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(60,42,24,0.22);";
+    if (landscapeAddition) {
+      btn.style.height = "auto";
+      btn.style.maxWidth = "100%";
+      btn.style.boxSizing = "border-box";
+    }
     const img = document.createElement("img");
     img.src = src;
     img.alt = photo.alt;
