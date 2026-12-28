@@ -54,7 +54,7 @@ export const BREAKAWAY_LAYOUT = {
   coachX: 43.0 - 9.14 - 0.78, // 33.08
   coachZ: 36.0 + 16.46 + 0.42, // 52.88
   strikerStartZ: 36.0 + 18.29, // 20 yd = 18.29 m from goal -> 54.29
-  cyclePeriod: 8.4,
+  cyclePeriod: 4.6,
 } as const;
 
 const { goalX: GX, goalZ: GZ, penaltyX: PX, penaltyZ: PZ, stackX: SX, stackZ: SZ, coachX: CX, coachZ: CZ, strikerStartZ: STZ, cyclePeriod: PERIOD } = BREAKAWAY_LAYOUT;
@@ -102,6 +102,24 @@ const quadBez = (p0: number, p1: number, p2: number, t: number) => {
   const u = 1 - t;
   return u * u * p0 + 2 * u * t * p1 + t * t * p2;
 };
+
+/** Arc length along a quadratic bezier from its start to parameter t (sampled). */
+function quadBezLen(x0: number, z0: number, x1: number, z1: number, x2: number, z2: number, t: number): number {
+  const tt = clamp01(t);
+  let len = 0;
+  let px = x0;
+  let pz = z0;
+  const n = 12;
+  for (let i = 1; i <= n; i++) {
+    const q = (tt * i) / n;
+    const x = quadBez(x0, x1, x2, q);
+    const z = quadBez(z0, z1, z2, q);
+    len += Math.hypot(x - px, z - pz);
+    px = x;
+    pz = z;
+  }
+  return len;
+}
 
 type RigJoints = {
   root: THREE.Group;
@@ -263,26 +281,63 @@ const POSE_SIDE_SLIDE: PoseVec = {
   foreR: [-0.56, 0, 0],
 };
 
-// Striker running/shooting poses
+// Running gait. Local axes of buildKeeperMesh: the figure faces local +Z (shoe toe sits at
+// knee-local z +0.035), and a NEGATIVE rotation.x on the hip swings the leg forward (+Z).
+// A positive rotation.x on the knee bends the shin backward (heel up behind).
+//
+// One full cycle (phase += 2*PI) = two steps. Left leg:
+//   phase 0        : foot strike, leg reaching forward, knee nearly straight
+//   phase 0..PI    : stance, leg sweeps back under and behind the hip
+//   phase PI..2PI  : swing, knee folds (heel lifts behind), thigh drives forward past the torso
+// The right leg is half a cycle behind. Arms swing opposite to the legs on the same side.
+const GAIT_STRIDE_M = 1.5 * KEEPER_WORLD_SCALE; // ground distance per full gait cycle (~3.6 m)
+const gaitPhaseForDistance = (dist: number, offset = 0) => (dist / GAIT_STRIDE_M) * Math.PI * 2 + offset;
+
+function legGait(phi: number, intensity: number): { thigh: number; shin: number } {
+  const c = Math.cos(phi);
+  const sn = Math.sin(phi);
+  // Forward reach at strike (+1), trailing push-off at the end of stance (-1).
+  // Slight forward bias so the recovery leg arrives in front of the hip before it plants,
+  // instead of spending the swing as a heel kick behind the body.
+  // The legs hang off the torso, and the running lean (bodyRx ~0.3) pitches them backward,
+  // so the thigh bias cancels that lean. Without it the lead foot lands behind the hip and
+  // the stride reads as a heel kick behind the body.
+  const thigh = -0.46 - 0.95 * intensity * c;
+  // Stance knee: slight flex. Swing knee: a modest fold that extends as the thigh drives
+  // forward, so the recovering foot comes through in front of the hip and plants ahead of it
+  // instead of staying kicked up behind.
+  // sin < 0 is the swing half (back -> front); sin > 0 is the stance half (front -> back).
+  const swing = Math.max(0, -sn);
+  const stance = Math.max(0, sn);
+  const shin = 0.10 + intensity * (0.85 * Math.pow(swing, 0.9) + 0.12 * stance)
+    + 0.25 * intensity * Math.max(0, -c) * swing;
+  return { thigh, shin };
+}
+
 function runPose(phase: number, intensity = 1.0): PoseVec {
   const s = Math.sin(phase);
   const c = Math.cos(phase);
-  const amp = 0.72 * intensity;
-  const kneeL = Math.max(0.14, 0.22 + (s < 0 ? -s * 0.92 : s * 0.28) * intensity);
-  const kneeR = Math.max(0.14, 0.22 + (s > 0 ? s * 0.92 : -s * 0.28) * intensity);
+  const L = legGait(phase, intensity);
+  const R = legGait(phase + Math.PI, intensity);
   return {
-    bodyRx: 0.16 + 0.14 * intensity,
-    bodyRy: -0.08 * s * intensity,
+    bodyRx: 0.20 + 0.12 * intensity,
+    bodyRy: -0.10 * s * intensity,
     bodyRz: 0.03 * c * intensity,
-    thighL: [-s * amp - 0.10 * intensity, 0, -0.06],
-    shinL: [kneeL, 0, 0],
-    thighR: [s * amp - 0.10 * intensity, 0, 0.06],
-    shinR: [kneeR, 0, 0],
-    armL: [s * 0.65 * intensity - 0.22, 0, -0.18],
-    foreL: [-0.95 - 0.2 * intensity, 0, 0],
-    armR: [-s * 0.65 * intensity - 0.22, 0, 0.18],
-    foreR: [-0.95 - 0.2 * intensity, 0, 0],
+    thighL: [L.thigh, 0, -0.05],
+    shinL: [L.shin, 0, 0],
+    thighR: [R.thigh, 0, 0.05],
+    shinR: [R.shin, 0, 0],
+    // Left leg is forward when cos(phase) > 0, so the left arm swings back (positive rx) then.
+    armL: [0.85 * intensity * c - 0.25, 0, -0.16],
+    foreL: [-1.15 - 0.15 * intensity, 0, 0],
+    armR: [-0.85 * intensity * c - 0.25, 0, 0.16],
+    foreR: [-1.15 - 0.15 * intensity, 0, 0],
   };
+}
+
+/** Small vertical running bounce: highest mid-swing, zero at each foot strike. */
+function runBounce(phase: number, intensity = 1.0): number {
+  return 0.035 * intensity * Math.abs(Math.sin(phase));
 }
 
 const POSE_KICK_WINDUP: PoseVec = {
@@ -501,7 +556,7 @@ const BODY_SLIDE_PTS = [
 ];
 const _tmpP = new THREE.Vector3();
 
-function groundRig(rig: RigJoints, container: THREE.Object3D, targetY = 0.002, includeTorso = false): void {
+function groundRig(rig: RigJoints, container: THREE.Object3D, targetY = 0.002, includeTorso = false, bounce = 0): void {
   rig.root.position.y = 0;
   rig.root.updateMatrixWorld(true);
   let minY = Infinity;
@@ -528,7 +583,7 @@ function groundRig(rig: RigJoints, container: THREE.Object3D, targetY = 0.002, i
     }
   }
   if (Number.isFinite(minY)) {
-    rig.root.position.y = targetY - minY;
+    rig.root.position.y = targetY - minY + bounce;
     rig.shadow.position.y = 0.008 - rig.root.position.y;
     rig.root.updateMatrixWorld(true);
   }
@@ -645,6 +700,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
     const u = ((t % PERIOD) + PERIOD) % PERIOD / PERIOD;
     const outcomeIdx = ((cycleN % 3) + 3) % 3;
     const outcome = OUTCOMES[outcomeIdx];
+    // 50% scoring for every keeper approach: reps 0..2 are saves, reps 3..5 are goals,
+    // and the approach cycles every rep, so each approach is saved once and beaten once per 6 reps.
+    const scored = Math.floor((((cycleN % 6) + 6) % 6) / 3) === 1;
     const leadSide: 1 | -1 = cycleN % 2 === 0 ? 1 : -1;
     lastState = { time: t, cycleN, u, outcome };
 
@@ -688,6 +746,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
     let liveGkRig: RigJoints | null = null;
 
     for (let i = 0; i < 6; i++) {
+      // Gait phase follows ground distance so the stride frequency matches the running speed.
+      let gaitPh = 0;
+      let gaitBounce = 0;
       const rig = keepers[i];
       const role = (((i - cycleN) % 6) + 6) % 6;
 
@@ -710,10 +771,12 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const z = lerp(GZ + 1.15, GZ + 7.1, p);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = Math.atan2(-0.2, 5.95);
+            gaitPh = gaitPhaseForDistance(p * Math.hypot(0.2, 5.95));
+            gaitBounce = runBounce(gaitPh, 1.0);
             if (u < 0.09) {
-              applyPose(rig, POSE_GK_READY, runPose(u * 26, 0.9), smooth((u - 0.05) / 0.04));
+              applyPose(rig, POSE_GK_READY, runPose(gaitPh, 0.9), smooth((u - 0.05) / 0.04));
             } else {
-              setPose(rig, runPose(u * 28, 1.0));
+              setPose(rig, runPose(gaitPh, 1.0));
             }
             groundRig(rig, group, 0.002);
           } else if (u < holdEnd) {
@@ -723,7 +786,8 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             rig.root.position.set(x, 0, z);
             // Rotate perpendicular across the ball path as they slide on their side
             rig.root.rotation.y = lerp(0, 1.15, slideAmt);
-            applyPose(rig, runPose(sprintEnd * 28, 0.6), POSE_SIDE_SLIDE, slideAmt);
+            gaitPh = gaitPhaseForDistance(Math.hypot(0.2, 5.95));
+            applyPose(rig, runPose(gaitPh, 0.6), POSE_SIDE_SLIDE, slideAmt);
             groundRig(rig, group, 0.002, true);
           } else if (u < standEnd) {
             const rec = smooth((u - holdEnd) / (standEnd - holdEnd));
@@ -741,7 +805,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.82) / 0.18);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[5].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.68), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(gkEndX, gkEndZ, GX - 5.0, GZ + 13.5, ROLE_HOMES[5].x, ROLE_HOMES[5].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.68), POSE_IDLE_WAIT, arriveBlend);
             groundRig(rig, group, 0.002);
           }
         } else if (outcomeIdx === 1) {
@@ -759,10 +825,12 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const p = smooth((u - 0.06) / (sprintEnd - 0.06));
             rig.root.position.set(GX, 0, lerp(GZ + 1.15, PZ - 2.1, p));
             rig.root.rotation.y = 0;
+            gaitPh = gaitPhaseForDistance(p * ((PZ - 2.1) - (GZ + 1.15)));
+            gaitBounce = runBounce(gaitPh, 1.0);
             if (u < 0.09) {
-              applyPose(rig, POSE_GK_READY, runPose(u * 26, 0.9), smooth((u - 0.05) / 0.04));
+              applyPose(rig, POSE_GK_READY, runPose(gaitPh, 0.9), smooth((u - 0.05) / 0.04));
             } else {
-              setPose(rig, runPose(u * 28, 1.0));
+              setPose(rig, runPose(gaitPh, 1.0));
             }
             groundRig(rig, group, 0.002);
           } else if (u < holdEnd) {
@@ -787,7 +855,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.82) / 0.18);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[5].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.68), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(gkEndX, gkEndZ, GX - 5.2, GZ + 14.5, ROLE_HOMES[5].x, ROLE_HOMES[5].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.68), POSE_IDLE_WAIT, arriveBlend);
             groundRig(rig, group, 0.002);
           }
         } else {
@@ -805,10 +875,12 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const p = smooth((u - 0.06) / (sprintEnd - 0.06));
             rig.root.position.set(lerp(GX, gkEndX, p), 0, lerp(GZ + 1.15, gkEndZ, p));
             rig.root.rotation.y = 0;
+            gaitPh = gaitPhaseForDistance(p * Math.hypot(gkEndX - GX, gkEndZ - (GZ + 1.15)));
+            gaitBounce = runBounce(gaitPh, 0.88);
             if (u < 0.09) {
-              applyPose(rig, POSE_GK_READY, runPose(u * 25, 0.85), smooth((u - 0.05) / 0.04));
+              applyPose(rig, POSE_GK_READY, runPose(gaitPh, 0.85), smooth((u - 0.05) / 0.04));
             } else {
-              setPose(rig, runPose(u * 26, 0.88));
+              setPose(rig, runPose(gaitPh, 0.88));
             }
             groundRig(rig, group, 0.002);
           } else if (u < catchTime) {
@@ -839,13 +911,58 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.82) / 0.18);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[5].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.68), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(gkEndX, gkEndZ, GX - 5.0, GZ + 12.0, ROLE_HOMES[5].x, ROLE_HOMES[5].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.68), POSE_IDLE_WAIT, arriveBlend);
             groundRig(rig, group, 0.002);
           }
         }
       } else if (role === 3) {
         // ---- LIVE STRIKER / RUNNER ----
-        if (outcomeIdx === 0) {
+        if (outcomeIdx === 0 && scored) {
+          // Goal rep: striker wins the race to the ball and finishes past the sliding keeper into the far side of the net.
+          stEndX = GX + 1.35;
+          stEndZ = GZ + 8.6;
+          stEndYaw = Math.PI - 0.3;
+          if (u < 0.38) {
+            const p = smooth((u - 0.05) / 0.33);
+            const x = lerp(GX, GX + 0.45, p);
+            const z = lerp(STZ, GZ + 9.9, p);
+            rig.root.position.set(x, 0, z);
+            rig.root.rotation.y = Math.PI;
+            gaitPh = gaitPhaseForDistance(Math.hypot(x - GX, z - STZ), 1.1);
+            gaitBounce = runBounce(gaitPh, 1.0);
+            setPose(rig, runPose(gaitPh, 1.0));
+          } else if (u < 0.42) {
+            const p = smooth((u - 0.38) / 0.04);
+            rig.root.position.set(GX + 0.45, 0, lerp(GZ + 9.9, GZ + 9.55, p));
+            rig.root.rotation.y = Math.PI;
+            applyPose(rig, runPose(gaitPhaseForDistance(STZ - (GZ + 9.9), 1.1), 0.5), POSE_KICK_WINDUP, p);
+          } else if (u < 0.47) {
+            const p = snapOut((u - 0.42) / 0.05);
+            rig.root.position.set(GX + 0.45, 0, lerp(GZ + 9.55, GZ + 9.25, p));
+            rig.root.rotation.y = Math.PI;
+            applyPose(rig, POSE_KICK_WINDUP, POSE_KICK_STRIKE, p);
+          } else if (u < ROT_START) {
+            const p = smooth((u - 0.47) / 0.18);
+            rig.root.position.set(lerp(GX + 0.45, stEndX, p), 0, lerp(GZ + 9.25, stEndZ, p));
+            rig.root.rotation.y = lerp(Math.PI, stEndYaw, p);
+            applyPose(rig, POSE_KICK_STRIKE, POSE_IDLE_WAIT, p);
+          } else {
+            const x = quadBez(stEndX, GX + 6.2, ROLE_HOMES[2].x, rotT);
+            const z = quadBez(stEndZ, GZ + 5.5, ROLE_HOMES[2].z, rotT);
+            const tx = quadBez(stEndX, GX + 6.2, ROLE_HOMES[2].x, Math.min(1, rotT + 0.03)) - x;
+            const tz = quadBez(stEndZ, GZ + 5.5, ROLE_HOMES[2].z, Math.min(1, rotT + 0.03)) - z;
+            const moveYaw = Math.hypot(tx, tz) > 1e-4 ? Math.atan2(tx, tz) : ROLE_HOMES[2].yaw;
+            const arriveBlend = smooth((rotT - 0.80) / 0.20);
+            rig.root.position.set(x, 0, z);
+            rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[2].yaw, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(stEndX, stEndZ, GX + 6.2, GZ + 5.5, ROLE_HOMES[2].x, ROLE_HOMES[2].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.65), POSE_IDLE_WAIT, arriveBlend);
+          }
+          groundRig(rig, group, 0.002);
+        } else if (outcomeIdx === 0) {
           // Sprints hard toward ball at GZ + 8.6, GK wins race, striker veers slightly east to avoid collision
           stEndX = GX + 1.45;
           stEndZ = GZ + 9.4;
@@ -856,14 +973,17 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const z = lerp(STZ, GZ + 10.6, p);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = Math.PI - 0.12 * p;
-            setPose(rig, runPose(u * 28 + 1.1, 1.0));
+            gaitPh = gaitPhaseForDistance(Math.hypot(x - GX, z - STZ), 1.1);
+            gaitBounce = runBounce(gaitPh, 1.0);
+            setPose(rig, runPose(gaitPh, 1.0));
           } else if (u < ROT_START) {
             const decel = smooth((u - 0.44) / 0.16);
             const x = lerp(GX + 0.55, stEndX, decel);
             const z = lerp(GZ + 10.6, stEndZ, decel);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = lerp(Math.PI - 0.12, stEndYaw, decel);
-            applyPose(rig, runPose(u * 22 + 1.1, 0.55 * (1 - decel)), POSE_IDLE_WAIT, decel);
+            gaitPh = gaitPhaseForDistance(Math.hypot(x - GX, z - STZ), 1.1);
+            applyPose(rig, runPose(gaitPh, 0.55 * (1 - decel)), POSE_IDLE_WAIT, decel);
           } else {
             // Rotate Live Striker -> GK Line #2 via EAST flank
             const x = quadBez(stEndX, GX + 6.2, ROLE_HOMES[2].x, rotT);
@@ -874,7 +994,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.80) / 0.20);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[2].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.65), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(stEndX, stEndZ, GX + 6.2, GZ + 5.5, ROLE_HOMES[2].x, ROLE_HOMES[2].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.65), POSE_IDLE_WAIT, arriveBlend);
           }
           groundRig(rig, group, 0.002);
         } else if (outcomeIdx === 1) {
@@ -886,7 +1008,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const p = smooth((u - 0.05) / 0.34);
             rig.root.position.set(GX, 0, lerp(STZ, PZ + 0.45, p));
             rig.root.rotation.y = Math.PI;
-            setPose(rig, runPose(u * 29 + 0.7, 1.0));
+            gaitPh = gaitPhaseForDistance(p * (STZ - (PZ + 0.45)), 0.7);
+            gaitBounce = runBounce(gaitPh, 1.0);
+            setPose(rig, runPose(gaitPh, 1.0));
           } else if (u < 0.44) {
             const p = smooth((u - 0.39) / 0.05);
             rig.root.position.set(GX, 0, lerp(PZ + 0.45, PZ + 0.15, p));
@@ -906,7 +1030,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.80) / 0.20);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[2].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.65), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(stEndX, stEndZ, GX + 6.4, GZ + 6.2, ROLE_HOMES[2].x, ROLE_HOMES[2].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.65), POSE_IDLE_WAIT, arriveBlend);
           }
           groundRig(rig, group, 0.002);
         } else {
@@ -918,12 +1044,15 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const p = smooth((u - 0.05) / 0.32);
             rig.root.position.set(lerp(GX, GX + 0.15, p), 0, lerp(STZ, GZ + 12.9, p));
             rig.root.rotation.y = Math.PI;
-            setPose(rig, runPose(u * 27 + 0.4, 0.96));
+            gaitPh = gaitPhaseForDistance(p * Math.hypot(0.15, STZ - (GZ + 12.9)), 0.4);
+            gaitBounce = runBounce(gaitPh, 0.96);
+            setPose(rig, runPose(gaitPh, 0.96));
           } else if (u < 0.42) {
             const p = smooth((u - 0.37) / 0.05);
             rig.root.position.set(GX + 0.15, 0, lerp(GZ + 12.9, GZ + 12.2, p));
             rig.root.rotation.y = Math.PI;
-            applyPose(rig, runPose(0.37 * 27, 0.5), POSE_KICK_WINDUP, p);
+            gaitPh = gaitPhaseForDistance(Math.hypot(0.15, STZ - (GZ + 12.9)), 0.4);
+            applyPose(rig, runPose(gaitPh, 0.5), POSE_KICK_WINDUP, p);
           } else if (u < 0.47) {
             const p = snapOut((u - 0.42) / 0.05);
             rig.root.position.set(GX + 0.15, 0, lerp(GZ + 12.2, GZ + 11.8, p));
@@ -943,7 +1072,9 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
             const arriveBlend = smooth((rotT - 0.80) / 0.20);
             rig.root.position.set(x, 0, z);
             rig.root.rotation.y = angLerp(moveYaw, ROLE_HOMES[2].yaw, arriveBlend);
-            applyPose(rig, runPose(u * 20, 0.65), POSE_IDLE_WAIT, arriveBlend);
+            gaitPh = gaitPhaseForDistance(quadBezLen(stEndX, stEndZ, GX + 6.4, GZ + 7.0, ROLE_HOMES[2].x, ROLE_HOMES[2].z, rotT));
+            gaitBounce = runBounce(gaitPh, 0.7) * (1 - arriveBlend);
+            applyPose(rig, runPose(gaitPh, 0.65), POSE_IDLE_WAIT, arriveBlend);
           }
           groundRig(rig, group, 0.002);
         }
@@ -964,10 +1095,16 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
           const arriveBlend = smooth((rotT - 0.72) / 0.28);
           rig.root.position.set(x, 0, z);
           rig.root.rotation.y = angLerp(moveYaw, to.yaw, arriveBlend);
-          const walkAmp = Math.sin(rotT * Math.PI) * 0.45;
-          applyPose(rig, POSE_IDLE_WAIT, runPose(u * 16 + i, walkAmp), Math.min(1, walkAmp * 2));
+          const walkAmp = Math.sin(rotT * Math.PI) * 0.85;
+          gaitPh = gaitPhaseForDistance(rotT * Math.hypot(to.x - from.x, to.z - from.z), i * 0.9);
+          gaitBounce = runBounce(gaitPh, walkAmp) * (1 - arriveBlend);
+          applyPose(rig, POSE_IDLE_WAIT, runPose(gaitPh, walkAmp), Math.min(1, walkAmp * 2));
         }
         groundRig(rig, group, 0.002);
+      }
+      if (gaitBounce > 0) {
+        rig.root.position.y += gaitBounce;
+        rig.shadow.position.y = 0.008 - rig.root.position.y;
       }
     }
 
@@ -981,6 +1118,58 @@ export function buildBreakawayDrill(parent: THREE.Object3D): BreakawayDrillHandl
       bx = SX + 0.35;
       bz = SZ - 0.15;
       by = BALL_R;
+    } else if (scored) {
+      // GOAL rep: the striker finishes past the keeper's approach into the regulation net,
+      // the ball settles against the back net, then rolls back to the coach's stack.
+      const startX = SX + 0.35;
+      const startZ = SZ - 0.15;
+      // Where the finish is struck from, when it is struck, and where it ends up in the net.
+      const shotX = outcomeIdx === 0 ? GX + 0.45 : outcomeIdx === 1 ? PX : GX + 0.15;
+      const shotZ = outcomeIdx === 0 ? GZ + 9.3 : outcomeIdx === 1 ? PZ + 0.15 : GZ + 11.7;
+      const shotU = outcomeIdx === 0 ? 0.42 : outcomeIdx === 1 ? 0.42 : 0.43;
+      const arriveU = outcomeIdx === 2 ? 0.37 : shotU;
+      const netX = outcomeIdx === 1 ? GX - leadSide * 2.55 : GX + 2.45;
+      const netZ = GZ - 1.25;
+      const netY = outcomeIdx === 2 ? 0.62 : 0.30;
+      const passFromX = outcomeIdx === 2 ? startX : startX;
+      if (u < arriveU) {
+        const p = snapOut((u - 0.08) / (arriveU - 0.08));
+        bx = lerp(passFromX, shotX, p);
+        bz = lerp(startZ, outcomeIdx === 2 ? GZ + 12.8 : shotZ, p);
+        by = BALL_R;
+        ball.rotation.x += 0.22;
+      } else if (u < shotU) {
+        // Outcome 2: striker's touch before the strike.
+        const p = smooth((u - arriveU) / Math.max(1e-3, shotU - arriveU));
+        bx = shotX;
+        bz = lerp(GZ + 12.8, shotZ, p);
+        by = BALL_R;
+      } else if (u < shotU + 0.11) {
+        const p = (u - shotU) / 0.11;
+        bx = lerp(shotX, netX, p);
+        bz = lerp(shotZ, netZ, p);
+        by = lerp(BALL_R, netY, Math.sin(p * Math.PI * 0.5));
+        ball.rotation.x -= 0.55;
+      } else if (u < shotU + 0.20) {
+        // Drops off the net and settles on the turf inside the goal.
+        const p = smooth((u - shotU - 0.11) / 0.09);
+        bx = lerp(netX, netX * 0.15 + GX * 0.85, p * 0.35);
+        bz = lerp(netZ, GZ - 1.45, p);
+        by = lerp(netY, BALL_R, p) + Math.sin(p * Math.PI) * 0.08;
+      } else if (u < 0.66) {
+        bx = lerp(netX, GX, 0.35);
+        bz = GZ - 1.45;
+        by = BALL_R;
+      } else if (u < 0.90) {
+        const p = smooth((u - 0.66) / 0.24);
+        bx = lerp(lerp(netX, GX, 0.35), startX, p);
+        bz = lerp(GZ - 1.45, startZ, p);
+        by = BALL_R;
+      } else {
+        bx = startX;
+        bz = startZ;
+        by = BALL_R;
+      }
     } else if (outcomeIdx === 0) {
       // Side-slide collect: pass to (GX - 0.3, GZ + 8.6), smothered by GK at u=0.45..0.64, rolled back 0.64..0.88
       const startX = SX + 0.35;
