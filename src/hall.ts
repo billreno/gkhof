@@ -1372,8 +1372,20 @@ async function boot(
     if (hit.object.userData.exhibit === "archiveRoom2Map") {
       const region = hit.object.userData.region as Room2RegionFilter | undefined;
       const placeKey = hit.object.userData.placeKey as string | undefined;
-      const state = hit.object.userData.state as string | undefined;
-      openArchiveRoom2Map({ region, placeKey, state });
+      let state = hit.object.userData.state as string | undefined;
+      let pk = placeKey;
+      let rg = region;
+      // Combined regional / fractured world panels resolve the clicked state or country from the hit UV.
+      const resolve = hit.object.userData.room2Resolve as ((uv: THREE.Vector2) => Record<string, unknown> | null) | undefined;
+      if (resolve && hit.uv) {
+        const sub = resolve(hit.uv);
+        if (sub) {
+          if (typeof sub.state === "string") state = sub.state;
+          if (typeof sub.placeKey === "string") pk = sub.placeKey;
+          if (typeof sub.region === "string") rg = sub.region as Room2RegionFilter;
+        }
+      }
+      openArchiveRoom2Map({ region: rg, placeKey: pk, state });
       return;
     }
     if (hit.object.userData.exhibit === "archiveRoom2Atlas") {

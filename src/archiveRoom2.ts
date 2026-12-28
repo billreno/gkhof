@@ -22,10 +22,11 @@ import {
 import {
   ROOM2_COUNTRY_FRAME_DEPTH,
   ROOM2_COUNTRY_HEADERS,
-  ROOM2_COUNTRY_MAPS,
+  ROOM2_WORLD_PANEL,
   type Room2CountryMapSpec,
 } from "./archiveRoom2CountryMaps";
-import { ROOM2_STATE_HEADERS, ROOM2_STATE_MAPS, type Room2StateMapSpec } from "./archiveRoom2StateMaps";
+import { ROOM2_STATE_HEADERS, ROOM2_REGION_MAPS, type Room2StateMapSpec } from "./archiveRoom2StateMaps";
+import { drawRegionMapArt, drawWorldFractureArt, type Room2PanelArt } from "./archiveRoom2RegionArt";
 import countryDetail from "./data/room2CountryDetail.json";
 import countryContext from "./data/room2CountryContext.json";
 
@@ -256,7 +257,7 @@ const SANS = "Montserrat, 'Helvetica Neue', Arial, sans-serif";
 
 function drawCountryMapTexture(spec: Room2CountryMapSpec): THREE.CanvasTexture {
   const W = 1200;
-  const H = Math.round((W * spec.height) / spec.width);
+  const H = Math.round((W * (spec.height ?? 1)) / (spec.width ?? 1));
   const scale = 0.8;
   const [c, g] = makeCanvas(Math.round(W * scale), Math.round(H * scale));
   g.scale(scale, scale);
@@ -495,7 +496,7 @@ function drawCountryHeaderTexture(title: string, subtitle: string, aspect = 2048
 
 function drawStateMapTexture(spec: Room2StateMapSpec): THREE.CanvasTexture {
   const W = 1200;
-  const H = Math.round((W * spec.height) / spec.width);
+  const H = Math.round((W * (spec.height ?? 1)) / (spec.width ?? 1));
   const scale = 0.7;
   const [c, g] = makeCanvas(Math.round(W * scale), Math.round(H * scale));
   g.scale(scale, scale);
@@ -1056,35 +1057,85 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
       const hd = ROOM2_STATE_HEADERS[wall];
       addHeader(wall, hd.uCenter, hd, "r2-state-header-" + wall);
     }
-    for (const spec of ROOM2_STATE_MAPS) {
-      addMap(
+    const addPanel = (
+      wall: Wall,
+      along: number,
+      spec: { id: string; yBot: number; width: number; height: number },
+      kind: "region" | "world",
+      art: Room2PanelArt,
+      userData: Record<string, unknown>,
+      spot: { title: string; panelId?: Room2AtlasPanelId },
+    ) => {
+      const m = mount(wall, along, spec.yBot + spec.height / 2, "r2-" + kind + "-" + spec.id);
+      const lip = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.width + 0.05, spec.height + 0.05, 0.010),
+        brassMat,
+      );
+      lip.position.z = 0.0025 + 0.005;
+      lip.name = "r2-" + kind + "-lip-" + spec.id;
+      m.holder.add(lip);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.width, spec.height, D), walnutMat);
+      frame.position.z = GAP + D / 2;
+      frame.name = "r2-" + kind + "-frame-" + spec.id;
+      frame.userData = { ...userData };
+      m.holder.add(frame);
+      pickables.push(frame);
+
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(spec.width - 0.06, spec.height - 0.06),
+        new THREE.MeshBasicMaterial({ map: art.texture }),
+      );
+      face.position.z = GAP + D + 0.0016;
+      face.name = "r2-" + kind + "-map-" + spec.id;
+      const cw = art.canvas.width;
+      const ch = art.canvas.height;
+      face.userData = {
+        ...userData,
+        room2Resolve: (uv: THREE.Vector2) => art.resolve(uv.x * cw, (1 - uv.y) * ch),
+      };
+      m.holder.add(face);
+      pickables.push(face);
+
+      const dist = GAP + D;
+      const pw = toWorld(m.u + m.nu * dist, m.v + m.nv * dist);
+      const pn = normalToWorld(m.nu, m.nv);
+      spots.push({
+        id: "r2-" + kind + "-" + spec.id,
+        title: spot.title,
+        kind: "atlas",
+        panelId: spot.panelId,
+        x: pw.x,
+        z: pw.z,
+        nx: pn.nx,
+        nz: pn.nz,
+      });
+    };
+
+    addHeader("east", ROOM2_COUNTRY_HEADERS.main.vCenter, ROOM2_COUNTRY_HEADERS.main, "r2-country-header-main");
+
+    for (const spec of ROOM2_REGION_MAPS) {
+      addPanel(
         spec.wall,
         spec.uCenter,
         spec,
-        "state",
-        drawStateMapTexture(spec),
-        { exhibit: "archiveRoom2Map", region: "all", state: spec.state },
-        { title: spec.state + " State Map", state: spec.state },
+        "region",
+        drawRegionMapArt(spec),
+        { exhibit: "archiveRoom2Map", region: spec.region },
+        { title: spec.title.charAt(0) + spec.title.slice(1).toLowerCase() + " Region Map" },
       );
     }
 
-    for (const [key, hd] of Object.entries(ROOM2_COUNTRY_HEADERS)) {
-      addHeader("east", hd.vCenter, hd, "r2-country-header-" + key);
-    }
-    for (const spec of ROOM2_COUNTRY_MAPS) {
-      const first = spec.entries[0];
-      const placeKey = spec.entries.length === 1 && first.placeKey ? first.placeKey : undefined;
-      addMap(
+    {
+      const WP = ROOM2_WORLD_PANEL;
+      addPanel(
         "east",
-        spec.vCenter,
-        spec,
-        "country",
-        drawCountryMapTexture(spec),
-        { exhibit: "archiveRoom2Map", region: "international", placeKey },
-        {
-          title: spec.title.charAt(0) + spec.title.slice(1).toLowerCase() + " Country Map",
-          panelId: "international",
-        },
+        WP.vCenter,
+        { id: "fractured", yBot: WP.yBot, width: WP.width, height: WP.height },
+        "world",
+        drawWorldFractureArt(WP.width, WP.height),
+        { exhibit: "archiveRoom2Map", region: "international" },
+        { title: "Fractured World Map", panelId: "international" },
       );
     }
 

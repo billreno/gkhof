@@ -51,7 +51,13 @@ export const ROOM2_COUNTRY_HEADERS = {
     yBot: 4.01,
     depth: 0.03,
     title: "BEYOND THE UNITED STATES",
-    subtitle: "22 COUNTRY MAPS OF AMERICAN GOALKEEPERS FROM OUTSIDE THE U.S.",
+    subtitle: "22 COUNTRIES OF AMERICAN GOALKEEPERS FROM OUTSIDE THE U.S.  ·  SELECT A COUNTRY TO EXPLORE",
+  },
+  world: {
+    vCenter: -17.785,
+    width: 9.2,
+    height: 3.42,
+    yBot: 0.46,
   },
   europe: {
     vCenter: -17.785,
@@ -221,3 +227,9 @@ export const ROOM2_COUNTRY_MAPS: readonly Room2CountryMapSpec[] = COUNTRY_SOURCE
     height,
   };
 });
+
+/** One unified fractured world-map panel on the far (east) wall (Billy V, t1202u). */
+export const ROOM2_WORLD_PANEL = ROOM2_COUNTRY_HEADERS.world;
+
+/** Countries drawn in the enlarged European fracture cluster. */
+export const ROOM2_EUROPE_COUNTRY_IDS: readonly string[] = ROOM2_COUNTRY_MAPS.filter((c) => c.region === "europe").map((c) => c.id);
