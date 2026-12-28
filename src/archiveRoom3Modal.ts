@@ -20,10 +20,14 @@ import {
 import type { Room3OpenTarget } from "./archiveRoom3";
 import {
   ERAS_SOURCES,
-  ERAS_WORKBOOK_PROVENANCE,
-  USMNT_ERAS,
-  USWNT_ERAS,
+  computeShareLeaders,
+  erasChartKeys,
+  erasSeries,
+  erasSlides,
+  formatSeriesDate,
   type ErasProgram,
+  type ErasSlideSpec,
+  type ShareLeaderBreakdown,
 } from "./archiveRoom3ErasData";
 
 export interface OpenRoom3Options {
@@ -34,7 +38,7 @@ export interface OpenRoom3Options {
   year?: number;
 }
 
-type ModalTab = "top100" | "top15" | "eras";
+type ModalTab = "top100" | "top15" | "eras-usmnt" | "eras-uswnt";
 
 let overlayEl: HTMLElement | null = null;
 let styleInjected = false;
@@ -51,7 +55,7 @@ let top100Query = "";
 let expandedRank: number | null = null;
 
 let activeDivision: Top15Division = "men";
-let activeErasProgram: ErasProgram = "usmnt";
+let activeErasSlide: Record<ErasProgram, number> = { usmnt: 0, uswnt: 0 };
 let activeYearMen = 1994;
 let activeYearWomen = 1999;
 let top15Query = "";
@@ -121,6 +125,45 @@ function injectStyles(): void {
     ".r3-year-pill.is-cleared{border-color:#2F6A4A;background:#E5F3EA;color:#1F4D34;}",
     ".r3-year-pill:hover{background:#B27C3C;color:#FFFDF8;border-color:#B27C3C;}",
     ".r3-summary-bar{font-size:12px;color:#5A3E2B;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;}",
+    ".r3e-controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:#EAE0CD;padding:10px 14px;border-radius:8px;border:1px solid rgba(90,62,43,0.2);font-family:system-ui,-apple-system,sans-serif;}",
+    ".r3e-nav{min-width:78px;}",
+    ".r3e-nav:disabled{opacity:0.4;cursor:default;}",
+    ".r3e-slide-title{display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px;}",
+    ".r3e-slide-title strong{font-family:Georgia,serif;font-size:18px;color:#2E2A27;}",
+    ".r3e-slide-count{font-size:12px;color:#6A5B4B;}",
+    ".r3e-dots{display:flex;gap:7px;align-items:center;}",
+    ".r3e-dot{width:13px;height:13px;border-radius:50%;border:1.5px solid #B27C3C;background:#FBF8F1;cursor:pointer;padding:0;}",
+    ".r3e-dot.is-active{background:#B27C3C;}",
+    ".r3e-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start;}",
+    "@media (max-width:820px){.r3e-layout{grid-template-columns:1fr;}}",
+    ".r3e-main{background:#FBF8F1;border:1px solid rgba(90,62,43,0.22);border-radius:8px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;}",
+    ".r3e-chart-title{font-family:Georgia,serif;font-size:16px;font-weight:700;color:#5A3E2B;}",
+    ".r3e-chart{position:relative;}",
+    ".r3e-svg{width:100%;height:auto;display:block;}",
+    ".r3e-axis{font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px;fill:#2E2A27;font-weight:600;}",
+    ".r3e-cutoff{font-size:12px;}",
+    ".r3e-tip{position:absolute;z-index:3;min-width:200px;max-width:240px;background:rgba(46,42,39,0.94);color:#F2EADA;border-radius:6px;padding:8px 10px;font-family:system-ui,-apple-system,sans-serif;font-size:12px;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,0.3);}",
+    ".r3e-tip-date{font-weight:700;margin-bottom:5px;color:#E6CFA6;}",
+    ".r3e-tip-row{display:flex;align-items:center;gap:6px;padding:1px 0;}",
+    ".r3e-tip-row span:nth-child(2){flex:1;}",
+    ".r3e-tip-row.is-top{color:#FFD98A;}",
+    ".r3e-hint{font-size:11.5px;color:#7A6B5C;font-family:system-ui,-apple-system,sans-serif;}",
+    ".r3e-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 12px;border-top:1px solid rgba(90,62,43,0.18);padding-top:9px;font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:#2E2A27;}",
+    ".r3e-legend-item{display:flex;align-items:center;gap:7px;}",
+    ".r3e-swatch{display:inline-block;width:13px;height:13px;border-radius:2px;border:1px solid rgba(46,42,39,0.35);flex:none;}",
+    ".r3e-side{background:#FBF8F1;border:1px solid rgba(90,62,43,0.22);border-top:4px solid #B27C3C;border-radius:8px;padding:12px 14px 14px;font-family:system-ui,-apple-system,sans-serif;}",
+    ".r3e-side-h{margin:0 0 6px;font-family:Georgia,serif;font-size:16px;color:#2E2A27;}",
+    ".r3e-side-note{margin:0 0 10px;font-size:11.5px;line-height:1.45;color:#6A5B4B;}",
+    ".r3e-lead-block{margin-top:10px;}",
+    ".r3e-lead-h{margin:0;font-size:13px;color:#5A3E2B;text-transform:uppercase;letter-spacing:0.04em;}",
+    ".r3e-lead-sub{font-size:11.5px;color:#7A6B5C;margin:2px 0 6px;}",
+    ".r3e-lead-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;}",
+    ".r3e-lead-row{display:grid;grid-template-columns:14px 1fr auto;gap:2px 7px;align-items:center;font-size:12.5px;}",
+    ".r3e-lead-name{color:#2E2A27;font-weight:600;}",
+    ".r3e-lead-pct{font-weight:700;color:#5A3E2B;font-variant-numeric:tabular-nums;}",
+    ".r3e-lead-bar{grid-column:2 / 4;height:6px;background:#EAE0CD;border-radius:3px;overflow:hidden;}",
+    ".r3e-lead-fill{display:block;height:100%;}",
+    ".r3e-lead-cnt{grid-column:2 / 4;font-size:11px;color:#7A6B5C;}",
   ].join("\n");
   document.head.appendChild(st);
 }
@@ -547,103 +590,302 @@ function renderTop15SearchHost(body: HTMLElement): void {
   host.append(wrap);
 }
 
-function renderErasTab(body: HTMLElement): void {
-  const controls = el("div", "r3-controls");
-  const btnM = el("button", "r3-link-btn", "USMNT Eras (1924–2026)");
-  btnM.type = "button";
-  if (activeErasProgram === "usmnt") {
-    btnM.style.background = "#5A3E2B";
-    btnM.style.color = "#F2EADA";
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+function fmtPct(v: number): string {
+  return (Math.round(v * 10) / 10).toFixed(1) + "%";
+}
+
+function fmtCredit(v: number): string {
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+
+function renderLeaderBlock(host: HTMLElement, heading: string, sub: string, bd: ShareLeaderBreakdown): void {
+  const block = el("div", "r3e-lead-block");
+  block.append(el("h4", "r3e-lead-h", heading));
+  block.append(el("div", "r3e-lead-sub", sub));
+  if (!bd.points) {
+    block.append(el("div", "r3e-lead-sub", "No plotted data points in this window."));
+    host.append(block);
+    return;
   }
-  btnM.addEventListener("click", () => {
-    activeErasProgram = "usmnt";
-    renderModalBody();
+  const list = el("ol", "r3e-lead-list");
+  for (const r of bd.rows) {
+    const li = el("li", "r3e-lead-row");
+    const sw = el("span", "r3e-swatch");
+    sw.style.background = r.color;
+    const name = el("span", "r3e-lead-name", r.name);
+    const pct = el("span", "r3e-lead-pct", fmtPct(r.pct));
+    const cnt = el(
+      "span",
+      "r3e-lead-cnt",
+      fmtCredit(r.credit) + " of " + bd.points + " pts" + (r.tied ? " · " + r.tied + " tied" : ""),
+    );
+    const bar = el("span", "r3e-lead-bar");
+    const fill = el("span", "r3e-lead-fill");
+    fill.style.width = Math.max(1.5, r.pct) + "%";
+    fill.style.background = r.color;
+    bar.append(fill);
+    li.append(sw, name, pct, bar, cnt);
+    list.append(li);
+  }
+  block.append(list);
+  host.append(block);
+}
+
+function renderErasChart(
+  host: HTMLElement,
+  program: ErasProgram,
+  slide: ErasSlideSpec,
+): void {
+  const keys = erasChartKeys(program);
+  const all = erasSeries(program);
+  let pts = all.filter((p) => p.y >= slide.y0 - 1e-6 && p.y <= slide.y1 + 1e-6);
+  if (pts.length < 2) pts = all.filter((p) => p.y >= slide.y0 - 1.01 && p.y <= slide.y1 + 1.01);
+  const VW = 860;
+  const VH = 440;
+  const L = 58;
+  const R = 18;
+  const T = 18;
+  const B = 44;
+  const pw = VW - L - R;
+  const ph = VH - T - B;
+  const pad = slide.overview ? 0 : 0.6;
+  const x0 = pts[0].y - pad;
+  const x1 = pts[pts.length - 1].y + pad;
+  const X = (y: number) => L + ((y - x0) / (x1 - x0)) * pw;
+  const Y = (v: number) => T + ph - v * ph;
+
+  const svg = svgEl("svg", { viewBox: "0 0 " + VW + " " + VH, class: "r3e-svg", role: "img" });
+  svg.setAttribute("aria-label", (program === "usmnt" ? "USMNT" : "USWNT") + " rolling 12-month cap share, " + slide.title);
+  svg.append(svgEl("rect", { x: L, y: T, width: pw, height: ph, fill: "#FBF7EE" }));
+
+  // stacked areas
+  const lower = new Array(pts.length).fill(0);
+  for (const k of keys) {
+    const low = lower.slice();
+    const high = pts.map((p, i) => {
+      const t = Math.min(1, lower[i] + (p.s[k.key] ?? 0));
+      lower[i] = t;
+      return t;
+    });
+    if (!high.some((h, i) => h - low[i] > 0.002)) continue;
+    let d = "";
+    pts.forEach((p, i) => { d += (i ? "L" : "M") + X(p.y).toFixed(2) + " " + Y(high[i]).toFixed(2); });
+    for (let i = pts.length - 1; i >= 0; i--) d += "L" + X(pts[i].y).toFixed(2) + " " + Y(low[i]).toFixed(2);
+    svg.append(svgEl("path", { d: d + "Z", fill: k.color }));
+  }
+
+  for (const pct of [0, 25, 50, 75, 100]) {
+    const y = Y(pct / 100);
+    svg.append(svgEl("line", { x1: L, x2: L + pw, y1: y, y2: y, stroke: pct === 0 || pct === 100 ? "rgba(46,42,39,0.4)" : "rgba(46,42,39,0.16)" }));
+    const t = svgEl("text", { x: L - 8, y: y + 4, "text-anchor": "end", class: "r3e-axis" });
+    t.textContent = pct + "%";
+    svg.append(t);
+  }
+
+  // year ticks
+  const span = x1 - x0;
+  const step = span > 30 ? 5 : span > 12 ? 2 : 1;
+  const firstTick = Math.ceil(x0);
+  for (let yr = firstTick; yr <= Math.floor(x1); yr++) {
+    if (step > 1 && yr % step !== 0) continue;
+    const x = X(yr);
+    svg.append(svgEl("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 6, stroke: "#2E2A27" }));
+    const t = svgEl("text", { x, y: T + ph + 24, "text-anchor": "middle", class: "r3e-axis" });
+    t.textContent = String(yr);
+    svg.append(t);
+  }
+
+  // workbook cutoff marker if inside window
+  const cutoff = program === "usmnt" ? 2016.85 : 2017.25;
+  if (cutoff > x0 && cutoff < x1) {
+    const cx = X(cutoff);
+    svg.append(svgEl("line", { x1: cx, x2: cx, y1: T, y2: T + ph, stroke: "#2E2A27", "stroke-width": 1.6, "stroke-dasharray": "6 4" }));
+    const t = svgEl("text", { x: cx + 6, y: T + 16, class: "r3e-axis r3e-cutoff" });
+    t.textContent = "2017–2026 update";
+    svg.append(t);
+  }
+
+  // hover scrub
+  const guide = svgEl("line", { y1: T, y2: T + ph, stroke: "#5A3E2B", "stroke-width": 1.4, visibility: "hidden" });
+  svg.append(guide);
+  const tip = el("div", "r3e-tip");
+  tip.hidden = true;
+  const hit = svgEl("rect", { x: L, y: T, width: pw, height: ph, fill: "transparent", style: "cursor:crosshair" });
+  svg.append(hit);
+
+  const showAt = (clientX: number) => {
+    const rect = svg.getBoundingClientRect();
+    const vx = ((clientX - rect.left) / rect.width) * VW;
+    let best = 0;
+    let bd = Infinity;
+    pts.forEach((p, i) => {
+      const dd = Math.abs(X(p.y) - vx);
+      if (dd < bd) { bd = dd; best = i; }
+    });
+    const p = pts[best];
+    const gx = X(p.y);
+    guide.setAttribute("x1", String(gx));
+    guide.setAttribute("x2", String(gx));
+    guide.setAttribute("visibility", "visible");
+    tip.innerHTML = "";
+    const hasData = Object.keys(p.s).length > 0;
+    let max = -1;
+    for (const v of Object.values(p.s)) if (v > max) max = v;
+    tip.append(el("div", "r3e-tip-date", formatSeriesDate(p.y) + (hasData ? "" : " · no data")));
+    const rows = keys
+      .map((k) => ({ k, v: p.s[k.key] ?? 0 }))
+      .filter((r) => r.v > 0)
+      .sort((a, b) => b.v - a.v);
+    for (const r of rows) {
+      const row = el("div", "r3e-tip-row" + (Math.abs(r.v - max) < 1e-9 ? " is-top" : ""));
+      const sw = el("span", "r3e-swatch");
+      sw.style.background = r.k.color;
+      row.append(sw, el("span", "", r.k.fullName), el("b", "", fmtPct(r.v * 100)));
+      tip.append(row);
+    }
+    tip.hidden = false;
+    const hostRect = host.getBoundingClientRect();
+    const px = ((gx / VW) * rect.width) + (rect.left - hostRect.left);
+    const tipW = 230;
+    tip.style.left = Math.max(0, Math.min(hostRect.width - tipW, px + 14 > hostRect.width - tipW ? px - tipW - 14 : px + 14)) + "px";
+    tip.style.top = "12px";
+  };
+  hit.addEventListener("pointermove", (ev) => showAt(ev.clientX));
+  hit.addEventListener("pointerdown", (ev) => showAt(ev.clientX));
+  hit.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    guide.setAttribute("visibility", "hidden");
   });
 
-  const btnW = el("button", "r3-link-btn", "USWNT Eras (1985–2026)");
-  btnW.type = "button";
-  if (activeErasProgram === "uswnt") {
-    btnW.style.background = "#5A3E2B";
-    btnW.style.color = "#F2EADA";
-  }
-  btnW.addEventListener("click", () => {
-    activeErasProgram = "uswnt";
-    renderModalBody();
-  });
+  host.append(svg, tip);
+}
 
-  controls.append(btnM, btnW);
+function renderErasTab(body: HTMLElement, program: ErasProgram): void {
+  const slides = erasSlides(program);
+  const idx = Math.min(activeErasSlide[program], slides.length - 1);
+  activeErasSlide[program] = idx;
+  const slide = slides[idx];
+
+  // Slide controls
+  const controls = el("div", "r3e-controls");
+  const prev = el("button", "r3-btn r3e-nav", "‹ Prev");
+  prev.type = "button";
+  prev.disabled = idx === 0;
+  prev.setAttribute("data-r3e-prev", "1");
+  prev.addEventListener("click", () => stepErasSlide(program, -1));
+  const next = el("button", "r3-btn r3e-nav", "Next ›");
+  next.type = "button";
+  next.disabled = idx === slides.length - 1;
+  next.setAttribute("data-r3e-next", "1");
+  next.addEventListener("click", () => stepErasSlide(program, 1));
+
+  const titleWrap = el("div", "r3e-slide-title");
+  titleWrap.append(
+    el("strong", "", slide.title),
+    el("span", "r3e-slide-count", "Slide " + (idx + 1) + " of " + slides.length),
+  );
+
+  const dots = el("div", "r3e-dots");
+  slides.forEach((s, i) => {
+    const d = el("button", "r3e-dot" + (i === idx ? " is-active" : ""));
+    d.type = "button";
+    d.title = s.title;
+    d.setAttribute("aria-label", "Slide " + (i + 1) + ": " + s.title);
+    d.addEventListener("click", () => {
+      activeErasSlide[program] = i;
+      renderModalBody();
+    });
+    dots.append(d);
+  });
+  controls.append(prev, titleWrap, dots, next);
   body.append(controls);
 
-  const prov = el("div", "r3-flag-box", ERAS_WORKBOOK_PROVENANCE);
-  body.append(prov);
+  const layout = el("div", "r3e-layout");
+  const main = el("div", "r3e-main");
+  const chartTitle = el("div", "r3e-chart-title",
+    (program === "usmnt" ? "USMNT" : "USWNT") + " rolling 12-month share of goalkeeper caps" +
+    (slide.overview ? "" : " · " + slide.title.split(" · ")[0]));
+  main.append(chartTitle);
+  const chartHost = el("div", "r3e-chart");
+  renderErasChart(chartHost, program, slide);
+  main.append(chartHost);
+  main.append(el("div", "r3e-hint", "Hover or tap the chart for the exact date and each goalkeeper's share. Use ‹ › or the arrow keys to change slides."));
 
-  const eras = activeErasProgram === "usmnt" ? USMNT_ERAS : USWNT_ERAS;
-  for (const era of eras) {
-    const card = el("div", "r3-hit-card");
-    card.style.padding = "14px 16px";
-    card.style.borderLeft = era.updated2026 ? "5px solid #9E4F38" : "5px solid #B27C3C";
-
-    const top = el("div", "r3-summary-bar");
-    const title = el("strong", "", era.span + "  —  " + era.title + " (" + era.headline + ")");
-    top.append(title);
-    if (era.updated2026) {
-      const b = el("span", "r3-year-pill is-cleared", "UPDATED DEC. 2026");
-      b.style.background = "#9E4F38";
-      b.style.color = "#F2EADA";
-      top.append(b);
-    }
-    card.append(top);
-
-    const peak = el("div", "", "Peak & Milestones: " + era.peakNote + "  ·  " + era.milestones.join(" · "));
-    peak.style.fontSize = "13px";
-    peak.style.color = "#5A3E2B";
-    peak.style.fontFamily = "system-ui,-apple-system,sans-serif";
-    peak.style.margin = "4px 0 8px";
-    card.append(peak);
-
-    const sum = el("p", "", era.summary);
-    sum.style.margin = "0 0 10px";
-    sum.style.lineHeight = "1.48";
-    sum.style.fontSize = "14px";
-    card.append(sum);
-
-    const pills = el("div", "r3-year-pills");
-    for (const k of era.keepers) {
-      const txt = k.caps !== undefined ? k.name + " (" + k.caps + " caps)" : k.name;
-      const p = el("span", "r3-year-pill", k.note ? txt + " — " + k.note : txt);
-      pills.append(p);
-    }
-    card.append(pills);
-
-    if (era.updateNote) {
-      const un = el("div", "r3-disclaimer", era.updateNote);
-      un.style.marginTop = "8px";
-      card.append(un);
-    }
-    body.append(card);
+  // Legend: every named keeper plotted in this program's series
+  const legend = el("div", "r3e-legend");
+  for (const k of erasChartKeys(program)) {
+    const item = el("span", "r3e-legend-item");
+    const sw = el("span", "r3e-swatch");
+    sw.style.background = k.color;
+    item.append(sw, el("span", "", k.fullName));
+    legend.append(item);
   }
+  main.append(legend);
+  layout.append(main);
+
+  // Side panel: #1 share-leader breakdown
+  const side = el("aside", "r3e-side");
+  side.setAttribute("data-r3e-side", program);
+  side.append(el("h3", "r3e-side-h", "Most points as the #1 share getter"));
+  side.append(el(
+    "p",
+    "r3e-side-note",
+    "Each plotted point is one rolling 12-month snapshot (about one per year). A point counts for the goalkeeper with the highest share at that point; ties split the point equally.",
+  ));
+  const slideBd = computeShareLeaders(program, slide.y0, slide.y1);
+  if (!slide.overview) {
+    renderLeaderBlock(
+      side,
+      "This slide · " + slide.title.split(" · ")[0],
+      slideBd.points + " points · " + slideBd.firstDate + " – " + slideBd.lastDate,
+      slideBd,
+    );
+  }
+  const allBd = computeShareLeaders(program, -Infinity, Infinity);
+  renderLeaderBlock(
+    side,
+    slide.overview ? "All plotted points" : "All-time",
+    allBd.points + " points · " + allBd.firstDate + " – " + allBd.lastDate + (allBd.ties ? " · " + allBd.ties + " tied" : ""),
+    allBd,
+  );
+  layout.append(side);
+  body.append(layout);
 
   const srcBox = el("div", "r3-disclaimer");
-  srcBox.append(el("strong", "", "Verified Sources: "));
+  srcBox.append(el("strong", "", "Sources: "));
   srcBox.append(document.createTextNode(ERAS_SOURCES.map((s) => s.label).join("  |  ")));
   body.append(srcBox);
+}
+
+function stepErasSlide(program: ErasProgram, dir: number): void {
+  const n = erasSlides(program).length;
+  activeErasSlide[program] = Math.max(0, Math.min(n - 1, activeErasSlide[program] + dir));
+  renderModalBody();
 }
 
 function renderModalBody(): void {
   if (!overlayEl) return;
   const tab100 = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=top100]");
   const tab15 = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=top15]");
-  const tabEras = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=eras]");
+  const tabErasM = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=eras-usmnt]");
+  const tabErasW = overlayEl.querySelector<HTMLButtonElement>("[data-r3-tab=eras-uswnt]");
   if (tab100) tab100.classList.toggle("is-active", activeTab === "top100");
   if (tab15) tab15.classList.toggle("is-active", activeTab === "top15");
-  if (tabEras) tabEras.classList.toggle("is-active", activeTab === "eras");
+  if (tabErasM) tabErasM.classList.toggle("is-active", activeTab === "eras-usmnt");
+  if (tabErasW) tabErasW.classList.toggle("is-active", activeTab === "eras-uswnt");
 
   const body = overlayEl.querySelector<HTMLElement>("[data-r3-body]");
   if (!body) return;
   body.innerHTML = "";
   if (activeTab === "top100") renderTop100Tab(body);
   else if (activeTab === "top15") renderTop15Tab(body);
-  else renderErasTab(body);
+  else renderErasTab(body, activeTab === "eras-uswnt" ? "uswnt" : "usmnt");
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -660,6 +902,10 @@ function onKeyDown(event: KeyboardEvent): void {
     event.preventDefault();
     setActiveYear(getActiveYear() + (event.key === "ArrowRight" ? 1 : -1));
     renderModalBody();
+  }
+  if ((activeTab === "eras-usmnt" || activeTab === "eras-uswnt") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    event.preventDefault();
+    stepErasSlide(activeTab === "eras-uswnt" ? "uswnt" : "usmnt", event.key === "ArrowRight" ? 1 : -1);
   }
 }
 
@@ -701,11 +947,16 @@ export function mountArchiveRoom3Modal(parent: HTMLElement = document.body): voi
   t15.dataset.r3Tab = "top15";
   t15.addEventListener("click", () => { activeTab = "top15"; renderModalBody(); });
 
-  const tEras = el("button", "r3-tab", "USMNT & USWNT Eras (1924–2026)");
-  tEras.type = "button";
-  tEras.dataset.r3Tab = "eras";
-  tEras.addEventListener("click", () => { activeTab = "eras"; renderModalBody(); });
-  tabs.append(t100, t15, tEras);
+  const tErasM = el("button", "r3-tab", "USMNT Eras (1924–2026)");
+  tErasM.type = "button";
+  tErasM.dataset.r3Tab = "eras-usmnt";
+  tErasM.addEventListener("click", () => { activeTab = "eras-usmnt"; renderModalBody(); });
+
+  const tErasW = el("button", "r3-tab", "USWNT Eras (1985–2026)");
+  tErasW.type = "button";
+  tErasW.dataset.r3Tab = "eras-uswnt";
+  tErasW.addEventListener("click", () => { activeTab = "eras-uswnt"; renderModalBody(); });
+  tabs.append(t100, t15, tErasM, tErasW);
 
   const body = el("div", "r3-body");
   body.dataset.r3Body = "1";
@@ -727,11 +978,11 @@ export function openArchiveRoom3Modal(opts: OpenRoom3Options = {}): void {
   } else if (opts.target === "top100") {
     activeTab = "top100";
   } else if (opts.target === "eras-usmnt") {
-    activeTab = "eras";
-    activeErasProgram = "usmnt";
+    activeTab = "eras-usmnt";
+    activeErasSlide.usmnt = 0;
   } else if (opts.target === "eras-uswnt") {
-    activeTab = "eras";
-    activeErasProgram = "uswnt";
+    activeTab = "eras-uswnt";
+    activeErasSlide.uswnt = 0;
   } else if (opts.target === "lectern") {
     // Keep current tab or default to Top 100
     activeTab = activeTab || "top100";

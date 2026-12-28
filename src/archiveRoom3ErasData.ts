@@ -66,35 +66,35 @@ export const ERAS_SOURCES = [
   },
 ] as const;
 
-export const USMNT_CHART_KEYS: readonly { key: string; label: string; color: string }[] = [
-  { key: "Mausser", label: "Mausser", color: "#B27C3C" },
-  { key: "DuBose", label: "DuBose", color: "#5D7348" },
-  { key: "Vanole", label: "Vanole", color: "#3D6B73" },
-  { key: "Meola", label: "Meola", color: "#9E4F38" },
-  { key: "Keller", label: "Keller", color: "#7A3B46" },
-  { key: "Friedel", label: "Friedel", color: "#364D6B" },
-  { key: "Howard", label: "Howard", color: "#C28B37" },
-  { key: "Guzan", label: "Guzan", color: "#4E7A74" },
-  { key: "Rimando", label: "Rimando", color: "#8B6D3F" },
-  { key: "Steffen", label: "Steffen", color: "#6A7C52" },
-  { key: "Turner", label: "Turner", color: "#3E5678" },
-  { key: "Freese", label: "Freese", color: "#B5583B" },
-  { key: "Other", label: "Other", color: "#C5B79E" },
+export const USMNT_CHART_KEYS: readonly { key: string; label: string; color: string; fullName: string }[] = [
+  { key: "Mausser", label: "Mausser", color: "#B27C3C", fullName: "Arnie Mausser" },
+  { key: "DuBose", label: "DuBose", color: "#5D7348", fullName: "Winston DuBose" },
+  { key: "Vanole", label: "Vanole", color: "#3D6B73", fullName: "David Vanole" },
+  { key: "Meola", label: "Meola", color: "#9E4F38", fullName: "Tony Meola" },
+  { key: "Keller", label: "Keller", color: "#7A3B46", fullName: "Kasey Keller" },
+  { key: "Friedel", label: "Friedel", color: "#364D6B", fullName: "Brad Friedel" },
+  { key: "Howard", label: "Howard", color: "#C28B37", fullName: "Tim Howard" },
+  { key: "Guzan", label: "Guzan", color: "#4E7A74", fullName: "Brad Guzan" },
+  { key: "Rimando", label: "Rimando", color: "#8B6D3F", fullName: "Nick Rimando" },
+  { key: "Steffen", label: "Steffen", color: "#6A7C52", fullName: "Zack Steffen" },
+  { key: "Turner", label: "Turner", color: "#3E5678", fullName: "Matt Turner" },
+  { key: "Freese", label: "Freese", color: "#B5583B", fullName: "Matt Freese" },
+  { key: "Other", label: "Other", color: "#C5B79E", fullName: "Other keepers" },
 ];
 
-export const USWNT_CHART_KEYS: readonly { key: string; label: string; color: string }[] = [
-  { key: "Griffin", label: "Griffin", color: "#5D7348" },
-  { key: "Harvey", label: "Harvey", color: "#B27C3C" },
-  { key: "Scurry", label: "Scurry", color: "#9E4F38" },
-  { key: "Mullinix", label: "Mullinix", color: "#3D6B73" },
-  { key: "Solo", label: "Solo", color: "#C28B37" },
-  { key: "Barnhart", label: "Barnhart", color: "#7A3B46" },
-  { key: "Harris", label: "Harris", color: "#6E5A78" },
-  { key: "Naeher", label: "Naeher", color: "#364D6B" },
-  { key: "Dickey", label: "Dickey", color: "#B5583B" },
-  { key: "Tullis-Joyce", label: "Tullis-Joyce", color: "#3D6B73" },
-  { key: "McGlynn", label: "McGlynn", color: "#8B6D3F" },
-  { key: "Other", label: "Other", color: "#C5B79E" },
+export const USWNT_CHART_KEYS: readonly { key: string; label: string; color: string; fullName: string }[] = [
+  { key: "Griffin", label: "Griffin", color: "#5D7348", fullName: "Amy Griffin (née Allman)" },
+  { key: "Harvey", label: "Harvey", color: "#B27C3C", fullName: "Mary Harvey" },
+  { key: "Scurry", label: "Scurry", color: "#9E4F38", fullName: "Briana Scurry" },
+  { key: "Mullinix", label: "Mullinix", color: "#3D6B73", fullName: "Siri Mullinix" },
+  { key: "Solo", label: "Solo", color: "#C28B37", fullName: "Hope Solo" },
+  { key: "Barnhart", label: "Barnhart", color: "#7A3B46", fullName: "Nicole Barnhart" },
+  { key: "Harris", label: "Harris", color: "#6E5A78", fullName: "Ashlyn Harris" },
+  { key: "Naeher", label: "Naeher", color: "#364D6B", fullName: "Alyssa Naeher" },
+  { key: "Dickey", label: "Dickey", color: "#B5583B", fullName: "Claudia Dickey" },
+  { key: "Tullis-Joyce", label: "Tullis-Joyce", color: "#3D6B73", fullName: "Phallon Tullis-Joyce" },
+  { key: "McGlynn", label: "McGlynn", color: "#8B6D3F", fullName: "Mandy McGlynn" },
+  { key: "Other", label: "Other", color: "#C5B79E", fullName: "Other keepers" },
 ];
 
 export const USMNT_ROLLING_SERIES: readonly RollingSharePoint[] = [{"y":1972.5,"s":{}},{"y":1973.5,"s":{"Other":1}},{"y":1974.5,"s":{"Other":1}},{"y":1975.5,"s":{"Mausser":0.2,"Other":0.8}},{"y":1976.5,"s":{"Mausser":0.333,"Other":0.667}},{"y":1977.5,"s":{"Mausser":0.875,"Other":0.125}},{"y":1978.5,"s":{"Mausser":0.444,"Other":0.556}},{"y":1979.5,"s":{"Mausser":0.875,"Other":0.125}},{"y":1980.5,"s":{"Mausser":0.5,"DuBose":0.5}},{"y":1981.5,"s":{"Mausser":0.556,"DuBose":0.444}},{"y":1982.5,"s":{"DuBose":1}},{"y":1983.5,"s":{"Mausser":1}},{"y":1984.5,"s":{"Other":1}},{"y":1985.5,"s":{"Mausser":0.318,"DuBose":0.364,"Other":0.318}},{"y":1986.5,"s":{"Vanole":1}},{"y":1987.5,"s":{"Vanole":0.75,"Other":0.25}},{"y":1988.5,"s":{"Vanole":0.556,"Meola":0.056,"Other":0.389}},{"y":1989.5,"s":{"Vanole":0.625,"Meola":0.25,"Other":0.125}},{"y":1990.5,"s":{"Vanole":0.04,"Meola":0.72,"Keller":0.24}},{"y":1991.5,"s":{"Meola":0.824,"Other":0.176}},{"y":1992.5,"s":{"Meola":0.667,"Keller":0.042,"Other":0.292}},{"y":1993.5,"s":{"Meola":0.655,"Friedel":0.31,"Other":0.034}},{"y":1994.5,"s":{"Meola":0.531,"Friedel":0.469}},{"y":1995.5,"s":{"Keller":0.211,"Friedel":0.421,"Other":0.368}},{"y":1996.5,"s":{"Keller":0.333,"Friedel":0.417,"Other":0.25}},{"y":1997.5,"s":{"Keller":0.318,"Friedel":0.455,"Other":0.227}},{"y":1998.5,"s":{"Keller":0.5,"Friedel":0.417,"Other":0.083}},{"y":1999.5,"s":{"Meola":0.25,"Keller":0.25,"Friedel":0.083,"Other":0.417}},{"y":2000.5,"s":{"Meola":0.111,"Keller":0.389,"Friedel":0.389,"Other":0.111}},{"y":2001.5,"s":{"Meola":0.333,"Keller":0.4,"Friedel":0.267}},{"y":2002.5,"s":{"Meola":0.087,"Keller":0.435,"Friedel":0.348,"Howard":0.043,"Other":0.087}},{"y":2003.5,"s":{"Keller":0.389,"Howard":0.333,"Rimando":0.167,"Other":0.111}},{"y":2004.5,"s":{"Keller":0.188,"Friedel":0.312,"Howard":0.25,"Other":0.25}},{"y":2005.5,"s":{"Keller":0.762,"Howard":0.048,"Other":0.19}},{"y":2006.5,"s":{"Meola":0.048,"Keller":0.476,"Howard":0.19,"Guzan":0.048,"Other":0.238}},{"y":2007.5,"s":{"Keller":0.545,"Howard":0.273,"Guzan":0.091,"Other":0.091}},{"y":2008.5,"s":{"Howard":0.579,"Guzan":0.368,"Other":0.053}},{"y":2009.5,"s":{"Howard":0.421,"Guzan":0.211,"Other":0.368}},{"y":2010.5,"s":{"Howard":0.684,"Guzan":0.158,"Rimando":0.053,"Other":0.105}},{"y":2011.5,"s":{"Howard":0.533,"Guzan":0.2,"Rimando":0.067,"Other":0.2}},{"y":2012.5,"s":{"Howard":0.81,"Guzan":0.048,"Rimando":0.048,"Other":0.095}},{"y":2013.5,"s":{"Howard":0.56,"Guzan":0.12,"Rimando":0.24,"Other":0.08}},{"y":2014.5,"s":{"Howard":0.778,"Guzan":0.111,"Rimando":0.111}},{"y":2015.5,"s":{"Guzan":0.545,"Rimando":0.318,"Other":0.136}},{"y":2016.5,"s":{"Howard":0.25,"Guzan":0.65,"Other":0.1}},{"y":2016.83,"s":{"Howard":0.227,"Guzan":0.545,"Other":0.227}},{"y":2017.95,"s":{"Howard":0.526,"Guzan":0.263,"Rimando":0.053,"Other":0.158},"postWorkbook":true},{"y":2018.95,"s":{"Steffen":0.545,"Guzan":0.182,"Other":0.273},"postWorkbook":true},{"y":2019.95,"s":{"Steffen":0.579,"Guzan":0.211,"Other":0.211},"postWorkbook":true},{"y":2020.95,"s":{"Steffen":0.4,"Other":0.6},"postWorkbook":true},{"y":2021.95,"s":{"Turner":0.565,"Steffen":0.304,"Other":0.13},"postWorkbook":true},{"y":2022.95,"s":{"Turner":0.688,"Steffen":0.188,"Other":0.125},"postWorkbook":true},{"y":2023.95,"s":{"Turner":0.722,"Other":0.278},"postWorkbook":true},{"y":2024.95,"s":{"Turner":0.8,"Other":0.2},"postWorkbook":true},{"y":2025.95,"s":{"Freese":0.722,"Turner":0.167,"Steffen":0.056,"Other":0.056},"postWorkbook":true},{"y":2026.95,"s":{"Freese":0.5,"Turner":0.188,"Other":0.313},"postWorkbook":true}];
@@ -343,3 +343,143 @@ export const USWNT_ERAS: readonly GoalkeeperEraRecord[] = [
       "Workbook ends Apr. 2017 (701 GK appearances); extended through Dec. 7, 2026 via Bill Reno's updated USWNT post and official U.S. Soccer 2026 statistics.",
   },
 ];
+
+// ===========================================================================
+// ERA GRAPH SLIDES & #1 SHARE-LEADER BREAKDOWN (computed from the series above)
+// ===========================================================================
+
+export interface ErasChartKey {
+  key: string;
+  label: string;
+  color: string;
+  fullName: string;
+}
+
+export interface ErasSlideSpec {
+  id: string;
+  title: string;
+  /** Inclusive decimal-year window shown on this slide. */
+  y0: number;
+  y1: number;
+  overview?: boolean;
+}
+
+export function erasSeries(program: ErasProgram): readonly RollingSharePoint[] {
+  return program === "usmnt" ? USMNT_ROLLING_SERIES : USWNT_ROLLING_SERIES;
+}
+
+export function erasChartKeys(program: ErasProgram): readonly ErasChartKey[] {
+  return program === "usmnt" ? USMNT_CHART_KEYS : USWNT_CHART_KEYS;
+}
+
+const MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+
+/** Decimal year -> "July 1994" (series stores year + (month-1)/12). */
+export function formatSeriesDate(y: number): string {
+  const yr = Math.floor(y + 1e-6);
+  const m = Math.min(11, Math.max(0, Math.round((y - yr) * 12)));
+  return MONTHS[m] + " " + yr;
+}
+
+/** Slide 1 = full overview; following slides zoom into each era window that the rolling series covers. */
+export function erasSlides(program: ErasProgram): ErasSlideSpec[] {
+  const series = erasSeries(program);
+  const first = series[0].y;
+  const last = series[series.length - 1].y;
+  const eras = program === "usmnt" ? USMNT_ERAS : USWNT_ERAS;
+  const slides: ErasSlideSpec[] = [
+    {
+      id: program + "-overview",
+      title: "Full Overview · " + Math.floor(first) + "–" + Math.floor(last),
+      y0: first,
+      y1: last,
+      overview: true,
+    },
+  ];
+  const ranged = eras
+    .map((era) => {
+      const nums = era.shortSpan.split(/[–-]/).map((t) => parseInt(t, 10));
+      return { era, start: nums[0], end: nums[1] ?? nums[0] };
+    })
+    .filter((r) => r.end > Math.floor(first));
+  ranged.forEach((r, i) => {
+    const next = ranged[i + 1];
+    const y0 = i === 0 ? first : r.start;
+    const y1 = next ? next.start : last + 0.001;
+    slides.push({
+      id: r.era.id,
+      title: r.era.shortSpan,
+      y0,
+      y1,
+    });
+  });
+  return slides;
+}
+
+export interface ShareLeaderRow {
+  key: string;
+  name: string;
+  color: string;
+  /** Points where this keeper held (or tied for) the highest share. */
+  led: number;
+  tied: number;
+  /** Credit for points led, with ties split equally. */
+  credit: number;
+  pct: number;
+}
+
+export interface ShareLeaderBreakdown {
+  points: number;
+  ties: number;
+  rows: ShareLeaderRow[];
+  firstDate: string;
+  lastDate: string;
+}
+
+/**
+ * For every plotted point in [y0, y1] with data, find the keeper(s) with the highest rolling share.
+ * Percentages use equal split credit for ties, so the rows sum to 100%.
+ */
+export function computeShareLeaders(program: ErasProgram, y0: number, y1: number): ShareLeaderBreakdown {
+  const keys = erasChartKeys(program);
+  const pts = erasSeries(program).filter(
+    (p) => p.y >= y0 - 1e-6 && p.y <= y1 + 1e-6 && Object.keys(p.s).length > 0,
+  );
+  const led = new Map<string, number>();
+  const tied = new Map<string, number>();
+  const credit = new Map<string, number>();
+  let ties = 0;
+  for (const p of pts) {
+    let max = -Infinity;
+    for (const v of Object.values(p.s)) if (v > max) max = v;
+    const leaders = Object.keys(p.s).filter((k) => Math.abs(p.s[k] - max) < 1e-9);
+    if (leaders.length > 1) ties++;
+    for (const k of leaders) {
+      led.set(k, (led.get(k) ?? 0) + 1);
+      if (leaders.length > 1) tied.set(k, (tied.get(k) ?? 0) + 1);
+      credit.set(k, (credit.get(k) ?? 0) + 1 / leaders.length);
+    }
+  }
+  const order = new Map(keys.map((k, i) => [k.key, i]));
+  const rows: ShareLeaderRow[] = [...led.keys()]
+    .map((k) => {
+      const meta = keys.find((x) => x.key === k);
+      return {
+        key: k,
+        name: meta ? meta.fullName : k,
+        color: meta ? meta.color : "#C5B79E",
+        led: led.get(k) ?? 0,
+        tied: tied.get(k) ?? 0,
+        credit: credit.get(k) ?? 0,
+        pct: pts.length ? (100 * (credit.get(k) ?? 0)) / pts.length : 0,
+      };
+    })
+    .sort((a, b) => b.credit - a.credit || (order.get(a.key) ?? 99) - (order.get(b.key) ?? 99));
+  return {
+    points: pts.length,
+    ties,
+    rows,
+    firstDate: pts.length ? formatSeriesDate(pts[0].y) : "",
+    lastDate: pts.length ? formatSeriesDate(pts[pts.length - 1].y) : "",
+  };
+}
