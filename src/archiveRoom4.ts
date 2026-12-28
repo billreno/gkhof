@@ -593,12 +593,20 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
     // The shared pale terrazzo was cut out from under the Room 4 floor (GKH-351), so the exterior lawn
     // (y = -0.02) sits directly below the slate border and moss inset. With only 23-25 mm of separation
     // the lawn won the depth test across one of its large fan triangles and showed as a bright green
-    // patch over the south border and the moss beside it. Pull the Room 4 floor layers toward the
-    // camera in depth so the lawn can no longer win; their heights and the doorway threshold stay put.
-    const floorDepthBias = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-    const slateMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine), ...floorDepthBias });
-    const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss), ...floorDepthBias });
-    const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine), ...floorDepthBias });
+    // patch over the south border and the moss beside it. (The earlier fix pulled the floor layers
+    // toward the camera with polygon offset; that is replaced by the underlay slab below.)
+    // The polygon-offset depth bias that kept the lawn from winning under the floor also pushed the
+    // slate and moss forward past the crease lines (only 2 mm above the moss), so the lines broke into
+    // dashes on approach and inside the room. Use real geometry instead: an opaque slate underlay slab
+    // sits between the lawn (y = -0.02) and the slate border, so even if the lawn wins the depth test
+    // against it, only slate shows. The floor layers keep their heights and carry no depth bias.
+    const slateMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.slateTravertine) });
+    const mossMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.pitchMoss) });
+    const lineMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.creaseLine) });
+    {
+      const ub = ROOM4_FLOOR.border.rect, inset = 0.01;
+      box(ub.u0 + inset, ub.u1 - inset, -0.016, -0.006, ub.v0 + inset, ub.v1 - inset, slateMat, "r4-floor-underlay");
+    }
     const o = ROOM4_FLOOR.border.rect, mRect = ROOM4_FLOOR.moss.rect;
     flat(o.u0, o.u1, o.v0, o.v1, ROOM4_FLOOR.border.y, slateMat, "r4-floor-slate-border");
     flat(mRect.u0, mRect.u1, mRect.v0, mRect.v1, ROOM4_FLOOR.moss.y, mossMat, "r4-floor-pitch-moss");
