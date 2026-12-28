@@ -889,6 +889,39 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
           }
         }
         if (hit) {
+          // The drum-cheek cladding runs on past the hall's left wall to u = 4.056 and shows
+          // inside the Foundations gallery (dark plinth + limestone on the inside of the end
+          // pier). Cut only that west end back to where it meets the left-wall cladding.
+          {
+            const archObj = scene.getObjectByName("american-goalkeeping-archive");
+            const cheekGroup = scene.getObjectByName("host-alcove-exterior-cladding");
+            if (archObj && cheekGroup) {
+              archObj.updateWorldMatrix(true, false);
+              const invArch = archObj.matrixWorld.clone().invert();
+              cheekGroup.traverse((o) => {
+                const m = o as THREE.Mesh;
+                if (!m.isMesh) return;
+                m.updateWorldMatrix(true, false);
+                const invM = m.matrixWorld.clone().invert();
+                const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+                const v = new THREE.Vector3();
+                for (let i = 0; i < pos.count; i++) {
+                  v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+                  const a = v.clone().applyMatrix4(invArch);
+                  const u = -a.x;
+                  if (Math.abs(u - 4.056) < 0.02 && Math.abs(a.z + 11.487) < 0.02) {
+                    v.x = hit![0];
+                    v.z = hit![1];
+                    v.applyMatrix4(invM);
+                    pos.setXYZ(i, v.x, v.y, v.z);
+                  }
+                }
+                pos.needsUpdate = true;
+                m.geometry.computeBoundingSphere();
+                m.geometry.computeBoundingBox();
+              });
+            }
+          }
           const OVERLAP = 0.03;
           const far: P2 = [hit[0] + dir[0] * OVERLAP, hit[1] + dir[1] * OVERLAP];
           scene.add(wingStrips([end, far], wingMats, "left-wall-alcove-corner-cladding", Y_BOT, Y_TOP));
