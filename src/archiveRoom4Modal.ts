@@ -663,7 +663,7 @@ export function openArchiveRoom4Glove(gloveId: string): void {
   const gl = findRoom4Glove(gloveId);
   if (!gl || !overlayEl || !bodyEl || !titleEl || !subEl) return;
   titleEl.textContent = gl.keeper + " · " + gl.brand + " " + gl.model;
-  subEl.textContent = gl.era + " · " + gl.year + " · Goalkeeper Gloves Showcase";
+  subEl.textContent = gl.era + " · " + gl.year + " · Jersey Island Glove Case";
   bodyEl.innerHTML = "";
   const wrap = document.createElement("div");
   wrap.style.cssText = "display:grid;gap:14px;padding:6px 2px;";

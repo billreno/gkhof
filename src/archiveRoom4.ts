@@ -330,7 +330,7 @@ function drawEntryPlaqueTexture(kind: "intro" | "playable-guide"): THREE.CanvasT
     g.font = "400 22px Georgia, 'Times New Roman', serif";
     wrapText(
       g,
-      ROOM4_SOURCE_POST.intro + " Surrounding the gallery: 26 verified US national team, MLS, NASL, NWSL, WPS, WUSA, and NCAA champion jerseys plus 5 eras of goalkeeper gloves.",
+      ROOM4_SOURCE_POST.intro + " Surrounding the gallery: 26 verified US national team, MLS, NASL, NWSL, WPS, WUSA, and NCAA champion jerseys plus four verified eras of goalkeeper gloves, shown in glass cases on the ends of the two jersey islands.",
       44,
       268,
       W - 88,
@@ -547,7 +547,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
   // 3. WALL-MOUNTED JERSEY SHADOWBOXES (16 verified USMNT, USWNT, MLS, NASL, NWSL, WPS, WUSA, NCAA kits on East, South, West & North walls)
   buildArchiveRoom4WallJerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
 
-  // 4. CENTER FLOOR ISLANDS: 12 USWNT & USMNT Sculpted 3D Jerseys + 5-Era Goalkeeper Gloves Showcase
+  // 4. CENTER FLOOR ISLANDS: 12 USWNT & USMNT Sculpted 3D Jerseys + glass glove cases on the four island ends
   buildArchiveRoom4Jerseys({ r4Group, toWorld, groupYaw, obstacles, pickables });
   buildArchiveRoom4Gloves({ r4Group, toWorld, groupYaw, obstacles, pickables });
 
@@ -631,7 +631,7 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       r4Group.add(m);
     }
 
-    // Re-aimed ceiling pin-spots & washes for the wall jersey shadowboxes, North interactive screen, and Gloves Showcase
+    // Re-aimed ceiling pin-spots & washes for the wall jersey shadowboxes, North interactive screen, and the island-end glove cases
     const housingMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotHousing) });
     const ringMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.antiqueBrass) });
     const lensMat = new THREE.MeshBasicMaterial({ color: hex(ROOM4_PALETTE.spotWarm) });
@@ -665,8 +665,11 @@ export function buildArchiveRoom4(input: Room4BuildInput): { spots: Room4Spot[] 
       // Soft washes over the North interactive Top Performances screen
       { id: "r4-wash-screen-w", u: 49.64, v: -34.85, targetU: 49.64, targetV: -33.63, targetY: 1.96, kind: "wash" },
       { id: "r4-wash-screen-e", u: 52.74, v: -34.85, targetU: 52.74, targetV: -33.63, targetY: 1.96, kind: "wash" },
-      // Overhead highlight on the central Goalkeeper Gloves Showcase
-      { id: "r4-wash-gloves", u: 51.19, v: -38.64, targetU: 51.19, targetV: -38.64, targetY: 1.15, kind: "wash" },
+      // Pin spots over the four island-end glove cases (west ends u 48.53, east ends u 53.85)
+      { id: "r4-pin-gloves-uswnt-west", u: 48.53, v: -36.55, targetU: 48.53, targetV: -36.55, targetY: 1.0, kind: "pin" },
+      { id: "r4-pin-gloves-uswnt-east", u: 53.85, v: -36.55, targetU: 53.85, targetV: -36.55, targetY: 1.0, kind: "pin" },
+      { id: "r4-pin-gloves-usmnt-west", u: 48.53, v: -40.73, targetU: 48.53, targetV: -40.73, targetY: 1.0, kind: "pin" },
+      { id: "r4-pin-gloves-usmnt-east", u: 53.85, v: -40.73, targetU: 53.85, targetV: -40.73, targetY: 1.0, kind: "pin" },
     ];
 
     const ceilY = ROOM4_CEILING_SKIN.y;

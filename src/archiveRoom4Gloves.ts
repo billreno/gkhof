@@ -980,25 +980,6 @@ function drawGlovePlaqueTexture(gl: VerifiedGlovePair): THREE.CanvasTexture {
   return toTexture(c);
 }
 
-function drawGloveVitrineHeaderTexture(): THREE.CanvasTexture {
-  const W = 1536, H = 128;
-  const [c, g] = makeCanvas(W, H);
-  g.fillStyle = "#2a1f18";
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = "#b5914f";
-  g.lineWidth = 4;
-  g.strokeRect(8, 8, W - 16, H - 16);
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = "#f4ebd8";
-  g.font = "700 38px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText("EVOLUTION OF THE GOALKEEPER GLOVE · 1970s – 2020s", W / 2, 46);
-  g.fillStyle = "#d9b773";
-  g.font = "600 21px Montserrat, Helvetica Neue, Arial, sans-serif";
-  g.fillText("FIVE VERIFIED ERAS OF AMERICAN GOALKEEPING · CLICK ANY PAIR FOR ARCHIVAL DETAILS", W / 2, 92);
-  return toTexture(c);
-}
-
 /**
  * One unified goalkeeper glove. faceUp selects which side faces the viewer above.
  * The glove is built lying in its local XY plane then laid flat; the caller orients it.
@@ -1015,13 +996,15 @@ function buildUnifiedGlove(gl: VerifiedGlovePair, hand: "left" | "right", mirror
 }
 
 /**
- * Centerpiece Goalkeeper Gloves Showcase Vitrine (u = 51.19, v = -38.64).
- * Each pair rests reclined ~32° on suede cradles: left glove palm-up, right glove backhand-up.
+ * GKH-385: the goalkeeper gloves move onto the ends of the two jersey islands.
+ * One glass case holding one pair stands on each of the four island ends
+ * (USWNT island west/east, USMNT island west/east). The former central
+ * five-pair showcase between the islands is removed.
  */
 export function buildArchiveRoom4Gloves(input: Room4JerseysBuildInput): void {
   const { r4Group, toWorld, groupYaw, obstacles, pickables } = input;
   const bronzeMat = new THREE.MeshBasicMaterial({ color: 0x201a16 });
-  const walnutMat = new THREE.MeshBasicMaterial({ color: 0x433022 });
+  const walnutMat = new THREE.MeshBasicMaterial({ color: 0x463223 });
   const brassMat = new THREE.MeshBasicMaterial({ color: 0xb5914f });
   const velvetMat = new THREE.MeshBasicMaterial({ color: 0x2d241e });
   const suedeMat = new THREE.MeshBasicMaterial({ color: 0x3b2c22 });
@@ -1033,150 +1016,201 @@ export function buildArchiveRoom4Gloves(input: Room4JerseysBuildInput): void {
     side: THREE.DoubleSide,
   });
 
-  const centerU = 51.19;
-  const centerV = -38.64;
-  const L = 3.68;
-  const D = 0.76;
-  const PLH = 0.88;
-  const HOOD_H = 0.62;
+  // Jersey islands (archiveRoom4Jerseys): centre u 51.19, length L along u, depth D along v.
+  const ISLAND_U = 51.19;
+  const ISLAND_L = 4.68;
+  const ISLAND_D = 0.72;
+  // Island-end glove case footprint. Local case frame: +z points outward, away from the island end.
+  const CW = 0.66; // across the island end (along v), inset 3 cm from each island side
+  const CD = 0.64; // outward from the island end face
+  const BACK = 0.03; // case back panel overlaps 3 cm into the island end so the joint is closed
+  const BASE_TOP = 0.90; // top of the walnut deck
+  const HOOD_H = 0.50;
+  const byId = (id: string) => ROOM4_VERIFIED_GLOVES.find((g) => g.id === id)!;
 
-  const g = new THREE.Group();
-  g.name = "r4-gloves-showcase";
-  g.position.set(-centerU, 0, centerV);
-  r4Group.add(g);
+  // Four island ends, four pairs. The Brad Friedel Umbro pair stays in the verified data but is not
+  // displayed: its archival record is tied to his Blackburn Rovers / Premier League years.
+  const placements: { island: "uswnt" | "usmnt"; islandV: number; end: 1 | -1; glove: VerifiedGlovePair }[] = [
+    { island: "uswnt", islandV: -36.55, end: 1, glove: byId("g-2004-scurry-nike") },
+    { island: "uswnt", islandV: -36.55, end: -1, glove: byId("g-2024-turner-westcoast") },
+    { island: "usmnt", islandV: -40.73, end: 1, glove: byId("g-1970s-reusch-pioneer") },
+    { island: "usmnt", islandV: -40.73, end: -1, glove: byId("g-2014-howard-vg3") },
+  ];
 
-  const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z);
-    g.add(m);
-    return m;
-  };
+  for (const pc of placements) {
+    const g = new THREE.Group();
+    const endTag = pc.end > 0 ? "west" : "east";
+    g.name = "r4-island-glove-case-" + pc.island + "-" + endTag;
+    // Island local +x runs toward -u, so end +1 (local +x) is the west end.
+    const endLocalX = pc.end * (ISLAND_L / 2);
+    g.position.set(-(ISLAND_U - endLocalX), 0, pc.islandV);
+    g.rotation.y = pc.end > 0 ? Math.PI / 2 : -Math.PI / 2;
+    r4Group.add(g);
 
-  addBox(L - 0.10, PLH - 0.04, D - 0.10, 0, (PLH - 0.04) / 2, 0, bronzeMat);
-  addBox(L - 0.02, 0.024, D - 0.02, 0, PLH - 0.022, 0, brassMat);
-  addBox(L, 0.045, D, 0, PLH + 0.012, 0, walnutMat);
-  addBox(L - 0.08, 0.018, D - 0.08, 0, PLH + 0.042, 0, velvetMat);
+    const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, name?: string) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (name) m.name = name;
+      g.add(m);
+      return m;
+    };
 
-  const hdrTex = drawGloveVitrineHeaderTexture();
-  const hdrMat = new THREE.MeshBasicMaterial({ map: hdrTex });
-  for (const sgn of [1, -1] as const) {
-    const hp = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.18, 0.16), hdrMat);
-    hp.position.set(0, PLH - 0.14, sgn * (D / 2 - 0.046));
-    if (sgn < 0) hp.rotation.y = Math.PI;
-    g.add(hp);
-  }
+    const zBack = -BACK;
+    const zFront = CD;
+    const zMid = (zBack + zFront) / 2;
+    const zLen = zFront - zBack;
 
-  const spacing = 0.68;
-  const startX = -((ROOM4_VERIFIED_GLOVES.length - 1) * spacing) / 2;
-  const RECLINE = THREE.MathUtils.degToRad(32);
-  const trayTop = PLH + 0.051;
+    // Pedestal: bronze plinth, brass reveal, walnut deck — same stack as the jersey island base.
+    addBox(CW - 0.06, 0.83, zLen - 0.06, 0, 0.415, zMid, bronzeMat, g.name + "-plinth");
+    addBox(CW - 0.02, 0.025, zLen - 0.02, 0, 0.8425, zMid, brassMat, g.name + "-plinth-brass");
+    addBox(CW, 0.045, zLen, 0, 0.8775, zMid, walnutMat, g.name + "-deck");
+    // Velvet display bed, inset from the deck edge; top 4 mm above the deck top.
+    addBox(CW - 0.08, 0.012, zLen - 0.08, 0, BASE_TOP - 0.004, zMid, velvetMat, g.name + "-bed");
+    const bedTop = BASE_TOP + 0.002;
 
-  for (let i = 0; i < ROOM4_VERIFIED_GLOVES.length; i++) {
-    const gl = ROOM4_VERIFIED_GLOVES[i];
-    const gx0 = startX + i * spacing;
+    // Solid walnut back panel closing the joint against the island end.
+    const hoodTop = BASE_TOP + HOOD_H;
+    addBox(CW - 0.03, HOOD_H + 0.03, 0.036, 0, BASE_TOP + (HOOD_H + 0.03) / 2 - 0.012, zBack + 0.018, walnutMat, g.name + "-back");
+
+    // A solid wedge supports an inclined display piece without letting it sink into the base.
+    const addWedge = (name: string, cx: number, width: number, back: number, front: number,
+      bottom: number, topAt: (z: number) => number, mat: THREE.Material) => {
+      const x0 = cx - width / 2, x1 = cx + width / 2;
+      const v = [
+        [x0, bottom, back], [x0, topAt(back), back], [x0, topAt(front), front], [x0, bottom, front],
+        [x1, bottom, back], [x1, topAt(back), back], [x1, topAt(front), front], [x1, bottom, front],
+      ];
+      const faces = [
+        [0, 1, 2], [0, 2, 3],
+        [4, 6, 5], [4, 7, 6],
+        [0, 4, 5], [0, 5, 1],
+        [3, 2, 6], [3, 6, 7],
+        [1, 5, 6], [1, 6, 2],
+        [0, 3, 7], [0, 7, 4],
+      ];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(faces.flatMap((f) => [f[0], f[2], f[1]].flatMap((i) => v[i])), 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      g.add(mesh);
+      return mesh;
+    };
+
+    // Interior: walnut riser with brass reveal, ending behind the front label.
+    const riserTop = bedTop + 0.034;
+    addBox(0.58, 0.030, 0.398, 0, bedTop + 0.015, 0.230, walnutMat, g.name + "-riser");
+    addBox(0.592, 0.006, 0.410, 0, bedTop + 0.031, 0.230, brassMat, g.name + "-riser-trim");
+
+    const gl = pc.glove;
     const pairG = new THREE.Group();
     pairG.name = "r4-glove-pair-" + gl.id;
-    pairG.position.set(gx0, 0, 0);
     g.add(pairG);
-
-    // Low walnut riser with brass reveal
-    const riser = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.030, 0.50), walnutMat);
-    riser.position.set(0, trayTop + 0.015, 0);
-    pairG.add(riser);
-    const riserTrim = new THREE.Mesh(new THREE.BoxGeometry(0.612, 0.006, 0.512), brassMat);
-    riserTrim.position.set(0, trayTop + 0.031, 0);
-    pairG.add(riserTrim);
-    const riserTop = trayTop + 0.034;
-
-    // Two gloves: left-hand glove at -x shown palm-up, right-hand glove at +x shown backhand-up.
-    // Shape is drawn as a right hand (thumb on -x). Left hand = mirrored geometry.
-    // Turning the palm-up glove over about its finger axis swaps its left/right,
-    // so it starts from the UNMIRRORED (right-hand) contour: after the flip its
-    // thumb ends up on +x, facing inward toward the right glove's thumb on -x.
-    // Using the mirrored contour here would cancel out and give two right hands.
-    const placements: { hand: "left" | "right"; x: number; face: "palm" | "back"; geometry: "left" | "right" }[] = [
-      { hand: "left", x: -0.135, face: "palm", geometry: "right" },
-      { hand: "right", x: 0.135, face: "back", geometry: "right" },
+    const RECLINE = THREE.MathUtils.degToRad(32);
+    // Left-hand glove at case -x shown palm-up, right-hand glove at +x shown backhand-up
+    // (same pairing logic as the former central showcase).
+    const hands: { x: number; face: "palm" | "back"; geometry: "left" | "right" }[] = [
+      { x: -0.135, face: "palm", geometry: "right" },
+      { x: 0.135, face: "back", geometry: "right" },
     ];
-    for (const p of placements) {
-      // Suede cradle wedge: low at the wrist (front, +z), rising toward the fingers (-z)
-      const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.30), suedeMat);
-      cradle.position.set(p.x, riserTop + 0.010, -0.14);
-      cradle.rotation.x = RECLINE;
-      pairG.add(cradle);
-
+    for (const p of hands) {
       const glove = buildUnifiedGlove(gl, p.geometry, p.face === "palm");
-      // Lay flat: shape +Y (fingers) -> -Z, shape +Z (backhand) -> +Y
-      const orient = new THREE.Group();
-      orient.add(glove);
-      // Lay flat with fingers toward the south aisle, backhand up.
       glove.rotation.x = -Math.PI / 2;
       if (p.face === "palm") {
-        // Flip around the finger axis so the palm faces up and fingers still point south.
         glove.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
         glove.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
       }
-      // Recline: raise the finger end toward the south viewer.
+      const orient = new THREE.Group();
+      orient.add(glove);
       orient.rotation.x = RECLINE;
-      orient.scale.setScalar(1.35);
-      orient.position.set(p.x, riserTop + 0.062, -0.02);
+      orient.scale.setScalar(1.25);
+      // Normalize the underside of palm-up and backhand-up gloves.
+      glove.position.y = p.face === "palm" ? 0.014 : 0;
+      orient.position.set(p.x, riserTop + 0.060, 0.30 - 0.02);
+      // Fingers point toward the back and rise, presenting the glove face to the end viewer.
+      orient.position.set(p.x, riserTop + 0.060, 0.405);
       pairG.add(orient);
+
+      // Suede cradle directly beneath the glove, supported by a solid walnut wedge.
+      const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.22 / 1.25, 0.014 / 1.25, 0.30 / 1.25), suedeMat);
+      cradle.name = "r4-glove-cradle-" + gl.id;
+      cradle.position.set(0, -0.007 - 0.008 / 1.25, -0.116);
+      orient.add(cradle);
+
+      const originY = orient.position.y;
+      const originZ = orient.position.z;
+      const cradleBottom = -0.007 * 1.25 - 0.015;
+      const supportTop = (z: number) =>
+        originY - (z - originZ) * Math.tan(RECLINE) + (cradleBottom + 0.001) / Math.cos(RECLINE);
+      addWedge("r4-glove-cradle-support-" + gl.id, p.x, 0.18,
+        originZ - 0.215, originZ - 0.025, riserTop - 0.001, supportTop, walnutMat);
     }
 
-    // Dual angled plaques (North & South edges of the riser)
+    // Glass hood: front pane, two side panes, top pane. Panes sit inside the brass frame.
+    const hoodY = BASE_TOP + HOOD_H / 2;
+    const gx = CW / 2 - 0.012;
+    const gzF = zFront - 0.012;
+    const gzB = zBack + 0.036;
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(gx * 2, HOOD_H - 0.012), glassMat);
+    front.position.set(0, hoodY, gzF);
+    front.renderOrder = 3;
+    g.add(front);
+    for (const s of [-1, 1] as const) {
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(gzF - gzB, HOOD_H - 0.012), glassMat);
+      side.position.set(s * gx, hoodY, (gzF + gzB) / 2);
+      side.rotation.y = Math.PI / 2;
+      side.renderOrder = 3;
+      g.add(side);
+    }
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(gx * 2, gzF - gzB), glassMat);
+    top.rotation.x = -Math.PI / 2;
+    top.position.set(0, hoodTop - 0.010, (gzF + gzB) / 2);
+    top.renderOrder = 3;
+    g.add(top);
+
+    // Brass corner posts and top rails.
+    for (const sx of [-1, 1] as const) {
+      for (const zz of [gzB, gzF]) {
+        addBox(0.018, HOOD_H + 0.006, 0.018, sx * (CW / 2 - 0.009), BASE_TOP + (HOOD_H + 0.006) / 2, zz, brassMat);
+      }
+    }
+    const railY = hoodTop + 0.004;
+    addBox(CW, 0.016, 0.018, 0, railY, gzF, brassMat);
+    addBox(CW - 0.036, 0.016, 0.018, 0, railY, gzB, brassMat);
+    for (const sx of [-1, 1] as const) {
+      addBox(0.018, 0.016, gzF - gzB - 0.018, sx * (CW / 2 - 0.009), railY, (gzF + gzB) / 2, brassMat);
+    }
+
+    // Angled brass-framed museum label on the front lip of the deck, facing the end viewer.
     const pTex = drawGlovePlaqueTexture(gl);
-    const pMat = new THREE.MeshBasicMaterial({ map: pTex });
-    for (const sgn of [1, -1] as const) {
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.165), pMat);
-      pl.position.set(0, trayTop + 0.040, sgn * 0.262);
-      pl.rotation.y = sgn > 0 ? 0 : Math.PI;
-      pl.rotation.x = -0.62;
-      pairG.add(pl);
-    }
+    // Raise the whole label 20 mm: its lowest edge clears the bed, and it stands in front of the riser.
+    const plaqueY = BASE_TOP + 0.050;
+    const plaqueZ = zFront - 0.105;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.012, 0.19), brassMat);
+    frame.name = g.name + "-plaque-frame";
+    frame.position.set(0, plaqueY, plaqueZ);
+    frame.rotation.x = 0.42; // Same slope as the label: high at the back, low toward the viewer.
+    g.add(frame);
+    addWedge(g.name + "-plaque-wedge", 0, 0.46, 0.455, 0.595, bedTop - 0.001,
+      (z) => plaqueY + (-0.005 - (z - plaqueZ) * Math.sin(0.42)) / Math.cos(0.42), walnutMat);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.17), new THREE.MeshBasicMaterial({ map: pTex }));
+    plaque.position.set(0, plaqueY + 0.0095 * Math.cos(0.42), plaqueZ + 0.0095 * Math.sin(0.42));
+    plaque.rotation.x = -Math.PI / 2 + 0.42;
+    plaque.name = "r4-glove-plaque-" + gl.id;
+    g.add(plaque);
 
-    const hitBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.40, 0.66),
-      new THREE.MeshBasicMaterial({ visible: false }),
-    );
-    hitBox.position.set(0, trayTop + 0.16, 0);
+    const hitBox = new THREE.Mesh(new THREE.BoxGeometry(CW, HOOD_H + 0.2, zLen), new THREE.MeshBasicMaterial({ visible: false }));
+    hitBox.position.set(0, BASE_TOP + HOOD_H / 2, zMid);
     hitBox.name = "r4-glove-hit-" + gl.id;
     hitBox.userData.exhibit = "archiveRoom4Glove";
     hitBox.userData.gloveId = gl.id;
-    pairG.add(hitBox);
-    pickables.push(hitBox);
-  }
+    g.add(hitBox);
+    pickables.push(hitBox, plaque);
+    plaque.userData.exhibit = "archiveRoom4Glove";
+    plaque.userData.gloveId = gl.id;
 
-  const hoodY = PLH + 0.035 + HOOD_H / 2;
-  const gW = L - 0.04, gD = D - 0.04;
-  for (const sgn of [1, -1] as const) {
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(gW, HOOD_H), glassMat);
-    side.position.set(0, hoodY, sgn * (gD / 2));
-    side.renderOrder = 3;
-    g.add(side);
+    const caseCenterU = ISLAND_U - pc.end * (ISLAND_L / 2 + (zFront + zBack) / 2);
+    const wp = toWorld(caseCenterU, pc.islandV);
+    obstacles.push({ x: wp.x, z: wp.z, hx: (zLen / 2) + 0.12, hz: CW / 2 + 0.12, yaw: groupYaw });
   }
-  for (const sgn of [1, -1] as const) {
-    const end = new THREE.Mesh(new THREE.PlaneGeometry(gD, HOOD_H), glassMat);
-    end.position.set(sgn * (gW / 2), hoodY, 0);
-    end.rotation.y = Math.PI / 2;
-    end.renderOrder = 3;
-    g.add(end);
-  }
-  const topGlass = new THREE.Mesh(new THREE.PlaneGeometry(gW, gD), glassMat);
-  topGlass.rotation.x = -Math.PI / 2;
-  topGlass.position.set(0, PLH + 0.035 + HOOD_H, 0);
-  topGlass.renderOrder = 3;
-  g.add(topGlass);
-
-  for (const sx of [-gW / 2, gW / 2]) {
-    for (const sz of [-gD / 2, gD / 2]) {
-      addBox(0.016, HOOD_H, 0.016, sx, hoodY, sz, brassMat);
-    }
-  }
-  addBox(gW + 0.016, 0.016, 0.016, 0, PLH + 0.035 + HOOD_H, gD / 2, brassMat);
-  addBox(gW + 0.016, 0.016, 0.016, 0, PLH + 0.035 + HOOD_H, -gD / 2, brassMat);
-  addBox(0.016, 0.016, gD + 0.016, gW / 2, PLH + 0.035 + HOOD_H, 0, brassMat);
-  addBox(0.016, 0.016, gD + 0.016, -gW / 2, PLH + 0.035 + HOOD_H, 0, brassMat);
-
-  const wp = toWorld(centerU, centerV);
-  obstacles.push({ x: wp.x, z: wp.z, hx: L / 2 + 0.14, hz: D / 2 + 0.14, yaw: groupYaw });
 }
