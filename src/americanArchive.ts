@@ -896,20 +896,21 @@ interface UnifiedMonolithLayout {
 // GKH-376: Billy V's adjusted Main Archive layout (floor-plan submission, t1179u).
 // GKH-383: Billy V's restructured layout (floor-plan export, t1226u-t1230u): positions, rotations and bends.
 // Monoliths 9, 11 and 13 are moved inward from the perimeter walls to leave a clear ochre margin.
+// GKH-383: Billy V's floor-plan edit (t1249u): new positions, rotations and bends (45 deg curves; #9 and #13 flat, #10 at 22 deg).
 export const ARCHIVE_UNIFIED_MONOLITHS: readonly UnifiedMonolithLayout[] = [
-    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 17.087, v: -11.71, nu: -0.861, nv: -0.508, bendDeg: 20 }, // 1+2, L side
-    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 13.104, v: -17.739, nu: 0.848, nv: 0.53, bendDeg: 20 }, // 3+4, R side
-    { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 18.882, v: -21.187, nu: -0.993, nv: -0.114, bendDeg: 18 }, // 5+6, L side
-    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 21.444, v: -28.243, nu: 0.191, nv: 0.982, bendDeg: -20 }, // 7+8, R side
-    { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 29.144, v: -27.759, nu: -0.799, nv: -0.602, bendDeg: -45 }, // 9+10, L side
-    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 27.587, v: -34.948, nu: 0.707, nv: 0.707, bendDeg: -20 }, // 11+12, R side
-    { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 33.246, v: -38.908, nu: 0.046, nv: 0.999, bendDeg: -20 }, // 17+18, L side
-    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 34.614, v: -26.184, nu: 0.978, nv: -0.21, bendDeg: -45 }, // 19+20, R side
-    { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 41.8, v: -22.856, nu: -0.997, nv: -0.071, bendDeg: 20 }, // 21+22, L side
-    { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 37.975, v: -14.967, nu: 0.95, nv: 0.313, bendDeg: 22 }, // 23+24, R side
-    { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 33.876, v: -4.174, nu: -0.027, nv: -1, bendDeg: -20 }, // 27+28, L side
-    { id: "mono-28", partnerId: "mono-29", backId: "mono-28", u: 28.001, v: -11.027, nu: 0.223, nv: 0.975, bendDeg: 20 }, // 29+30, R side
-    { id: "mono-30", partnerId: null, backId: "mono-30", u: 24.935, v: -4.362, nu: -0.119, nv: -0.993, bendDeg: -45 }, // 31, L side
+    { id: "mono-00", partnerId: "mono-01", backId: "mono-00", u: 17.465, v: -11.786, nu: -0.994, nv: 0.113, bendDeg: 45 }, // 1
+    { id: "mono-02", partnerId: "mono-03", backId: "mono-02", u: 13.042, v: -17.902, nu: 0.674, nv: 0.739, bendDeg: 45 }, // 2
+    { id: "mono-04", partnerId: "mono-05", backId: "mono-05", u: 20.067, v: -20.508, nu: -0.996, nv: -0.092, bendDeg: 45 }, // 3
+    { id: "mono-06", partnerId: "mono-07", backId: "mono-07", u: 21.166, v: -29.346, nu: 0.191, nv: 0.982, bendDeg: 45 }, // 4
+    { id: "mono-08", partnerId: "mono-09", backId: "mono-08", u: 29.21, v: -27.225, nu: -0.987, nv: -0.161, bendDeg: 45 }, // 5
+    { id: "mono-10", partnerId: "mono-11", backId: "mono-10", u: 27.252, v: -35.656, nu: 0.592, nv: 0.806, bendDeg: 45 }, // 6
+    { id: "mono-16", partnerId: "mono-17", backId: "mono-16", u: 34.037, v: -39.887, nu: -0.897, nv: 0.443, bendDeg: 45 }, // 7
+    { id: "mono-18", partnerId: "mono-19", backId: "mono-19", u: 33.701, v: -25.755, nu: 0.589, nv: -0.808, bendDeg: 45 }, // 8
+    { id: "mono-20", partnerId: "mono-21", backId: "mono-21", u: 42.8, v: -22.543, nu: -1, nv: -0.016, bendDeg: 0 }, // 9 flat
+    { id: "mono-22", partnerId: "mono-23", backId: "mono-22", u: 36.882, v: -15.965, nu: 0.993, nv: 0.116, bendDeg: 22 }, // 10
+    { id: "mono-26", partnerId: "mono-27", backId: "mono-27", u: 34.15, v: -3.68, nu: 0.126, nv: -0.992, bendDeg: 45 }, // 11
+    { id: "mono-28", partnerId: "mono-29", backId: "mono-28", u: 28.404, v: -10.678, nu: 0.168, nv: 0.986, bendDeg: 45 }, // 12
+    { id: "mono-30", partnerId: null, backId: "mono-30", u: 24.406, v: -3.714, nu: 0.002, nv: -1, bendDeg: 0 }, // 13 flat
 ];
 
 /** Walk-order ids of the unified monoliths (primary id of each pair). */

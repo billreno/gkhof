@@ -96,7 +96,8 @@ export const ARCHIVE_INNER_POLY: readonly (readonly [number, number])[] = (() =>
 })();
 
 /** Counter-clockwise walking loop centre-line control points (closed Catmull-Rom), starting at the lobby portal. */
-export const ARCHIVE_LOOP_CONTROLS: readonly (readonly [number, number])[] = [[11.15,-3.5],[12.4,-6.2],[13,-11.5],[13.3,-17.5],[14.6,-22.2],[19.2,-26.5],[24.5,-31.4],[29.8,-36.3],[34.2,-39.5],[38.5,-39.6],[40.1,-36.5],[40.3,-30.5],[40.3,-24],[40.3,-17.5],[40.2,-11],[39.4,-6.8],[35.5,-5.8],[29.5,-5.7],[23.5,-5.6],[17.5,-5.5]];
+// GKH-383: Billy V's floor-plan edit (t1249u) pathway waypoints, so visitors follow the gray pathway between the repositioned monoliths.
+export const ARCHIVE_LOOP_CONTROLS: readonly (readonly [number, number])[] = [[11.15,-3.5],[11.72,-8.19],[13.29,-13.29],[17.28,-17.02],[14.6,-22.2],[17.54,-25.77],[25.03,-25.86],[26.29,-30.71],[30.08,-32.36],[32.37,-35.65],[36.06,-34.74],[37.84,-29.01],[39.37,-21.9],[41.77,-16.55],[40.2,-11],[37.14,-9.31],[35.5,-5.8],[29.58,-8.31],[19.51,-6.47],[17.4,-3.26]];
 export const ARCHIVE_RUNNER_HALF_W = 0.95;
 
 /** Approved v3 Archive floor-runner centre-line (GKH-296): open centripetal Catmull-Rom control points,

@@ -71,7 +71,7 @@ export function placeArchiveVisitors(d: ArchiveVisitorDeps) {
       av /= al;
       const n = nodes.length;
       const span = 14; // samples each side (~3-4 m)
-      const shift = 0.5;
+      const shift = 0; // GKH-383 t1249u: loop now follows Billy's pathway; old mono-11 ease no longer applies
       for (let k = -span; k <= span; k++) {
         const i = (bi + k + n) % n;
         const w = 0.5 * (1 + Math.cos((Math.PI * k) / span));
@@ -84,9 +84,9 @@ export function placeArchiveVisitors(d: ArchiveVisitorDeps) {
   // of them over a short stretch so visitors' bodies never brush the displays.
   {
     const eases: { u: number; v: number; du: number; dv: number; shift: number }[] = [
-      { u: 13.106, v: -14.537, du: 0.7576, dv: 0.6528, shift: 0.75 }, // monolith #2 (mono-02)
-      { u: 19.2, v: -26.5, du: 0.9998, dv: -0.0175, shift: 0.81 }, // monolith #4 (mono-06)
-      { u: 33.001, v: -39.435, du: -0.9477, dv: -0.3192, shift: 0.49 }, // monolith #7 (mono-16)
+      { u: 13.106, v: -14.537, du: 0.7576, dv: 0.6528, shift: 0 }, // monolith #2 (mono-02); disabled, pathway already clears it
+      { u: 19.2, v: -26.5, du: 0.9998, dv: -0.0175, shift: 0 }, // monolith #4 (mono-06); disabled, pathway already clears it
+      { u: 33.001, v: -39.435, du: -0.9477, dv: -0.3192, shift: 0 }, // monolith #7 (mono-16); disabled, pathway already clears it
     ];
     const n = nodes.length;
     const span = Math.round(n * 0.05); // ~8 of 160 samples, about 3-4 m each side
