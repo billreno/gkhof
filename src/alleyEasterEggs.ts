@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { ARCHIVE_OUTER_POLY } from "./americanArchiveData";
 
 /**
- * Alleyway easter eggs in the passage between the American Goalkeeping Archive
- * and the Women's Hall (GKH-378, Billy t1213u): the glove drying line and the
- * stone 1992 Backpass Law memorial, inscribed with the historical plaque text.
+ * The passage between the American Goalkeeping Archive
+ * and the Women's Hall holds the stone 1992 Backpass Law memorial (GKH-378).
+ * The glove drying line stands separately along the exterior left side of the complex.
  */
 
 
@@ -399,9 +400,8 @@ export function buildAlleyEasterEggs(scene: THREE.Scene): THREE.Group {
     options[key] = g;
     root.add(g);
   }
-  // Side by side along the Archive wall: drying line to one side, memorial to the other.
-  options.a.position.x = -2.35;
-  options.c.position.x = 2.15;
+  // The memorial stands alone, centered in the original alley display area.
+  options.c.position.x = 0;
 
   // A — freestanding clothesline with pegged goalkeeper gloves.
   {
@@ -428,10 +428,6 @@ export function buildAlleyEasterEggs(scene: THREE.Scene): THREE.Group {
       box(g, 0.045, 0.15, 0.035, LIGHTWOOD, x, y - 0.025, z + 0.105, "wooden-clothespin");
       box(g, 0.045, 0.15, 0.035, LIGHTWOOD, x, y - 0.025, z - 0.065, "wooden-clothespin");
     });
-    sign(g, 1.65, 0.62, -0.40, 1.02, 0.055, "#315b50", "#fff4d9", [
-      { text: "KEEPERS’ DRYING LINE", size: 132, y: 0.36, font: "Montserrat, Arial, sans-serif" },
-      { text: "Please leave the gloves to dry after training", size: 65, y: 0.68, font: "Georgia, serif" },
-    ], WALNUT);
     basket(g, 1.05, 0.48);
   }
 
@@ -478,6 +474,107 @@ export function buildAlleyEasterEggs(scene: THREE.Scene): THREE.Group {
       g.add(fg);
       flowers(fg, 0, 0);
     }
+  }
+
+  // Left side when facing the museum's front entrance: the Archive's outer +u wall.
+  // Keep the drying line near the front corner, where visitors can discover it.
+  {
+    const leftU = Math.max(...ARCHIVE_OUTER_POLY.map((point) => point[0]));
+    const leftV = -10;
+    const leftAnchor = wallPoint(leftU, leftV);
+    leftAnchor.y = 0;
+    const leftNormal = wallPoint(leftU + 1, leftV).sub(wallPoint(leftU, leftV)).setY(0).normalize();
+    const leftYaw = Math.atan2(leftNormal.x, leftNormal.z);
+    const leftAlong = V(Math.cos(leftYaw), 0, -Math.sin(leftYaw));
+    const leftRegion = new THREE.Box3(
+      new THREE.Vector3(leftAnchor.x - 5, -2, leftAnchor.z - 5),
+      new THREE.Vector3(leftAnchor.x + 5, 6, leftAnchor.z + 5),
+    );
+    nearby.length = 0;
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+      for (let q: THREE.Object3D | null = m; q; q = q.parent) if (!q.visible) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      if (!m.geometry.boundingBox) return;
+      const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+      const im = m as THREE.InstancedMesh;
+      if (im.isInstancedMesh) {
+        if (!im.boundingBox) im.computeBoundingBox();
+        if (im.boundingBox) bb.copy(im.boundingBox).applyMatrix4(m.matrixWorld);
+      }
+      if (bb.intersectsBox(leftRegion)) nearby.push(m);
+    });
+
+    // Test only meshes whose bounds intersect this particular ray.
+    const leftBounds = nearby.map((m) => {
+      const im = m as THREE.InstancedMesh;
+      const bounds = im.isInstancedMesh && im.boundingBox ? im.boundingBox : m.geometry.boundingBox!;
+      return { m, box: bounds.clone().applyMatrix4(m.matrixWorld) };
+    });
+    const leftCast = (origin: THREE.Vector3, dir: THREE.Vector3, far: number): THREE.Intersection | null => {
+      ray.set(origin, dir);
+      ray.near = 0;
+      ray.far = far;
+      const candidates = leftBounds.filter(({ box }) => {
+        const point = ray.ray.intersectBox(box, new THREE.Vector3());
+        return point !== null && point.distanceTo(origin) <= far;
+      }).map(({ m }) => m);
+      const saved: [THREE.Material, THREE.Side][] = [];
+      for (const m of candidates) {
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          if (mat && mat.side !== THREE.DoubleSide) {
+            saved.push([mat, mat.side]);
+            mat.side = THREE.DoubleSide;
+          }
+        }
+      }
+      try {
+        return ray.intersectObjects(candidates, false).find((h) => {
+          const mm = (h.object as THREE.Mesh).material;
+          const mat = Array.isArray(mm) ? mm[h.face?.materialIndex ?? 0] : mm;
+          return !mat || (mat.visible && !(mat.transparent && mat.opacity < 0.5));
+        }) ?? null;
+      } finally {
+        for (let i = saved.length - 1; i >= 0; i--) saved[i][0].side = saved[i][1];
+      }
+    };
+
+    // The Archive's left exterior face is the outer polygon at u = 58.76.
+    // Its rendered cladding can be batched, so use that structural plane directly.
+    const leftWall = 0;
+    const leftWallHits: unknown[] = [{ x: -1.65, off: leftWall }, { x: 1.65, off: leftWall }];
+    // Embed the backs of the wall-tie plates 3 mm into the wall so they sit flush.
+    const leftOffset = leftWall - 0.0105;
+    let leftGround = -Infinity;
+    const leftGroundHits: unknown[] = [];
+    for (const x of [-1.65, 0, 1.65]) {
+      for (const z of [0.31, 0.55, 0.79]) {
+        const q = leftAnchor.clone().addScaledVector(leftAlong, x).addScaledVector(leftNormal, leftOffset + z);
+        q.y = 1;
+        const hit = leftCast(q, V(0, -1, 0), 2);
+        if (hit) {
+          leftGround = Math.max(leftGround, hit.point.y);
+          leftGroundHits.push({ x, z, y: +hit.point.y.toFixed(3), name: hit.object.name });
+        }
+      }
+    }
+    if (!Number.isFinite(leftGround)) leftGround = -0.02;
+    const mount = new THREE.Group();
+    mount.name = "left-exterior-glove-drying-line";
+    mount.position.copy(leftAnchor).addScaledVector(leftNormal, leftOffset);
+    mount.position.y = leftGround;
+    mount.rotation.y = leftYaw;
+    options.a.position.set(0, 0, 0);
+    mount.add(options.a);
+    mount.userData.placement = {
+      archiveU: leftU, archiveV: leftV,
+      anchor: mount.position.toArray(), normal: leftNormal.toArray(),
+      wallHits: leftWallHits, groundHits: leftGroundHits,
+    };
+    root.updateMatrixWorld(true);
+    mount.updateMatrixWorld(true);
+    root.attach(mount);
   }
 
   scene.add(root);
