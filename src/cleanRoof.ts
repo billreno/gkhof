@@ -19,6 +19,12 @@ const DECK_BOTTOM = 4.78;
 const SLATE = 0x8d8578;
 const BRONZE = 0x3b332c;
 const BRONZE_TOP = 0x46403a;
+const WALNUT = 0x5a3c24;
+const WALNUT_DARK = 0x4d301a;
+const FASCIA_TOP = 4.8;
+const WALNUT_H = 0.12;
+const FRONT_WALNUT_BOT = 3.465;
+const SIDE_WALNUT_BOT = 3.7;
 
 const area = (p: P[]) => p.reduce((s, a, i) => {
   const b = p[(i + 1) % p.length];
@@ -182,7 +188,7 @@ export function applyCleanRoof(scene: THREE.Scene): void {
     { name: "hall", outer: main, width: 0.51 },
   ];
 
-  const deck: number[] = [], top: number[] = [], side: number[] = [];
+  const deck: number[] = [], top: number[] = [], side: number[] = [], walnut: number[] = [], walnutDark: number[] = [];
   const emit = (arr: number[], poly: V[]) => {
     for (let i = 1; i + 1 < poly.length; i++) {
       const a = world(poly[0]), b = world(poly[i]), c = world(poly[i + 1]);
@@ -320,34 +326,110 @@ export function applyCleanRoof(scene: THREE.Scene): void {
     }
   }
 
+  // Clip any exterior fascia/soffit piece out of the Central Lobby and Archive Portal interiors
+  // so inward soffit returns never poke past the raised interior wall linings.
+  const interiorCuts: Cutter[] = [
+    {
+      planes: [(p: V) => p[0] + 2.996, (p: V) => 14.146 - p[0], (p: V) => p[2] - 0.114, (p: V) => 5.746 - p[2], (p: V) => 4.618 - p[1]],
+      minU: -2.996, maxU: 14.146, minV: 0.114, maxV: 5.746,
+    },
+    {
+      planes: [(p: V) => p[0] - 9.356, (p: V) => 12.944 - p[0], (p: V) => p[2] + 2.004, (p: V) => 0.114 - p[2], (p: V) => 4.638 - p[1]],
+      minU: 9.356, maxU: 12.944, minV: -2.004, maxV: 0.114,
+    },
+  ];
+  const isFrontEdge = (a: P, b: P) => {
+    const mu = (a[0] + b[0]) / 2, mv = (a[1] + b[1]) / 2;
+    return mv > 5.6 && mv < 6.6 && mu > -3.6 && mu < 14.8;
+  };
+  const offsetClamped = (input: P[], d: number, maxMiter: number): P[] => {
+    const p = ccw(input);
+    const n = p.length;
+    const normals: P[] = p.map((a, i) => {
+      const b = p[(i + 1) % n];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l = Math.hypot(dx, dz) || 1;
+      return [dz / l, -dx / l];
+    });
+    return p.map((a, i) => {
+      const n1 = normals[(i + n - 1) % n], n2 = normals[i];
+      const den = 1 + n1[0] * n2[0] + n1[1] * n2[1];
+      let x: number, z: number;
+      if (den < 0.15) {
+        x = n2[0]; z = n2[1];
+      } else {
+        x = (n1[0] + n2[0]) / den;
+        z = (n1[1] + n2[1]) / den;
+        const l = Math.hypot(x, z);
+        if (l > maxMiter) { x *= maxMiter / l; z *= maxMiter / l; }
+      }
+      return [a[0] + x * d, a[1] + z * d];
+    });
+  };
+
   for (const raw of perimeter) {
     const outer = ccw(raw);
     const inner = offset(outer, -0.52);
+    const fascia = offset(outer, -0.03);
+    const walnutP = offset(outer, -0.055);
+    const soffitIn = offsetClamped(outer, -0.36, 1.45);
+    const rotCut = cutter(circle(8.86));
+    const upperCuts = [rotCut];
+    const lowerCuts = [rotCut, ...interiorCuts];
+    const edgeFront = outer.map((a, i) => isFrontEdge(a, outer[(i + 1) % outer.length]));
+
     for (let i = 0; i < outer.length; i++) {
       const j = (i + 1) % outer.length;
       const A = outer[i], B = outer[j], IA = inner[i], IB = inner[j];
-      // The rotunda drum forms its own circular parapet.
-      const cuts = [cutter(circle(8.86))];
+      const FA = fascia[i], FB = fascia[j];
+      const WA = walnutP[i], WB = walnutP[j];
+      const SA = soffitIn[i], SB = soffitIn[j];
+      const wBot = edgeFront[i] ? FRONT_WALNUT_BOT : SIDE_WALNUT_BOT;
+      const wTop = wBot + WALNUT_H;
+
+      // Upper coping cap, inner parapet wall, and outer coping lip (4.80..4.90)
       const cap: V[] = [flat(A, TOP), flat(B, TOP), flat(IB, TOP), flat(IA, TOP)];
-      for (const piece of cutAll(cap, cuts)) emit(top, piece);
+      for (const piece of cutAll(cap, upperCuts)) emit(top, piece);
       const innerWall: V[] = [flat(IA, DECK), flat(IB, DECK), flat(IB, TOP), flat(IA, TOP)];
-      for (const piece of cutAll(innerWall, cuts)) emit(side, piece);
-      const outerWall: V[] = [flat(A, 4.8), flat(B, 4.8), flat(B, TOP), flat(A, TOP)];
-      for (const piece of cutAll(outerWall, cuts)) emit(side, piece);
+      for (const piece of cutAll(innerWall, upperCuts)) emit(side, piece);
+      const outerWall: V[] = [flat(A, FASCIA_TOP), flat(B, FASCIA_TOP), flat(B, TOP), flat(A, TOP)];
+      for (const piece of cutAll(outerWall, upperCuts)) emit(side, piece);
+
+      // Coping underside drip lip (outer -> fascia at y = 4.80)
+      const lipUnder: V[] = [flat(A, FASCIA_TOP), flat(FA, FASCIA_TOP), flat(FB, FASCIA_TOP), flat(B, FASCIA_TOP)];
+      for (const piece of cutAll(lipUnder, lowerCuts)) emit(side, piece);
+
+      // Continuous mitered dark-bronze fascia (wTop..4.80)
+      const fasciaFace: V[] = [flat(FA, wTop), flat(FB, wTop), flat(FB, FASCIA_TOP), flat(FA, FASCIA_TOP)];
+      for (const piece of cutAll(fasciaFace, lowerCuts)) emit(side, piece);
+
+      // Fascia-to-walnut reveal step (fascia -> walnut at y = wTop)
+      const revealStep: V[] = [flat(FA, wTop), flat(WA, wTop), flat(WB, wTop), flat(FB, wTop)];
+      for (const piece of cutAll(revealStep, lowerCuts)) emit(walnutDark, piece);
+
+      // Smoked walnut accent strip (wBot..wTop)
+      const walnutFace: V[] = [flat(WA, wBot), flat(WB, wBot), flat(WB, wTop), flat(WA, wTop)];
+      for (const piece of cutAll(walnutFace, lowerCuts)) emit(walnut, piece);
+
+      // Underside soffit return (walnut -> soffitIn at y = wBot)
+      const soffitFace: V[] = [flat(WA, wBot), flat(SA, wBot), flat(SB, wBot), flat(WB, wBot)];
+      for (const piece of cutAll(soffitFace, lowerCuts)) emit(walnutDark, piece);
+
+      // Close vertical step where front clerestory fascia (3.465) meets side fascia (3.70)
+      const prevIdx = (i + outer.length - 1) % outer.length;
+      if (edgeFront[prevIdx] !== edgeFront[i]) {
+        const yLo = FRONT_WALNUT_BOT;
+        const yMid = FRONT_WALNUT_BOT + WALNUT_H;
+        const yHi = SIDE_WALNUT_BOT;
+        const yHiTop = SIDE_WALNUT_BOT + WALNUT_H;
+        // Bronze vertical step return between yMid and yHiTop
+        const stepBronze: V[] = [flat(FA, yMid), flat(WA, yMid), flat(WA, yHiTop), flat(FA, yHiTop)];
+        for (const piece of cutAll(stepBronze, lowerCuts)) emit(side, piece);
+        // Walnut vertical step return between yLo and yHi
+        const stepWalnut: V[] = [flat(WA, yLo), flat(SA, yLo), flat(SA, yHi), flat(WA, yHi)];
+        for (const piece of cutAll(stepWalnut, lowerCuts)) emit(walnutDark, piece);
+      }
     }
-  }
-
-  // No divider across the continuous deck: the former lobby/hall divider ended
-  // in mid-roof at the old portal parapet (removed with the jagged roofs), leaving
-  // a dark stub, and its end cap overlapped the lobby parapet's inner face.
-
-  // Close the exposed underside edge of the small junction infill.
-  {
-    const A: P = [8.4, -8.0934], B: P = [9.65, -7.6767];
-    const cuts = [cutter(archive)];
-    // Keep only the portion outside the existing hall and Archive.
-    const pieces = cutAll([flat(A, 3.7), flat(B, 3.7), flat(B, 4.8), flat(A, 4.8)], cuts);
-    for (const piece of pieces) emit(side, piece);
   }
 
   // Remove the superseded upper roof surfaces, preserving lower fascia, soffits
@@ -406,12 +488,17 @@ export function applyCleanRoof(scene: THREE.Scene): void {
   scene.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    if (m.name === "hof-roof-slate" || m.name === "option3-bronze-coping-top") {
+    if (
+      m.name === "hof-roof-slate" ||
+      m.name === "option3-bronze-coping-top" ||
+      m.name === "option3-bronze-fascia" ||
+      m.name === "option3-walnut-strip" ||
+      m.name === "option3-walnut-reveal" ||
+      m.name === "archive-roof-frieze" ||
+      m.name === "archive-roof-fascia" ||
+      m.name === "hof-roof-assembly"
+    ) {
       remove.push(m);
-    } else if (m.name === "hof-roof-assembly") {
-      filterMesh(m, "above");
-    } else if (m.name === "option3-bronze-fascia") {
-      filterMesh(m, "upper");
     } else if (/^(archive-parapet|archive-coping|archive-portal-parapet|archive-portal-coping|archive-roof-deck|archive-roof-deck-portal-seam|archive-portal-roof-deck)$/.test(m.name)) {
       remove.push(m);
     } else if (!m.name && m.parent === arch && !Array.isArray(m.material)) {
@@ -651,9 +738,13 @@ export function applyCleanRoof(scene: THREE.Scene): void {
     m.raycast = () => {};
     group.add(m);
   };
+  walnut.splice(0, walnut.length, ...dropDuplicateTriangles(walnut));
+  walnutDark.splice(0, walnutDark.length, ...dropDuplicateTriangles(walnutDark));
   add(deck, SLATE, "clean-roof-deck");
   add(top, BRONZE_TOP, "clean-roof-coping");
   add(side, BRONZE, "clean-roof-parapet");
+  if (walnut.length) add(walnut, WALNUT, "clean-roof-walnut-strip");
+  if (walnutDark.length) add(walnutDark, WALNUT_DARK, "clean-roof-walnut-soffit");
   scene.add(group);
 
   // Rotunda: retain the shallow conical cap and its silhouette, but replace

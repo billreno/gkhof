@@ -788,6 +788,115 @@ export function applyExteriorOption2(scene: THREE.Scene): void {
     }
   }
 
+  // 3b. Ask the Host alcove outdoor corner (host-alcove-drum-cheek + host-alcove-back):
+  // Clad ONLY the outdoor courtyard-facing planes with the continuous 0.66 m dark-bronze plinth
+  // + cream limestone (offset +16 mm outward so zero z-fighting with the indoor plaster/footing,
+  // and zero bleed into the indoor Ask the Host alcove).
+  {
+    const backFoot = byName("host-alcove-back-footing");
+    const drumFoot = byName("host-alcove-drum-cheek-footing");
+    if (backFoot && drumFoot && backFoot.parent && backFoot.parent === drumFoot.parent) {
+      const root = backFoot.parent;
+      root.updateWorldMatrix(true, true);
+      const rootInv = root.matrixWorld.clone().invert();
+      const localBox = (m: THREE.Mesh) => {
+        const box = new THREE.Box3();
+        const pos = m.geometry.getAttribute("position");
+        const v = new THREE.Vector3();
+        const toRoot = m.matrixWorld.clone().premultiply(rootInv);
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(toRoot);
+          box.expandByPoint(v);
+        }
+        return box;
+      };
+      const bBox = localBox(backFoot);
+      const dBox = localBox(drumFoot);
+      const OUT = 0.016;
+      // Outdoor face of drum cheek is +x (away from alcove); outdoor face of back wall is -z.
+      const cheekOutX = dBox.max.x + OUT;
+      const cheekFrontZ = dBox.max.z;
+      const backOutZ = bBox.min.z - OUT;
+      const backShopX = bBox.min.x - 0.12;
+      const toW = (lx: number, lz: number): P2 => {
+        const p = new THREE.Vector3(lx, 0, lz).applyMatrix4(root.matrixWorld);
+        return [p.x, p.z];
+      };
+      const line: P2[] = [
+        toW(cheekOutX, cheekFrontZ + 0.55),
+        toW(cheekOutX, backOutZ),
+        toW(backShopX, backOutZ),
+      ];
+      scene.add(wingStrips(line, wingMats, "host-alcove-exterior-cladding", Y_BOT, 3.74));
+    }
+  }
+
+  // 3c. Back alcove corner: the left-wall exterior cladding stops ~0.40 m short of the
+  // Ask the Host drum-cheek cladding, leaving the hall's white outer wall and its tan
+  // baseboard exposed as a vertical sliver in the courtyard corner. Carry the left-wall
+  // cladding on (same plane, same plinth/limestone heights) until it meets the drum-cheek
+  // cladding, plus 3 cm so the corner closes inside the cheek wall thickness without
+  // reaching the alcove's interior face.
+  {
+    const lwMesh = scene.getObjectByName("left-wall-exterior-cladding-sandstone") as THREE.Mesh | undefined;
+    const cheekMesh = scene.getObjectByName("host-alcove-exterior-cladding-sandstone") as THREE.Mesh | undefined;
+    if (lwMesh && cheekMesh) {
+      const xzPoints = (m: THREE.Mesh): P2[] => {
+        m.updateWorldMatrix(true, false);
+        const pos = m.geometry.getAttribute("position");
+        const v = new THREE.Vector3();
+        const out: P2[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (!out.some((q) => Math.hypot(q[0] - v.x, q[1] - v.z) < 1e-4)) out.push([v.x, v.z]);
+        }
+        return out;
+      };
+      const lwPts = xzPoints(lwMesh);
+      const ckPts = xzPoints(cheekMesh);
+      if (lwPts.length >= 2 && ckPts.length >= 3) {
+        // Cheek cladding corner = the cheek point where two cladding directions meet.
+        let corner = ckPts[0];
+        let bestScore = -1;
+        for (const c of ckPts) {
+          const others = ckPts.filter((q) => q !== c).sort((a, b) => Math.hypot(a[0] - c[0], a[1] - c[1]) - Math.hypot(b[0] - c[0], b[1] - c[1]));
+          const a = others[0], b = others[1];
+          const d1 = [a[0] - c[0], a[1] - c[1]], d2 = [b[0] - c[0], b[1] - c[1]];
+          const l1 = Math.hypot(...d1) || 1, l2 = Math.hypot(...d2) || 1;
+          const score = 1 - Math.abs((d1[0] * d2[0] + d1[1] * d2[1]) / (l1 * l2));
+          if (score > bestScore) { bestScore = score; corner = c; }
+        }
+        // Left-wall cladding end nearest that corner, and its preceding point.
+        const end = lwPts.reduce((b, q) => (Math.hypot(q[0] - corner[0], q[1] - corner[1]) < Math.hypot(b[0] - corner[0], b[1] - corner[1]) ? q : b), lwPts[0]);
+        const prev = lwPts.filter((q) => q !== end).reduce((b, q) => (Math.hypot(q[0] - end[0], q[1] - end[1]) < Math.hypot(b[0] - end[0], b[1] - end[1]) ? q : b), lwPts.filter((q) => q !== end)[0]);
+        const dir: P2 = [end[0] - prev[0], end[1] - prev[1]];
+        const dl = Math.hypot(dir[0], dir[1]) || 1;
+        dir[0] /= dl; dir[1] /= dl;
+        // Intersect the continued left-wall line with the cheek cladding segment that starts at the corner.
+        let hit: P2 | null = null;
+        let hitT = Infinity;
+        for (const q of ckPts) {
+          if (q === corner) continue;
+          const seg: P2 = [q[0] - corner[0], q[1] - corner[1]];
+          const den = dir[0] * seg[1] - dir[1] * seg[0];
+          if (Math.abs(den) < 1e-6) continue;
+          const wx = corner[0] - end[0], wz = corner[1] - end[1];
+          const t = (wx * seg[1] - wz * seg[0]) / den;
+          const sN = (wx * dir[1] - wz * dir[0]) / den;
+          if (t > 0.01 && t < 1.5 && sN >= -0.01 && sN <= 1.01 && t < hitT) {
+            hitT = t;
+            hit = [end[0] + dir[0] * t, end[1] + dir[1] * t];
+          }
+        }
+        if (hit) {
+          const OVERLAP = 0.03;
+          const far: P2 = [hit[0] + dir[0] * OVERLAP, hit[1] + dir[1] * OVERLAP];
+          scene.add(wingStrips([end, far], wingMats, "left-wall-alcove-corner-cladding", Y_BOT, Y_TOP));
+        }
+      }
+    }
+  }
+
   // 4. Return strip beside the curved glass wall near Research Library
   {
     const wall: P2[] = [[9.041, -28.335], [9.1, -28.19], [9.27, -27.76]];
@@ -1008,7 +1117,11 @@ function applyFinishes(scene: THREE.Scene, meshes: THREE.Mesh[], M: FinMats) {
       if (bb.min.y < 0.1) jobs.push({ mesh: m, kind: "wing" });
     } else if (hex === "dccfb8" && /american-goalkeeping-archive/.test(path)) {
       const bb = new THREE.Box3().setFromObject(m);
-      if (bb.min.y < 0.1 && bb.max.y < 3.8) jobs.push({ mesh: m, kind: "front" });
+      const isEntryShell =
+        m.name === "archive-entry-annex-closer" ||
+        m.name === "archive-entry-wall-low" ||
+        m.name === "archive-entry-wall-high";
+      if (bb.min.y < 0.1 && (bb.max.y < 3.8 || isEntryShell)) jobs.push({ mesh: m, kind: "front" });
     }
   }
 

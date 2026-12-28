@@ -602,6 +602,85 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     }
   };
 
+  // Precomputed corridor centerline frames for fast wall-clearance clamping so no visitor
+  // (or family child offset, separation push, or display-easing step) can ever clip into or
+  // poke through a curved corridor, cove, or rotunda wall.
+  const WALL_MARGIN = 0.52;
+  const ROT_WALK_R = 7.85;
+  const COVE_HALF_WALK = 2.05;
+  const CORRIDOR_SAMPLES: (ReturnType<typeof F> & { s: number })[] = [];
+  for (let s = 0; s <= 59.0; s += 0.25) CORRIDOR_SAMPLES.push({ ...F(s), s });
+  const nearestFrame = (x: number, z: number) => {
+    let best = CORRIDOR_SAMPLES[0];
+    let bestD2 = Infinity;
+    for (let i = 0; i < CORRIDOR_SAMPLES.length; i++) {
+      const f = CORRIDOR_SAMPLES[i];
+      const dx = x - f.x, dz = z - f.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; best = f; }
+    }
+    return best;
+  };
+  const clampToHallWalls = (a: { x: number; z: number }) => {
+    const rdx = a.x - C.x, rdz = a.z - C.z;
+    const rDist = Math.hypot(rdx, rdz);
+    const f = nearestFrame(a.x, a.z);
+    if (f.s >= 56.0 && rDist < 9.5) {
+      if (rDist > ROT_WALK_R && rDist > 1e-6) {
+        a.x = C.x + (rdx / rDist) * ROT_WALK_R;
+        a.z = C.z + (rdz / rDist) * ROT_WALK_R;
+      }
+      return;
+    }
+    const lat = (a.x - f.x) * f.lx + (a.z - f.z) * f.lz;
+    if (f.s >= 37.5 && f.s <= 43.8 && lat < -(f.hR - 0.8)) {
+      if (rings.length >= 2) {
+        let bestD2 = Infinity, bx = a.x, bz = a.z;
+        for (let i = 0; i < rings.length - 1; i++) {
+          const p0 = rings[i], p1 = rings[i + 1];
+          const sx = p1.x - p0.x, sz = p1.z - p0.z;
+          const L2 = sx * sx + sz * sz || 1;
+          const t = Math.max(0, Math.min(1, ((a.x - p0.x) * sx + (a.z - p0.z) * sz) / L2));
+          const qx = p0.x + sx * t, qz = p0.z + sz * t;
+          const d2 = (a.x - qx) ** 2 + (a.z - qz) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; bx = qx; bz = qz; }
+        }
+        const d = Math.sqrt(bestD2);
+        if (d > COVE_HALF_WALK && d > 1e-6) {
+          a.x = bx + ((a.x - bx) / d) * COVE_HALF_WALK;
+          a.z = bz + ((a.z - bz) / d) * COVE_HALF_WALK;
+        }
+      }
+      return;
+    }
+    const maxLat = f.hL - WALL_MARGIN;
+    const minLat = -(f.hR - WALL_MARGIN);
+    if (lat > maxLat) {
+      a.x = f.x + f.lx * maxLat;
+      a.z = f.z + f.lz * maxLat;
+    } else if (lat < minLat) {
+      a.x = f.x + f.lx * minLat;
+      a.z = f.z + f.lz * minLat;
+    }
+  };
+
+  // Subdivide long corridor segments along frameAt(s) so routes follow the curved hall
+  // instead of cutting straight-line chords through curved walls.
+  const curveWalk = (s0: number, lat0: number, s1: number, lat1: number): Stop[] => {
+    const dist = Math.abs(s1 - s0);
+    const steps = Math.max(1, Math.ceil(dist / 2.2));
+    const out: Stop[] = [];
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps;
+      const s = s0 + (s1 - s0) * t;
+      const f = F(s);
+      const rawLat = lat0 + (lat1 - lat0) * t;
+      const clampedLat = Math.max(-(f.hR - 0.85), Math.min(f.hL - 0.85, rawLat));
+      out.push(W(at(s, clampedLat)));
+    }
+    return out;
+  };
+
   // Routes are lists of walk points and stops. Each route ping-pongs.
   const R: Stop[][] = [];
   const W = (p: Pt): Stop => ({ p, look: p, dwell: 0 });
@@ -613,11 +692,16 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     W(at(6.4, 2.6)),
     W(at(7.6, 3.0)),
     stop(at(10.5, 1.1), portraitL(10.5), 6),
+    ...curveWalk(10.5, 1.1, 19.5, 1.05),
     stop(at(19.5, 1.05), portraitL(19.5), 5),
+    ...curveWalk(19.5, 1.05, 28.5, 1.4),
     W(at(28.5, 1.4)),
     stop(at(30.3, 1.9), honorLook, 7),
+    ...curveWalk(30.3, 1.9, 37.5, 0.6),
     W(at(37.5, 0.6)),
+    ...curveWalk(37.5, 0.6, 47.2, -0.9),
     stop(at(47.2, -0.9), muralAt(1), 6),
+    ...curveWalk(47.2, -0.9, 53.4, -0.9),
     stop(at(53.4, -0.9), muralAt(4), 6),
     W(at(58.5, 0)),
     stop(rotPt(-1.3, 5.0), rotPt(-1.3, 8.4), 7),
@@ -628,8 +712,11 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     W(at(4.0, -1.2)),
     W(at(6.8, -1.4)),
     W(at(9.0, -1.4)),
+    ...curveWalk(9.0, -1.4, 15.5, 1.0),
     stop(at(15.5, 1.0), portraitL(15.5), 5),
+    ...curveWalk(15.5, 1.0, 24.0, 1.0),
     stop(at(24.0, 1.0), portraitL(24.0), 6),
+    ...curveWalk(24.0, 1.0, 31.0, -0.9),
     stop(at(31.0, -0.9), wallPoint(31.5, -1), 7),
     stop(at(35.2, -0.9), wallPoint(35.2, -1), 6),
     W(at(40.5, -1.0)),
@@ -652,10 +739,15 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     ...caseDetour(),
     W(at(57.5, 0.2)),
     stop(at(51.0, -0.8), muralAt(3), 6),
+    ...curveWalk(51.0, -0.8, 44.0, 0.2),
     W(at(44.0, 0.2)),
+    ...curveWalk(44.0, 0.2, 33.5, 1.8),
     stop(at(33.5, 1.8), honorLook, 7),
+    ...curveWalk(33.5, 1.8, 22.0, 1.0),
     stop(at(22.0, 1.0), portraitL(22.0), 5),
+    ...curveWalk(22.0, 1.0, 12.5, 1.0),
     stop(at(12.5, 1.0), portraitL(12.5), 6),
+    ...curveWalk(12.5, 1.0, 6.6, 2.6),
     W(at(6.6, 2.6)),
     W(at(1.0, 2.2)),
   ]);
@@ -671,17 +763,24 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     W(at(36.0, -0.3)),
     stop(at(30.0, -0.8), wallPoint(30.0, -1), 6),
     W(at(26.0, 0.6)),
+    ...curveWalk(26.0, 0.6, 17.0, 1.0),
     stop(at(17.0, 1.0), portraitL(17.0), 5),
   ]);
   // Route 5: family route, lobby to rotunda around the widened left entry loop
   R.push([
     W(at(5.0, 2.4)),
-    W(at(7.2, 3.3)),
-    stop(at(13.5, 1.15), portraitL(13.5), 6),
-    W(at(25.0, 1.0)),
-    stop(at(31.6, 2.0), honorLook, 8),
-    W(at(39.0, 0.8)),
-    stop(at(48.6, -0.8), muralAt(1), 7),
+    W(at(7.2, 2.6)),
+    ...curveWalk(7.2, 2.6, 13.5, 0.9),
+    stop(at(13.5, 0.9), portraitL(13.5), 6),
+    ...curveWalk(13.5, 0.9, 25.0, 0.8),
+    W(at(25.0, 0.8)),
+    ...curveWalk(25.0, 0.8, 31.6, 1.6),
+    stop(at(31.6, 1.6), honorLook, 8),
+    ...curveWalk(31.6, 1.6, 39.0, 0.6),
+    W(at(39.0, 0.6)),
+    ...curveWalk(39.0, 0.6, 48.6, -0.6),
+    stop(at(48.6, -0.6), muralAt(1), 7),
+    ...curveWalk(48.6, -0.6, 57.5, -0.2),
     W(at(57.5, -0.2)),
     stop(rotPt(-0.6, 4.6), rotPt(-0.6, 8.4), 8),
     stop(rotPt(-2.2, 4.8), rotPt(-2.2, 8.4), 6),
@@ -985,8 +1084,9 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
       }
     }
 
-    // Solid props: never let a visitor stand inside or clip into a keep-out footprint.
+    // Solid props & hall walls: never let a visitor stand inside a keep-out or clip any wall.
     if (keepOuts.length) for (const a of agents) avoidKeepOuts(a);
+    for (const a of agents) clampToHallWalls(a);
 
     // Display easing. Separation pushes, keep-out pushes and a family child's side
     // offset (which flips across the parent when the parent turns back at a route end,
@@ -1018,6 +1118,12 @@ export function placeVisitors(d: VisitorDeps): { update: (t: number, dt: number)
     // Pose.
     for (const a of agents) {
       const r = a.rig;
+      {
+        const dp = { x: a.dx, z: a.dz };
+        clampToHallWalls(dp);
+        a.dx = dp.x;
+        a.dz = dp.z;
+      }
       r.root.position.set(a.dx, 0, a.dz);
       r.root.rotation.y = a.yaw;
       const w = Math.max(0, Math.min(1, a.walkAmt));
