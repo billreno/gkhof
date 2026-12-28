@@ -709,7 +709,7 @@ function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
   const cx0 = 124;
   const cx1 = W - 60;
   const cy0 = 176;
-  const cy1 = 812;
+  const cy1 = 770;
   const cw = cx1 - cx0;
   const ch = cy1 - cy0;
 
@@ -826,35 +826,45 @@ function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
   }
 
   // Full goalkeeper legend — every named keeper plotted in the series, in a compact multi-column grid
-  const legTop = 884;
+  const legTop = 838;
   g.fillStyle = "rgba(90, 62, 43, 0.25)";
   g.fillRect(56, legTop, W - 112, 2);
 
   g.fillStyle = ROOM3_PALETTE.smokedWalnut;
   g.font = "700 19px system-ui, -apple-system, sans-serif";
   g.textAlign = "left";
-  g.fillText("GOALKEEPERS", 56, legTop + 36);
+  g.fillText("GOALKEEPERS", 56, legTop + 34);
+  g.fillStyle = "#6A5B4B";
+  g.font = "500 15px system-ui, -apple-system, sans-serif";
+  g.fillText("In order of", 56, legTop + 62);
+  g.fillText("first appearance", 56, legTop + 82);
 
-  const cols = 4;
-  const gridX = 250;
-  const colW = (W - 60 - gridX) / cols;
-  const rowH = 46;
+  const cols = 6;
+  const gridX = 236;
+  const colW = (W - 52 - gridX) / cols;
   const rows = Math.ceil(keys.length / cols);
-  const gridTop = legTop + 2 + (196 - 2 - rows * rowH) / 2 + rowH / 2;
+  const areaTop = legTop + 14;
+  const areaBot = H - 74;
+  const rowH = Math.min(44, (areaBot - areaTop) / rows);
+  const gridTop = areaTop + (areaBot - areaTop - rows * rowH) / 2 + rowH / 2;
   keys.forEach((item, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
     const x = gridX + col * colW;
     const y = gridTop + row * rowH;
     g.fillStyle = item.color;
-    g.fillRect(x, y - 13, 26, 26);
+    g.fillRect(x, y - 11, 22, 22);
     g.strokeStyle = "rgba(46,42,39,0.4)";
     g.lineWidth = 1.2;
-    g.strokeRect(x, y - 13, 26, 26);
+    g.strokeRect(x, y - 11, 22, 22);
     g.fillStyle = ROOM3_PALETTE.blackBronze;
-    g.font = "600 24px system-ui, -apple-system, sans-serif";
+    g.font = "600 20px system-ui, -apple-system, sans-serif";
     g.textAlign = "left";
-    g.fillText(item.fullName, x + 38, y + 8, colW - 50);
+    let label = item.fullName;
+    if (g.measureText(label).width > colW - 36) {
+      g.font = "600 17px system-ui, -apple-system, sans-serif";
+    }
+    g.fillText(label, x + 30, y + 7, colW - 36);
   });
 
   // Footer attribution bar
@@ -871,7 +881,7 @@ function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
     H - 37,
   );
   g.textAlign = "right";
-  g.fillText("“Other” = all remaining goalkeepers combined", W - 48, H - 37);
+  g.fillText(isMen ? "“Other” = all remaining goalkeepers combined" : "“Other” = keepers not broken out in the 2017–2026 update", W - 48, H - 37);
 
   return makeCanvasTexture(c);
 }

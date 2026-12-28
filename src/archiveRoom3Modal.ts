@@ -21,6 +21,7 @@ import type { Room3OpenTarget } from "./archiveRoom3";
 import {
   ERAS_SOURCES,
   computeShareLeaders,
+  ERAS_MONTHLY_COVERAGE_NOTE,
   erasChartKeys,
   erasSeries,
   erasSlides,
@@ -149,7 +150,7 @@ function injectStyles(): void {
     ".r3e-tip-row span:nth-child(2){flex:1;}",
     ".r3e-tip-row.is-top{color:#FFD98A;}",
     ".r3e-hint{font-size:11.5px;color:#7A6B5C;font-family:system-ui,-apple-system,sans-serif;}",
-    ".r3e-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 12px;border-top:1px solid rgba(90,62,43,0.18);padding-top:9px;font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:#2E2A27;}",
+    ".r3e-legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 12px;border-top:1px solid rgba(90,62,43,0.18);padding-top:9px;font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:#2E2A27;}",
     ".r3e-legend-item{display:flex;align-items:center;gap:7px;}",
     ".r3e-swatch{display:inline-block;width:13px;height:13px;border-radius:2px;border:1px solid rgba(46,42,39,0.35);flex:none;}",
     ".r3e-side{background:#FBF8F1;border:1px solid rgba(90,62,43,0.22);border-top:4px solid #B27C3C;border-radius:8px;padding:12px 14px 14px;font-family:system-ui,-apple-system,sans-serif;}",
@@ -611,7 +612,7 @@ function renderLeaderBlock(host: HTMLElement, heading: string, sub: string, bd: 
   block.append(el("h4", "r3e-lead-h", heading));
   block.append(el("div", "r3e-lead-sub", sub));
   if (!bd.points) {
-    block.append(el("div", "r3e-lead-sub", "No plotted data points in this window."));
+    block.append(el("div", "r3e-lead-sub", "No monthly #1 records in this window. The workbook monthly counts end in 2017, and the 2017–2026 update is yearly."));
     host.append(block);
     return;
   }
@@ -625,7 +626,7 @@ function renderLeaderBlock(host: HTMLElement, heading: string, sub: string, bd: 
     const cnt = el(
       "span",
       "r3e-lead-cnt",
-      fmtCredit(r.credit) + " of " + bd.points + " pts" + (r.tied ? " · " + r.tied + " tied" : ""),
+      fmtCredit(r.credit) + " of " + bd.points + " months" + (r.tied ? " · " + r.tied + " tied" : ""),
     );
     const bar = el("span", "r3e-lead-bar");
     const fill = el("span", "r3e-lead-fill");
@@ -834,26 +835,29 @@ function renderErasTab(body: HTMLElement, program: ErasProgram): void {
   // Side panel: #1 share-leader breakdown
   const side = el("aside", "r3e-side");
   side.setAttribute("data-r3e-side", program);
-  side.append(el("h3", "r3e-side-h", "Most points as the #1 share getter"));
+  side.append(el("h3", "r3e-side-h", "Most months as the #1 share getter"));
   side.append(el(
     "p",
     "r3e-side-note",
-    "Each plotted point is one rolling 12-month snapshot (about one per year). A point counts for the goalkeeper with the highest share at that point; ties split the point equally.",
+    "Each month counts for the goalkeeper with the highest rolling 12-month share that month; ties split the month equally. " +
+      ERAS_MONTHLY_COVERAGE_NOTE[program],
   ));
   const slideBd = computeShareLeaders(program, slide.y0, slide.y1);
   if (!slide.overview) {
     renderLeaderBlock(
       side,
       "This slide · " + slide.title.split(" · ")[0],
-      slideBd.points + " points · " + slideBd.firstDate + " – " + slideBd.lastDate,
+      slideBd.points
+        ? slideBd.points + " months · " + slideBd.firstDate + " – " + slideBd.lastDate + (slideBd.ties ? " · " + slideBd.ties + " tied" : "")
+        : "Monthly coverage ends in 2017",
       slideBd,
     );
   }
   const allBd = computeShareLeaders(program, -Infinity, Infinity);
   renderLeaderBlock(
     side,
-    slide.overview ? "All plotted points" : "All-time",
-    allBd.points + " points · " + allBd.firstDate + " – " + allBd.lastDate + (allBd.ties ? " · " + allBd.ties + " tied" : ""),
+    slide.overview ? "All workbook months" : "All-time (workbook months)",
+    allBd.points + " months · " + allBd.firstDate + " – " + allBd.lastDate + (allBd.ties ? " · " + allBd.ties + " tied" : ""),
     allBd,
   );
   layout.append(side);
