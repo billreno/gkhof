@@ -2031,3 +2031,14 @@ html.is-fullscreen-game .keeper-list {
 }
 .wct-pop-close:hover { background: rgba(168, 132, 63, 0.18); }
 .wct-nowrap { white-space: nowrap; }
+
+/* GKH-392: outdoor bench sit / stand pill, same museum pill as the action prompt. */
+.prompt.bench-pill { z-index: 4; }
+.prompt.bench-pill.is-seated {
+  cursor: pointer;
+  padding: 9px 22px;
+  font-size: 15px;
+  font-weight: 600;
+  background: linear-gradient(180deg, rgba(62, 42, 30, 0.86), rgba(38, 25, 17, 0.86));
+}
+.prompt.bench-pill .prompt-key[hidden] { display: none; }

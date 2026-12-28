@@ -97,6 +97,7 @@ import { GkWarsMatch3D } from "./gkWarsMatch3d";
 import { GkWarsCrowd } from "./gkWarsCrowd";
 import { createSoccerBall } from "./soccerBall";
 import { isGkWarsBracketPeek, isGkWarsLiveMatch, isGkWarsOpen, mountGkWarsUi, openGkWars } from "./gkWarsUi";
+import { buildOutdoorBenchRegistry, buildBenchHitTargets, type OutdoorBench } from "./outdoorBenches";
 import { HOST_TOPIC_TITLES, HOST_TOPICS, isHostDialogOpen, openHostDialog, type HostDialogOptions } from "./hostDialog";
 
 /** True while any full-screen exhibit (not the card reader) is open. */
@@ -378,6 +379,7 @@ async function boot(
   // Old entrance door barrier removed: s = ENTRANCE_S now opens into the Central Everybody Soccer Lobby.
   const outside = placeGlassWall(scene, trackGeo, trackMat, garbage);
   const outsideUpdate = outside.update;
+  let outdoorPocketBenches: { x: number; z: number; yaw: number }[] = [];
   reportBuildProgress(0.36);
   if (!(await yieldBuild())) return;
   const gkOutdoor = buildGkWarsOutdoor(frameAt, CEILING, outside.outFrame, archive.blocksExterior, (wx, wz) => {
@@ -401,6 +403,7 @@ async function boot(
     scene.add(adopt(landscaping.group, garbage));
     // Katie Meyer memorial: flowering tree in a sandstone curb beside the east bench pocket,
     // with a brass nameplate on the bench backrest.
+    outdoorPocketBenches = landscaping.audit.benches.map((b) => ({ x: b.x, z: b.z, yaw: b.yaw }));
     const katie = buildKatieMemorial(landscaping.audit);
     landscaping.group.add(katie.group);
     pickables.push(katie.hit);
@@ -1538,15 +1541,21 @@ async function boot(
     if (dragged || isOverlayOpen() || exhibitOpen()) return;
     if (!coarse) {
       if (!controls.isLocked) {
+        const rect0 = canvas.getBoundingClientRect();
+        const cx = ((event.clientX - rect0.left) / rect0.width) * 2 - 1;
+        const cy = -((event.clientY - rect0.top) / rect0.height) * 2 + 1;
+        if (benchClickAt(cx, cy)) return;
         controls.lock();
         return;
       }
+      if (benchClickAt(0, 0)) return;
       openAt(0, 0);
       return;
     }
     const rect = canvas.getBoundingClientRect();
     const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    if (benchClickAt(nx, ny)) return;
     openAt(nx, ny);
   };
   canvas.addEventListener("pointerup", endLook, opt);
@@ -1657,6 +1666,316 @@ async function boot(
     camera.position.set(res.x, EYE, res.z);
   };
 
+  // ---------------------------------------------------------------------------
+  // GKH-392 (Billy t1250u): sit on the outdoor benches.
+  // ---------------------------------------------------------------------------
+  const outdoorBenches = buildOutdoorBenchRegistry(outdoorPocketBenches);
+  const benchHits = buildBenchHitTargets(outdoorBenches, outside.outFrame);
+  for (const h of benchHits) scene.add(h);
+  const benchRay = new THREE.Raycaster();
+  const SIT_REACH = 4.2;
+  const SIT_EYE = 1.18;
+  const SIT_DUR = 0.35;
+  const oframe = outside.outFrame;
+  type SeatPose = { x: number; y: number; z: number; yaw: number };
+  const seat = {
+    phase: "none" as "none" | "sitting" | "seated" | "standing",
+    bench: null as OutdoorBench | null,
+    t: 0,
+    from: { x: 0, y: 0, z: 0, yaw: 0 } as SeatPose,
+    to: { x: 0, y: 0, z: 0, yaw: 0 } as SeatPose,
+    standSpot: null as { x: number; z: number } | null,
+    seatLocal: null as { x: number; z: number } | null,
+    lastMs: 0,
+    offset: 0,
+  };
+  const benchPill = document.createElement("button");
+  benchPill.type = "button";
+  benchPill.className = "prompt bench-pill";
+  benchPill.hidden = false;
+  const benchPillKey = document.createElement("kbd");
+  benchPillKey.className = "prompt-key";
+  benchPillKey.textContent = "E";
+  const benchPillText = document.createElement("span");
+  benchPillText.className = "prompt-text";
+  benchPill.append(benchPillKey, benchPillText);
+  hall.append(benchPill);
+  let benchPillMode: "" | "sit" | "stand" = "";
+  let benchPillTarget: OutdoorBench | null = null;
+  const setBenchPill = (mode: "" | "sit" | "stand") => {
+    if (mode === benchPillMode) return;
+    benchPillMode = mode;
+    if (!mode) {
+      benchPill.classList.remove("is-visible");
+      return;
+    }
+    if (mode === "sit") {
+      benchPillKey.hidden = coarse;
+      benchPillKey.textContent = "E";
+      benchPillText.textContent = coarse ? "Tap to sit" : "/ Click to sit";
+      benchPill.classList.remove("is-seated");
+    } else {
+      benchPillKey.hidden = true;
+      benchPillText.textContent = coarse ? "Seated · tap here or move to stand" : "Seated · Move, Space, or E to stand";
+      benchPill.classList.add("is-seated");
+    }
+    benchPill.setAttribute("aria-label", benchPillText.textContent);
+    benchPill.classList.add("is-visible");
+  };
+  benchPill.addEventListener("pointerdown", (e) => e.stopPropagation(), opt);
+  benchPill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (benchPillMode === "sit" && benchPillTarget) sitOnBench(benchPillTarget);
+    else if (benchPillMode === "stand") standFromBench();
+  }, opt);
+
+  const camYawPitch = () => {
+    euler.setFromQuaternion(camera.quaternion, "YXZ");
+    return { yaw: euler.y, pitch: euler.x };
+  };
+  const wrapAngle = (a: number) => {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  };
+  const benchUiBlocked = () => isOverlayOpen() || exhibitOpen() || !list.hidden;
+  const visitorPoints = (): { x: number; z: number }[] => {
+    const pts: { x: number; z: number }[] = [];
+    try {
+      for (const v of visitors.positions()) pts.push({ x: v[0], z: v[1] });
+    } catch { /* ignore */ }
+    try {
+      for (const v of extraVisitors.info()) if (v.zone === "outdoor") pts.push({ x: v.x, z: v.z });
+    } catch { /* ignore */ }
+    return pts;
+  };
+  /** Nearest outdoor bench within reach of the camera (edge distance), or null. */
+  const nearestBench = (): { bench: OutdoorBench; d: number } | null => {
+    const l = oframe.toLocal(camera.position.x, camera.position.z);
+    let best: { bench: OutdoorBench; d: number } | null = null;
+    for (const b of outdoorBenches) {
+      const d = b.distanceTo(l.x, l.z);
+      if (d <= SIT_REACH && (!best || d < best.d)) best = { bench: b, d };
+    }
+    return best;
+  };
+  const canOfferSit = () =>
+    seat.phase === "none" &&
+    !benchUiBlocked() &&
+    !isAirborne(flight) &&
+    outdoorsAt(camera.position.x, camera.position.z);
+  const safeStandSpot = (b: OutdoorBench, offset: number): { x: number; z: number } | null => {
+    const s = b.seatAt(offset);
+    const ax = -s.fz;
+    const az = s.fx;
+    const fronts = b.kind === "courtyard" ? [1.25, 1.55, 1.0, 1.9] : [1.2, 1.5, 1.0, 1.85, 2.2];
+    const laterals = [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5];
+    for (const f of fronts) {
+      for (const la of laterals) {
+        const lx = s.x + s.fx * f + ax * la;
+        const lz = s.z + s.fz * f + az * la;
+        if (b.distanceTo(lx, lz) < 0.45) continue;
+        const w = oframe.toWorld(lx, lz);
+        if (canWalk(w.x, w.z)) return w;
+      }
+    }
+    // Fallback: behind / ends.
+    for (const f of [-1.2, -1.6]) {
+      for (const la of [0, 1.2, -1.2, 2.0, -2.0]) {
+        const lx = s.x + s.fx * f + ax * la;
+        const lz = s.z + s.fz * f + az * la;
+        if (b.distanceTo(lx, lz) < 0.45) continue;
+        const w = oframe.toWorld(lx, lz);
+        if (canWalk(w.x, w.z)) return w;
+      }
+    }
+    return null;
+  };
+  const pickSeatOffset = (b: OutdoorBench): number | null => {
+    const ppl = visitorPoints();
+    const l = oframe.toLocal(camera.position.x, camera.position.z);
+    let best: { o: number; score: number } | null = null;
+    for (const o of b.seatOffsets) {
+      const s = b.seatAt(o);
+      const w = oframe.toWorld(s.x, s.z);
+      let nearestPerson = Infinity;
+      for (const p of ppl) nearestPerson = Math.min(nearestPerson, Math.hypot(p.x - w.x, p.z - w.z));
+      if (nearestPerson < 0.6) continue; // a wooden visitor is sitting / standing right there
+      if (!safeStandSpot(b, o)) continue;
+      const score = Math.hypot(s.x - l.x, s.z - l.z) + (o === 0 ? -0.3 : 0);
+      if (!best || score < best.score) best = { o, score };
+    }
+    if (best) return best.o;
+    // Every spot is taken by a visitor: fall back to the centre if it has a safe exit.
+    return safeStandSpot(b, 0) ? 0 : null;
+  };
+  function sitOnBench(b: OutdoorBench): boolean {
+    if (seat.phase !== "none" || benchUiBlocked() || isAirborne(flight)) return false;
+    const o = pickSeatOffset(b);
+    if (o === null) return false;
+    const s = b.seatAt(o);
+    // Sit slightly forward of the seat centre so a backrest never reaches the camera.
+    const fwd = b.kind === "pocket" ? 0.1 : b.kind === "courtyard" ? 0.04 : 0.06;
+    const w = oframe.toWorld(s.x + s.fx * fwd, s.z + s.fz * fwd);
+    const fw = oframe.toWorld(s.x + s.fx * (fwd + 1), s.z + s.fz * (fwd + 1));
+    const targetYaw = Math.atan2(-(fw.x - w.x), -(fw.z - w.z));
+    const cp = camYawPitch();
+    seat.phase = "sitting";
+    seat.lastMs = performance.now();
+    seat.bench = b;
+    seat.offset = o;
+    seat.t = 0;
+    seat.from = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: cp.yaw };
+    seat.to = { x: w.x, y: SIT_EYE, z: w.z, yaw: cp.yaw + wrapAngle(targetYaw - cp.yaw) };
+    seat.standSpot = safeStandSpot(b, o);
+    seat.seatLocal = { x: s.x, z: s.z };
+    keys.clear();
+    setBenchPill("");
+    return true;
+  }
+  function standFromBench(): boolean {
+    if (seat.phase !== "seated" && seat.phase !== "sitting") return false;
+    const b = seat.bench!;
+    const spot = safeStandSpot(b, seat.offset) ?? seat.standSpot;
+    const cp = camYawPitch();
+    seat.phase = "standing";
+    seat.lastMs = performance.now();
+    seat.t = 0;
+    seat.from = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: cp.yaw };
+    const fallback = spot ?? { x: seat.from.x, z: seat.from.z };
+    seat.to = { x: fallback.x, y: EYE, z: fallback.z, yaw: cp.yaw };
+    keys.delete("e");
+    setBenchPill("");
+    return true;
+  }
+  const seatActive = () => seat.phase !== "none";
+  const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  /** Called at the end of the frame: drives the sit / stand easing and holds the seated pose. */
+  const updateSeat = (dt: number) => {
+    if (seat.phase === "sitting" || seat.phase === "standing") {
+      // Wall-clock progress so the ~0.35 s ease keeps its timing even on slow frames.
+      const nowMs = performance.now();
+      // Uncapped wall-clock so the ease still finishes in ~0.35 s when frames are slow.
+      seat.t += Math.max(dt, (nowMs - seat.lastMs) / 1000) / SIT_DUR;
+      seat.lastMs = nowMs;
+      const k = easeInOut(Math.min(1, seat.t));
+      const f = seat.from;
+      const t = seat.to;
+      camera.position.set(f.x + (t.x - f.x) * k, f.y + (t.y - f.y) * k, f.z + (t.z - f.z) * k);
+      if (seat.phase === "sitting") {
+        const yaw = f.yaw + (t.yaw - f.yaw) * k;
+        const cp = camYawPitch();
+        applyLook(yaw, cp.pitch * (1 - 0.6 * k));
+        mobileYaw = yaw;
+        mobilePitch = cp.pitch * (1 - 0.6 * k);
+      }
+      if (seat.t >= 1) {
+        if (seat.phase === "sitting") seat.phase = "seated";
+        else {
+          seat.phase = "none";
+          seat.bench = null;
+          eyeY = EYE;
+        }
+      }
+    } else if (seat.phase === "seated") {
+      camera.position.set(seat.to.x, SIT_EYE, seat.to.z);
+    }
+  };
+  // Keyboard: E tap sits (E stays the turn-right key when held), and while seated
+  // W/A/S/D, arrows, Space, E, Esc or F stand up.
+  let eTapPending = false;
+  let eTapTimer = 0;
+  const STAND_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " ", "spacebar"]);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      const key = event.key.toLowerCase();
+      if (seatActive()) {
+        if (benchUiBlocked()) return;
+        const isE = key === "e";
+        const isF = event.code === "KeyF" || key === "f";
+        const isEsc = key === "escape";
+        if (STAND_KEYS.has(key) || isE || isF || isEsc) {
+          if (event.repeat) {
+            if (!isEsc) event.preventDefault();
+            if (!isEsc) event.stopImmediatePropagation();
+            return;
+          }
+          if (seat.phase === "seated" || seat.phase === "sitting") standFromBench();
+          if (!isEsc) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          } else {
+            // Keep pointer lock: this Escape only stands the visitor up.
+            if (document.pointerLockElement) event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        }
+        return;
+      }
+      if (key === "e" && !event.repeat && canOfferSit() && !promptAction) {
+        const nb = nearestBench();
+        if (!nb) return;
+        // Defer: a quick tap sits, a hold turns right as usual.
+        eTapPending = true;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        window.clearTimeout(eTapTimer);
+        eTapTimer = window.setTimeout(() => {
+          if (eTapPending) {
+            eTapPending = false;
+            keys.add("e");
+          }
+        }, 230);
+      }
+    },
+    { signal: ac.signal, capture: true },
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.key.toLowerCase() !== "e" || !eTapPending) return;
+      eTapPending = false;
+      window.clearTimeout(eTapTimer);
+      if (canOfferSit() && !promptAction) {
+        const nb = nearestBench();
+        if (nb) sitOnBench(nb.bench);
+      }
+    },
+    { signal: ac.signal, capture: true },
+  );
+  /** Click / tap on a bench within reach sits down (unless the click lands on an exhibit such as a memorial plaque). */
+  const benchClickAt = (nx: number, ny: number): boolean => {
+    if (!canOfferSit()) return false;
+    benchRay.setFromCamera(new THREE.Vector2(nx, ny), camera);
+    const hits = benchRay.intersectObjects(benchHits, false);
+    if (!hits.length) return false;
+    const ex = pickExhibit(benchRay);
+    if (ex && ex.distance < hits[0].distance - 0.02) return false;
+    const id = hits[0].object.userData.benchId as string;
+    const b = outdoorBenches.find((k) => k.id === id);
+    if (!b) return false;
+    const l = oframe.toLocal(camera.position.x, camera.position.z);
+    if (b.distanceTo(l.x, l.z) > SIT_REACH + 0.6) return false;
+    return sitOnBench(b);
+  };
+  const updateBenchPill = () => {
+    if (seat.phase === "seated") {
+      if (benchUiBlocked()) setBenchPill("");
+      else setBenchPill("stand");
+      return;
+    }
+    if (seat.phase !== "none") {
+      setBenchPill("");
+      return;
+    }
+    const nb = canOfferSit() && !promptAction ? nearestBench() : null;
+    benchPillTarget = nb ? nb.bench : null;
+    setBenchPill(nb ? "sit" : "");
+  };
+
   let last = performance.now();
   let promptShownKey = "";
   const setPrompt = (spec: { key: string; text: string; run: () => void } | null) => {
@@ -1702,7 +2021,16 @@ async function boot(
       }
     } else bubble.hidden = true;
     crouchSpeedScale = updateCrouch(dt);
-    if (!isOverlayOpen() && !exhibitOpen() && list.hidden) move(dt);
+    if (!isOverlayOpen() && !exhibitOpen() && list.hidden && !seatActive()) move(dt);
+    // While seated, Q (and the mobile turn-left pad) still turns the view; E stands up instead.
+    if (seat.phase === "seated" && !isOverlayOpen() && !exhibitOpen() && list.hidden && (keys.has("q") || held.tl)) {
+      if (coarse) {
+        mobileYaw += TURN * dt;
+        applyLook(mobileYaw, mobilePitch);
+      } else addYaw(TURN * dt);
+    }
+    // Mobile pad movement while seated stands up.
+    if (seat.phase === "seated" && (held.f || held.b || held.l || held.r)) standFromBench();
     if (isAirborne(flight) && flight.descending && !flightUiBlocked()) {
       const landing = glideToLanding(flight, dt, camera.position.x, camera.position.z, safeFlightLanding, gkOutdoor.flightBounds);
       camera.position.x = landing.x;
@@ -1735,6 +2063,7 @@ async function boot(
     }
     const flyY = standY + flight.alt;
     if (camera.position.y !== flyY) camera.position.y = flyY;
+    if (seatActive()) updateSeat(dt);
     const blocked = isOverlayOpen() || exhibitOpen();
     const year = blocked ? null : nearest(camera, spots);
     const keeperSpot = year ? spots.find((sp) => sp.year === year) : undefined;
@@ -1880,6 +2209,7 @@ async function boot(
     )
       spec = { key: "host", text: "Speak with the host", run: () => startHostTalk() };
     setPrompt(spec);
+    updateBenchPill();
     hostPromptOn = !!spec && spec.key === "host";
     prompt.classList.toggle("is-host-talk", hostPromptOn);
     updateXZoom(dt);
@@ -1954,6 +2284,28 @@ async function boot(
       visitors: () => visitors.positions(),
       extraVisitors,
       archiveVisitors,
+      benches: {
+        list: () =>
+          outdoorBenches.map((b) => {
+            const w = oframe.toWorld(b.lx, b.lz);
+            const f = oframe.toWorld(b.lx + b.fx, b.lz + b.fz);
+            const l = oframe.toLocal(camera.position.x, camera.position.z);
+            return {
+              id: b.id, kind: b.kind, label: b.label, local: [b.lx, b.lz], world: [w.x, w.z],
+              facing: [f.x - w.x, f.z - w.z], seatTop: b.seatTop, collision: b.collision,
+              distance: b.distanceTo(l.x, l.z), stand: safeStandSpot(b, 0),
+            };
+          }),
+        sit: (id?: string) => {
+          const b = id ? outdoorBenches.find((k) => k.id === id) : nearestBench()?.bench;
+          return b ? sitOnBench(b) : false;
+        },
+        stand: () => standFromBench(),
+        seated: () => seat.phase === "seated" || seat.phase === "sitting",
+        state: () => ({ phase: seat.phase, bench: seat.bench?.id ?? null, offset: seat.offset, pill: benchPillMode, y: camera.position.y, yaw: camYawPitch().yaw, pitch: camYawPitch().pitch }),
+        walkable: (x: number, z: number) => canWalk(x, z),
+        outdoors: () => outdoorsAt(camera.position.x, camera.position.z),
+      },
     };
   }
 
