@@ -15,7 +15,9 @@ export type JerseyPattern =
   | "wave-graphic"
   | "sleeve-stripes"
   | "italia90-scribble"
-  | "adidas-shoulder-stripes";
+  | "adidas-shoulder-stripes"
+  | "vintage-knit-1950"
+  | "vintage-gk-1985";
 
 export interface JerseyKitSpec {
   baseHex: string;
@@ -47,6 +49,10 @@ export interface JerseyKitSpec {
   usaLettering?: boolean;
   /** Pale chest patch visible in a period photo; its lettering is illegible. */
   paleChestPatch?: boolean;
+  /** Color override for sewn-on "USA" chest lettering (defaults to red). */
+  usaLetteringHex?: string;
+  /** Large 1950-era centered "U.S.A." vertical-striped felt shield (Borghi 1950). */
+  vintage1950Shield?: boolean;
 }
 
 export interface VerifiedJerseyEntry {
@@ -449,11 +455,11 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     year: 1985,
     tournament: "Mundialito, Jesolo · First USWNT Match",
     brand: "Unconfirmed",
-    colorsLabel: "Yellow / Dark collar",
-    designLabel: "Long sleeves, dark collar, pale chest patch",
-    verifiedSource: "Mike Ryan collection team photo of the first USWNT before its debut v Italy, Jesolo, 18 Aug 1985 (Sounder at Heart, Aug 2025; SI, Jun 2022); Wikipedia, 1985 USWNT season (men's uniforms, 'USA' decal sewn on the front); WeLoveFootballShirts match-worn USA adidas yellow goalkeeper shirt 1985/87",
-    notes: "Kim Wyant started in goal for the first-ever USWNT match, a 1-0 loss to Italy in Jesolo on August 18, 1985. The team was issued hand-me-down men's uniforms, and the players sewed 'USA' onto their shirts. In the team photo taken before that match, the goalkeepers wear long-sleeve keeper shirts rather than the white field shirts: one yellow with a dark collar and a pale patch on the left chest, one maroon with a white collar. No source identifies which of those two shirts Wyant wore, so this display shows the yellow goalkeeper shirt and notes the uncertainty.",
-    kit: { baseHex: "#e8c22e", secondaryHex: "#1d2230", accentHex: "#f1efe8", collarHex: "#1d2230", numberHex: "#1d2230", pattern: "plain", longSleeve: true, collarStyle: "crew", noCrest: true, paleChestPatch: true, noBrand: true, noNumber: true },
+    colorsLabel: "Gold-Yellow / Dark Navy",
+    designLabel: "Long sleeves, dark crew collar, white 'USA' chest",
+    verifiedSource: "Mike Ryan collection team photo of the first USWNT before its debut v Italy, Lido di Jesolo, 18 Aug 1985 (Sports Illustrated, Jun 2022; Sounder at Heart, Aug 2025); US Soccer / 1985 USWNT season archives (oversized men's uniforms with 'USA' lettering)",
+    notes: "Kim Wyant started in goal for the first-ever USWNT match, a 1-0 loss to Italy in Lido di Jesolo on August 18, 1985. The squad was issued oversized hand-me-down men's kits. In the pre-match team photograph, Wyant (center, back row) wears a warm golden-yellow long-sleeve goalkeeper shirt with a dark navy ribbed crew collar and white block 'USA' lettering on the left chest (while backup keeper Ruth Harker beside her wears maroon). No manufacturer logo is legible on her shirt in the photograph.",
+    kit: { baseHex: "#e5a317", secondaryHex: "#c9850c", accentHex: "#f6f4ee", collarHex: "#1b2234", numberHex: "#1b2234", pattern: "vintage-gk-1985", longSleeve: true, collarStyle: "crew", noCrest: true, usaLettering: true, usaLetteringHex: "#f6f4ee", noBrand: true, noNumber: true },
   },
   {
     id: "j-uswnt-1991-harvey",
@@ -634,16 +640,16 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     nu: 0,
     nv: -1,
     keeper: "Frank Borghi",
-    number: "",
+    number: "1",
     team: "USMNT",
     year: 1950,
     tournament: "1950 FIFA World Cup · USA 1–0 England",
     brand: "Unbranded",
-    colorsLabel: "Light shirt (B&W photos)",
-    designLabel: "Short sleeves, crew neck, centered USA shield",
-    verifiedSource: "1950 USA team photograph (Alamy GBD14C: back row, Frank Borghi fourth from left, in the plain keeper shirt); match photographs from England v USA, Belo Horizonte, 29 June 1950 (Wikimedia Commons, El Gráfico; SI)",
-    notes: "Frank Borghi kept a clean sheet as the United States beat England 1-0 in Belo Horizonte on June 29, 1950, the 'Miracle on Grass'. Period photographs show him in a plain light short-sleeve shirt with a round crew neck and the USA shield centered on the chest, without the red diagonal sash worn by his outfield teammates. The surviving photographs are black and white, so the shirt's exact color is not documented; it is shown as a light shirt.",
-    kit: { baseHex: "#e6e3da", secondaryHex: "#d6d2c7", accentHex: "#f4f2ec", collarHex: "#e6e3da", numberHex: "#f4f2ec", pattern: "plain", longSleeve: false, collarStyle: "crew", crestKind: "usa", centerCrest: true, noNumber: true, noBrand: true },
+    colorsLabel: "Light-tone cotton (B&W photos)",
+    designLabel: "Heavy knit short-sleeve, ribbed crew, large USA shield",
+    verifiedSource: "1950 USA v England team photograph, Belo Horizonte, 29 June 1950 (Alamy GBD14C: back row center, Frank Borghi); match photographs (Getty 3247975, El Gráfico); Squad Numbers 1950 USA shirt-number audit (Borghi #1)",
+    notes: "Frank Borghi kept a clean sheet as the United States stunned England 1-0 in Belo Horizonte on June 29, 1950, the 'Miracle on Grass'. Period photographs show him in a heavy-knit short-sleeve athletic shirt with a wide ribbed crew neck and a large, prominent 'U.S.A.' striped shield centered on the chest (without his outfield teammates' diagonal sash). In black-and-white photos his shirt reads noticeably darker than the outfielders' bright white jerseys, though its exact hue (heather gray, pale yellow, or powder blue) is undocumented; it is rendered in archival heather stone cotton.",
+    kit: { baseHex: "#cbc6ba", secondaryHex: "#b3ada0", accentHex: "#ece8dd", collarHex: "#c2bdb0", numberHex: "#20242c", pattern: "vintage-knit-1950", longSleeve: false, collarStyle: "crew", crestKind: "usa", centerCrest: true, vintage1950Shield: true, noNumber: true, noBrand: true },
   },
   {
     id: "j-usmnt-1930-douglas",
@@ -699,11 +705,11 @@ export const ROOM4_WALL_JERSEYS: readonly VerifiedWallJersey[] = [
     year: 1990,
     tournament: "1990 FIFA World Cup · Italia '90",
     brand: "adidas",
-    colorsLabel: "Yellow / Black / Gray",
-    designLabel: "Black scribble graphic, gray collar and stripes",
-    verifiedSource: "Museum of Jerseys, '1990 World Cup – all of the kits worn' (USA 1990 adidas goalkeeper jersey, Meola); George Herringshaw photograph of Tony Meola v Czechoslovakia, Florence, 10 June 1990 (sporting-heroes.net)",
-    notes: "Tony Meola played every minute in goal for the United States at Italia '90, the country's first World Cup in 40 years. His adidas goalkeeper shirt was bright yellow with a black scribble graphic over faint gray vertical marks, a gray polo collar, gray cuffs and gray adidas three-stripes running over the shoulders and down the sleeves, The front carried no number. Chest markings are not clearly visible in the match photograph and are omitted here.",
-    kit: { baseHex: "#f2dc3a", secondaryHex: "#9a9da1", accentHex: "#1c1c1e", collarHex: "#9a9da1", numberHex: "#1c1c1e", pattern: "italia90-scribble", longSleeve: true, collarStyle: "polo", noCrest: true, noNumber: true, noBrand: true },
+    colorsLabel: "Yellow / Slate-Black / Silver-Gray",
+    designLabel: "Diagonal splatter graphic, gray polo & 3-stripes",
+    verifiedSource: "Getty Images match & anthem photographs of Tony Meola v Czechoslovakia (Florence, 10 June 1990; Getty 2153682544 & 79653883) and v Italy (Rome, 14 June 1990); 1990 USMNT team photo",
+    notes: "Tony Meola played every minute in goal for the United States at Italia '90, the country's first World Cup in 40 years. Match and anthem photographs confirm his bright canary-yellow adidas long-sleeve template with a deep slate-charcoal diagonal brush-stroke and paint-splatter graphic across the torso, light silver-gray fold-over polo collar, three silver-gray shoulder/sleeve stripes, quilted yellow elbow pads, three gray wrist stripes, and a black adidas trefoil on the right chest. The front carried no number, and his left chest is obscured by his glove in the pre-match photos.",
+    kit: { baseHex: "#f6d92c", secondaryHex: "#cfd4d9", accentHex: "#18303d", collarHex: "#cfd4d9", numberHex: "#18303d", pattern: "italia90-scribble", longSleeve: true, collarStyle: "polo", noCrest: true, noNumber: true, trefoilBrand: true },
   },
 ];
 
@@ -1020,49 +1026,332 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
       }
     }
   } else if (k.pattern === "italia90-scribble") {
-    // 1990 USMNT adidas GK (Meola, Italia '90): faint gray vertical marks under a black scribble
-    // graphic across the torso, gray adidas three-stripes over the shoulders and down the sleeves.
-    g.fillStyle = k.secondaryHex;
-    g.globalAlpha = 0.55;
-    for (let x = -0.21; x < 0.21; x += 0.034) {
-      const top = 0.30 - Math.abs(x) * 0.25;
-      for (let y = top; y > -0.40; y -= 0.075) {
-        const h = 0.03 + 0.025 * Math.abs(Math.sin(x * 37 + y * 11));
-        g.fillRect(tx(x), ty(y), tx(0.009) - tx(0), ty(y - h) - ty(y));
-      }
-    }
-    g.globalAlpha = 1;
-    g.strokeStyle = k.accentHex;
+    // Authentic 1990 USMNT adidas GK (Tony Meola, Italia '90):
+    // Confined to the torso panel (shoulders & sleeves remain clean canary yellow).
+    // Kinetic diagonal whip-stroke / zig-zag brush lines (~55 deg) + organic paint-splatter
+    // clusters in deep slate-teal/charcoal, silver-gray 3-stripes on shoulders/sleeves,
+    // quilted yellow elbow pads, and 3 silver-gray wrist bands.
+    g.save();
+    // Clip graphic cleanly to the torso panel
+    g.beginPath();
+    g.moveTo(tx(-0.212), ty(0.305));
+    g.lineTo(tx(0.212), ty(0.305));
+    g.lineTo(tx(0.214), ty(-0.40));
+    g.lineTo(tx(-0.214), ty(-0.40));
+    g.closePath();
+    g.clip();
+
+    // Subtle warm sunlit tonal modulation across torso
+    const torsoGrad = g.createLinearGradient(tx(-0.21), ty(0.30), tx(0.21), ty(-0.38));
+    torsoGrad.addColorStop(0, "rgba(255,248,185,0.22)");
+    torsoGrad.addColorStop(0.5, "rgba(246,217,44,0.0)");
+    torsoGrad.addColorStop(1, "rgba(196,158,10,0.12)");
+    g.fillStyle = torsoGrad;
+    g.fillRect(tx(-0.22), ty(0.32), tx(0.44) - tx(0), ty(-0.42) - ty(0.32));
+
+    let seed = 19900610;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    // Layer 1: Secondary tonal slate-teal diagonal brush ribbons
     g.lineCap = "round";
-    let seed = 1990;
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (let i = 0; i < 46; i++) {
-      g.lineWidth = 3 + rnd() * 5;
-      let x = -0.23 + rnd() * 0.46;
-      let y = 0.30 - rnd() * 0.70;
+    g.lineJoin = "round";
+    const drawDiagonalRibbon = (
+      x0: number, y0: number, len: number, angleDeg: number, zigs: number,
+      width: number, color: string, alpha: number
+    ) => {
+      const rad = (angleDeg * Math.PI) / 180;
+      const dx = Math.cos(rad);
+      const dy = Math.sin(rad);
+      const px = -dy, py = dx;
+      g.strokeStyle = color;
+      g.globalAlpha = alpha;
+      g.lineWidth = width;
       g.beginPath();
-      g.moveTo(tx(x), ty(y));
-      const segs = 2 + Math.floor(rnd() * 3);
-      for (let q = 0; q < segs; q++) {
-        const nx = x + (rnd() - 0.35) * 0.16;
-        const ny = y - 0.03 - rnd() * 0.10;
-        const cx = (x + nx) / 2 + (rnd() - 0.5) * 0.08;
-        const cy = (y + ny) / 2 + (rnd() - 0.5) * 0.05;
-        g.quadraticCurveTo(tx(cx), ty(cy), tx(nx), ty(ny));
-        x = nx; y = ny;
+      let cx = x0, cy = y0;
+      g.moveTo(tx(cx), ty(cy));
+      for (let z = 0; z < zigs; z++) {
+        const fwd = (len / zigs) * (0.7 + rnd() * 0.65);
+        const side = (z % 2 === 0 ? 1 : -1) * (0.012 + rnd() * 0.024);
+        const nx = cx + dx * fwd + px * side;
+        const ny = cy + dy * fwd + py * side;
+        const mx = (cx + nx) * 0.5 + px * (rnd() - 0.5) * 0.014;
+        const my = (cy + ny) * 0.5 + py * (rnd() - 0.5) * 0.014;
+        g.quadraticCurveTo(tx(mx), ty(my), tx(nx), ty(ny));
+        // Sharp whip return-flick on some strokes
+        if (rnd() > 0.45) {
+          const rx = nx - dx * (fwd * 0.55) + px * (side * 0.45);
+          const ry = ny - dy * (fwd * 0.55) + py * (side * 0.45);
+          g.lineTo(tx(rx), ty(ry));
+          cx = rx; cy = ry;
+        } else {
+          cx = nx; cy = ny;
+        }
       }
       g.stroke();
+    };
+
+    // Dense energetic diagonal brush clusters (lower-left to upper-right, ~52-62 deg)
+    for (let i = 0; i < 42; i++) {
+      const bx = -0.23 + rnd() * 0.42;
+      const by = -0.40 + rnd() * 0.66;
+      const len = 0.14 + rnd() * 0.22;
+      const ang = 46 + rnd() * 20;
+      drawDiagonalRibbon(bx, by, len, ang, 3 + Math.floor(rnd() * 3), 1.6 + rnd() * 2.2, "#244757", 0.72);
     }
-    g.strokeStyle = k.secondaryHex;
-    g.lineWidth = 5;
-    for (const sgn of [-1, 1]) {
-      for (const off of [0.0, 0.014, 0.028]) {
+    // Crisp primary dark slate-charcoal whip-strokes
+    for (let i = 0; i < 34; i++) {
+      const bx = -0.22 + rnd() * 0.42;
+      const by = -0.38 + rnd() * 0.64;
+      const len = 0.12 + rnd() * 0.24;
+      const ang = 48 + rnd() * 18;
+      drawDiagonalRibbon(bx, by, len, ang, 3 + Math.floor(rnd() * 4), 1.8 + rnd() * 2.6, k.accentHex, 0.90);
+    }
+    // A few fine counter-angle intersecting lines for authentic screen-print weave
+    for (let i = 0; i < 14; i++) {
+      const bx = -0.20 + rnd() * 0.40;
+      const by = -0.32 + rnd() * 0.58;
+      const len = 0.08 + rnd() * 0.14;
+      const ang = 115 + rnd() * 25;
+      drawDiagonalRibbon(bx, by, len, ang, 2 + Math.floor(rnd() * 2), 1.3 + rnd() * 1.4, "#1e3c4a", 0.62);
+    }
+
+    // Layer 2: Organic paint-splatter & ink-blotch clusters (concentrated on left/right chest flanks & diagonal bands)
+    const splatterCenters: [number, number, number][] = [
+      [-0.175, 0.18, 0.055], [-0.155, 0.04, 0.060], [-0.14, -0.14, 0.055], [-0.10, -0.28, 0.050],
+      [0.165, 0.16, 0.055], [0.155, -0.02, 0.060], [0.135, -0.18, 0.055], [0.06, 0.22, 0.048],
+      [-0.03, 0.06, 0.052], [0.04, -0.10, 0.055], [-0.06, -0.22, 0.048], [0.11, -0.31, 0.045],
+    ];
+    for (const [sx, sy, spread] of splatterCenters) {
+      const dots = 26 + Math.floor(rnd() * 20);
+      for (let d = 0; d < dots; d++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = Math.pow(rnd(), 0.72) * spread;
+        const px = sx + Math.cos(ang) * rad;
+        const py = sy + Math.sin(ang) * rad * 1.25;
+        const r = 1.2 + Math.pow(rnd(), 2.2) * 7.5;
+        g.fillStyle = rnd() > 0.32 ? k.accentHex : "#25495a";
+        g.globalAlpha = 0.68 + rnd() * 0.28;
         g.beginPath();
-        g.moveTo(tx(sgn * (0.125 + off * 0.6)), ty(0.345));
-        g.quadraticCurveTo(tx(sgn * (0.25 + off)), ty(0.27), tx(sgn * (0.318 + off)), ty(0.12));
-        g.quadraticCurveTo(tx(sgn * (0.335 + off)), ty(-0.05), tx(sgn * (0.318 + off)), ty(-0.27));
+        g.ellipse(tx(px), ty(py), r * (0.75 + rnd() * 0.6), r * (0.65 + rnd() * 0.55), rnd() * Math.PI, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // Fine mist splatter across the whole torso
+    for (let m = 0; m < 150; m++) {
+      const px = -0.21 + rnd() * 0.42;
+      const py = -0.39 + rnd() * 0.69;
+      const r = 0.9 + rnd() * 2.6;
+      g.fillStyle = rnd() > 0.4 ? k.accentHex : "#295062";
+      g.globalAlpha = 0.55 + rnd() * 0.35;
+      g.beginPath();
+      g.arc(tx(px), ty(py), r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+
+    // Clean inner gray crew neckband shadow directly under the polo opening
+    g.strokeStyle = "#b2b8be";
+    g.lineWidth = 10;
+    g.beginPath();
+    g.moveTo(tx(-0.088), ty(0.342));
+    g.quadraticCurveTo(tx(0), ty(0.286), tx(0.088), ty(0.342));
+    g.stroke();
+    g.strokeStyle = "#e7eaed";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(tx(-0.075), ty(0.345));
+    g.quadraticCurveTo(tx(0), ty(0.298), tx(0.075), ty(0.345));
+    g.stroke();
+
+    // Subtle polo-wing drop shadow on torso so the 3D wings sit naturally
+    g.fillStyle = "rgba(0,0,0,0.14)";
+    for (const sgn of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(tx(sgn * 0.100), ty(0.350));
+      g.lineTo(tx(sgn * 0.030), ty(0.324));
+      g.lineTo(tx(sgn * 0.054), ty(0.254));
+      g.lineTo(tx(sgn * 0.132), ty(0.306));
+      g.closePath();
+      g.fill();
+    }
+
+    // Three silver-gray adidas stripes running smoothly over shoulders and down outer sleeves
+    for (const sgn of [-1, 1]) {
+      for (const off of [0.0, 0.015, 0.030]) {
+        // Subtle dark border so silver stripes read crisply on yellow
+        g.strokeStyle = "rgba(120,126,132,0.55)";
+        g.lineWidth = 9;
+        g.beginPath();
+        g.moveTo(tx(sgn * (0.118 + off * 0.55)), ty(0.348));
+        g.quadraticCurveTo(tx(sgn * (0.255 + off * 0.85)), ty(0.275), tx(sgn * (0.314 + off * 0.72)), ty(0.11));
+        g.quadraticCurveTo(tx(sgn * (0.332 + off * 0.72)), ty(-0.04), tx(sgn * (0.318 + off * 0.65)), ty(-0.19));
+        g.stroke();
+
+        g.strokeStyle = k.secondaryHex;
+        g.lineWidth = 6.5;
         g.stroke();
       }
+
+      // Quilted yellow elbow pad grid (clearly visible in Florence match photo)
+      g.save();
+      g.translate(tx(sgn * 0.308), ty(0.01));
+      g.rotate(sgn * -0.06);
+      const pw = tx(0.052) - tx(0);
+      const ph = ty(0) - ty(0.105);
+      g.fillStyle = "rgba(255,244,160,0.22)";
+      g.fillRect(-pw / 2, -ph / 2, pw, ph);
+      g.strokeStyle = "rgba(176,142,12,0.48)";
+      g.lineWidth = 2;
+      g.strokeRect(-pw / 2, -ph / 2, pw, ph);
+      for (let r = 1; r <= 3; r++) {
+        const ry = -ph / 2 + (ph * r) / 4;
+        g.beginPath(); g.moveTo(-pw / 2, ry); g.lineTo(pw / 2, ry); g.stroke();
+      }
+      g.beginPath(); g.moveTo(0, -ph / 2); g.lineTo(0, ph / 2); g.stroke();
+      g.restore();
+
+      // Three horizontal silver-gray wrist bands above the cuff (visible in Florence anthem photo)
+      g.save();
+      g.translate(tx(sgn * 0.306), ty(-0.155));
+      g.rotate(sgn * 0.10);
+      const ww = tx(0.098) - tx(0);
+      for (let b = 0; b < 3; b++) {
+        const by = -18 + b * 11;
+        g.fillStyle = "rgba(130,136,142,0.5)";
+        g.fillRect(-ww / 2, by - 1, ww, 7);
+        g.fillStyle = k.secondaryHex;
+        g.fillRect(-ww / 2, by, ww, 5);
+      }
+      g.restore();
+    }
+  } else if (k.pattern === "vintage-knit-1950") {
+    // 1950 USMNT heavy cotton athletic knit (Frank Borghi, Belo Horizonte):
+    // Warm archival heather marl, fine horizontal cotton-jersey ribs, subtle chest/waist
+    // drape, and wide ribbed crew-neck collar band.
+    let seed = 19500629;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    // Soft natural cotton tonal gradient (warmer sunlit chest, deeper sides)
+    const cg = g.createRadialGradient(tx(0), ty(0.14), 20, tx(0), ty(0.04), 380);
+    cg.addColorStop(0, "rgba(255,252,244,0.22)");
+    cg.addColorStop(0.65, "rgba(203,198,186,0.0)");
+    cg.addColorStop(1, "rgba(92,86,74,0.16)");
+    g.fillStyle = cg;
+    g.fillRect(0, 0, TEX, TEX);
+
+    // Fine 1950s heavy-cotton heathering & horizontal rib weave
+    for (let y = 0; y < TEX; y += 3) {
+      g.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.06)" : "rgba(70,64,54,0.055)";
+      g.fillRect(0, y, TEX, 1.5);
+    }
+    for (let i = 0; i < 650; i++) {
+      const hx = rnd() * TEX;
+      const hy = rnd() * TEX;
+      const hw = 2 + rnd() * 7;
+      g.fillStyle = rnd() > 0.45 ? "rgba(85,78,68,0.09)" : "rgba(255,252,245,0.10)";
+      g.fillRect(hx, hy, hw, 1.6);
+    }
+
+    // Subtle soft horizontal waist/chest cotton creases (no harsh vertical stripes)
+    g.strokeStyle = "rgba(80,74,64,0.08)";
+    g.lineWidth = 6;
+    for (const cy of [-0.08, -0.18, -0.27]) {
+      g.beginPath();
+      g.moveTo(tx(-0.19), ty(cy));
+      g.quadraticCurveTo(tx(0), ty(cy - 0.018), tx(0.19), ty(cy));
+      g.stroke();
+    }
+
+    // Wide 1950s ribbed crew-neck collar band painted around neckline
+    g.strokeStyle = shade(k.baseHex, -0.10);
+    g.lineWidth = 22;
+    g.beginPath();
+    g.moveTo(tx(-0.118), ty(0.352));
+    g.quadraticCurveTo(tx(0), ty(0.258), tx(0.118), ty(0.352));
+    g.stroke();
+    g.strokeStyle = shade(k.baseHex, 0.06);
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(tx(-0.112), ty(0.352));
+    g.quadraticCurveTo(tx(0), ty(0.264), tx(0.112), ty(0.352));
+    g.stroke();
+    // Fine vertical rib-knit lines along crew neck
+    g.strokeStyle = "rgba(65,58,48,0.22)";
+    g.lineWidth = 1.6;
+    for (let t = 0.06; t <= 0.94; t += 0.032) {
+      const omt = 1 - t;
+      const nx = omt * omt * -0.114 + 2 * omt * t * 0 + t * t * 0.114;
+      const ny = omt * omt * 0.352 + 2 * omt * t * 0.262 + t * t * 0.352;
+      g.beginPath();
+      g.moveTo(tx(nx), ty(ny + 0.012));
+      g.lineTo(tx(nx), ty(ny - 0.012));
+      g.stroke();
+    }
+  } else if (k.pattern === "vintage-gk-1985") {
+    // 1985 USWNT inaugural Mundialito goalkeeper jersey (Kim Wyant, Jesolo):
+    // Rich warm golden-amber oversized men's long-sleeve athletic knit with subtle
+    // 1980s satin-knit sheen, gentle oversized waist/chest drape folds, and dark ribbed crew neck.
+    const sheen = g.createRadialGradient(tx(-0.02), ty(0.15), 25, tx(0), ty(0.0), 420);
+    sheen.addColorStop(0, "rgba(255,235,140,0.26)");
+    sheen.addColorStop(0.55, "rgba(229,163,23,0.0)");
+    sheen.addColorStop(1, "rgba(138,82,4,0.20)");
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, TEX, TEX);
+
+    // Fine 1980s athletic interlock knit grain
+    for (let y = 0; y < TEX; y += 4) {
+      g.fillStyle = y % 8 === 0 ? "rgba(255,240,180,0.06)" : "rgba(110,64,0,0.05)";
+      g.fillRect(0, y, TEX, 1.5);
+    }
+
+    // Soft oversized-jersey diagonal/horizontal drape shadows across torso
+    for (const [yL, yM, yR, alpha] of [
+      [0.06, 0.03, 0.08, 0.075],
+      [-0.08, -0.11, -0.06, 0.085],
+      [-0.22, -0.25, -0.20, 0.095],
+      [-0.31, -0.33, -0.30, 0.08],
+    ] as const) {
+      g.strokeStyle = `rgba(115,66,4,${alpha})`;
+      g.lineWidth = 10;
+      g.beginPath();
+      g.moveTo(tx(-0.20), ty(yL));
+      g.quadraticCurveTo(tx(0), ty(yM), tx(0.20), ty(yR));
+      g.stroke();
+    }
+
+    // Subtle tonal elbow-patch seam on long sleeves
+    for (const sgn of [-1, 1]) {
+      g.save();
+      g.translate(tx(sgn * 0.308), ty(0.0));
+      g.rotate(sgn * -0.05);
+      const pw = tx(0.048) - tx(0);
+      const ph = ty(0) - ty(0.095);
+      g.strokeStyle = "rgba(145,88,6,0.34)";
+      g.lineWidth = 2;
+      g.setLineDash([5, 4]);
+      g.strokeRect(-pw / 2, -ph / 2, pw, ph);
+      g.setLineDash([]);
+      g.restore();
+    }
+
+    // Crisp dark navy ribbed crew-neck collar trim painted around neckline
+    g.strokeStyle = k.collarHex;
+    g.lineWidth = 20;
+    g.beginPath();
+    g.moveTo(tx(-0.116), ty(0.352));
+    g.quadraticCurveTo(tx(0), ty(0.266), tx(0.116), ty(0.352));
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.12)";
+    g.lineWidth = 1.5;
+    for (let t = 0.08; t <= 0.92; t += 0.036) {
+      const omt = 1 - t;
+      const nx = omt * omt * -0.112 + 2 * omt * t * 0 + t * t * 0.112;
+      const ny = omt * omt * 0.352 + 2 * omt * t * 0.270 + t * t * 0.352;
+      g.beginPath();
+      g.moveTo(tx(nx), ty(ny + 0.010));
+      g.lineTo(tx(nx), ty(ny - 0.010));
+      g.stroke();
     }
   } else if (k.pattern === "adidas-shoulder-stripes") {
     // 1985 USWNT field shirt: three stripes over each shoulder and down the sleeve
@@ -1161,11 +1450,12 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
     g.fillStyle = rg;
     g.fillRect(ux - 130, uy - 130, 260, 260);
   }
+  const foldAlpha = k.pattern === "vintage-knit-1950" ? 0.032 : k.pattern === "vintage-gk-1985" ? 0.045 : 0.075;
   for (const fx of [-0.13, -0.045, 0.05, 0.135]) {
     const x0 = tx(fx);
     const lg = g.createLinearGradient(x0 - 26, 0, x0 + 26, 0);
     lg.addColorStop(0, "rgba(0,0,0,0)");
-    lg.addColorStop(0.5, "rgba(0,0,0,0.075)");
+    lg.addColorStop(0.5, `rgba(0,0,0,${foldAlpha})`);
     lg.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = lg;
     g.fillRect(x0 - 26, ty(-0.02), 52, ty(-0.40) - ty(-0.02));
@@ -1192,13 +1482,62 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
 
   if (side === "front") {
     // Crest on wearer's left chest (viewer's right)
-    const cx = k.centerCrest ? tx(0) : tx(0.118), cy = k.centerCrest ? ty(0.19) : ty(0.205);
-    const cw = tx(0.028) - tx(0);
-    if (k.paleChestPatch) {
+    const cx = k.centerCrest ? tx(0) : tx(0.118), cy = k.vintage1950Shield ? ty(0.158) : k.centerCrest ? ty(0.19) : ty(0.205);
+    const cw = k.vintage1950Shield ? (tx(0.056) - tx(0)) : (tx(0.028) - tx(0));
+    if (k.usaLettering) {
+      // 1985 USWNT sewn-on athletic block "USA" on the left chest (white on Wyant's gold shirt)
+      const col = k.usaLetteringHex ?? "#c8282c";
+      g.save();
+      g.font = "900 44px Montserrat, Helvetica Neue, Arial, sans-serif";
+      g.fillStyle = "rgba(0,0,0,0.22)";
+      g.fillText("USA", cx + 2, cy + 2);
+      g.fillStyle = col;
+      g.fillText("USA", cx, cy);
+      g.strokeStyle = "rgba(255,255,255,0.35)";
+      g.lineWidth = 1.2;
+      g.strokeText("USA", cx, cy);
+      g.restore();
+    } else if (k.paleChestPatch) {
       g.fillStyle = "#eee9d8";
       g.fillRect(cx - cw * 1.25, cy - cw * 0.55, cw * 2.5, cw * 1.1);
     } else if (k.noCrest) {
       // no crest
+    } else if (k.vintage1950Shield) {
+      // Large 1950 World Cup centered felt "U.S.A." vertical-striped shield (Belo Horizonte team photo)
+      g.save();
+      // Subtle embroidered patch shadow
+      g.beginPath();
+      g.moveTo(cx - cw, cy - cw * 1.05);
+      g.lineTo(cx + cw, cy - cw * 1.05);
+      g.lineTo(cx + cw, cy + cw * 0.12);
+      g.quadraticCurveTo(cx + cw * 0.85, cy + cw * 0.92, cx, cy + cw * 1.28);
+      g.quadraticCurveTo(cx - cw * 0.85, cy + cw * 0.92, cx - cw, cy + cw * 0.12);
+      g.closePath();
+      g.fillStyle = "rgba(0,0,0,0.16)";
+      g.save(); g.translate(2.5, 3); g.fill(); g.restore();
+      g.fillStyle = "#f2efe6";
+      g.fill();
+      g.save();
+      g.clip();
+      // Top dark navy header band with bold "U.S.A."
+      g.fillStyle = "#1c2a48";
+      g.fillRect(cx - cw, cy - cw * 1.05, cw * 2, cw * 0.62);
+      g.fillStyle = "#f4f1e8";
+      g.font = "900 29px Georgia, Times New Roman, serif";
+      g.fillText("U.S.A.", cx, cy - cw * 0.72);
+      // 7 crisp vertical heritage stripes below header
+      g.fillStyle = "#9e2a2b";
+      const stripeW = (cw * 2) / 13;
+      for (let sIdx = 0; sIdx < 7; sIdx++) {
+        const sx = cx - cw + stripeW * (sIdx * 2);
+        g.fillRect(sx, cy - cw * 0.43, stripeW, cw * 1.75);
+      }
+      g.restore();
+      // Crisp outer stitched shield border
+      g.strokeStyle = "#263042";
+      g.lineWidth = 3.5;
+      g.stroke();
+      g.restore();
     } else if (k.crestKind === "usa" || !k.crestKind) {
       g.fillStyle = "#f4f2ec";
       g.beginPath();
@@ -1225,20 +1564,34 @@ function drawJerseyFaceTexture(j: VerifiedJerseyEntry, side: "front" | "back"): 
 
     // Brand mark on wearer's right chest
     if (k.trefoilBrand) {
-      // adidas trefoil: three rounded leaves over three horizontal bars
-      const bx = tx(-0.118), by = ty(0.205);
-      const u = tx(0.006) - tx(0);
-      g.fillStyle = k.accentHex;
+      // Crisp adidas trefoil (3 leaves with 3 horizontal cutouts + "adidas" wordmark below)
+      const bx = tx(-0.124), by = ty(0.188);
+      const u = tx(0.0085) - tx(0);
+      // Subtle yellow backing halo so trefoil reads cleanly over the splatter graphic
+      g.fillStyle = k.baseHex;
+      g.globalAlpha = 0.72;
+      g.beginPath();
+      g.ellipse(bx, by + u * 0.35, u * 3.2, u * 3.0, 0, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = "#11161b";
       for (let i = -1; i <= 1; i++) {
         g.save();
-        g.translate(bx, by + u * 0.6);
-        g.rotate(i * 0.62);
+        g.translate(bx, by + u * 0.9);
+        g.rotate(i * 0.64);
         g.beginPath();
-        g.ellipse(0, -u * (i === 0 ? 1.9 : 1.55), u * 0.42, u * (i === 0 ? 1.7 : 1.35), 0, 0, Math.PI * 2);
+        g.ellipse(0, -u * (i === 0 ? 1.75 : 1.45), u * 0.62, u * (i === 0 ? 1.75 : 1.45), 0, 0, Math.PI * 2);
         g.fill();
         g.restore();
       }
-      for (let i = 0; i < 3; i++) g.fillRect(bx - u * 1.7 + i * u * 0.12, by + u * 1.0 + i * u * 0.62, u * 3.4 - i * u * 0.24, u * 0.36);
+      // 3 crisp horizontal negative cutouts through the lower trefoil
+      g.fillStyle = k.baseHex;
+      for (let i = 0; i < 3; i++) {
+        g.fillRect(bx - u * 2.5, by + u * (0.05 + i * 0.44), u * 5.0, u * 0.19);
+      }
+      g.fillStyle = "#11161b";
+      g.font = "800 18px Montserrat, Helvetica Neue, Arial, sans-serif";
+      g.fillText("adidas", bx, by + u * 2.35);
     } else if (!k.noBrand) {
       g.fillStyle = k.numberHex;
       g.font = "700 22px Montserrat, Helvetica Neue, Arial, sans-serif";
