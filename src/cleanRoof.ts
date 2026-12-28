@@ -12,7 +12,10 @@ type V = [number, number, number]; // archive-local u, y, v
 type Plane = (p: V) => number;
 
 const TOP = 4.9;
-const DECK = 4.8;
+// Keep the deck 20 cm above the Archive's interior walls and 6 cm below the
+// 4.90 m coping. The lower face gives the roof a solid 6 cm slab.
+const DECK = 4.84;
+const DECK_BOTTOM = 4.78;
 const SLATE = 0x8d8578;
 const BRONZE = 0x3b332c;
 const BRONZE_TOP = 0x46403a;
@@ -334,30 +337,9 @@ export function applyCleanRoof(scene: THREE.Scene): void {
     }
   }
 
-  // A single straight divider between the Central Lobby and the curved hall,
-  // ending where the lobby opens onto the Archive portal roof.
-  {
-    const u0 = lobby[0][0] + 0.52;
-    // Find where the hall's left edge meets the back of the lobby.
-    let u1 = portal[0][0];
-    const hits: number[] = [];
-    const vMid = -0.20;
-    for (let i = 0; i < main.length; i++) {
-      const a = main[i], b = main[(i + 1) % main.length];
-      if ((a[1] > vMid) !== (b[1] > vMid)) {
-        hits.push(a[0] + (vMid - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
-      }
-    }
-    hits.sort((a, b) => a - b);
-    const rightHits = hits.filter(u => u > 0);
-    if (rightHits.length) u1 = Math.min(rightHits[0], portal[0][0] + 0.52);
-    const v0 = -0.26, v1 = 0.26;
-    const A: P = [u0, v0], B: P = [u1, v0], C: P = [u1, v1], D: P = [u0, v1];
-    emit(top, [flat(A, TOP), flat(B, TOP), flat(C, TOP), flat(D, TOP)]);
-    for (const [p, q] of [[A, B], [B, C], [C, D], [D, A]]) {
-      emit(side, [flat(p, DECK), flat(q, DECK), flat(q, TOP), flat(p, TOP)]);
-    }
-  }
+  // No divider across the continuous deck: the former lobby/hall divider ended
+  // in mid-roof at the old portal parapet (removed with the jagged roofs), leaving
+  // a dark stub, and its end cap overlapped the lobby parapet's inner face.
 
   // Close the exposed underside edge of the small junction infill.
   {
@@ -442,6 +424,221 @@ export function applyCleanRoof(scene: THREE.Scene): void {
     }
   });
   for (const o of remove) o.removeFromParent();
+
+  // Split every triangle edge at any mesh vertex lying on it, so neighbouring
+  // triangles share identical edge vertices (no T-junction hairline cracks).
+  const repairTJunctions = (arr: number[]): number[] => {
+    const tris: V[][] = [];
+    for (let i = 0; i + 8 < arr.length; i += 9) {
+      tris.push([0, 1, 2].map(k => [arr[i + 3 * k], arr[i + 3 * k + 1], arr[i + 3 * k + 2]] as V));
+    }
+    const vkey = (p: V) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+    const uniq = new Map<string, V>();
+    for (const t of tris) for (const p of t) uniq.set(vkey(p), p);
+    const verts = [...uniq.values()];
+    // spatial hash on a coarse grid
+    const cell = 0.5;
+    const grid = new Map<string, V[]>();
+    const gk = (x: number, y: number, z: number) => `${x},${y},${z}`;
+    for (const p of verts) {
+      const k = gk(Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell));
+      (grid.get(k) ?? grid.set(k, []).get(k)!).push(p);
+    }
+    const out: number[] = [];
+    for (const t of tris) {
+      const splits: { p: V; s: number }[][] = [[], [], []];
+      for (let e = 0; e < 3; e++) {
+        const A = t[e], B = t[(e + 1) % 3];
+        const d: V = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+        const L2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        if (L2 < 1e-12) continue;
+        const lo = [0, 1, 2].map(k => Math.floor((Math.min(A[k], B[k]) - 1e-3) / cell));
+        const hi = [0, 1, 2].map(k => Math.floor((Math.max(A[k], B[k]) + 1e-3) / cell));
+        const seen = new Set<string>();
+        for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+          for (const p of grid.get(gk(x, y, z)) ?? []) {
+            const s = ((p[0] - A[0]) * d[0] + (p[1] - A[1]) * d[1] + (p[2] - A[2]) * d[2]) / L2;
+            if (s <= 0 || s >= 1) continue;
+            const dist = Math.hypot(p[0] - A[0] - s * d[0], p[1] - A[1] - s * d[1], p[2] - A[2] - s * d[2]);
+            if (dist > 3e-4) continue;
+            if (Math.sqrt(s * s * L2) < 2e-4 || Math.sqrt((1 - s) * (1 - s) * L2) < 2e-4) continue;
+            const k = vkey(p);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            splits[e].push({ p, s });
+          }
+        }
+        splits[e].sort((a, b) => a.s - b.s);
+      }
+      if (!splits.some(x => x.length)) { out.push(...t[0], ...t[1], ...t[2]); continue; }
+      const poly: V[] = [];
+      for (let e = 0; e < 3; e++) {
+        poly.push(t[e]);
+        for (const q of splits[e]) poly.push(q.p);
+      }
+      // Ear-clip the convex split polygon using only its boundary vertices.
+      type Q = [number, number];
+      const nrm = new THREE.Vector3(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2])
+        .cross(new THREE.Vector3(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]));
+      const ax = Math.abs(nrm.x), ay = Math.abs(nrm.y), az = Math.abs(nrm.z);
+      const proj = (w: V): Q => (ax >= ay && ax >= az ? [w[1], w[2]] : ay >= az ? [w[2], w[0]] : [w[0], w[1]]);
+      const P2 = poly.map(proj);
+      const cr = (a: Q, b: Q, c: Q) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      let wind = 0;
+      for (let i = 0; i < P2.length; i++) {
+        const a = P2[i], b = P2[(i + 1) % P2.length];
+        wind += a[0] * b[1] - b[0] * a[1];
+      }
+      const orient = wind >= 0 ? 1 : -1;
+      const idx = poly.map((_, i) => i);
+      let guard = 0;
+      while (idx.length > 3 && guard++ < 2000) {
+        let clipped = false;
+        for (let i = 0; i < idx.length; i++) {
+          const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+          const A = P2[ia], B = P2[ib], C = P2[ic];
+          const turn = cr(A, B, C) * orient;
+          if (turn <= 1e-10) continue; // reflex or collinear: keep the vertex
+          let ear = true;
+          for (const j of idx) {
+            if (j === ia || j === ib || j === ic) continue;
+            const Qp = P2[j];
+            if (cr(A, B, Qp) * orient >= -1e-12 && cr(B, C, Qp) * orient >= -1e-12 && cr(C, A, Qp) * orient >= -1e-12) {
+              // ignore points coincident with a corner
+              if ([A, B, C].some(w => Math.hypot(w[0] - Qp[0], w[1] - Qp[1]) < 1e-6)) continue;
+              ear = false;
+              break;
+            }
+          }
+          if (!ear) continue;
+          out.push(...poly[ia], ...poly[ib], ...poly[ic]);
+          idx.splice(i, 1);
+          clipped = true;
+          break;
+        }
+        if (!clipped) {
+          // Drop a collinear middle vertex only if it cannot be kept; otherwise stop.
+          let removed = false;
+          for (let i = 0; i < idx.length; i++) {
+            const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+            if (Math.abs(cr(P2[ia], P2[ib], P2[ic])) <= 1e-10) { idx.splice(i, 1); removed = true; break; }
+          }
+          if (!removed) break;
+        }
+      }
+      if (idx.length >= 3) {
+        for (let i = 1; i + 1 < idx.length; i++) out.push(...poly[idx[0]], ...poly[idx[i]], ...poly[idx[i + 1]]);
+      }
+    }
+    return out;
+  };
+  // Weld nearly coincident vertices (sub-millimetre mismatches from cuts), then
+  // repeat the split so diagonals introduced by re-triangulation are split too.
+  const weld = (arr: number[], tol = 0.0015): number[] => {
+    const pts: V[] = [];
+    for (let i = 0; i + 2 < arr.length; i += 3) pts.push([arr[i], arr[i + 1], arr[i + 2]]);
+    const rep: V[] = [];
+    const canon: V[] = [];
+    for (const p of pts) {
+      let found: V | undefined;
+      for (const c of canon) {
+        if (Math.abs(c[0] - p[0]) <= tol && Math.abs(c[1] - p[1]) <= tol && Math.abs(c[2] - p[2]) <= tol &&
+          Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) <= tol) { found = c; break; }
+      }
+      if (!found) { found = p; canon.push(p); }
+      rep.push(found);
+    }
+    const out: number[] = [];
+    for (let i = 0; i + 2 < rep.length; i += 3) {
+      const a = rep[i], b = rep[i + 1], c = rep[i + 2];
+      if (a === b || b === c || a === c) continue;
+      out.push(...a, ...b, ...c);
+    }
+    return out;
+  };
+  const repairAll = (arr: number[]): number[] => {
+    let cur = weld(arr);
+    for (let pass = 0; pass < 4; pass++) {
+      const next = weld(repairTJunctions(cur));
+      const same = next.length === cur.length;
+      cur = next;
+      if (same && pass > 0) break;
+    }
+    return cur;
+  };
+  const dropDuplicateTriangles = (arr: number[]): number[] => {
+    const seen = new Set<string>();
+    const out: number[] = [];
+    for (let i = 0; i + 8 < arr.length; i += 9) {
+      const ks = [0, 1, 2].map(k => `${arr[i + 3 * k].toFixed(5)},${arr[i + 3 * k + 1].toFixed(5)},${arr[i + 3 * k + 2].toFixed(5)}`).sort();
+      const k = ks.join("|");
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(...arr.slice(i, i + 9));
+    }
+    return out;
+  };
+  deck.splice(0, deck.length, ...repairAll(deck));
+  top.splice(0, top.length, ...repairAll(top));
+  side.splice(0, side.length, ...repairAll(side));
+  // Drop sliver triangles that lie entirely inside another triangle of the same
+  // surface (duplicate coplanar coverage left by near-coincident cut vertices).
+  const dropCoveredTriangles = (arr: number[]): number[] => {
+    const tris: V[][] = [];
+    for (let i = 0; i + 8 < arr.length; i += 9) tris.push([0, 1, 2].map(k => [arr[i + 3 * k], arr[i + 3 * k + 1], arr[i + 3 * k + 2]] as V));
+    const nrm = (t: V[]) => {
+      const u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
+      const v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
+      return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    };
+    const inside = (p: V, t: V[]) => {
+      const n = nrm(t);
+      const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+      const P = (w: V): [number, number] => (ax >= ay && ax >= az ? [w[1], w[2]] : ay >= az ? [w[2], w[0]] : [w[0], w[1]]);
+      const A = P(t[0]), B = P(t[1]), C = P(t[2]), Q = P(p);
+      const cr = (u: number[], v: number[], w: number[]) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+      const d1 = cr(A, B, Q), d2 = cr(B, C, Q), d3 = cr(C, A, Q);
+      const eps = 1e-9;
+      return (d1 >= -eps && d2 >= -eps && d3 >= -eps) || (d1 <= eps && d2 <= eps && d3 <= eps);
+    };
+    const area = (t: V[]) => { const n = nrm(t); return Math.hypot(n[0], n[1], n[2]) / 2; };
+    const drop = new Set<number>();
+    for (let i = 0; i < tris.length; i++) {
+      const t = tris[i];
+      const c: V = [0, 1, 2].map(k => (t[0][k] + t[1][k] + t[2][k]) / 3) as V;
+      for (let j = 0; j < tris.length; j++) {
+        if (i === j || drop.has(j)) continue;
+        const o = tris[j];
+        if (area(o) <= area(t) + 1e-9) continue;
+        // Only horizontal roof surfaces, and only coplanar pairs.
+        if (Math.abs(nrm(t)[1]) < 0.99 * Math.hypot(...nrm(t)) || Math.abs(nrm(o)[1]) < 0.99 * Math.hypot(...nrm(o))) continue;
+        if (Math.abs(o[0][1] - t[0][1]) > 1e-4) continue;
+        if (area(t) > 0.01) continue;
+        if (Math.abs(o[0][1] - t[0][1]) > 1e-4 && Math.abs(nrm(o)[1]) > 1e-6 && Math.abs(nrm(t)[1]) > 1e-6) continue;
+        if (inside(c, o)) { drop.add(i); break; }
+      }
+    }
+    const out: number[] = [];
+    tris.forEach((t, i) => { if (!drop.has(i)) out.push(...t[0], ...t[1], ...t[2]); });
+    return out;
+  };
+  deck.splice(0, deck.length, ...dropDuplicateTriangles(deck));
+  top.splice(0, top.length, ...dropDuplicateTriangles(top));
+  side.splice(0, side.length, ...dropDuplicateTriangles(side));
+  deck.splice(0, deck.length, ...dropCoveredTriangles(deck));
+  top.splice(0, top.length, ...dropCoveredTriangles(top));
+  side.splice(0, side.length, ...dropCoveredTriangles(side));
+
+  // Close the slab from below without adding faces coplanar with the parapets.
+  const upperCount = deck.length;
+  for (let i = 0; i < upperCount; i += 9) {
+    for (const k of [0, 6, 3]) {
+      const j = i + k;
+      const local = toLocal(deck[j], deck[j + 1], deck[j + 2]);
+      const bottom = world([local[0], DECK_BOTTOM, local[2]]);
+      deck.push(bottom.x, bottom.y, bottom.z);
+    }
+  }
 
   const group = new THREE.Group();
   group.name = "clean-exterior-roof";
