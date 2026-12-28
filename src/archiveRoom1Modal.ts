@@ -12,7 +12,9 @@ import { openRoom1Book } from "./archiveRoom1BookModal";
 import { ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
 import { cupGapLabel, cupTimeline, cupYearLabel, type CupCompetition } from "./archiveRoom1CupTimeline";
 
-export type Room1Tab = "college" | "usoc" | "overview";
+import { ROOM1_D1_LEAGUES, type Room1LeagueId } from "./archiveRoom1LeaguesData";
+
+export type Room1Tab = "college" | "usoc" | "overview" | "leagues";
 
 let overlayEl: HTMLDivElement | null = null;
 let bodyEl: HTMLDivElement | null = null;
@@ -21,6 +23,7 @@ let subEl: HTMLDivElement | null = null;
 let tabsEl: HTMLDivElement | null = null;
 let styleInjected = false;
 let activeTab: Room1Tab = "overview";
+let activeLeague: Room1LeagueId | "all" = "all";
 
 const state = {
   gender: "men" as Room1Gender,
@@ -41,6 +44,13 @@ function injectStyles(): void {
   const st = document.createElement("style");
   st.id = "r1-modal-styles";
   st.textContent = `
+.r1-league-pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif}
+.r1-league-pick button{border:1px solid #a98a52;background:#ece1cc;color:#263445;padding:7px 14px;border-radius:999px;cursor:pointer;font-weight:700;font-size:12.5px}
+.r1-league-pick button[aria-pressed="true"]{background:#5e412c;color:#f6efe2;border-color:#5e412c}
+.r1-league{margin:0 0 22px}
+.r1-league h3{margin:0 0 2px;font-size:21px;color:#263445}
+.r1-league .r1-league-basis{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:12.5px;color:#6b5636;margin:0 0 8px}
+.r1-league td.r1-undoc{color:#7a6c58;font-style:italic}
 .r1-modal-overlay{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(14,20,28,.78);backdrop-filter:blur(4px);font-family:Georgia,"Times New Roman",serif;color:#241c15}
 .r1-modal-overlay[hidden]{display:none}
 .r1-modal-sheet{width:min(1040px,96vw);max-height:90vh;display:flex;flex-direction:column;background:#f6efe2;border:2px solid #a98a52;border-radius:10px;box-shadow:0 24px 64px rgba(0,0,0,.55);overflow:hidden}
@@ -132,6 +142,7 @@ export function mountArchiveRoom1Modal(): void {
     ["overview", "Overview"],
     ["college", "D1 College Cup (Men's & Women's)"],
     ["usoc", "U.S. Open Cup Bracket"],
+    ["leagues", "D1 Leagues (ASL · NASL · MLS · WUSA · WPS · NWSL)"],
   ];
   for (const [id, label] of tabDefs) {
     const b = document.createElement("button");
@@ -171,9 +182,10 @@ export function closeArchiveRoom1Modal(): void {
   overlayEl.hidden = true;
 }
 
-export function openArchiveRoom1(tab: Room1Tab = "overview"): void {
+export function openArchiveRoom1(tab: Room1Tab = "overview", league?: string): void {
   mountArchiveRoom1Modal();
   activeTab = tab;
+  if (tab === "leagues") activeLeague = ROOM1_D1_LEAGUES.some((l) => l.id === league) ? (league as Room1LeagueId) : "all";
   if (overlayEl) overlayEl.hidden = false;
   // Free the mouse so the visitor can click tabs, filters and rows in the table.
   // While pointer lock is held, mouse moves keep turning the 3D camera and clicks go to the
@@ -190,10 +202,11 @@ function render(): void {
   for (const b of Array.from(tabsEl.querySelectorAll<HTMLButtonElement>(".r1-tab"))) {
     b.setAttribute("aria-selected", b.dataset.tab === activeTab ? "true" : "false");
   }
-  if (titleEl) titleEl.textContent = activeTab === "college" ? "D1 College Cup Goalkeepers" : activeTab === "usoc" ? "U.S. Open Cup Bracket" : "The Big Tournament";
+  if (titleEl) titleEl.textContent = activeTab === "college" ? "D1 College Cup Goalkeepers" : activeTab === "usoc" ? "U.S. Open Cup Bracket" : activeTab === "leagues" ? "Division I League Champion Goalkeepers" : "The Big Tournament";
   if (subEl) subEl.textContent = "Archive Room 1 · Men's & Women's D1 College Cup · U.S. Open Cup";
   if (activeTab === "college") renderCollege();
   else if (activeTab === "usoc") renderUsoc();
+  else if (activeTab === "leagues") renderLeagues();
   else renderOverview();
 }
 
@@ -361,4 +374,34 @@ function renderUsoc(): void {
     state.season = sel.value;
     renderUsoc();
   });
+}
+
+function escLeague(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderLeagues(): void {
+  if (!bodyEl) return;
+  const body = bodyEl;
+  const pick: [Room1LeagueId | "all", string][] = [["all", "All six leagues"], ...ROOM1_D1_LEAGUES.map((l) => [l.id, l.abbr] as [Room1LeagueId, string])];
+  const shown = ROOM1_D1_LEAGUES.filter((l) => activeLeague === "all" || l.id === activeLeague);
+  body.innerHTML =
+    '<p class="r1-note">The east wall of Archive Room 1 carries one poster for each Division I professional league: ASL, NASL and MLS (men) and WUSA, WPS and NWSL (women). Each lists the champion club and its goalkeeper, season by season. A dash means the starting goalkeeper is not reliably documented; no name is guessed.</p>' +
+    '<div class="r1-league-pick" role="group" aria-label="League">' +
+    pick.map(([id, label]) => '<button type="button" data-league="' + id + '" aria-pressed="' + (activeLeague === id) + '">' + escLeague(label) + "</button>").join("") +
+    "</div>" +
+    shown.map((l) =>
+      '<section class="r1-league" data-league-section="' + l.id + '"><h3>' + escLeague(l.abbr + " · " + l.name) + " <small>(" + escLeague(l.span) + " · " + (l.gender === "men" ? "men" : "women") + "'s)</small></h3>" +
+      '<p class="r1-league-basis">' + escLeague(l.basis) + "</p>" +
+      '<table class="r1-table"><thead><tr><th>Season</th><th>Champion</th><th>Goalkeeper</th><th>Note</th></tr></thead><tbody>' +
+      l.seasons.map((s) => '<tr><td>' + escLeague(s.season) + "</td><td>" + escLeague(s.club) + '</td><td' + (s.keeper ? "" : ' class="r1-undoc"') + ">" + escLeague(s.keeper ?? "— not documented") + "</td><td>" + escLeague(s.note ?? "") + "</td></tr>").join("") +
+      "</tbody></table>" +
+      '<p class="r1-league-basis">' + escLeague(l.footnote) + "<br>Sources: " + escLeague(l.sources) + "</p></section>",
+    ).join("");
+  for (const b of Array.from(body.querySelectorAll<HTMLButtonElement>("[data-league]"))) {
+    b.addEventListener("click", () => {
+      activeLeague = b.dataset.league as Room1LeagueId | "all";
+      renderLeagues();
+    });
+  }
 }

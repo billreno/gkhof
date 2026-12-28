@@ -1163,7 +1163,7 @@ export interface Room1WallFixture {
   wallFaceCoord: number;
   nu: number;
   nv: number;
-  exhibit: "college" | "usoc" | "overview";
+  exhibit: "college" | "usoc" | "overview" | "league";
 }
 
 const SK = ROOM1_SKIN_PROUD;
@@ -1207,6 +1207,26 @@ export const ROOM1_ENTRY_PLAQUES: readonly (Room1WallFixture & { kind: "college"
   { id: "r1-entry-usoc", kind: "usoc", wall: "west", centerU: FF.westU + SK, centerV: -4.16, centerY: 2.05, widthM: 2.3, heightM: 1.4, depthM: 0.03,
     wallFaceCoord: FF.westU, nu: 1, nv: 0, exhibit: "usoc" },
 ];
+
+/** East (back) focal wall: six Division I league champion-goalkeeper posters (GKH-390, Billy t1239u),
+ *  replacing the former "The Big Tournament" header, crest shields and overview panel.
+ *  Top row (men): ASL, NASL, MLS. Bottom row (women): WUSA, WPS, NWSL. Tops stay below the pennant sightline. */
+export type Room1LeagueKey = "asl" | "nasl" | "mls" | "wusa" | "wps" | "nwsl";
+export const ROOM1_EAST_LEAGUE_POSTERS: readonly (Room1WallFixture & { league: Room1LeagueKey })[] = (() => {
+  const w = 2.9, h = 1.36;
+  // Looking toward the east wall, decreasing v runs from left to right: ASL, NASL, MLS / WUSA, WPS, NWSL.
+  const vs = [-4.21, -7.36, -10.51];
+  const rows: [number, Room1LeagueKey[]][] = [
+    [2.27, ["asl", "nasl", "mls"]],
+    [0.81, ["wusa", "wps", "nwsl"]],
+  ];
+  const out: (Room1WallFixture & { league: Room1LeagueKey })[] = [];
+  for (const [y, ids] of rows) ids.forEach((league, i) => out.push({
+    id: "r1-east-league-" + league, league, wall: "east", centerU: FF.eastU - SK, centerV: vs[i], centerY: y,
+    widthM: w, heightM: h, depthM: 0.03, wallFaceCoord: FF.eastU, nu: -1, nv: 0, exhibit: "league",
+  }));
+  return out;
+})();
 
 export const ROOM1_WALL_FIXTURES: readonly Room1WallFixture[] = [
   ROOM1_EAST_HEADER,

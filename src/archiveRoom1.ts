@@ -8,6 +8,7 @@ import {
   ROOM1_EAST_CRESTS,
   ROOM1_EAST_HEADER,
   ROOM1_EAST_OVERVIEW,
+  ROOM1_EAST_LEAGUE_POSTERS,
   ROOM1_ENTRY_PLAQUES,
   ROOM1_FLOOR,
   ROOM1_NORTH_BRACKET,
@@ -26,11 +27,13 @@ import {
 import { ROOM1_NCAA_PENNANTS, ROOM1_USOC_PENNANTS, drawPennantCanvas } from "./archiveRoom1Pennants";
 import { ROOM1_BOOK_PEDESTAL, ROOM1_USASA_AMATEUR_CHAMPIONS, ROOM1_USASA_OPEN_CHAMPIONS, ROOM1_USOC_CHAMPIONS } from "./archiveRoom1CupsData";
 import { buildRoom1BookPedestal } from "./archiveRoom1BookPedestal";
+import { ROOM1_D1_LEAGUES, room1LeagueById, type Room1League } from "./archiveRoom1LeaguesData";
 import { cupGapLabel, cupTimeline, cupYearLabel, type CupCompetition, type CupGapStatus } from "./archiveRoom1CupTimeline";
 
 export interface Room1Spot {
   id: string;
-  tab: "college" | "usoc" | "overview" | "book";
+  tab: "college" | "usoc" | "overview" | "book" | "leagues";
+  league?: string;
   title: string;
   x: number;
   z: number;
@@ -616,6 +619,203 @@ function drawTableSheetTexture(kind: "program" | "bracket"): THREE.CanvasTexture
  * Mount a framed fixture flush against the 2 mm wall skin (0.000 m gap between the fixture back
  * and the skin face). spec.centerU/centerV is the skin face coordinate.
  */
+
+/** Division I league poster: champion club's goalkeeper by season, parchment with walnut/brass detailing. */
+function fitFont(g: CanvasRenderingContext2D, text: string, maxW: number, weight: string, size: number, family: string): void {
+  let s = size;
+  g.font = weight + " " + s + "px " + family;
+  while (s > 12 && g.measureText(text).width > maxW) {
+    s -= 1;
+    g.font = weight + " " + s + "px " + family;
+  }
+}
+
+function wrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const words = text.split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (g.measureText(t).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawLeaguePosterTexture(league: Room1League): THREE.CanvasTexture {
+  const W = 2320, H = 1088;
+  const [c, g] = makeCanvas(W, H);
+  // Parchment ground with a soft warm vignette.
+  g.fillStyle = "#efe3cb";
+  g.fillRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62);
+  vg.addColorStop(0, "rgba(255,250,238,0.35)");
+  vg.addColorStop(1, "rgba(150,118,70,0.16)");
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#a98a52";
+  g.lineWidth = 7;
+  g.strokeRect(22, 22, W - 44, H - 44);
+  g.lineWidth = 2;
+  g.strokeRect(36, 36, W - 72, H - 72);
+
+  const ink = "#2a241c";
+  const walnut = "#5e412c";
+  const brass = "#8c6f3c";
+  g.textBaseline = "middle";
+
+  // Header: league abbreviation block at left, name and span.
+  g.fillStyle = "#263445";
+  g.fillRect(60, 58, 300, 150);
+  g.strokeStyle = "#b5975c";
+  g.lineWidth = 4;
+  g.strokeRect(70, 68, 280, 130);
+  g.fillStyle = "#f1e5c9";
+  g.textAlign = "center";
+  fitFont(g, league.abbr, 250, "600", 104, SERIF);
+  g.fillText(league.abbr, 210, 136);
+
+  g.textAlign = "left";
+  g.fillStyle = ink;
+  fitFont(g, league.name, 1380, "600", 78, SERIF);
+  g.fillText(league.name, 400, 112);
+  g.fillStyle = brass;
+  g.font = "600 34px " + SANS;
+  const genderLabel = league.gender === "men" ? "MEN'S DIVISION I" : "WOMEN'S DIVISION I";
+  trackedLeft(g, genderLabel + "  ·  " + league.span, 402, 178, 3);
+
+  // Right side: champion count
+  const titled = league.seasons.filter((s) => s.keeper !== null || !/No championship/.test(s.club)).length;
+  g.textAlign = "right";
+  g.fillStyle = walnut;
+  g.font = "600 30px " + SANS;
+  g.fillText(titled + " CHAMPIONSHIPS", W - 70, 112);
+  g.fillStyle = brass;
+  g.font = "500 26px " + SANS;
+  g.fillText("STARTING GOALKEEPERS", W - 70, 160);
+
+  g.strokeStyle = "#a98a52";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(60, 232);
+  g.lineTo(W - 60, 232);
+  g.stroke();
+
+  // Rows
+  const seasons = league.seasons;
+  const cols = seasons.length > 9 ? 2 : 1;
+  const perCol = Math.ceil(seasons.length / cols);
+  const top = 262;
+  const bottom = H - 150;
+  const rowH = Math.min(cols === 1 ? 118 : 92, (bottom - top - 44) / perCol);
+  const colW = (W - 120 - (cols - 1) * 60) / cols;
+  const fs = cols === 1 ? 46 : Math.min(40, rowH * 0.52);
+
+  for (let ci = 0; ci < cols; ci++) {
+    const x0 = 60 + ci * (colW + 60);
+    // column headings
+    g.fillStyle = brass;
+    g.font = "700 " + Math.round(fs * 0.62) + "px " + SANS;
+    g.textAlign = "left";
+    g.fillText("SEASON", x0 + 8, top + 16);
+    g.fillText("CHAMPION", x0 + (cols === 1 ? 300 : 190), top + 16);
+    g.textAlign = "right";
+    g.fillText("GOALKEEPER", x0 + colW - 8, top + 16);
+    g.strokeStyle = "rgba(140,111,60,0.7)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x0, top + 36);
+    g.lineTo(x0 + colW, top + 36);
+    g.stroke();
+
+    for (let ri = 0; ri < perCol; ri++) {
+      const idx = ci * perCol + ri;
+      if (idx >= seasons.length) break;
+      const s = seasons[idx];
+      const y = top + 44 + rowH * ri;
+      if (ri % 2 === 1) {
+        g.fillStyle = "rgba(169,138,82,0.11)";
+        g.fillRect(x0, y, colW, rowH);
+      }
+      const cy = y + rowH / 2;
+      const seasonW = cols === 1 ? 270 : 170;
+      g.textAlign = "left";
+      g.fillStyle = walnut;
+      fitFont(g, s.season, seasonW - 16, "700", fs, SANS);
+      g.fillText(s.season, x0 + 8, cy);
+
+      const clubX = x0 + (cols === 1 ? 300 : 190);
+      const keeperRight = x0 + colW - 8;
+      const keeper = s.keeper ?? "—";
+      g.font = "600 " + fs + "px " + SANS;
+      const keeperW = Math.min(g.measureText(keeper).width, colW * 0.46);
+      const clubMax = keeperRight - keeperW - 40 - clubX;
+      g.fillStyle = /No championship/.test(s.club) ? "#7a6c58" : ink;
+      fitFont(g, s.club, clubMax, "500", fs, SANS);
+      g.fillText(s.club, clubX, cy);
+
+      g.textAlign = "right";
+      if (s.keeper) {
+        g.fillStyle = "#1f2c3a";
+        fitFont(g, s.keeper, colW * 0.46, "700", fs, SANS);
+      } else {
+        g.fillStyle = "#8a7a62";
+        g.font = "600 " + fs + "px " + SANS;
+      }
+      g.fillText(keeper, keeperRight, cy);
+    }
+    if (cols === 2 && ci === 0) {
+      g.strokeStyle = "rgba(140,111,60,0.45)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x0 + colW + 30, top);
+      g.lineTo(x0 + colW + 30, bottom);
+      g.stroke();
+    }
+  }
+
+  // Footer note
+  g.textAlign = "center";
+  g.fillStyle = walnut;
+  g.font = "500 27px " + SANS;
+  const lines = wrapLines(g, league.footnote, W - 200).slice(0, 2);
+  lines.forEach((ln, i) => g.fillText(ln, W / 2, H - 112 + i * 34 - (lines.length - 1) * 17));
+  g.fillStyle = brass;
+  g.font = "600 22px " + SANS;
+  tracked(g, "CLICK FOR THE FULL RECORD", W / 2, H - 52, 3);
+  return toTexture(c);
+}
+
+function trackedLeft(g: CanvasRenderingContext2D, s: string, x: number, y: number, track: number): void {
+  const prev = g.textAlign;
+  g.textAlign = "left";
+  let cx = x;
+  for (const ch of s) {
+    g.fillText(ch, cx, y);
+    cx += g.measureText(ch).width + track;
+  }
+  g.textAlign = prev;
+}
+
+function centerPlaqueTexture(): THREE.CanvasTexture {
+  const W = 1240, H = 56;
+  const [c, g] = makeCanvas(W, H);
+  g.fillStyle = "#3e2a1c";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#b5975c";
+  g.lineWidth = 2;
+  g.strokeRect(5, 5, W - 10, H - 10);
+  g.fillStyle = "#f1e5c9";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "600 28px " + SANS;
+  tracked(g, "THE BIG TOURNAMENTS  ·  REFERENCE BOOK", W / 2, H / 2 + 1, 3);
+  return toTexture(c);
+}
+
 function mountWallFixture(
   parent: THREE.Group,
   spec: Room1WallFixture,
@@ -818,19 +1018,18 @@ export function buildArchiveRoom1(input: Room1BuildInput): { spots: Room1Spot[] 
     }
   }
 
-  // 3. East focal wall: header band, crest shields, interactive overview.
+  // 3. East focal wall: six Division I league posters (ASL, NASL, MLS / WUSA, WPS, NWSL) listing the
+  //    champion club's starting goalkeeper by season (GKH-390, Billy t1239u). Each opens the D1 Leagues table.
   {
-    const meshes = mountWallFixture(r1, ROOM1_EAST_HEADER, new THREE.MeshBasicMaterial({ map: drawHeaderTexture() }), frameMat, brassMat);
-    tag(meshes, "archiveRoom1Overview");
-    addSpot(ROOM1_EAST_HEADER, "overview", "The Big Tournament overview");
-    for (const crest of ROOM1_EAST_CRESTS) {
-      const kind = crest.exhibit === "college" ? "college" : "usoc";
-      const ms = mountWallFixture(r1, crest, new THREE.MeshBasicMaterial({ map: drawCrestTexture(kind) }), frameMat, brassMat);
-      tag(ms, kind === "college" ? "archiveRoom1College" : "archiveRoom1Usoc");
+    for (const poster of ROOM1_EAST_LEAGUE_POSTERS) {
+      const league = room1LeagueById(poster.league)!;
+      const ms = mountWallFixture(r1, poster, new THREE.MeshBasicMaterial({ map: drawLeaguePosterTexture(league) }), walnutMat, brassMat);
+      for (const m of ms) m.userData.league = league.id;
+      tag(ms, "archiveRoom1League");
+      const wp = toWorld(poster.centerU + poster.nu * (poster.depthM + 0.6), poster.centerV + poster.nv * (poster.depthM + 0.6));
+      const wn = toWorldNormal(poster.nu, poster.nv);
+      spots.push({ id: poster.id, tab: "leagues", league: league.id, title: league.abbr + " Champion Goalkeepers", x: wp.x, z: wp.z, nx: wn.nx, nz: wn.nz });
     }
-    const ms = mountWallFixture(r1, ROOM1_EAST_OVERVIEW, new THREE.MeshBasicMaterial({ map: drawOverviewTexture() }), frameMat, brassMat);
-    tag(ms, "archiveRoom1Overview");
-    addSpot(ROOM1_EAST_OVERVIEW, "overview", "The Big Tournament overview");
   }
 
   // 4. North wall: U.S. Open Cup bracket wall.
@@ -854,86 +1053,66 @@ export function buildArchiveRoom1(input: Room1BuildInput): { spots: Room1Spot[] 
     addSpot(pl, pl.kind, pl.kind === "college" ? "D1 College Cup Goalkeepers" : "U.S. Open Cup Bracket");
   }
 
-  // 7. Centerpiece: low walnut match-program & trophy-case table with glass top.
+  // 7. Centerpiece: enlarged open reference book on a sculptural stepped platform (GKH-390, Billy t1240u),
+  //    replacing the former match-program & trophy-case island. Opens the same Reference Book reader as the corner book.
   {
     const T = ROOM1_TABLE;
-    const tg = new THREE.Group();
-    tg.name = T.id;
-    tg.position.set(-T.u, 0, T.v);
-    r1.add(tg);
-    const hu = T.depthU / 2, hv = T.widthV / 2;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(T.depthU - 0.16, 0.1, T.widthV - 0.16), walnutDarkMat);
-    plinth.position.set(0, 0.05, 0);
-    plinth.name = "r1-table-plinth";
-    tg.add(plinth);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(T.depthU, T.bodyTopY - 0.1, T.widthV), walnutMat);
-    body.position.set(0, (T.bodyTopY + 0.1) / 2, 0);
-    body.name = "r1-table-body";
-    tg.add(body);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(T.depthU + 0.12, T.topY - T.bodyTopY, T.widthV + 0.12), walnutTopMat);
-    top.position.set(0, (T.topY + T.bodyTopY) / 2, 0);
-    top.name = "r1-table-top";
-    tg.add(top);
-    // brass inlay line around the top edge
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(T.depthU + 0.13, 0.012, T.widthV + 0.13), brassMat);
-    trim.position.set(0, T.bodyTopY + 0.006, 0);
-    trim.name = "r1-table-brass-trim";
-    tg.add(trim);
+    const cg = new THREE.Group();
+    cg.name = "r1-center-book-platform";
+    cg.position.set(-T.u, 0, T.v);
+    // Reading front (pedestal local +z) faces the west entry doorway: local +z -> room +x (decreasing u).
+    cg.rotation.y = Math.PI / 2;
+    r1.add(cg);
 
-    // archival sheets lying on the table top, under the glass
-    const sheetY = T.topY + 0.002;
-    const sheets: [number, "program" | "bracket"][] = [[-0.66, "program"], [0.66, "bracket"]];
-    for (const [dz, kind] of sheets) {
-      // Portrait sheet 0.78 m (u) x 1.04 m (v), laid side by side along u, fully on the table top.
-      const geo = new THREE.PlaneGeometry(0.78, 1.04);
-      geo.rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: drawTableSheetTexture(kind) }));
-      m.position.set(-dz, sheetY, 0);
-      m.name = "r1-table-sheet-" + kind;
-      tg.add(m);
-    }
+    const sandstoneMat = new THREE.MeshBasicMaterial({ color: hex("#d9c9aa") });
+    const travertineMat = new THREE.MeshBasicMaterial({ color: hex("#cdbb99") });
+    const limestoneMat = new THREE.MeshBasicMaterial({ color: hex("#e2d6bf") });
 
-    // glass vitrine: low glass box over the sheets
-    const glassMat = new THREE.MeshBasicMaterial({ color: hex(P.glass), transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
-    const gw = T.widthV - 0.12, gd = T.depthU - 0.12, gh = T.glassTopY - T.topY;
-    const glassTop = new THREE.Mesh(new THREE.PlaneGeometry(gd, gw), glassMat);
-    glassTop.rotation.x = -Math.PI / 2;
-    glassTop.position.set(0, T.glassTopY, 0);
-    glassTop.name = "r1-table-glass-top";
-    tg.add(glassTop);
-    const sides: [number, number, number, number][] = [
-      [gd, gh, 0, gw / 2],
-      [gd, gh, 0, -gw / 2],
+    // Stepped stone platform: each tier is narrower and starts 4 mm below the tier beneath its top, so no
+    // horizontal faces are coplanar. Bottoms sit at y 0.004, above the 0.003 limestone floor.
+    const tiers: [number, number, number, number, THREE.Material, string][] = [
+      // width(x), depth(z), yBottom, yTop, material
+      [3.10, 2.30, 0.004, 0.10, travertineMat, "base"],
+      [2.86, 2.06, 0.096, 0.19, sandstoneMat, "middle"],
+      [2.62, 1.82, 0.186, 0.27, limestoneMat, "top"],
     ];
-    for (const [w, h, x, z] of sides) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat);
-      m.position.set(x, T.topY + h / 2, z);
-      m.name = "r1-table-glass-side";
-      tg.add(m);
+    for (const [w, d, y0, y1, mat, nm] of tiers) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, y1 - y0, d), mat);
+      m.position.set(0, (y0 + y1) / 2, 0);
+      m.name = "r1-center-platform-" + nm;
+      cg.add(m);
     }
-    for (const x of [-gd / 2, gd / 2]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), glassMat);
-      m.rotation.y = Math.PI / 2;
-      m.position.set(x, T.topY + gh / 2, 0);
-      m.name = "r1-table-glass-end";
-      tg.add(m);
-    }
-    // brass corner posts of the vitrine
-    for (const x of [-gd / 2, gd / 2]) for (const z of [-gw / 2, gw / 2]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, gh, 0.02), brassMat);
-      post.position.set(x, T.topY + gh / 2, z);
-      post.name = "r1-table-glass-post";
-      tg.add(post);
-    }
+    // Thin brass inlay band around the middle tier, standing 4 mm proud of its sides (no coplanar faces).
+    const band = new THREE.Mesh(new THREE.BoxGeometry(2.868, 0.022, 2.068), brassMat);
+    band.position.set(0, 0.143, 0);
+    band.name = "r1-center-platform-brass-band";
+    cg.add(band);
 
-    tag([body, top, glassTop], "archiveRoom1Overview");
+    // Enlarged pedestal and open book (1.7x the corner Reference Book), standing on the top tier.
+    const ped = buildRoom1BookPedestal();
+    const S = 1.7;
+    ped.group.scale.setScalar(S);
+    ped.group.position.set(0, 0.266, 0);
+    ped.group.name = "r1-center-enlarged-book";
+    cg.add(ped.group);
+    tag([ped.hitMesh], "archiveRoom1Book");
+
+    // Brass title plaque on the entry-facing side of the platform base.
+    const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.07, 0.016), brassLightMat);
+    plaqueFrame.position.set(0, 0.052, 2.30 / 2 + 0.004);
+    plaqueFrame.name = "r1-center-platform-plaque-frame";
+    cg.add(plaqueFrame);
+    const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.056), new THREE.MeshBasicMaterial({ map: centerPlaqueTexture() }));
+    plaqueFace.position.set(0, 0.052, 2.30 / 2 + 0.014);
+    plaqueFace.name = "r1-center-platform-plaque";
+    cg.add(plaqueFace);
 
     const wc = toWorld(T.u, T.v);
-    obstacles.push({ x: wc.x, z: wc.z, hx: hu + 0.06 + 0.02, hz: hv + 0.06 + 0.02, yaw: groupYaw });
+    // Collider around the platform footprint (local x runs along v after the quarter turn).
+    obstacles.push({ x: wc.x, z: wc.z, hx: 2.30 / 2 + 0.08, hz: 3.10 / 2 + 0.08, yaw: groupYaw });
     const wn = toWorldNormal(-1, 0);
-    spots.push({ id: T.id, tab: "overview", title: "Match Program & Trophy Table", x: wc.x, z: wc.z, nx: wn.nx, nz: wn.nz });
+    spots.push({ id: "r1-center-reference-book", tab: "book", title: "Big Tournaments Reference Book", x: wc.x, z: wc.z, nx: wn.nx, nz: wn.nz });
   }
-
 
   // 8. Northeast corner: Dark-walnut museum pedestal with open leather-bound Big Tournaments Reference Book.
   {

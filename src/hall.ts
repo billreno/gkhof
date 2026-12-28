@@ -1366,6 +1366,10 @@ async function boot(
       openArchiveRoom1("overview");
       return;
     }
+    if (hit.object.userData.exhibit === "archiveRoom1League") {
+      openArchiveRoom1("leagues", hit.object.userData.league as string | undefined);
+      return;
+    }
     if (hit.object.userData.exhibit === "archiveRoom1Book") {
       openRoom1Book();
       return;
@@ -1810,7 +1814,7 @@ async function boot(
             bestR1 = rs;
           }
         }
-        if (bestR1) spec = { key: "r1-" + bestR1.id, text: (bestR1.tab === "book" ? "Read " : "Explore ") + bestR1.title, run: () => { if (bestR1!.tab === "book") openRoom1Book(); else openArchiveRoom1(bestR1!.tab); } };
+        if (bestR1) spec = { key: "r1-" + bestR1.id, text: (bestR1.tab === "book" ? "Read " : "Explore ") + bestR1.title, run: () => { if (bestR1!.tab === "book") openRoom1Book(); else openArchiveRoom1(bestR1!.tab, bestR1!.league); } };
         else {
           let bestR2: (typeof archive.room2Spots)[number] | null = null;
           let bestR2D = 3.2;
