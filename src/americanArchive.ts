@@ -2115,7 +2115,16 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     // itself and the lobby back wall / lining behind it, and stopped at the old doorway width. Make it a
     // solid olive wall from just under the old ceiling line up into the Archive ceiling, running back
     // into the lobby back wall (v 0.02), across the whole widened opening.
-    addBox(L.OPEN_U_LO - 0.02, L.OPEN_U_HI + 0.02, H - 0.06, HA, -0.10, 0.03, lobbyWallMat, "archive-portal-lobby-header-raised");
+    // GKH-365: the proud olive header (south face v = -0.10) stuck out past the west Archive wall's
+    // lower corner (v = 0.02) and read as a stepped notch above the doorway. Keep the header flush
+    // with that corner across the west wall and its trim (u <= 9.72); the proud header remains over
+    // the doorway itself, where it still hides the roof lip.
+    // GKH-365 polish: the remaining proud piece over the doorway still showed its left end face
+    // beside the west wall corner (a step at the header bottom) and, from grazing angles, the
+    // sandstone roof band behind the flush piece showed as a pale slot. One flush olive header
+    // across the whole opening, 4 mm proud of the v = 0.02 plane so it neither z-fights with the
+    // lobby wall below nor lets the roof band (cut back to v = 0.026) show past it.
+    addBox(L.OPEN_U_LO - 0.02, L.OPEN_U_HI + 0.02, H - 0.06, HA, 0.016, 0.03, lobbyWallMat, "archive-portal-lobby-header-raised");
 
     // Billy t898u: portal vestibule linings, jamb returns and wall cores carried up from 3.68 m to the
     // raised Archive ceiling. Cores stay 1 cm inside the exterior faces (hidden inside the roof rings).
@@ -2194,7 +2203,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(HI - 0.012, HI, 0, HA, PV0 - T - 0.012, PV1, archiveWallMat, "archive-entry-lining-high");
       addBox(HI - 0.032, HI - 0.012, 0, 0.18, PV0 - T - 0.03, PV1, archiveWalnutMat, "archive-footer-entry-high");
       // annex closer along v = -2 (outer face v = -2.0, inner face v = -2.25), from the low-u wall to the west Archive wall
-      wall(LO - T, L.ARCH_U_MIN + T, PV0 - T, PV0, "archive-entry-annex-closer");
+      // GKH-365: stop the annex closer behind the west lining's back face (u = 9.64) so its end
+      // face cannot sit inside the lining and peek through as a vertical seam.
+      wall(LO - T, L.ARCH_U_MIN + T - 0.03, PV0 - T, PV0, "archive-entry-annex-closer");
       // GKH-365: the annex is now closed off by the extended west wall; keep its ends buried behind that wall.
       addBox(LO, L.ARCH_U_MIN + T - 0.02, 0, HA, PV0, PV0 + 0.012, archiveWallMat, "archive-entry-annex-closer-lining");
       addBox(LO + 0.012, L.ARCH_U_MIN + T - 0.02, 0, 0.18, PV0 + 0.012, PV0 + 0.032, archiveWalnutMat, "archive-footer-entry-annex-closer");
@@ -2209,7 +2220,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // GKH-365: solid backing behind the extended west Archive lining, from below the floor to just
       // above the ceiling, joining the existing west wall and annex closer to the lobby back wall.
       // Its room-side face stays behind the continuous plaster lining.
-      addBox(L.ARCH_U_MIN + 0.005, L.DOOR_U_LO - 0.012, -0.04, HA + 0.01, PV0 - T + 0.01, 0.06, archiveWallMat, "archive-west-extension-core");
+      addBox(L.ARCH_U_MIN + 0.005, L.ARCH_U_MIN + T - 0.03, -0.04, HA + 0.01, PV0 - T + 0.01, 0.06, archiveWallMat, "archive-west-extension-core");
       addColliderUV(L.ARCH_U_MIN, L.DOOR_U_LO + 0.02, PV0 - T, 0.12);
 
       // Lobby-side end faces of the new side walls (v = 0) seen from the lobby: ivory returns + walnut baseboard.
@@ -2509,7 +2520,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       // The lower skin meets the lobby wall's Archive face (v = 0.02) at a square corner; the upper
       // skin tucks into the raised olive header (v = -0.10..0.03).
       const saLow: readonly [number, number] = isAfterPortal ? [sa[0], 0.02] : sa;
-      const saHigh: readonly [number, number] = isAfterPortal ? [sa[0], -0.09] : sa;
+      // GKH-365: upper skin ends on the same plane as the lower skin (v = 0.02) now that the
+      // olive header beside the west wall is flush with that corner.
+      const saHigh: readonly [number, number] = isAfterPortal ? [sa[0], 0.02] : sa;
       orientedWall(saLow[0], saLow[1], ib[0], ib[1], 0, H, -0.01, 0.01, archiveWallMat, isAfterPortal ? "archive-west-lining-to-lobby" : undefined);
       // Billy t898u: carried up to the raised Archive ceiling (core 1 cm inside the exterior face).
       orientedWall(oa[0], oa[1], b[0], b[1], H, HA, 0.01, T, extStoneMat, "archive-perimeter-wall-raised");
@@ -2981,7 +2994,8 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       addBox(dU1, a1, y0, y1, b0, iV0, mat, nm);
       // ...and keep only the top skin (4.64..4.66, level with the raised portal ceiling) of the
       // fascia over the doorway reveal v 0..0.02, so the roof stays closed from above.
-      addBox(dU0, dU1, y0, y1, 0.02, iV0, mat, nm);
+      // GKH-365 polish: keep the roof band behind the flush olive header (front v = 0.016).
+      addBox(dU0, dU1, y0, y1, 0.026, iV0, mat, nm);
       if (y1 > HA + 1e-6) addBox(dU0, dU1, Math.max(y0, HA), y1, 0.0, 0.02, mat, nm);
       addBox(a0, a1, y0, y1, iV1, b1, mat, nm);
       addBox(a0, iU0, y0, y1, iV0, iV1, mat, nm);
@@ -3284,11 +3298,10 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     const CHEEK_L = -2.265;
     // The west ivory lining (u 9.64..9.66) carries on north to the Central Lobby wall, and the
     // west header and baseboard follow that face.
-    crown([[W_FACE - E, swB[1]], [W_FACE - E, CHEEK_L - D], [W_FACE + D, CHEEK_L + E], [W_FACE + D, swF[1]]], "west");
-    // North of the cheek's north face (v = -2.249) the lining face is exposed again up to v = -2.00.
-    // GKH-365: crown and bronze bead continue to, and tuck into, the raised olive lobby header.
-    const CROWN_LOBBY_END = -0.09;
-    crown([[W_FACE - E, CHEEK_L + E], [W_FACE - E, CROWN_LOBBY_END], [W_FACE + D, CROWN_LOBBY_END], [W_FACE + D, CHEEK_L + E]], "west-lining-north");
+    // GKH-365: one continuous crown and bronze bead from the SW mitre to the lobby corner (v = 0.02),
+    // so the old cheek joint at v = -2.265 no longer splits the trim.
+    const CROWN_LOBBY_END = 0.02;
+    crown([[W_FACE - E, swB[1]], [W_FACE - E, CROWN_LOBBY_END], [W_FACE + D, CROWN_LOBBY_END], [W_FACE + D, swF[1]]], "west");
     // Left doorway: cheek face (south-facing, v = -2.265), slot filler face (u = 9.404), jamb return (v = -2.012)
     const SLOT_F = 9.404, RET = -2.012;
     // GKH-327: removed old vestibule trim: 
@@ -3324,11 +3337,9 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
       const fsB = angled(0.26 - E, "v", S_FACE - E);
       const fsF = angled(0.26 + FD, "v", S_FACE + FD);
       // west wall: SW mitre to the left doorway cheek baseboard (v = -2.265)
-      foot([[W_FACE - E, fswB[1]], [W_FACE - E, CHEEK_L], [W_FACE + FD, CHEEK_L], [W_FACE + FD, fswF[1]]], "west");
-      // GKH-365: same 0.18 m baseboard runs to the Archive face of the doorway casing (v = -0.02).
-      // Both project to u = 9.68, so the two pieces butt without overlapping coplanar faces.
+      // GKH-365: one continuous baseboard from the SW mitre to the Archive face of the doorway casing.
       const FOOT_LOBBY_END = -0.02;
-      foot([[W_FACE - E, CHEEK_L], [W_FACE - E, FOOT_LOBBY_END], [W_FACE + FD, FOOT_LOBBY_END], [W_FACE + FD, CHEEK_L]], "west-lining-north");
+      foot([[W_FACE - E, fswB[1]], [W_FACE - E, FOOT_LOBBY_END], [W_FACE + FD, FOOT_LOBBY_END], [W_FACE + FD, fswF[1]]], "west");
       foot([fswB, fsB, fsF, fswF], "angled-sw");
       foot([[fsB[0], S_FACE - E], [E_FACE + E, S_FACE - E], [E_FACE - FD, S_FACE + FD], [fsF[0], S_FACE + FD]], "south");
       foot([[E_FACE + E, S_FACE - E], [E_FACE + E, N_FACE + E], [E_FACE - FD, N_FACE - FD], [E_FACE - FD, S_FACE + FD]], "east");
