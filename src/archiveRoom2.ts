@@ -9,12 +9,9 @@ import {
   ARCHIVE_ROOM2_PLACES,
   ROOM2_BOUNDS,
   ROOM2_FLOOR_INLAY,
-  ROOM2_INTRO_PLAQUE,
   ROOM2_OCULUS,
   ROOM2_PALETTE,
   ROOM2_PLACE_BY_KEY,
-  ROOM2_RESEARCH_PLAQUE,
-  ROOM2_STATS,
   type Room2AtlasPanelId,
   type Room2AtlasPanelSpec,
   type Room2Place,
@@ -22,11 +19,11 @@ import {
 import {
   ROOM2_COUNTRY_FRAME_DEPTH,
   ROOM2_COUNTRY_HEADERS,
-  ROOM2_WORLD_PANEL,
+  ROOM2_WORLD_SECTIONS,
   type Room2CountryMapSpec,
 } from "./archiveRoom2CountryMaps";
 import { ROOM2_STATE_HEADERS, ROOM2_REGION_MAPS, type Room2StateMapSpec } from "./archiveRoom2StateMaps";
-import { drawRegionMapArt, drawWorldFractureArt, type Room2PanelArt } from "./archiveRoom2RegionArt";
+import { drawRegionMapArt, drawWorldSectionArt, type Room2PanelArt } from "./archiveRoom2RegionArt";
 import countryDetail from "./data/room2CountryDetail.json";
 import countryContext from "./data/room2CountryContext.json";
 
@@ -117,101 +114,6 @@ function drawOculusDomeTexture(): THREE.CanvasTexture {
   return toTexture(c);
 }
 
-/** Research note plaque mounted on the entrance wall. */
-function drawResearchPlaqueTexture(): THREE.CanvasTexture {
-  const W = 1280;
-  const H = 192;
-  const [c, g] = makeCanvas(W, H);
-
-  g.fillStyle = "#f9f5ec";
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
-  g.lineWidth = 5;
-  g.strokeRect(6, 6, W - 12, H - 12);
-
-  // Left sage accent pill
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.fillRect(16, 16, 14, H - 32);
-
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("ARCHIVE RESEARCH COVERAGE NOTE", 52, 46);
-
-  g.fillStyle = ROOM2_PALETTE.ink;
-  g.font = "700 32px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(ROOM2_RESEARCH_PLAQUE.headline, 52, 98);
-
-  g.fillStyle = ROOM2_PALETTE.inkMuted;
-  g.font = "500 20px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText(ROOM2_RESEARCH_PLAQUE.subline, 52, 148);
-
-  return toTexture(c);
-}
-
-/** Intro plaque mounted inside the west doorway pier. */
-function drawIntroPlaqueTexture(): THREE.CanvasTexture {
-  const W = 640;
-  const H = 512;
-  const [c, g] = makeCanvas(W, H);
-
-  g.fillStyle = "#f8f4eb";
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = ROOM2_PALETTE.brushedBrass;
-  g.lineWidth = 5;
-  g.strokeRect(8, 8, W - 16, H - 16);
-
-  g.fillStyle = ROOM2_PALETTE.sagePatina;
-  g.fillRect(12, 12, W - 24, 90);
-
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillStyle = "#dfd4bc";
-  g.font = "700 16px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("ARCHIVE ROOM 2  ·  HOMETOWN ATLAS", 32, 38);
-
-  g.fillStyle = "#faf7f0";
-  g.font = "700 30px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("WHERE THEY'RE FROM", 32, 74);
-
-  const lines = [
-    "Every goalkeeper in the Everybody Soccer",
-    "Encyclopedia has a hometown story — from",
-    "St. Louis and Kearny to California and",
-    "beyond U.S. borders.",
-    "",
-    `• ${ROOM2_STATS.mappedKeepers} of ${ROOM2_STATS.totalKeepers} keepers currently mapped`,
-    `• ${ROOM2_STATS.cityPlaces} distinct cities (${ROOM2_STATS.cityPinEntries} pin entries)`,
-    `• ${ROOM2_STATS.multiHometownKeepers} keepers with multiple hometowns`,
-    `• ${ROOM2_STATS.nonPinEntries} region/country-only entries`,
-    `• ${ROOM2_STATS.unmappedKeepers} hometowns awaiting research`,
-  ];
-
-  g.fillStyle = ROOM2_PALETTE.ink;
-  let y = 138;
-  for (let i = 0; i < lines.length; i++) {
-    const ln = lines[i];
-    if (!ln) {
-      y += 14;
-      continue;
-    }
-    g.font = i >= 5
-      ? "600 20px Montserrat, 'Helvetica Neue', Arial, sans-serif"
-      : "500 21px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-    g.fillStyle = i >= 5 ? ROOM2_PALETTE.sagePatinaDark : ROOM2_PALETTE.ink;
-    g.fillText(ln, 32, y);
-    y += 30;
-  }
-
-  g.fillStyle = ROOM2_PALETTE.brushedBrass;
-  g.fillRect(32, H - 58, W - 64, 2);
-  g.fillStyle = ROOM2_PALETTE.walnut;
-  g.font = "700 18px Montserrat, 'Helvetica Neue', Arial, sans-serif";
-  g.fillText("Click any state or country map to explore", 32, H - 32);
-
-  return toTexture(c);
-}
 
 
 // ===========================================================================
@@ -917,43 +819,6 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
   }
 
   // =========================================================================
-  // 6. WEST ENTRY DOORWAY INTRO PLAQUE (flush to u = 43.873 on interior north pier)
-  // =========================================================================
-  {
-    const I = ROOM2_INTRO_PLAQUE;
-    const iBack = new THREE.Mesh(
-      new THREE.BoxGeometry(I.depth, I.height, I.width),
-      walnutMat,
-    );
-    iBack.position.set(-(B.westFaceU + I.depth / 2), I.yBot + I.height / 2, I.vCenter);
-    iBack.name = "r2-intro-plaque-frame";
-    roomGroup.add(iBack);
-
-    const iFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(I.width - 0.03, I.height - 0.03),
-      new THREE.MeshBasicMaterial({ map: drawIntroPlaqueTexture() }),
-    );
-    iFace.rotation.y = -Math.PI / 2;
-    iFace.position.set(-(B.westFaceU + I.depth) - 0.001, I.yBot + I.height / 2, I.vCenter);
-    iFace.name = "r2-intro-plaque";
-    iFace.userData = { exhibit: "archiveRoom2Map", region: "all" };
-    roomGroup.add(iFace);
-    pickables.push(iFace);
-
-    const iw = toWorld(B.westFaceU + I.depth, I.vCenter);
-    const inorm = normalToWorld(1, 0);
-    spots.push({
-      id: "r2-intro-plaque",
-      title: "Where They're From — Hometown Atlas",
-      kind: "plaque",
-      x: iw.x,
-      z: iw.z,
-      nx: inorm.nx,
-      nz: inorm.nz,
-    });
-  }
-
-  // =========================================================================
   // 5–7. WALL MAPS
   //    Looking in from the Main Archive doorway:
   //    left (north) and right (south) = U.S. states; far (east) = rest of the world.
@@ -1126,40 +991,18 @@ export function buildArchiveRoom2(input: Room2BuildInput): { spots: Room2Spot[] 
       );
     }
 
-    {
-      const WP = ROOM2_WORLD_PANEL;
+    for (const S of ROOM2_WORLD_SECTIONS) {
       addPanel(
         "east",
-        WP.vCenter,
-        { id: "fractured", yBot: WP.yBot, width: WP.width, height: WP.height },
+        S.vCenter,
+        { id: "fracture-" + S.id, yBot: S.yBot, width: S.width, height: S.height },
         "world",
-        drawWorldFractureArt(WP.width, WP.height),
+        drawWorldSectionArt(S),
         { exhibit: "archiveRoom2Map", region: "international" },
-        { title: "Fractured World Map", panelId: "international" },
+        { title: S.title.charAt(0) + S.title.slice(1).toLowerCase() + " — Fractured World Map", panelId: "international" },
       );
     }
 
-    // Research coverage note, preserved on the entrance wall south of the doorway.
-    {
-      const R = ROOM2_RESEARCH_PLAQUE;
-      const width = 3.2;
-      const height = width * (R.height / R.width);
-      const vCenter = (B.southFaceV + B.doorV0) / 2;
-      const { holder } = mount("west", vCenter, 1.90, "r2-research-plaque-mount");
-      const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, R.depth), brassMat);
-      back.position.z = GAP + R.depth / 2;
-      back.name = "r2-research-plaque-frame";
-      holder.add(back);
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(width - 0.024, height - 0.024),
-        new THREE.MeshBasicMaterial({ map: drawResearchPlaqueTexture() }),
-      );
-      face.position.z = GAP + R.depth + 0.0016;
-      face.name = "r2-research-plaque";
-      face.userData = { exhibit: "archiveRoom2Map", region: "all" };
-      holder.add(face);
-      pickables.push(face);
-    }
   }
 
   return { spots };

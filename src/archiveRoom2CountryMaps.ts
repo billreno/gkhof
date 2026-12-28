@@ -233,3 +233,65 @@ export const ROOM2_WORLD_PANEL = ROOM2_COUNTRY_HEADERS.world;
 
 /** Countries drawn in the enlarged European fracture cluster. */
 export const ROOM2_EUROPE_COUNTRY_IDS: readonly string[] = ROOM2_COUNTRY_MAPS.filter((c) => c.region === "europe").map((c) => c.id);
+
+/** Six fractured world-map sections on the far (east) wall (Billy V, t1236u). */
+export type Room2WorldSectionId = "europe" | "africa" | "asia" | "canada" | "mexico" | "south-america";
+
+export interface Room2WorldSectionSpec {
+  id: Room2WorldSectionId;
+  title: string;
+  /** Position along the east wall (archive-local v). */
+  vCenter: number;
+  yBot: number;
+  width: number;
+  height: number;
+  countryIds: string[];
+}
+
+const SECTION_OF_OTHER: Record<string, Room2WorldSectionId> = {
+  canada: "canada",
+  mexico: "mexico",
+  venezuela: "south-america",
+  colombia: "south-america",
+  brazil: "south-america",
+  mozambique: "africa",
+  "south-africa": "africa",
+  china: "asia",
+};
+
+export function room2WorldSectionOf(c: Room2CountryMapSpec): Room2WorldSectionId {
+  return c.region === "europe" ? "europe" : SECTION_OF_OTHER[c.id];
+}
+
+/** Countries recorded on the world map that belong to none of the six sections (expected: none). */
+export const ROOM2_WORLD_UNSECTIONED: readonly string[] = ROOM2_COUNTRY_MAPS
+  .filter((c) => c.region !== "europe" && !SECTION_OF_OTHER[c.id])
+  .map((c) => c.id);
+
+const WORLD_GRID_W = 9.2;
+const WORLD_GRID_GAP_X = 0.16;
+const WORLD_GRID_GAP_Y = 0.14;
+const WORLD_GRID_YBOT = 0.46;
+const WORLD_GRID_H = 3.42;
+const SEC_W = (WORLD_GRID_W - 2 * WORLD_GRID_GAP_X) / 3;
+const SEC_H = (WORLD_GRID_H - WORLD_GRID_GAP_Y) / 2;
+
+/** Row-major from the viewer's left (north / high v): Canada, Europe, Asia / Mexico, South America, Africa. */
+const SECTION_LAYOUT: ReadonlyArray<{ id: Room2WorldSectionId; title: string; col: number; row: number }> = [
+  { id: "canada", title: "CANADA", col: 0, row: 0 },
+  { id: "europe", title: "EUROPE", col: 1, row: 0 },
+  { id: "asia", title: "ASIA", col: 2, row: 0 },
+  { id: "mexico", title: "MEXICO", col: 0, row: 1 },
+  { id: "south-america", title: "SOUTH AMERICA", col: 1, row: 1 },
+  { id: "africa", title: "AFRICA", col: 2, row: 1 },
+];
+
+export const ROOM2_WORLD_SECTIONS: readonly Room2WorldSectionSpec[] = SECTION_LAYOUT.map((s) => ({
+  id: s.id,
+  title: s.title,
+  vCenter: +(-17.785 + WORLD_GRID_W / 2 - SEC_W / 2 - s.col * (SEC_W + WORLD_GRID_GAP_X)).toFixed(3),
+  yBot: +(WORLD_GRID_YBOT + (1 - s.row) * (SEC_H + WORLD_GRID_GAP_Y)).toFixed(3),
+  width: +SEC_W.toFixed(3),
+  height: +SEC_H.toFixed(3),
+  countryIds: ROOM2_COUNTRY_MAPS.filter((c) => room2WorldSectionOf(c) === s.id).map((c) => c.id),
+}));

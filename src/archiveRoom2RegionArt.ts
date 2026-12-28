@@ -1156,3 +1156,365 @@ export function drawWorldFractureArt(width: number, height: number): Room2PanelA
   redrawWhenFontsReady(canvas, texture, paint);
   return { texture, resolve: makeResolver(canvas, shapes), canvas };
 }
+
+// ===========================================================================
+// SIX FRACTURED WORLD SECTIONS (Billy V, t1236u)
+// ===========================================================================
+
+import type { Room2WorldSectionSpec } from "./archiveRoom2CountryMaps";
+
+const EUROPE_CONTEXT = new Set([
+  "Iceland", "Ireland", "Norway", "Finland", "Estonia", "Latvia", "Lithuania", "Belarus", "Moldova", "Romania",
+  "Bulgaria", "Greece", "Albania", "Macedonia", "Montenegro", "Kosovo", "Bosnia and Herz.", "Slovenia", "Slovakia",
+  "Czechia", "Belgium", "Netherlands", "Luxembourg", "Portugal", "Spain", "Italy", "Wales", "Russia", "Turkey",
+  "Cyprus", "N. Cyprus", "Malta",
+]);
+const AFRICA_CONTEXT = new Set([
+  "W. Sahara", "Morocco", "Algeria", "Tunisia", "Libya", "Egypt", "Mauritania", "Mali", "Niger", "Chad", "Sudan",
+  "S. Sudan", "Eritrea", "Djibouti", "Somalia", "Somaliland", "Ethiopia", "Senegal", "Gambia", "Guinea-Bissau",
+  "Guinea", "Sierra Leone", "Liberia", "Côte d'Ivoire", "Ghana", "Togo", "Benin", "Nigeria", "Burkina Faso",
+  "Cameroon", "Central African Rep.", "Eq. Guinea", "Gabon", "Congo", "Dem. Rep. Congo", "Uganda", "Kenya",
+  "Rwanda", "Burundi", "Tanzania", "Angola", "Zambia", "Malawi", "Zimbabwe", "Botswana", "Namibia", "Lesotho",
+  "eSwatini", "Madagascar",
+]);
+const ASIA_CONTEXT = new Set([
+  "Russia", "Kazakhstan", "Uzbekistan", "Turkmenistan", "Kyrgyzstan", "Tajikistan", "Mongolia", "North Korea",
+  "South Korea", "Japan", "Taiwan", "Philippines", "Vietnam", "Laos", "Cambodia", "Thailand", "Myanmar",
+  "Malaysia", "Brunei", "Indonesia", "India", "Pakistan", "Afghanistan", "Nepal", "Bhutan", "Bangladesh",
+  "Sri Lanka", "Iran", "Iraq", "Syria", "Jordan", "Israel", "Palestine", "Lebanon", "Saudi Arabia", "Yemen",
+  "Oman", "United Arab Emirates", "Qatar", "Kuwait", "Turkey", "Armenia", "Azerbaijan", "Georgia", "Timor-Leste",
+]);
+const SOUTH_AMERICA_CONTEXT = new Set([
+  "Argentina", "Chile", "Uruguay", "Paraguay", "Bolivia", "Peru", "Ecuador", "Guyana", "Suriname",
+  "Falkland Is.", "Trinidad and Tobago",
+]);
+const CENTRAL_AMERICA_CARIBBEAN = new Set([
+  "Guatemala", "Belize", "Honduras", "El Salvador", "Nicaragua", "Costa Rica", "Panama", "Cuba", "Jamaica",
+  "Haiti", "Dominican Rep.", "Puerto Rico", "Bahamas",
+]);
+
+/**
+ * One fractured section of the world map. Each section gets its own projection fitted to its own
+ * geography, so Europe is drawn at natural proportions. Represented countries are drawn as raised,
+ * slightly separated "fractured" pieces; neighbouring countries are faint context.
+ */
+export function drawWorldSectionArt(section: Room2WorldSectionSpec): Room2PanelArt {
+  const W = 2400;
+  const H = Math.round((W * section.height) / section.width);
+  const [canvas, g] = makeCanvas(W, H);
+  const shapes: Room2HitShape[] = [];
+  const specs = section.countryIds
+    .map((id) => ROOM2_COUNTRY_MAPS.find((c) => c.id === id))
+    .filter((c): c is Room2CountryMapSpec => !!c);
+
+  const paint = () => {
+    shapes.length = 0;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    parchmentBackground(g, W, H);
+    const headH = 96;
+    const keepers = new Set<number>();
+    for (const c of specs) for (const e of c.entries) keepers.add(e.keeperRank);
+    const nC = specs.length;
+    panelHeader(
+      g,
+      W,
+      section.title,
+      nC + (nC === 1 ? " COUNTRY" : " COUNTRIES"),
+      keepers.size + (keepers.size === 1 ? " KEEPER" : " KEEPERS"),
+      headH,
+    );
+
+    // Footer legend: this section's countries and keepers.
+    const legRows = nC > 8 ? 2 : 1;
+    const legCols = Math.ceil(nC / legRows);
+    const legH = legRows === 2 ? 176 : 104;
+    const legX = 36;
+    const legY = H - 36 - legH;
+    const legW = W - 72;
+
+    const mapX = 36;
+    const mapY = 16 + headH + 24;
+    const mapW = W - 72;
+    const mapH = legY - 20 - mapY;
+
+    const ocean = g.createLinearGradient(0, mapY, 0, mapY + mapH);
+    ocean.addColorStop(0, "#e6ebe7");
+    ocean.addColorStop(1, "#dbe3e0");
+    g.fillStyle = ocean;
+    g.fillRect(mapX, mapY, mapW, mapH);
+
+    const repFeatures = specs.map((c) => countryFeatureForDisplay(c.outline)).filter(Boolean) as GeoPermissibleObjects[];
+    const ctxOf = (f: { properties: { name: string } }) => f.properties.name;
+    let contextNames: Set<string>;
+    let fitFeatures: GeoPermissibleObjects[];
+    const ctx = (set: Set<string>) => COUNTRY_CONTEXT.features.filter((f) => set.has(ctxOf(f))) as unknown as GeoPermissibleObjects[];
+    switch (section.id) {
+      case "europe":
+        contextNames = EUROPE_CONTEXT;
+        fitFeatures = repFeatures;
+        break;
+      case "africa":
+        contextNames = AFRICA_CONTEXT;
+        fitFeatures = [...ctx(AFRICA_CONTEXT), ...repFeatures];
+        break;
+      case "asia":
+        contextNames = ASIA_CONTEXT;
+        // Fit to China (Russia's antimeridian span would blow the fit out to the whole world).
+        fitFeatures = repFeatures;
+        break;
+      case "south-america":
+        contextNames = SOUTH_AMERICA_CONTEXT;
+        fitFeatures = [...ctx(SOUTH_AMERICA_CONTEXT), ...repFeatures];
+        break;
+      case "canada":
+        contextNames = new Set(["United States of America", "Greenland"]);
+        fitFeatures = repFeatures;
+        break;
+      default:
+        // Mexico: show Mexico with the southern U.S., Central America and the Caribbean as context.
+        contextNames = new Set(["United States of America", "Guatemala", "Belize", "Honduras", "El Salvador", "Nicaragua", "Costa Rica", "Panama", "Cuba"]);
+        fitFeatures = repFeatures;
+        break;
+    }
+    const fitFC = { type: "FeatureCollection", features: fitFeatures } as unknown as GeoPermissibleObjects;
+    const proj = section.id === "asia" ? geoNaturalEarth1() : geoMercator();
+    const padX = section.id === "europe" ? 250 : section.id === "canada" ? 120 : section.id === "asia" ? 520 : 90;
+    const padY = section.id === "europe" ? 70 : section.id === "asia" ? 150 : 56;
+    proj.fitExtent([[mapX + padX, mapY + padY], [mapX + mapW - padX, mapY + mapH - padY]], fitFC);
+    proj.clipExtent([[mapX, mapY], [mapX + mapW, mapY + mapH]]);
+
+    g.save();
+    g.beginPath();
+    g.rect(mapX, mapY, mapW, mapH);
+    g.clip();
+
+    const gp = geoPath(proj, g);
+    g.beginPath();
+    gp(geoGraticule10());
+    g.strokeStyle = "rgba(120, 140, 134, 0.22)";
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    const repOutlines = new Set(specs.map((s) => s.outline));
+    for (const f of COUNTRY_CONTEXT.features) {
+      const n = f.properties.name;
+      if (n === "Antarctica" || repOutlines.has(n)) continue;
+      const inCtx = contextNames.has(n) || n === "United States of America" || CENTRAL_AMERICA_CARIBBEAN.has(n)
+        || EUROPE_CONTEXT.has(n) || AFRICA_CONTEXT.has(n) || ASIA_CONTEXT.has(n) || SOUTH_AMERICA_CONTEXT.has(n)
+        || n === "Canada" || n === "Mexico" || n === "Greenland";
+      if (!inCtx) continue;
+      g.beginPath();
+      gp(f as unknown as GeoPermissibleObjects);
+      g.fillStyle = "#efe8da";
+      g.fill();
+      g.strokeStyle = "#d3c8b3";
+      g.lineWidth = 1.2;
+      g.stroke();
+    }
+
+    type Piece = { spec: Room2CountryMapSpec; m: DOMMatrix; centroid: [number, number]; path: Path2D };
+    const pieces: Piece[] = [];
+    const k = section.id === "europe" ? 0.9 : 0.965;
+    for (const spec of specs) {
+      const f = countryFeatureForDisplay(spec.outline);
+      if (!f) continue;
+      const c0 = geoPath(proj).centroid(f);
+      const m = new DOMMatrix().translateSelf(c0[0], c0[1]).scaleSelf(k, k).translateSelf(-c0[0], -c0[1]);
+      pieces.push({ spec, m, centroid: [c0[0], c0[1]], path: featurePath(proj, f, m) });
+    }
+    for (const P of pieces) {
+      g.save();
+      g.shadowColor = "rgba(60, 42, 28, 0.42)";
+      g.shadowBlur = 16;
+      g.shadowOffsetX = 6;
+      g.shadowOffsetY = 8;
+      g.fillStyle = "#fbf7ee";
+      g.fill(P.path);
+      g.restore();
+    }
+    for (const P of pieces) {
+      g.lineJoin = "round";
+      g.strokeStyle = "#fbf7ee";
+      g.lineWidth = 9;
+      g.stroke(P.path);
+      g.strokeStyle = ROOM2_PALETTE.brushedBrass;
+      g.lineWidth = 3;
+      g.stroke(P.path);
+      g.fillStyle = countryOnlyRecord(P.spec) ? "#c9a86a" : "#d3c19a";
+      g.fill(P.path);
+      g.strokeStyle = ROOM2_PALETTE.walnut;
+      g.lineWidth = 1.8;
+      g.stroke(P.path);
+      shapes.push({ path: P.path, data: countryClickData(P.spec) });
+    }
+
+    const labelBoxes: Box[] = [];
+    const pinLabels: Array<{ x: number; y: number; text: string }> = [];
+    for (const P of pieces) {
+      const placed: Array<[number, number]> = [];
+      for (const en of P.spec.entries) {
+        let lat = en.lat, lng = en.lng;
+        const p = en.placeKey ? ROOM2_PLACE_BY_KEY.get(en.placeKey) : undefined;
+        if (p && p.pinRecommended) { lat = p.lat; lng = p.lng; }
+        if (lat === undefined || lng === undefined) continue;
+        if (p && !p.pinRecommended) continue;
+        const raw = proj([lng, lat]);
+        if (!raw) continue;
+        const q = P.m.transformPoint(new DOMPoint(raw[0], raw[1]));
+        if (placed.some((o) => Math.hypot(o[0] - q.x, o[1] - q.y) < 3)) continue;
+        placed.push([q.x, q.y]);
+        g.beginPath();
+        g.arc(q.x, q.y, 15, 0, Math.PI * 2);
+        g.fillStyle = "rgba(179, 154, 98, 0.42)";
+        g.fill();
+        g.beginPath();
+        g.arc(q.x, q.y, 9, 0, Math.PI * 2);
+        g.fillStyle = ROOM2_PALETTE.sagePatinaDark;
+        g.fill();
+        g.strokeStyle = "#faf6ee";
+        g.lineWidth = 2.4;
+        g.stroke();
+        labelBoxes.push([q.x - 15, q.y - 15, q.x + 15, q.y + 15]);
+        pinLabels.push({ x: q.x, y: q.y, text: en.label });
+      }
+    }
+    g.restore();
+
+    // Country labels: inside the piece when it fits, otherwise outside with a leader line.
+    g.textBaseline = "middle";
+    const fontPx = section.id === "europe" ? 30 : 34;
+    const centre: [number, number] = [mapX + mapW / 2, mapY + mapH / 2];
+    const sorted = [...pieces].sort((a, b) => Math.atan2(a.centroid[1] - centre[1], a.centroid[0] - centre[0]) - Math.atan2(b.centroid[1] - centre[1], b.centroid[0] - centre[0]));
+    for (const P of sorted) {
+      const text = P.spec.title;
+      g.font = "700 " + fontPx + "px " + SANS;
+      const w = g.measureText(text).width + 20;
+      const h = fontPx + 12;
+      const [cx, cy] = P.centroid;
+      const dirs: Array<[number, number]> = [];
+      const base = Math.atan2(cy - centre[1], cx - centre[0]);
+      for (let i = 0; i < 24; i++) {
+        const a = base + (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12);
+        dirs.push([Math.cos(a), Math.sin(a)]);
+      }
+      let best: { x: number; y: number; b: Box } | null = null;
+      outer: for (let dist = 0; dist <= 700; dist += 12) {
+        for (const [dx, dy] of dist === 0 ? [[0, 0] as [number, number]] : dirs) {
+          const lx = cx + dx * dist;
+          const ly = cy + dy * dist;
+          const b: Box = [lx - w / 2, ly - h / 2, lx + w / 2, ly + h / 2];
+          if (b[0] < mapX + 8 || b[2] > mapX + mapW - 8 || b[1] < mapY + 8 || b[3] > mapY + mapH - 8) continue;
+          if (labelBoxes.some((o) => overlaps(b, o))) continue;
+          const pts: Array<[number, number]> = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]], [lx, ly]];
+          if (dist === 0) {
+            if (!pts.slice(0, 4).every(([x, y]) => g.isPointInPath(P.path, x, y))) continue;
+          } else if (pieces.some((Q) => pts.some(([x, y]) => g.isPointInPath(Q.path, x, y)))) continue;
+          best = { x: lx, y: ly, b };
+          break outer;
+        }
+      }
+      if (!best) best = { x: cx, y: cy, b: [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2] };
+      labelBoxes.push(best.b);
+      const outside = Math.hypot(best.x - cx, best.y - cy) > 2;
+      g.textAlign = "center";
+      if (outside) {
+        g.beginPath();
+        g.moveTo(cx, cy);
+        g.lineTo(best.x, best.y);
+        g.strokeStyle = "rgba(75, 53, 36, 0.7)";
+        g.lineWidth = 2;
+        g.stroke();
+        g.fillStyle = "rgba(253, 250, 243, 0.95)";
+        g.fillRect(best.b[0], best.b[1], w, h);
+        g.strokeStyle = "rgba(179, 154, 98, 0.85)";
+        g.lineWidth = 1.6;
+        g.strokeRect(best.b[0], best.b[1], w, h);
+        const lp = new Path2D();
+        lp.rect(best.b[0], best.b[1], w, h);
+        shapes.push({ path: lp, data: countryClickData(P.spec) });
+        g.fillStyle = ROOM2_PALETTE.walnutDark;
+        g.fillText(text, best.x, best.y + 1);
+      } else {
+        haloText(g, text, best.x, best.y + 1, ROOM2_PALETTE.walnutDark, "rgba(253, 250, 243, 0.88)", 6);
+      }
+    }
+
+    // City labels beside pins (skip when they would collide with a country label).
+    g.font = "600 24px " + SANS;
+    for (const L of pinLabels) {
+      const w = g.measureText(L.text).width;
+      const cands: Array<[number, number, CanvasTextAlign]> = [
+        [L.x + 18, L.y, "left"], [L.x - 18, L.y, "right"], [L.x, L.y - 30, "center"], [L.x, L.y + 30, "center"],
+      ];
+      for (const [x, y, align] of cands) {
+        const x0 = align === "left" ? x : align === "right" ? x - w : x - w / 2;
+        const b: Box = [x0 - 4, y - 15, x0 + w + 4, y + 15];
+        if (b[0] < mapX + 4 || b[2] > mapX + mapW - 4 || b[1] < mapY + 4 || b[3] > mapY + mapH - 4) continue;
+        if (labelBoxes.some((o) => overlaps(b, o))) continue;
+        labelBoxes.push(b);
+        g.textAlign = align;
+        haloText(g, L.text, x, y, ROOM2_PALETTE.ink, "rgba(253, 250, 243, 0.9)", 6);
+        break;
+      }
+    }
+
+    g.strokeStyle = "rgba(179, 154, 98, 0.55)";
+    g.lineWidth = 2;
+    g.strokeRect(mapX, mapY, mapW, mapH);
+
+    // Footer legend
+    g.fillStyle = "#ebe3d3";
+    g.fillRect(legX, legY, legW, legH);
+    g.strokeStyle = "rgba(179, 154, 98, 0.6)";
+    g.lineWidth = 2;
+    g.strokeRect(legX, legY, legW, legH);
+    const colW = legW / legCols;
+    const rowH = legH / legRows;
+    specs.forEach((spec, i) => {
+      const col = i % legCols;
+      const row = Math.floor(i / legCols);
+      const x = legX + col * colW;
+      const y = legY + row * rowH;
+      const only = countryOnlyRecord(spec);
+      g.fillStyle = only ? "#c9a86a" : "#d3c19a";
+      g.fillRect(x + 18, y + rowH / 2 - 14, 28, 28);
+      g.strokeStyle = ROOM2_PALETTE.brushedBrass;
+      g.lineWidth = 2.4;
+      g.strokeRect(x + 18, y + rowH / 2 - 14, 28, 28);
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      const title = spec.title.charAt(0) + spec.title.slice(1).toLowerCase();
+      g.fillStyle = ROOM2_PALETTE.ink;
+      g.font = "700 27px " + SANS;
+      g.fillText(title, x + 60, y + rowH * 0.32);
+      const names = Array.from(new Set(spec.entries.map((e) => e.keeperName)));
+      g.fillStyle = ROOM2_PALETTE.inkMuted;
+      fitFont(g, names.join(", "), 500, 23, colW - 78);
+      g.fillText(names.join(", "), x + 60, y + rowH * 0.7);
+      const rp = new Path2D();
+      rp.rect(x, y, colW, rowH);
+      shapes.push({ path: rp, data: countryClickData(spec) });
+      if (col > 0) {
+        g.strokeStyle = "rgba(179, 154, 98, 0.3)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x, y + 10);
+        g.lineTo(x, y + rowH - 10);
+        g.stroke();
+      }
+      if (row > 0) {
+        g.strokeStyle = "rgba(179, 154, 98, 0.3)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x + 12, y);
+        g.lineTo(x + colW - 12, y);
+        g.stroke();
+      }
+    });
+  };
+
+  paint();
+  const texture = toTexture(canvas);
+  redrawWhenFontsReady(canvas, texture, paint);
+  return { texture, resolve: makeResolver(canvas, shapes), canvas };
+}
