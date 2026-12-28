@@ -1,3 +1,4 @@
+import { buildAlleyEasterEggs } from "./alleyEasterEggs";
 import { reportBuildProgress } from "./loadingProgress";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
@@ -1907,9 +1908,13 @@ async function boot(
   applyExteriorOption2(scene);
   // Exterior roofline Option 3: lower dark-bronze fascia + walnut strip, raised sign tablet (Billy t896u).
   applyOption3Roofline(scene);
+  // Alleyway easter eggs: glove drying line and stone 1992 Backpass Law memorial (GKH-378, Billy t1213u).
+  const alleyMockup = buildAlleyEasterEggs(scene);
+  adopt(alleyMockup, garbage);
   holder.raf = requestAnimationFrame(loop);
   {
     (window as unknown as { __hall: unknown }).__hall = {
+      alleyMockup,
       frameAt,
       set: (x: number, z: number, yaw: number) => {
         camera.position.set(x, EYE, z);
