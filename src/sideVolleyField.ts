@@ -3,6 +3,7 @@ import { buildKeeperMesh } from "./gkWarsMatch3d";
 import { createSoccerBall } from "./soccerBall";
 import { lawnWorldUVs, pitchMaterial } from "./lawnTexture";
 import { buildSpreadSaveDrills, type SpreadDrillHandle } from "./spreadSaveDrill";
+import { buildBreakawayDrill, type BreakawayDrillHandle } from "./breakawayDrill";
 import { pickField2ShankTarget, type Field2GuestHandle } from "./field2ShankBridge";
 
 /**
@@ -135,6 +136,7 @@ export type SideVolleySystem = {
     getShankPhase: () => ShankState["phase"] | null;
   }[];
   spreadDrills: SpreadDrillHandle;
+  breakawayDrill: BreakawayDrillHandle;
   /** Deterministic test hook for audits: forces the next strike roll on pairIdx to shank toward an available guest. */
   forceNextShank: (pairIdx: number) => void;
 };
@@ -381,6 +383,8 @@ export function createSideVolleySystem(opts?: {
 
   // Mount the spread-save training pair behind the Katie Meyer bench in the same outdoor local frame.
   const spreadDrills = buildSpreadSaveDrills(root);
+  const breakawayDrill = buildBreakawayDrill(root);
+  root.userData.breakawayDrill = breakawayDrill;
 
   const makeKeeper = (x: number, z: number, seed: number, foot: 1 | -1, faceDir: THREE.Vector3): Keeper => {
     const r = new THREE.Group();
@@ -718,6 +722,7 @@ export function createSideVolleySystem(opts?: {
     prevTime = time;
 
     spreadDrills.update(time);
+    breakawayDrill.update(time);
 
     for (let pi = 0; pi < pairs.length; pi++) {
       const p = pairs[pi];
@@ -1085,6 +1090,7 @@ export function createSideVolleySystem(opts?: {
       getShankPhase: () => p.shank?.phase ?? null,
     })),
     spreadDrills,
+    breakawayDrill,
     forceNextShank: (pairIdx: number) => {
       forcedShankPairs.add(pairIdx);
     },
