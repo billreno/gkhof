@@ -1397,7 +1397,8 @@ async function boot(
     if (hit.object.userData.exhibit === "archiveRoom3") {
       const target = hit.object.userData.room3Target as Room3OpenTarget | undefined;
       const themeId = hit.object.userData.room3ThemeId as number | undefined;
-      openArchiveRoom3Modal({ target, themeId });
+      const division = hit.object.userData.room3Division as "men" | "women" | undefined;
+      openArchiveRoom3Modal({ target, themeId, division });
       return;
     }
     if (hit.object.userData.exhibit === "archiveRoom4Game") {
@@ -1837,7 +1838,7 @@ async function boot(
                 bestR3 = rs;
               }
             }
-            if (bestR3) spec = { key: "archiveR3-" + bestR3.id, text: bestR3.label, run: () => openArchiveRoom3Modal({ target: bestR3!.target, themeId: bestR3!.themeId }) };
+            if (bestR3) spec = { key: "archiveR3-" + bestR3.id, text: bestR3.label, run: () => openArchiveRoom3Modal({ target: bestR3!.target, themeId: bestR3!.themeId, division: bestR3!.division }) };
             else {
               let bestR4: (typeof archive.room4Spots)[number] | null = null;
               let bestR4D = 3.2;

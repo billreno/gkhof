@@ -30,6 +30,10 @@ import {
   USWNT_ROLLING_SERIES,
   type ErasProgram,
 } from "./archiveRoom3ErasData";
+import {
+  ROOM3_RANK_RIVER_PANELS,
+  createRankRiverPanelTexture,
+} from "./archiveRoom3RankRiver";
 
 export type Room3OpenTarget = "top100" | "top15" | "lectern" | "eras-usmnt" | "eras-uswnt";
 
@@ -38,6 +42,7 @@ export interface Room3InteractiveSpot {
   label: string;
   target: Room3OpenTarget;
   themeId?: number;
+  division?: "men" | "women";
   x: number;
   z: number;
   y: number;
@@ -1158,32 +1163,24 @@ export function buildArchiveRoom3(ctx: Room3BuildContext): Room3BuildResult {
 
   // 3. EAST (BACK) WALL — Top 15 / Year Dual-Timeline Slider (0.000 m flush)
   {
-    const tl = ROOM3_TIMELINE_WALL;
-    addFlushWallFixture(roomGroup, tl, createTimelineWallTexture(), walnutMat, ochreMat, pickables);
-
-    const sliderFrontU = tl.wallFaceCoord - tl.depthM - 0.022;
-    const addSliderCursor = (vPos: number, yPos: number, nm: string) => {
-      const cur = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.28), ochreMat);
-      cur.position.set(-sliderFrontU, yPos, vPos);
-      cur.name = nm;
-      cur.userData.exhibit = "archiveRoom3";
-      cur.userData.room3Target = "top15";
-      roomGroup.add(cur);
-      pickables.push(cur);
-    };
-    addSliderCursor(-27.85, 2.56, "r3-timeline-cursor-men");
-    addSliderCursor(-29.15, 1.72, "r3-timeline-cursor-women");
-
-    const tlWorld = ctx.toWorld(tl.wallFaceCoord - 1.2, (tl.spanMin + tl.spanMax) / 2);
-    spots.push({
-      id: tl.id,
-      label: "Browse Top 15 / Year Dual Timeline",
-      target: "top15",
-      x: tlWorld.x,
-      z: tlWorld.z,
-      y: 1.9,
-      radius: 3.6,
-    });
+    // GKH-387 (Billy V t1233u): two random Rank River posters replace the dual-timeline slider panel.
+    for (const rr of ROOM3_RANK_RIVER_PANELS) {
+      const face = addFlushWallFixture(roomGroup, rr, createRankRiverPanelTexture(rr.division), walnutMat, ochreMat, pickables);
+      face.userData.room3Division = rr.division;
+      const frame = roomGroup.getObjectByName(rr.id + "-frame");
+      if (frame) frame.userData.room3Division = rr.division;
+      const rrWorld = ctx.toWorld(rr.wallFaceCoord - 1.2, (rr.spanMin + rr.spanMax) / 2);
+      spots.push({
+        id: rr.id,
+        label: "Explore " + rr.label + " · Top 15 / Year",
+        target: "top15",
+        division: rr.division,
+        x: rrWorld.x,
+        z: rrWorld.z,
+        y: 1.9,
+        radius: 3.2,
+      });
+    }
   }
 
   // 4. NORTH WALL — Top 100 Eight Chapters Wall (0.000 m flush)

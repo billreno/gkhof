@@ -29,6 +29,7 @@ import {
   type ErasSlideSpec,
   type ShareLeaderBreakdown,
 } from "./archiveRoom3ErasData";
+import { mountRankRiverModalControls } from "./archiveRoom3RankRiver";
 
 export interface OpenRoom3Options {
   target?: Room3OpenTarget;
@@ -400,6 +401,7 @@ function renderTop100ListOnly(body: HTMLElement): void {
 }
 
 function renderTop15Tab(body: HTMLElement): void {
+  mountRankRiverModalControls(body);
   const bounds = TOP15_SUMMARY[activeDivision];
   const clearedYears = activeDivision === "men" ? TOP15_MEN_CLEARED_YEARS : TOP15_WOMEN_CLEARED_YEARS;
   const year = getActiveYear();
