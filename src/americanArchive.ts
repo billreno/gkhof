@@ -1208,10 +1208,10 @@ function drawUnifiedMonolithPlaque(
         return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : fallbackAspects[i];
       });
       const captions = [
-        "Tony Meola",
+        "Tony Meola, 1988",
         "Hope Solo, 1998",
         "Tim Howard, 1997",
-        "Johnny Reder",
+        "Johnny Reder, 1932",
         "Zach Thornton, 1995",
       ];
       const capFont = "600 19px " + SANS;
