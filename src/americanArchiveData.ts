@@ -353,7 +353,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "nv": -0.09142,
     "pairLabel": "1/2",
     "badge": "MULTI-SPORT THEME",
-    "title": "What Do We Do Well?",
+    "title": "Fit for Any Field",
     "subtitle": "Multi-Sport · The Opening Question",
     "paragraphs": [
       "Long before soccer was a mainstream American sport, the goalkeeper was already a place where Americans belonged. Steve Holroyd traced that opening to the 1920s, when foreign-born players filled much of the American game and native-born players were rarely welcomed in the field. The goal stood apart. It asked for hands, reactions, nerve, and a willingness to be judged on every shot, qualities American athletes were already building in baseball, basketball, and football. This opening pair asks why the position became an American strength, and introduces the keepers who carried other sports into the goal."
@@ -398,7 +398,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "nv": 0.07822,
     "pairLabel": "1/2",
     "badge": "MULTI-SPORT THEME",
-    "title": "Hands From Other Games",
+    "title": "Fit for Any Field",
     "subtitle": "Multi-Sport · Crossover Athletes",
     "paragraphs": [
       "The Top 100 is full of keepers who arrived from somewhere else on the field. Frank Borghi began as a professional baseball player and, with a baseball arm, threw the ball instead of kicking it. Tony Meola was an All-State baseball player drafted by the New York Yankees. Jen Mead was the Boston Globe's Massachusetts State Basketball Player of the Year. Matt Turner took up soccer at 14 to stay in shape for basketball and baseball. Briana Scurry played basketball, track, and softball. The pattern crosses eras and both the men's and women's games: hand-eye sports trained reactions that served them in goal."
@@ -440,7 +440,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "nv": -0.05256,
     "pairLabel": "3/4",
     "badge": "PRE-NASL · INTERNATIONAL GAME",
-    "title": "A Game Built by Newcomers",
+    "title": "A Rising Tide Lifts All Boats",
     "subtitle": "Pre-NASL · The International Game Arrives",
     "paragraphs": [
       "Before the NASL began in 1968, American soccer grew in industrial towns of the Northeast and Midwest, where mill and mine jobs drew immigrants and companies fielded teams. The Washington Post later described clubs such as Ben Millers and the Brooklyn Wanderers holding their own with anybody, and American Soccer League teams touring Europe. Immigrant communities built leagues, clubs, and crowds in places like Fall River, St. Louis, Chicago, and the New York area. The sport Americans were joining was international from the start, played alongside and against players who had learned it abroad."
@@ -479,7 +479,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "nv": 0.13997,
     "pairLabel": "3/4",
     "badge": "PRE-NASL · INTERNATIONAL GAME",
-    "title": "The Position America Could Challenge",
+    "title": "A Rising Tide Lifts All Boats",
     "subtitle": "Pre-NASL · Americans in Goal",
     "paragraphs": [
       "Inside that international game, the goal was where Americans kept pace. In August 1949, Bill Graham wrote in the Brooklyn Eagle that goalkeeper was \"the one position that America could formerly challenge the world to produce a better.\" The record backs the reputation: Jimmy Douglas kept clean sheets at the 1924 Olympics and the 1930 World Cup, and Frank Borghi held England scoreless in 1950. Even as imported players shaped clubs across the country, American goalkeepers were measured against the world's best, and often stood up to the comparison."
@@ -487,7 +487,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "quotes": [
       {
         "text": "This is the one position that America could formerly challenge the world to produce a better.",
-        "cite": "Bill Graham, Brooklyn Eagle, August 1949, as quoted in the Top 100 bio of Walter Romanowicz (#87)"
+        "cite": "Bill Graham, Brooklyn Eagle, August 1949"
       }
     ],
     "featured": [

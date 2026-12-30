@@ -22,12 +22,12 @@ export interface ArchiveChapter {
 
 export const ARCHIVE_CHAPTERS: Readonly<Record<string, ArchiveChapter>> = {
   "mono-00": {
-    title: "What Do We Do Well?",
+    title: "Fit for Any Field",
     subtitle: "How other sports helped make the goal an American strength",
     layout: "photos",
   },
   "mono-02": {
-    title: "A Game Built by Newcomers",
+    title: "A Rising Tide Lifts All Boats",
     subtitle: "Immigrant communities and American goalkeepers before the NASL",
     layout: "rail",
     split: 0.61,
