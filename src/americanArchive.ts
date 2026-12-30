@@ -1208,48 +1208,48 @@ function drawUnifiedMonolithPlaque(
         return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : fallbackAspects[i];
       });
       const captions = [
-        "Tony Meola, Virginia baseball",
-        "Hope Solo, Richland basketball, 1998",
-        "Tim Howard, North Brunswick basketball, 1997",
-        "Johnny Reder, Red Sox baseball",
-        "Zach Thornton, lacrosse, The Baltimore Sun, 1995",
+        "Tony Meola",
+        "Hope Solo, 1998",
+        "Tim Howard, 1997",
+        "Johnny Reder",
+        "Zach Thornton, 1995",
       ];
       const capFont = "600 19px " + SANS;
       const capLh = 25;
-      type Slot = { x: number; y: number; w: number; h: number; cx: number; cw: number };
+      const capSpace = 12 + capLh;
+      type Slot = { x: number; y: number; w: number; h: number };
 
       // Two tiers: the existing three photographs above, the two additions below.
       // Justified rows preserve each photograph's full frame and native aspect ratio.
       const rows = [[0, 1, 2], [3, 4]];
       const pg = 24;
       const rowGap = 26;
+      g.font = capFont;
+      const capWidths = captions.map((caption) => g.measureText(caption).width);
       const maxHeights = rows.map((row) =>
         (rw - pg * (row.length - 1)) / row.reduce((sum, i) => sum + aspects[i], 0),
       );
 
-      const makeRow = (r: number, h: number, y: number): Slot[] => {
+      // Add only the space needed to keep every caption centered under its photo.
+      const makeRow = (r: number, h: number, y: number): Slot[] | null => {
         const row = rows[r];
-        const total = row.reduce((sum, i) => sum + h * aspects[i], 0) + pg * (row.length - 1);
-        let x = (rw - total) / 2;
-        const out: Slot[] = row.map((i) => {
-          const w = h * aspects[i];
-          const sl = { x, y, w, h, cx: x, cw: w };
-          x += w + pg;
+        const widths = row.map((i) => h * aspects[i]);
+        const leading = Math.max(0, (capWidths[row[0]] - widths[0]) / 2);
+        const last = row.length - 1;
+        const trailing = Math.max(0, (capWidths[row[last]] - widths[last]) / 2);
+        const gaps = row.slice(1).map((i, j) => {
+          const prev = row[j];
+          const needed = (capWidths[prev] + capWidths[i]) / 2 + 16 - (widths[j] + widths[j + 1]) / 2;
+          return Math.max(pg, needed);
+        });
+        const total = leading + widths.reduce((sum, w) => sum + w, 0) + gaps.reduce((sum, gap) => sum + gap, 0) + trailing;
+        if (total > rw + 0.01) return null;
+        let x = (rw - total) / 2 + leading;
+        return row.map((_, j) => {
+          const sl = { x, y, w: widths[j], h };
+          x += widths[j] + (gaps[j] ?? 0);
           return sl;
         });
-        // Spread the caption cells across the row, giving narrow portraits enough room.
-        const bounds = [0];
-        for (let j = 1; j < out.length; j++) bounds.push(out[j].x - pg / 2);
-        bounds.push(rw);
-        if (row.length === 3 && bounds[3] - bounds[2] < 250) {
-          bounds[2] = bounds[3] - 250;
-          if (bounds[2] - bounds[1] < 250) bounds[1] = bounds[2] - 250;
-        }
-        out.forEach((sl, j) => {
-          sl.cx = bounds[j] + (j === 0 ? 0 : 8);
-          sl.cw = bounds[j + 1] - sl.cx - (j === out.length - 1 ? 0 : 8);
-        });
-        return out;
       };
 
       let best: Slot[] | null = null;
@@ -1257,40 +1257,32 @@ function drawUnifiedMonolithPlaque(
       let bestScore = -Infinity;
       for (let h0 = 120; h0 <= maxHeights[0]; h0 += 2) {
         const top = makeRow(0, h0, 0);
-        const topCap = 12 + capLh * Math.max(...top.map((sl, j) => lines(captions[rows[0][j]], capFont, sl.cw).length));
-        const by = h0 + topCap + rowGap;
-        const bottomCap = 12 + capLh * 2;
-        let h1 = Math.min(maxHeights[1], avail - by - bottomCap);
+        if (!top) continue;
+        const by = h0 + capSpace + rowGap;
+        const h1 = Math.min(maxHeights[1], avail - by - capSpace);
         if (h1 < 120) continue;
-        let bottom = makeRow(1, h1, by);
-        let actualCap = 12 + capLh * Math.max(...bottom.map((sl, j) => lines(captions[rows[1][j]], capFont, sl.cw).length));
-        // Use the extra line only when the caption actually needs it.
-        if (actualCap < bottomCap) {
-          const taller = Math.min(maxHeights[1], avail - by - actualCap);
-          const candidate = makeRow(1, taller, by);
-          const candidateCap = 12 + capLh * Math.max(...candidate.map((sl, j) => lines(captions[rows[1][j]], capFont, sl.cw).length));
-          if (by + taller + candidateCap <= avail) {
-            h1 = taller;
-            bottom = candidate;
-            actualCap = candidateCap;
-          }
+        let bottom: Slot[] | null = null;
+        let fittedBottom = h1;
+        for (; fittedBottom >= 120; fittedBottom -= 2) {
+          bottom = makeRow(1, fittedBottom, by);
+          if (bottom) break;
         }
+        if (!bottom) continue;
         const slots: Slot[] = [];
         rows[0].forEach((i, j) => { slots[i] = top[j]; });
-        rows[1].forEach((i, j) => { slots[i] = bottom[j]; });
+        rows[1].forEach((i, j) => { slots[i] = bottom![j]; });
         const score = slots.reduce((sum, sl) => sum + Math.log(sl.w * sl.h), 0);
         if (score > bestScore) {
           bestScore = score;
           best = slots;
-          bestHeight = by + h1 + actualCap;
+          bestHeight = by + fittedBottom + capSpace;
         }
       }
       if (best) {
         const oy = TOP + Math.max(0, (avail - bestHeight) / 2);
         best.forEach((sl, i) => {
           drawFramedArchivePhoto(g, mono00PhotoImages[i], rx + sl.x, oy + sl.y, sl.w, sl.h);
-          const cl = lines(captions[i], capFont, sl.cw);
-          write(cl, rx + sl.cx + sl.cw / 2, oy + sl.y + sl.h + 12, capFont, capLh, "#5b432b", "center");
+          write([captions[i]], rx + sl.x + sl.w / 2, oy + sl.y + sl.h + 12, capFont, capLh, "#5b432b", "center");
         });
       }
     } else if (chapter.layout === "rail") {
