@@ -1204,11 +1204,11 @@ function drawUnifiedMonolithPlaque(
         return img && img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : fallbackAspects[i];
       });
       const captions = [
-        "Virginia baseball",
+        "Tony Meola, Virginia baseball",
         "Hope Solo, Richland basketball, 1998",
         "Tim Howard, North Brunswick basketball, 1997",
-        "Red Sox baseball",
-        "The Baltimore Sun, Feb. 24, 1995",
+        "Johnny Reder, Red Sox baseball",
+        "Zach Thornton, lacrosse, The Baltimore Sun, 1995",
       ];
       const capFont = "600 19px " + SANS;
       const capLh = 25;
