@@ -775,8 +775,8 @@ export interface ArchiveMonolithPhoto {
 export const MONO_00_ARCHIVE_PHOTOS: readonly ArchiveMonolithPhoto[] = [
   {
     file: "mono-00-virginia-baseball.webp",
-    alt: "Black-and-white photograph of a baseball player in a Virginia jersey laying down a bunt",
-    caption: "Black-and-white photograph of a baseball player in a Virginia jersey laying down a bunt.",
+    alt: "Tony Meola, in a Virginia baseball uniform, laying down a bunt.",
+    caption: "Tony Meola, in a Virginia baseball uniform, laying down a bunt.",
   },
   {
     file: "mono-00-hope-solo-richland-basketball.webp",
@@ -794,8 +794,8 @@ export const MONO_00_ARCHIVE_PHOTOS: readonly ArchiveMonolithPhoto[] = [
   },
   {
     file: "mono-00-red-sox-baseball.webp",
-    alt: "Black-and-white photograph of three baseball players in Red Sox uniforms holding bats",
-    caption: "Black-and-white photograph of three baseball players in Red Sox uniforms holding bats.",
+    alt: "Johnny Reder with two other Red Sox players, holding bats.",
+    caption: "Johnny Reder with two other Red Sox players, holding bats.",
   },
   {
     file: "mono-00-baltimore-sun-1995-zach-thornton.webp",
@@ -1134,7 +1134,11 @@ function drawUnifiedMonolithPlaque(
     };
 
     const footBlocks = footnotes.map((f) => P(f));
-    const body = [...paragraphs.map((p) => P(p)), ...footBlocks];
+    const narrative = paragraphs.map((p) => P(p));
+    if (chapter.narrativeQuote) {
+      narrative.splice(chapter.narrativeQuote.afterParagraph + 1, 0, Q(chapter.narrativeQuote.quote));
+    }
+    const body = [...narrative, ...footBlocks];
     const avail = BOTTOM - TOP;
 
     // Choose the largest common scale for which every region fits.

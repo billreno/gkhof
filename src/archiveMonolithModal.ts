@@ -222,12 +222,27 @@ function stepMonolith(delta: number): void {
 
 function appendChapter(wrap: HTMLElement, primary: ArchiveMonolithSpec, partner: ArchiveMonolithSpec | null, accentHex: string): void {
   const content = archiveChapterContent(primary, partner);
-  for (const para of content.paragraphs) {
+  content.paragraphs.forEach((para, index) => {
     const p = document.createElement("p");
     p.textContent = para;
     p.style.cssText = "margin:0;font-size:17px;line-height:1.64;color:#241e18;";
     wrap.append(p);
-  }
+    const inline = content.chapter.narrativeQuote;
+    if (inline && inline.afterParagraph === index) {
+      const boxEl = document.createElement("blockquote");
+      boxEl.style.cssText =
+        "margin:2px 0;padding:12px 16px;border-left:4px solid #b5914f;border-radius:0 6px 6px 0;" +
+        "background:rgba(181,145,79,0.10);display:flex;flex-direction:column;gap:6px;";
+      const qText = document.createElement("p");
+      qText.textContent = "“" + inline.quote.text + "”";
+      qText.style.cssText = "margin:0;font-size:16px;line-height:1.55;font-style:italic;color:#1f1912;";
+      const cite = document.createElement("div");
+      cite.textContent = "— " + inline.quote.cite;
+      cite.style.cssText = "font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;font-size:12px;color:#5d4d37;";
+      boxEl.append(qText, cite);
+      wrap.append(boxEl);
+    }
+  });
 
   if (content.quotes && content.quotes.length > 0) {
     for (const q of content.quotes) {

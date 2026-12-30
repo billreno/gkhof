@@ -16,6 +16,8 @@ export interface ArchiveChapter {
   items?: ArchiveChapterItem[];
   /** Dark walnut highlight panel instead of a pale sandstone one. */
   dark?: boolean;
+  /** A quotation shown within the narrative, directly after the given paragraph. */
+  narrativeQuote?: { afterParagraph: number; quote: ArchiveMonolithQuote };
   /** Share of the content width given to the narrative in rail layouts. */
   split?: number;
 }
@@ -28,9 +30,16 @@ export const ARCHIVE_CHAPTERS: Readonly<Record<string, ArchiveChapter>> = {
   },
   "mono-02": {
     title: "A Rising Tide Lifts All Boats",
-    subtitle: "Immigrant communities and American goalkeepers before the NASL",
+    subtitle: "How players, coaches and clubs from abroad helped build the American game",
     layout: "rail",
     split: 0.61,
+    narrativeQuote: {
+      afterParagraph: 1,
+      quote: {
+        text: "It brought the very best out of [our American players] because they knew they absolutely had to make the most of the limited chances they had.",
+        cite: "Justin Bryant",
+      },
+    },
     items: [
       { big: "1924 & 1930", text: "Jimmy Douglas kept clean sheets at the Olympics and the World Cup" },
       { big: "1950", text: "Frank Borghi held England scoreless" },
@@ -38,14 +47,14 @@ export const ARCHIVE_CHAPTERS: Readonly<Record<string, ArchiveChapter>> = {
   },
   "mono-04": {
     title: "From Around the World to the U.S. Goal",
-    subtitle: "Keepers born abroad, and keepers raised by parents born abroad",
+    subtitle: "American goalkeepers with roots across the globe",
     layout: "bottom",
     items: [
+      { big: "Scotland", text: "Findlay Kerr, Millport" },
       { big: "Sweden", text: "Julius Hjulian, Eskilstuna" },
-      { big: "Lublin", text: "Johnny Reder, in what is now Poland" },
       { big: "Fiume", text: "Gino Gardassanich" },
+      { big: "Hungary", text: "Victor Gerley, Budapest" },
       { big: "Shanghai", text: "Mike Ivanow" },
-      { big: "Switzerland", text: "Stefan Frei, Widnau" },
       { big: "Mexico", text: "William Yarbrough, Aguascalientes" },
     ],
   },

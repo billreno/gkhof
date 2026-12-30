@@ -356,7 +356,8 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "title": "Fit for Any Field",
     "subtitle": "Multi-Sport · The Opening Question",
     "paragraphs": [
-      "Long before soccer was a mainstream American sport, the goalkeeper was already a place where Americans belonged. Steve Holroyd traced that opening to the 1920s, when foreign-born players filled much of the American game and native-born players were rarely welcomed in the field. The goal stood apart. It asked for hands, reactions, nerve, and a willingness to be judged on every shot, qualities American athletes were already building in baseball, basketball, and football. This opening pair asks why the position became an American strength, and introduces the keepers who carried other sports into the goal."
+      "Since the beginning, American goalkeepers have grown up playing a variety of sports. Johnny Reder starred for Fall River FC before leaving for the Boston Red Sox in 1932. Stanley Chesney played varsity baseball and basketball in high school, and Bob Yingling, known for his long punts, played baseball and football. Frank Borghi began as a professional baseball player and used his baseball arm to throw the ball instead of kicking it.",
+      "The pattern held for generations. Tony Meola was an All-State baseball player drafted by the New York Yankees, and Zach Thornton earned All-American honors in lacrosse at Loyola. Briana Scurry played basketball, track and softball, and Jen Mead was the Boston Globe's Massachusetts State Basketball Player of the Year. More recently, Matt Turner took up soccer at 14 to stay in shape for basketball and baseball."
     ],
     "quotes": [
       {
@@ -372,7 +373,6 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "reviewStatus": "decision",
     "editorialNotes": [
       "Quote checked word for word against the live post on Dec 25, 2026.",
-      "The line tying the goal to baseball, basketball, and football is exhibit interpretation of Billy V's brief, not a Holroyd statement. Keep it as narration, not as part of the quote.",
       "The built monolith currently carries placeholder opening text (“The Ethos of Goalkeeping”). Billy V should decide whether this multi-sport copy replaces it or sits beside it."
     ]
   },
@@ -401,7 +401,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "title": "Fit for Any Field",
     "subtitle": "Multi-Sport · Crossover Athletes",
     "paragraphs": [
-      "The Top 100 is full of keepers who arrived from somewhere else on the field. Frank Borghi began as a professional baseball player and, with a baseball arm, threw the ball instead of kicking it. Tony Meola was an All-State baseball player drafted by the New York Yankees. Jen Mead was the Boston Globe's Massachusetts State Basketball Player of the Year. Matt Turner took up soccer at 14 to stay in shape for basketball and baseball. Briana Scurry played basketball, track, and softball. The pattern crosses eras and both the men's and women's games: hand-eye sports trained reactions that served them in goal."
+      "Our top American goalkeepers were often multi-sport athletes with a knack for finding success in all kinds of situations. That fit a position whose responsibilities change from team to team, field to field, and even era to era. Whatever the game asked of them, American goalkeepers figured it out."
     ],
     "featured": [
       "#11 Frank Borghi (baseball)",
@@ -415,7 +415,7 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "quoteNote": "No quote proposed. Optional: a short keeper recollection about another sport, if Billy V has one he trusts.",
     "editorialNotes": [
       "Every sport listed comes from the placement evidence in americanArchive.json (Wikipedia, MSHSL).",
-      "Johnny Reder (#88) is a multi-sport cross-tag but his primary theme is now Born Elsewhere, Kept for the U.S. He is better used on 5/6."
+      "Johnny Reder (#88) appears here for his move from Fall River FC to the Boston Red Sox, in the revised copy approved by Billy V on Dec 30, 2026."
     ]
   },
   {
@@ -441,9 +441,9 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "pairLabel": "3/4",
     "badge": "PRE-NASL · INTERNATIONAL GAME",
     "title": "A Rising Tide Lifts All Boats",
-    "subtitle": "Pre-NASL · The International Game Arrives",
+    "subtitle": "How players, coaches and clubs from abroad helped build the American game",
     "paragraphs": [
-      "Before the NASL began in 1968, American soccer grew in industrial towns of the Northeast and Midwest, where mill and mine jobs drew immigrants and companies fielded teams. The Washington Post later described clubs such as Ben Millers and the Brooklyn Wanderers holding their own with anybody, and American Soccer League teams touring Europe. Immigrant communities built leagues, clubs, and crowds in places like Fall River, St. Louis, Chicago, and the New York area. The sport Americans were joining was international from the start, played alongside and against players who had learned it abroad."
+      "For much of its history, American soccer grew with help from abroad. Immigrant communities built clubs, leagues and crowds in places like Fall River, Chicago and the New York area. In the 1920s, many players in the American Soccer League came from overseas, and Americans learned alongside and against them. In goal, they held their own. Jimmy Douglas kept clean sheets at the 1924 Olympics and the 1930 World Cup, and Frank Borghi held England scoreless in 1950."
     ],
     "featured": [
       "Ethnic and company clubs named in the Top 100 bios: Fall River Rovers, Chicago Slovaks, Sparta Garden City, St. Louis Simpkins-Ford, Ponta Delgada (Fall River)",
@@ -453,7 +453,6 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "quoteNote": "No verbatim quote proposed. Optional source for a period quote: Alex Johnson, “‘U.S. Favored To Win World's Soccer Title’,” Washingtonpost.com, June 3, 1998 (archived copy).",
     "editorialNotes": [
       "NASL span 1968–1984 checked on Wikipedia.",
-      "The industrial-town background is paraphrased from the 1998 Washington Post retrospective, read through its Wayback Machine copy.",
       "Billy V asked for a focus on internationals infusing the sport in various areas. If he wants specific regions named with club examples, those club histories should be checked before adding names."
     ]
   },
@@ -480,9 +479,10 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "pairLabel": "3/4",
     "badge": "PRE-NASL · INTERNATIONAL GAME",
     "title": "A Rising Tide Lifts All Boats",
-    "subtitle": "Pre-NASL · Americans in Goal",
+    "subtitle": "How players, coaches and clubs from abroad helped build the American game",
     "paragraphs": [
-      "Inside that international game, the goal was where Americans kept pace. In August 1949, Bill Graham wrote in the Brooklyn Eagle that goalkeeper was \"the one position that America could formerly challenge the world to produce a better.\" The record backs the reputation: Jimmy Douglas kept clean sheets at the 1924 Olympics and the 1930 World Cup, and Frank Borghi held England scoreless in 1950. Even as imported players shaped clubs across the country, American goalkeepers were measured against the world's best, and often stood up to the comparison."
+      "The early NASL also relied mostly on foreign players. Fans came to see stars like Pelé, and that excitement helped raise a new generation. Many of the young players who took the U.S. back to the World Cup in 1990 grew up watching that league.",
+      "Coaches and clubs from abroad kept contributing. Sweden's Pia Sundhage led the USWNT to Olympic gold, and when opportunities at home were scarce, Mary Harvey played in Germany and Sweden and Saskia Webber in Japan. Time and again, Americans took what the wider world offered and used it to raise their own game."
     ],
     "quotes": [
       {
@@ -525,9 +525,9 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "pairLabel": "5/6",
     "badge": "BORN ELSEWHERE, KEPT FOR THE U.S.",
     "title": "Goalkeepers Who Crossed Oceans",
-    "subtitle": "Born Elsewhere, Kept for the U.S. · Born Abroad",
+    "subtitle": "American goalkeepers with roots across the globe",
     "paragraphs": [
-      "Many of the keepers who guarded American goals were born somewhere else. Julius Hjulian was born in Eskilstuna, Sweden, emigrated in 1922, settled in Chicago, and kept goal for the United States at the 1934 World Cup. Johnny Reder was born in Lublin, in what is now Poland, and settled as a youth in Fall River, Massachusetts. Gino Gardassanich came from Fiume, joined the Chicago Slovaks in 1949, and was named to the 1950 World Cup roster. Mike Ivanow was born in Shanghai. Each arrived by a different road, and each became part of the American goalkeeping story."
+      "Where do American goalkeepers come from? From all over the globe, it turns out, and the national team has been better for it. Findlay Kerr came from Scotland and played for the United States in 1926. Julius Hjulian left Sweden for Chicago and kept goal for the U.S. at the 1934 World Cup. Gino Gardassanich came from Fiume, in what is now Croatia, and made the 1950 World Cup squad, where Haitian-born Joe Gaetjens scored the only goal against England. Victor Gerley, born in Budapest, and Mike Ivanow, born in Shanghai, represented the U.S. in the 1960s and 1970s."
     ],
     "featured": [
       "#54 Julius Hjulian (Eskilstuna, Sweden)",
@@ -565,9 +565,10 @@ export const ARCHIVE_MONOLITHS: readonly ArchiveMonolithSpec[] = [
     "pairLabel": "5/6",
     "badge": "BORN ELSEWHERE, KEPT FOR THE U.S.",
     "title": "Roots Abroad, Gloves for the U.S.",
-    "subtitle": "Born Elsewhere, Kept for the U.S. · First Generation",
+    "subtitle": "American goalkeepers with roots across the globe",
     "paragraphs": [
-      "The theme also includes Americans born here to parents who came from abroad. Tim Howard, born in North Brunswick, New Jersey, is the son of a Hungarian mother whose family sought asylum in the United States. Tony Meola's parents came from Avellino, Italy. Bill Hamid's parents emigrated from Sierra Leone. Marcus Hahnemann's German parents emigrated from near Hamburg in the 1960s. Later arrivals kept coming: Stefan Frei from Widnau, Switzerland, and William Yarbrough from Aguascalientes, Mexico. Born elsewhere, or raised by parents born elsewhere, they kept goal for the U.S."
+      "Others were born here to families from abroad. Gene Olaff's father was a Swedish seaman. Tony Meola's parents came from Italy, Marcus Hahnemann's from Germany and Bill Hamid's from Sierra Leone. Tim Howard's mother was Hungarian, and Luis Robles's mother is from South Korea. William Yarbrough, born in Mexico, found success there before playing for the U.S.",
+      "American soccer is the melting pot made real. Goalkeepers with roots around the world brought something of their own, and together they made the game here greater than the sum of its parts."
     ],
     "featured": [
       "#3 Tim Howard",
