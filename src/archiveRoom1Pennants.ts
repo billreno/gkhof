@@ -1,3 +1,5 @@
+import { createScaledCanvas } from "./mobileTier";
+
 /**
  * Archive Room 1 heritage pennants (mockup): the most successful U.S. Open Cup clubs and
  * NCAA Division I soccer programs, drawn as felt crest banners on a high-resolution canvas.
@@ -597,10 +599,7 @@ export type PennantCanvas = HTMLCanvasElement & {
 export function drawPennantCanvas(d: Room1PennantDesign): HTMLCanvasElement {
   const W = PENNANT_TEX_W;
   const H = PENNANT_TEX_H;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(W, H, 256);
   g.clearRect(0, 0, W, H);
 
   // Felt body with a soft vertical shade.

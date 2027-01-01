@@ -1,5 +1,6 @@
 import { buildAlleyEasterEggs } from "./alleyEasterEggs";
 import { reportBuildProgress } from "./loadingProgress";
+import { IS_MOBILE_TIER, MOBILE_PIXEL_RATIO_CAP, createScaledCanvas, installContextLossRecovery, shrinkSceneCanvasTextures } from "./mobileTier";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import {
@@ -268,7 +269,12 @@ async function boot(
 
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !IS_MOBILE_TIER,
+      stencil: true,
+      powerPreference: IS_MOBILE_TIER ? "low-power" : "default",
+    });
   } catch {
     list.hidden = false;
     enter.hidden = true;
@@ -281,7 +287,8 @@ async function boot(
     return;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE_TIER ? MOBILE_PIXEL_RATIO_CAP : 2));
+  const removeContextLossRecovery = installContextLossRecovery(canvas, hall);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0xf3ecdf, 1);
 
@@ -308,8 +315,10 @@ async function boot(
     return mat;
   };
   const yieldBuild = async (): Promise<boolean> => {
+    shrinkSceneCanvasTextures(scene);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     if (!holder.alive) {
+      removeContextLossRecovery();
       garbage.geos.forEach((g) => g.dispose());
       garbage.mats.forEach((m) => m.dispose());
       garbage.maps.forEach((t) => t.dispose());
@@ -548,7 +557,7 @@ async function boot(
         ? placeB4Host(scene, obstacles, trackGeo, trackMat, w2loader, garbage, camera)
         : placeHost3D(scene, obstacles, camera, garbage);
   const guestBook = placeGuestBook(scene, pickables, garbage);
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const maxAniso = IS_MOBILE_TIER ? 1 : renderer.capabilities.getMaxAnisotropy();
   const champSpot = placeChampionsSpread(scene, pickables, garbage, trackGeo, trackMat, renderer.capabilities.maxTextureSize);
   const muralSpots = placeMurals(scene, pickables, garbage, trackGeo, trackMat, w2loader, maxAniso);
   const starsSpot = { x: mapSpot.x, z: mapSpot.z, nx: -layout.branches[0][1].lx, nz: -layout.branches[0][1].lz };
@@ -2241,6 +2250,10 @@ async function boot(
     holder.raf = requestAnimationFrame(loop);
   };
   // Exterior walls clean-up + Option 2 brick & cream finishes (runs once, before the first frame).
+  shrinkSceneCanvasTextures(scene);
+  if (IS_MOBILE_TIER) {
+    window.setTimeout(() => { if (holder.alive) shrinkSceneCanvasTextures(scene); }, 4000);
+  }
   reportBuildProgress(1);
   applyExteriorOption2(scene);
   // Exterior roofline Option 3: lower dark-bronze fascia + walnut strip, raised sign tablet (Billy t896u).
@@ -5143,10 +5156,7 @@ function canvasTexture(
   w: number,
   h: number,
 ): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext("2d");
+  const [canvas, g] = createScaledCanvas(w, h, 512);
   if (!g) throw new Error("no canvas");
   draw(g, w, h);
   const tex = new THREE.CanvasTexture(canvas);

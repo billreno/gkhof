@@ -1,5 +1,7 @@
 import { startLoadingProgress } from "./loadingProgress";
+import { installMobileTextureGuards } from "./mobileTier";
 startLoadingProgress();
+installMobileTextureGuards();
 import { escapeLayerOpen } from "./backOut";
 import "@fontsource/teko/600.css";
 import "@fontsource/teko/700.css";

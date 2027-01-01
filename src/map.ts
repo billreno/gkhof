@@ -10,6 +10,7 @@ import { isOverlayOpen, openKeeper } from "./overlay";
 import { relockEscapeInFullscreen } from "./backOut";
 import { inducteeYear, TOURNAMENTS, type ChampEntry } from "./champions";
 import { attachMapZoom, type MapZoom } from "./mapZoom";
+import { IS_MOBILE_TIER } from "./mobileTier";
 
 const topology = world as unknown as Topology;
 const collection = feature(topology, topology.objects.countries as GeometryCollection);
@@ -82,7 +83,7 @@ function worldKind(f: Feat, c: Map<number, number>): Kind {
  * countries in burnt orange, Country Representatives in sage, with a legend.
  */
 export function mapTextureCanvas(): HTMLCanvasElement {
-  const scale = 3;
+  const scale = IS_MOBILE_TIER ? 0.75 : 3;
   const canvas = document.createElement("canvas");
   canvas.width = MAP_W * scale;
   canvas.height = MAP_H * scale;

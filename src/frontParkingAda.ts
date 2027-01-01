@@ -1,14 +1,12 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 
 /** GKH-362: accessible parking markings and reserved-parking signs. */
 export const ADA_BLUE = "#005eb8";
 const WHITE = "#f7f5ed";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext("2d")!];
+  return createScaledCanvas(w, h, 256);
 }
 
 function texture(c: HTMLCanvasElement): THREE.CanvasTexture {

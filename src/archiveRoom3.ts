@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import {
   ROOM3_BOUNDS,
   ROOM3_PALETTE,
@@ -353,10 +354,7 @@ function createChapterHeaderTexture(): THREE.CanvasTexture {
 function createChapterPanelTexture(theme: Top100Theme): THREE.CanvasTexture {
   const W = 512;
   const H = 1180;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(W, H, 512);
 
   g.fillStyle = ROOM3_PALETTE.ivoryPaper;
   g.fillRect(0, 0, W, H);
@@ -655,10 +653,7 @@ function createErasHeaderTexture(): THREE.CanvasTexture {
 function createErasWallTexture(program: ErasProgram): THREE.CanvasTexture {
   const W = 2048;
   const H = 1170;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(W, H, 512);
 
   const isMen = program === "usmnt";
   const series = isMen ? USMNT_ROLLING_SERIES : USWNT_ROLLING_SERIES;

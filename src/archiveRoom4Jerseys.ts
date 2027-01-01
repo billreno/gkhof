@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 
 export type JerseyPattern =
   | "plain"
@@ -723,10 +724,7 @@ export function findRoom4Jersey(id: string): VerifiedJerseyEntry | undefined {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext("2d")!];
+  return createScaledCanvas(w, h, 256);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

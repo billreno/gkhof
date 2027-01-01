@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IS_MOBILE_TIER } from "./mobileTier";
 import { buildOutdoorPaving, inDoorWalkway, pavingContains } from "./outdoorPaving";
 import { inCourtyardBenchPlanter } from "./courtyardBenchPlanters";
 import { getOutdoorLandscapingSolids } from "./exteriorLandscaping";
@@ -511,15 +512,16 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   cap.position.set(0, top + 0.05 * k, 0);
   group.add(cap);
 
-  const W = 1536; // 1.5x texture so the 1.5x face stays as sharp as before
-  const H = Math.round(810 * (SCOREBOARD_DESIGN_H / SCOREBOARD_SCORE_H)); // score face + sponsor fascia
+  const W = IS_MOBILE_TIER ? 512 : 1536; // 1.5x texture so the 1.5x face stays as sharp as before
+  const H = Math.round((IS_MOBILE_TIER ? 270 : 810) * (SCOREBOARD_DESIGN_H / SCOREBOARD_SCORE_H)); // score face + sponsor fascia
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
   const g = cv.getContext("2d")!;
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = IS_MOBILE_TIER ? 1 : 8;
+  (tex.userData as { __keepCanvas?: boolean }).__keepCanvas = true;
   const faceW = S.cabinetW - 0.16 * k;
   const faceH = cabinetH - 0.16 * k;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(faceW, faceH), new THREE.MeshBasicMaterial({ map: tex }));

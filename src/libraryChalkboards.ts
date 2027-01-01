@@ -5,6 +5,7 @@
 // Textures are drawn procedurally at high resolution; the boards are clickable exhibits
 // that open a close-reading inspection overlay (see chalkboardInspect.ts).
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 
 type Pt = { x: number; z: number };
 
@@ -669,10 +670,7 @@ export function drawBoard2(g: CanvasRenderingContext2D, w = BOARD_W, h = BOARD_H
 }
 
 export function renderBoard(which: 1 | 2): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = BOARD_W;
-  c.height = BOARD_H;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(BOARD_W, BOARD_H, 512);
   if (which === 1) drawBoard1(g);
   else drawBoard2(g);
   return c;

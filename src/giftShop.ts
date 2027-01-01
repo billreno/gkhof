@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IS_MOBILE_TIER, createScaledCanvas } from "./mobileTier";
 import { MASCOT_PINS, drawMascotPin, type MascotPin } from "./mascotPins";
 import { WWC_BALLS, wwcBallMaterial, wwcBallLabelTexture } from "./wwcBalls";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -193,14 +194,11 @@ function ballGeometry(r: number): THREE.BufferGeometry {
 }
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const cv = document.createElement("canvas");
-  cv.width = w;
-  cv.height = h;
-  const g = cv.getContext("2d")!;
+  const [cv, g] = createScaledCanvas(w, h, 384);
   draw(g);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = IS_MOBILE_TIER ? 1 : 8;
   (tex.userData as { redraw?: () => void }).redraw = () => {
     g.clearRect(0, 0, w, h);
     draw(g);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IS_MOBILE_TIER } from "./mobileTier";
 import { Mask, smoothOutline, simplifyCollinear, signedArea, pointInLoops, distToLoops, type P2 } from "./outdoorUnion";
 
 /**
@@ -342,7 +343,7 @@ export function pavingContains(doorLoc: P2, x: number, z: number): boolean {
  *  so opposite edges join exactly like interior neighbours: no seam, no brick lines,
  *  no mortar grid. Palette sampled from the mockup's path pixels (mean ~#d6ae7d). */
 export const BUFF_TILE_M = 9.6;
-export const BUFF_TEX_PX = 2048;
+export const BUFF_TEX_PX = IS_MOBILE_TIER ? 512 : 2048;
 /** Mean warm buff earth colour (sRGB) and chroma ratios used by the tonal drift. */
 export const BUFF_BASE: [number, number, number] = [214.3, 173.9, 125.1];
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import { bakeMuseumLightingVertexColors, type Room4JerseysBuildInput } from "./archiveRoom4Jerseys";
 
 export interface VerifiedGlovePair {
@@ -130,10 +131,7 @@ export function findRoom4Glove(id: string): VerifiedGlovePair | undefined {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext("2d")!];
+  return createScaledCanvas(w, h, 384);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

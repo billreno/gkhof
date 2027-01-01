@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IS_MOBILE_TIER, releaseCanvasAfterUpload } from "./mobileTier";
 
 /**
  * 4A "Sleek Tighter-Margin Two-Step Walnut" inductee plaques.
@@ -194,10 +195,10 @@ function loadImage(url: string): Promise<HTMLImageElement> {
  */
 export async function loadCutoutTexture(url: string, anisotropy = 8): Promise<THREE.CanvasTexture> {
   const [img, mask] = await Promise.all([loadImage(url), cutoutMask()]);
-  const S = 1; // native card resolution (same texel density as the original card art)
+  const S = IS_MOBILE_TIER ? 0.45 : 1; // native card resolution on desktop; compact on mobile
   const cv = document.createElement("canvas");
-  cv.width = CUT_PX_W * S;
-  cv.height = CUT_PX_H * S;
+  cv.width = Math.round(CUT_PX_W * S);
+  cv.height = Math.round(CUT_PX_H * S);
   const g = cv.getContext("2d")!;
   g.imageSmoothingQuality = "high";
   const sx = img.naturalWidth / SRC_W;
@@ -208,7 +209,8 @@ export async function loadCutoutTexture(url: string, anisotropy = 8): Promise<TH
   g.globalCompositeOperation = "source-over";
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy;
+  tex.anisotropy = IS_MOBILE_TIER ? 1 : anisotropy;
+  releaseCanvasAfterUpload(tex);
   return tex;
 }
 

@@ -4,6 +4,7 @@
 // archival pieces in a 4x6 serpentine layout, zero repeats). Both the 3D Research Library
 // wall CanvasTexture and the interactive modal render the exact same high-resolution SVG.
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import { makeModal, type Modal } from "./modal";
 import { PATHWAY_ENRICHMENT } from "./pre1991Enrichment";
 
@@ -1194,10 +1195,7 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
 function createPosterCanvasTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
   const W = 2048;
   const H = 1510;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d")!;
+  const [canvas, ctx] = createScaledCanvas(W, H, 512);
 
   // Immediate warm parchment + walnut mat fallback so there is never a black frame
   ctx.fillStyle = "#2b211a";

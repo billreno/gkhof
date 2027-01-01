@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   ROOM1_BOUNDS,
@@ -55,10 +56,7 @@ const SANS = "Montserrat, 'Helvetica Neue', Arial, sans-serif";
 const SERIF = "'Cormorant Garamond', Georgia, 'Times New Roman', serif";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext("2d")!];
+  return createScaledCanvas(w, h, 512);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

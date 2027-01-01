@@ -5,6 +5,7 @@
 //   2. Wall-mounted Int'l Matches screen (left of the shelves) -> International Matches / Records
 //   3. Computer Workstations       -> Today's Stars interactive action-shot viewer
 import * as THREE from "three";
+import { IS_MOBILE_TIER, createScaledCanvas } from "./mobileTier";
 import { buildCoveFloor } from "./coveFloor";
 import { drawStarClip } from "./starClips";
 import { mountLibraryChalkboards } from "./libraryChalkboards";
@@ -119,10 +120,7 @@ function makeCanvasTexture(
   garbage: { maps: Set<THREE.Texture> },
   srgb = true,
 ): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(w, h, 512);
   draw(g, w, h);
   const tex = new THREE.CanvasTexture(c);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
@@ -3268,9 +3266,9 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const PH = PW * (CH / 2400);
     const cy = 1.9;
     const c = document.createElement("canvas");
-    const SC = 3;
-    c.width = 2400 * SC;
-    c.height = CH * SC;
+    const SC = IS_MOBILE_TIER ? 0.32 : 3;
+    c.width = Math.round(2400 * SC);
+    c.height = Math.round(CH * SC);
     const g = c.getContext("2d")!;
     g.scale(SC, SC);
     if (flip < 0) {

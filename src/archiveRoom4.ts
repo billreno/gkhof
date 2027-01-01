@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import { buildArchiveRoom4Jerseys, buildArchiveRoom4WallJerseys, ROOM4_WALL_JERSEYS } from "./archiveRoom4Jerseys";
 import { buildArchiveRoom4Gloves } from "./archiveRoom4Gloves";
 import {
@@ -35,11 +36,7 @@ export interface Room4BuildInput {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  return [c, g];
+  return createScaledCanvas(w, h, 512);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

@@ -16,6 +16,7 @@
  * integration in archiveRoom3.ts stays to a few lines.
  */
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import { ROOM3_BOUNDS, ROOM3_PALETTE } from "./archiveRoom3Data";
 import { RANK_RIVER_PACKED } from "./archiveRoom3RankRiverData";
 
@@ -329,10 +330,7 @@ export function renderRankRiverPoster(division: RankRiverDivision): HTMLCanvasEl
   const rrStart = st.start;
   const rrEnd = st.end;
 
-  const c = document.createElement("canvas");
-  c.width = POSTER_W;
-  c.height = POSTER_H;
-  const g = c.getContext("2d")!;
+  const [c, g] = createScaledCanvas(POSTER_W, POSTER_H, 512);
   const P = ROOM3_PALETTE;
 
   // Parchment ground with a fine warm border.

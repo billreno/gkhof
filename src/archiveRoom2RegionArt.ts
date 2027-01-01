@@ -4,6 +4,7 @@
  * state or country inside a combined panel opens that state / country.
  */
 import * as THREE from "three";
+import { createScaledCanvas } from "./mobileTier";
 import {
   geoMercator,
   geoNaturalEarth1,
@@ -49,11 +50,7 @@ export interface Room2PanelArt {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  return [c, g];
+  return createScaledCanvas(w, h, 512);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
