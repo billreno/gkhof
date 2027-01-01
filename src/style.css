@@ -2230,3 +2230,28 @@ html.mobile-landscape-only.is-fullscreen-game .pad {
   max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
+
+/* Mobile tier: control keys and their glyphs are about 40% larger. */
+html.mobile-landscape-only .hall .pad {
+  --pad-gap: 10px;
+  --pad-key: min(
+    calc(var(--pad-btn, 52px) * 1.4),
+    calc((100vw - 24px - 2 * var(--pad-gap) - env(safe-area-inset-left) - env(safe-area-inset-right)) / 3),
+    calc((100svh - 150px - var(--pad-gap) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2)
+  );
+  grid-template-columns: repeat(3, var(--pad-key));
+  gap: var(--pad-gap);
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+html.mobile-landscape-only .hall .pad button {
+  width: var(--pad-key);
+  height: var(--pad-key);
+  border-radius: 15px;
+}
+html.mobile-landscape-only .hall .pad button svg {
+  width: calc((var(--pad-btn, 52px) - 4px) * 0.48 * 1.4);
+  height: calc((var(--pad-btn, 52px) - 4px) * 0.48 * 1.4);
+  width: calc((var(--pad-key) / 1.4 - 4px) * 0.48 * 1.4);
+  height: calc((var(--pad-key) / 1.4 - 4px) * 0.48 * 1.4);
+}
