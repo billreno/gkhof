@@ -56,7 +56,7 @@ const SANS = "Montserrat, 'Helvetica Neue', Arial, sans-serif";
 const SERIF = "'Cormorant Garamond', Georgia, 'Times New Roman', serif";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 512);
+  return createScaledCanvas(w, h, 256);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

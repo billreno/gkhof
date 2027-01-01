@@ -131,7 +131,7 @@ export function findRoom4Glove(id: string): VerifiedGlovePair | undefined {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 384);
+  return createScaledCanvas(w, h, 256);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

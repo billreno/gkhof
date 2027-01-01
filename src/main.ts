@@ -8,7 +8,6 @@ import "@fontsource/teko/700.css";
 import "@fontsource/montserrat/500.css";
 import "@fontsource/montserrat/600.css";
 import "./style.css";
-import { mountHall } from "./hall";
 import { mountMapOverlay } from "./map";
 import { mountHonorOverlay } from "./honors";
 import { mountFoundationsOverlay } from "./foundations";
@@ -169,6 +168,7 @@ function exitGame(): void {
 
 fsBtn.addEventListener("click", () => {
   if (gameOn || fsElement()) exitGame();
+  else if (isIPhone() && inIframe()) openStandalone();
   else enterGame();
 });
 exitBtn.addEventListener("click", () => exitGame());
@@ -214,6 +214,9 @@ mountMarianneRiisTribute(app);
 mountChampionsOverlay(app);
 mountStarsOverlay(app);
 
+/** Mobile: hall stays unmounted until the tap-to-enter gate is dismissed. */
+let mobileGatePending = false;
+
 function parse(): View {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0];
   if (name === "cards") return name;
@@ -231,7 +234,14 @@ function render(): void {
   });
   view.textContent = "";
   if (name === "hall") {
-    unmount = mountHall(view);
+    if (mobileGatePending) {
+      // Mobile tap-to-enter: no WebGL / hall build until the visitor taps "Enter the Hall".
+      unmount = null;
+    } else {
+      void import("./hall").then(({ mountHall }) => {
+        if (view.isConnected) unmount = mountHall(view);
+      });
+    }
   }
   else mountCards(view);
 }
@@ -244,6 +254,7 @@ window.addEventListener("hashchange", () => {
   render();
 });
 if (location.hash.replace(/^#\/?/, "").startsWith("timeline")) location.replace("#/hall");
+mobileGatePending = isMobileEntry() && parse() === "hall";
 if (!location.hash) location.hash = "#/hall";
 else render();
 
@@ -280,6 +291,64 @@ function mountRotateBar(): HTMLElement {
   window.addEventListener("orientationchange", () => window.setTimeout(sync, 250));
   document.body.append(bar);
   return bar;
+}
+
+
+function mountMobileTapGate(): void {
+  const gate = document.createElement("div");
+  gate.className = "gate mobile-tap-gate";
+  gate.setAttribute("role", "dialog");
+  gate.setAttribute("aria-modal", "true");
+  gate.setAttribute("aria-labelledby", "mobile-gate-title");
+  const iphone = isIPhone();
+  const framed = inIframe();
+  const fsLabel = iphone || (framed && !elementFullscreenSupported()) ? "Open full screen" : "Enter full screen";
+  gate.innerHTML =
+    '<img class="mobile-gate-still" src="./art/mobile-lobby-still.jpg" alt="" decoding="async" />' +
+    '<div class="mobile-gate-card">' +
+    '<p class="gate-kicker">Outside the Glass Doors</p>' +
+    '<h1 id="mobile-gate-title">Goalkeeper<br>Hall of Fame</h1>' +
+    '<div class="gate-rule"></div>' +
+    '<p class="gate-sub">Step through the glass doors and walk the hall of the game\'s greatest goalkeepers.</p>' +
+    '<div class="mobile-gate-actions">' +
+    '<button type="button" class="gate-enter">Enter the Hall</button>' +
+    '<button type="button" class="gate-fs">' + fsLabel + '</button>' +
+    '</div>' +
+    '<p class="mobile-gate-hint">Add to Home Screen for a full-screen museum without browser bars.</p>' +
+    '</div>';
+  document.body.append(gate);
+  const bar = mountRotateBar();
+  const enterBtn = gate.querySelector(".gate-enter") as HTMLButtonElement;
+  const fsBtnGate = gate.querySelector(".gate-fs") as HTMLButtonElement;
+  enterBtn.addEventListener("click", () => {
+    mobileGatePending = false;
+    gate.classList.add("is-leaving");
+    window.setTimeout(() => gate.remove(), 480);
+    render();
+    applyGame(true);
+    window.setTimeout(() => {
+      bar.dataset.armed = "1";
+      if (isPortrait()) bar.hidden = false;
+    }, 650);
+  });
+  fsBtnGate.addEventListener("click", async () => {
+    if (iphone || (framed && !elementFullscreenSupported())) {
+      openStandalone();
+      return;
+    }
+    try {
+      const el = document.documentElement as FsEl;
+      if (typeof el.requestFullscreen === "function") await el.requestFullscreen();
+      else el.webkitRequestFullscreen?.();
+    } catch {
+      if (framed) openStandalone();
+    }
+    mobileGatePending = false;
+    gate.classList.add("is-leaving");
+    window.setTimeout(() => gate.remove(), 480);
+    render();
+    applyGame(true);
+  });
 }
 
 function mountGlassDoorsGate(): void {
@@ -323,4 +392,43 @@ function mountGlassDoorsGate(): void {
   });
 }
 
-if (isMobilePortrait()) mountGlassDoorsGate();
+function isMobileEntry(): boolean {
+  const coarse = window.matchMedia("(pointer: coarse)").matches;
+  const ua = navigator.userAgent || "";
+  const ios = /iP(hone|ad|od)/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return coarse || ios || /Android|Mobile/i.test(ua) || window.innerWidth < 900;
+}
+
+function inIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function isIPhone(): boolean {
+  const ua = navigator.userAgent || "";
+  return /iPhone|iPod/i.test(ua);
+}
+
+function elementFullscreenSupported(): boolean {
+  const el = document.documentElement as FsEl & { webkitRequestFullscreen?: unknown };
+  return typeof el.requestFullscreen === "function" || typeof el.webkitRequestFullscreen === "function";
+}
+
+/** Open the standalone museum (outside the Squarespace iframe) so it fills the phone screen. */
+function openStandalone(): void {
+  const url = "https://billreno.github.io/gkhof/";
+  const w = window.open(url, "_blank", "noopener");
+  if (!w) {
+    try {
+      (window.top ?? window).location.href = url;
+    } catch {
+      window.location.href = url;
+    }
+  }
+}
+
+if (mobileGatePending) mountMobileTapGate();
+else if (isMobilePortrait()) mountGlassDoorsGate();

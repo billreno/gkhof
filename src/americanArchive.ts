@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { IS_MOBILE_TIER, createScaledCanvas } from "./mobileTier";
+import { registerDeferredRoom } from "./mobileRooms";
 import {
   ARCHIVE_DIVIDER_WALL_SEGMENTS,
   ARCHIVE_MONOLITHS,
@@ -168,7 +169,7 @@ export interface AmericanArchiveBuild {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 512);
+  return createScaledCanvas(w, h, 256);
 }
 
 function canvasTex(c: HTMLCanvasElement, repeat = false): THREE.CanvasTexture {
@@ -924,7 +925,7 @@ function drawUnifiedMonolithPlaque(
   const { chapter, paragraphs, quotes, footnotes } = archiveChapterContent(primary, partner);
   const H = 1024;
   const W = Math.max(880, Math.round(H * aspect));
-  const RES = IS_MOBILE_TIER ? Math.min(1.5, 512 / Math.max(W, H)) : 1.5;
+  const RES = IS_MOBILE_TIER ? Math.min(1.5, 256 / Math.max(W, H)) : 1.5;
   const [c, g] = makeCanvas(Math.round(W * RES), Math.round(H * RES));
   const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
   const BODY = '"Georgia", "EB Garamond", serif';
@@ -3451,35 +3452,50 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
 
   applyArchivePalette(group);
 
-  const { spots: room1Spots } = buildArchiveRoom1({
-    group,
-    toWorld,
-    ef,
-    groupYaw,
-    obstacles,
-    pickables,
-  });
-  const { spots: room2Spots } = buildArchiveRoom2({
-    group,
-    toWorld,
-    ef,
-    groupYaw,
-    obstacles,
-    pickables,
-  });
-  // Archive Room 3 ("The Top 100 & Top 15 / Year" — Combined Ranking Archive)
-  const room3 = buildArchiveRoom3({ toWorld, addColliderUV });
-  group.add(room3.group);
-  pickables.push(...room3.pickables);
-  const { spots: r4RoomSpots } = buildArchiveRoom4({
-    group,
-    toWorld,
-    ef,
-    groupYaw,
-    obstacles,
-    pickables,
-  });
-  hideArchiveRoom4BackingWalls(group);
+  // Mobile proximity streaming: the four Archive side rooms are built only when the visitor
+  // approaches them (see mobileRooms.ts). Desktop builds them all here exactly as before.
+  const room1Spots: Room1Spot[] = [];
+  const room2Spots: Room2Spot[] = [];
+  const room3Spots: Room3InteractiveSpot[] = [];
+  const room4Spots: Room4Spot[] = [];
+  const buildSideRoom = (which: 1 | 2 | 3 | 4): THREE.Object3D | null => {
+    if (which === 1) {
+      room1Spots.push(...buildArchiveRoom1({ group, toWorld, ef, groupYaw, obstacles, pickables }).spots);
+      return group.getObjectByName("archive-room-1-tournament") ?? null;
+    }
+    if (which === 2) {
+      room2Spots.push(...buildArchiveRoom2({ group, toWorld, ef, groupYaw, obstacles, pickables }).spots);
+      return group.getObjectByName("archive-room-2") ?? null;
+    }
+    if (which === 3) {
+      // Archive Room 3 ("The Top 100 & Top 15 / Year" — Combined Ranking Archive)
+      const room3 = buildArchiveRoom3({ toWorld, addColliderUV });
+      group.add(room3.group);
+      pickables.push(...room3.pickables);
+      room3Spots.push(...room3.spots);
+      return room3.group;
+    }
+    room4Spots.push(...buildArchiveRoom4({ group, toWorld, ef, groupYaw, obstacles, pickables }).spots);
+    hideArchiveRoom4BackingWalls(group);
+    return group.getObjectByName("archive-room-4-gallery") ?? null;
+  };
+  if (!IS_MOBILE_TIER) {
+    buildSideRoom(1);
+    buildSideRoom(2);
+    buildSideRoom(3);
+    buildSideRoom(4);
+  } else {
+    const roomCenters: Record<1 | 2 | 3 | 4, [number, number]> = {
+      1: [51.19, -7.36],
+      2: [51.19, -17.79],
+      3: [51.19, -28.21],
+      4: [51.19, -38.64],
+    };
+    for (const which of [1, 2, 3, 4] as const) {
+      const [u, v] = roomCenters[which];
+      registerDeferredRoom("archive-room-" + which, toWorld(u, v), () => buildSideRoom(which));
+    }
+  }
   const { spots: stadiumSpots } = buildArchiveMiniStadium({
     group,
     centerU: MINI_STADIUM_SPEC.centerU,
@@ -3490,7 +3506,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     obstacles,
     pickables,
   });
-  const room4Spots = [...r4RoomSpots, ...stadiumSpots];
+  room4Spots.push(...stadiumSpots);
 
   applyArchiveFloor(group);
 
@@ -3502,7 +3518,7 @@ export function buildAmericanArchive(ef: ArchiveFrame): AmericanArchiveBuild {
     monolithSpots,
     room1Spots,
     room2Spots,
-    room3Spots: room3.spots,
+    room3Spots,
     room4Spots,
     walkable,
     blocksExterior,

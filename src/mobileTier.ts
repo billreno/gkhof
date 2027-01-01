@@ -42,9 +42,9 @@ if (typeof window !== "undefined") {
   (window as unknown as { __gkhofMobileTier?: boolean }).__gkhofMobileTier = IS_MOBILE_TIER;
 }
 
-export const MOBILE_PIXEL_RATIO_CAP = 1.25;
-export const MOBILE_MAX_CANVAS_DIM = 512;
-export const MOBILE_MAX_IMG_DIM = 512;
+export const MOBILE_PIXEL_RATIO_CAP = 1.0;
+export const MOBILE_MAX_CANVAS_DIM = 256;
+export const MOBILE_MAX_IMG_DIM = 256;
 
 /**
  * Create a 2D canvas that draws in logical [0..w, 0..h] coordinates.
@@ -101,7 +101,7 @@ export function createScaledCanvas(
 function mobileMaxDimForUrl(url: string): number {
   const u = url.toLowerCase();
   if (u.includes("/cards/") || u.includes("/college-portraits/")) return 256;
-  if (u.includes("gloves-backdrop")) return 768;
+  if (u.includes("gloves-backdrop")) return 512;
   return MOBILE_MAX_IMG_DIM;
 }
 
@@ -126,18 +126,12 @@ function downscaleImageToCanvas(img: HTMLImageElement, maxDim: number): HTMLCanv
  * On mobile, release a static HTMLCanvasElement's 2D backing store immediately
  * after Three.js uploads it to WebGL (via tex.onUpdate). Strict no-op on desktop.
  */
-export function releaseCanvasAfterUpload(tex: THREE.Texture): void {
-  if (!IS_MOBILE_TIER) return;
-  const prev = tex.onUpdate as ((t: THREE.Texture) => void) | null | undefined;
-  tex.onUpdate = () => {
-    if (prev) prev(tex);
-    const img = tex.image as HTMLCanvasElement | undefined;
-    if (img && img instanceof HTMLCanvasElement && img.width > 0) {
-      img.width = 0;
-      img.height = 0;
-    }
-    (tex as unknown as { onUpdate: (() => void) | null }).onUpdate = null;
-  };
+export function releaseCanvasAfterUpload(_tex: THREE.Texture): void {
+  // Round 2: do NOT zero canvas backing stores after upload. iOS can evict a GPU texture
+  // under memory pressure and re-upload it from its source; a 0x0 source re-uploads as
+  // solid black (Billy's black lobby floor on iPhone). Canvases are kept, but small
+  // (mobile caps <= 256 px), and far rooms are packed by mobileRooms.ts instead.
+  void _tex;
 }
 
 let guardsInstalled = false;

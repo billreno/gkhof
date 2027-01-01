@@ -512,8 +512,8 @@ function buildGkWarsScoreboard(outFrame: OutdoorFrame): {
   cap.position.set(0, top + 0.05 * k, 0);
   group.add(cap);
 
-  const W = IS_MOBILE_TIER ? 512 : 1536; // 1.5x texture so the 1.5x face stays as sharp as before
-  const H = Math.round((IS_MOBILE_TIER ? 270 : 810) * (SCOREBOARD_DESIGN_H / SCOREBOARD_SCORE_H)); // score face + sponsor fascia
+  const W = IS_MOBILE_TIER ? 256 : 1536; // 1.5x texture so the 1.5x face stays as sharp as before
+  const H = Math.round((IS_MOBILE_TIER ? 135 : 810) * (SCOREBOARD_DESIGN_H / SCOREBOARD_SCORE_H)); // score face + sponsor fascia
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;

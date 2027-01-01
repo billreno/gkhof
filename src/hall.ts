@@ -1,6 +1,7 @@
 import { buildAlleyEasterEggs } from "./alleyEasterEggs";
 import { reportBuildProgress } from "./loadingProgress";
 import { IS_MOBILE_TIER, MOBILE_PIXEL_RATIO_CAP, createScaledCanvas, installContextLossRecovery, shrinkSceneCanvasTextures } from "./mobileTier";
+import { registerPackableGroup, updateMobileRooms } from "./mobileRooms";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import {
@@ -2246,6 +2247,7 @@ async function boot(
     archiveVisitors.update(now / 1000, dt);
     archive.update(dt, camera.position);
     library.update(now / 1000, camera.position.x, camera.position.z);
+    if (IS_MOBILE_TIER) updateMobileRooms(camera.position.x, camera.position.z);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
@@ -2253,6 +2255,12 @@ async function boot(
   shrinkSceneCanvasTextures(scene);
   if (IS_MOBILE_TIER) {
     window.setTimeout(() => { if (holder.alive) shrinkSceneCanvasTextures(scene); }, 4000);
+  }
+  if (IS_MOBILE_TIER) {
+    registerPackableGroup("research-library", scene.getObjectByName("research-library"));
+    registerPackableGroup("entranceGiftShop", scene.getObjectByName("entranceGiftShop"));
+    // Build/pack rooms for the spawn position before the first frame.
+    updateMobileRooms(camera.position.x, camera.position.z);
   }
   reportBuildProgress(1);
   applyExteriorOption2(scene);
@@ -5156,7 +5164,7 @@ function canvasTexture(
   w: number,
   h: number,
 ): THREE.CanvasTexture {
-  const [canvas, g] = createScaledCanvas(w, h, 512);
+  const [canvas, g] = createScaledCanvas(w, h, 256);
   if (!g) throw new Error("no canvas");
   draw(g, w, h);
   const tex = new THREE.CanvasTexture(canvas);

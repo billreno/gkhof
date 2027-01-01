@@ -194,7 +194,7 @@ function ballGeometry(r: number): THREE.BufferGeometry {
 }
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const [cv, g] = createScaledCanvas(w, h, 384);
+  const [cv, g] = createScaledCanvas(w, h, 256);
   draw(g);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
