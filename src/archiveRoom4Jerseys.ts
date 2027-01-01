@@ -724,7 +724,7 @@ export function findRoom4Jersey(id: string): VerifiedJerseyEntry | undefined {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 256);
+  return createScaledCanvas(w, h, 512);
 }
 
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {

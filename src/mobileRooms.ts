@@ -18,7 +18,7 @@ import { IS_MOBILE_TIER } from "./mobileTier";
 export const LOAD_DIST = 17;
 export const UNLOAD_DIST = 25;
 
-type Packed = { url: string; w: number; h: number };
+type Packed = { url: string; w: number; h: number; canvas: HTMLCanvasElement };
 
 interface RoomRec {
   id: string;
@@ -78,6 +78,11 @@ function eachMaterialTexture(root: THREE.Object3D, fn: (t: THREE.Texture) => voi
           fn(t);
         }
       }
+      const plaster = m.userData?.mobilePlaster as THREE.Texture | undefined;
+      if (plaster?.isTexture && !seen.has(plaster)) {
+        seen.add(plaster);
+        fn(plaster);
+      }
       // Uniform textures (shader materials)
       const uniforms = (m as unknown as { uniforms?: Record<string, { value: unknown }> }).uniforms;
       if (uniforms) {
@@ -96,21 +101,71 @@ function eachMaterialTexture(root: THREE.Object3D, fn: (t: THREE.Texture) => voi
 function packRoom(rec: RoomRec): void {
   const g = rec.group;
   if (!g || rec.packed) return;
+
+  // Never release a resource that is also used by another part of the museum.
+  let top: THREE.Object3D = g;
+  while (top.parent) top = top.parent;
+  const outsideTextures = new Set<THREE.Texture>();
+  const outsideSources = new Set<THREE.Source>();
+  const outsideImages = new Set<unknown>();
+  const outsideGeometry = new Set<THREE.BufferGeometry>();
+    const walk = (o: THREE.Object3D): void => {
+    if (o === g) return;
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry) outsideGeometry.add(mesh.geometry);
+    const mat = mesh.material;
+    if (mat) {
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (!m) continue;
+        const anyM = m as unknown as Record<string, unknown>;
+        for (const v of Object.values(anyM)) {
+          const t = v as THREE.Texture | undefined;
+          if (t && t.isTexture) outsideTextures.add(t);
+        }
+        const plaster = m.userData?.mobilePlaster as THREE.Texture | undefined;
+        if (plaster?.isTexture) outsideTextures.add(plaster);
+        const uniforms = (m as THREE.ShaderMaterial).uniforms;
+        if (uniforms) {
+          for (const u of Object.values(uniforms)) {
+            const t = u?.value as THREE.Texture | undefined;
+            if (t && t.isTexture) outsideTextures.add(t);
+          }
+        }
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(top);
+  for (const t of outsideTextures) {
+    outsideSources.add(t.source);
+    if (t.image) outsideImages.add(t.image);
+  }
+
   g.visible = false;
   g.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !outsideGeometry.has(mesh.geometry)) mesh.geometry.dispose();
   });
+
+  const encoded = new Map<HTMLCanvasElement, Packed>();
   eachMaterialTexture(g, (t) => {
     const img = t.image as HTMLCanvasElement | undefined;
-    if (img && typeof HTMLCanvasElement !== "undefined" && img instanceof HTMLCanvasElement && img.width > 0 && img.height > 0) {
-      try {
-        const url = img.toDataURL("image/webp", 0.86);
-        rec.packedTex.set(t, { url, w: img.width, h: img.height });
-        img.width = 0;
-        img.height = 0;
-      } catch {
-        /* keep canvas if encoding fails */
+    if (outsideTextures.has(t) || outsideSources.has(t.source) || (img && outsideImages.has(img))) return;
+    if (img && typeof HTMLCanvasElement !== "undefined" && img instanceof HTMLCanvasElement) {
+      const existing = encoded.get(img);
+      if (existing) {
+        rec.packedTex.set(t, existing);
+      } else if (img.width > 0 && img.height > 0) {
+        try {
+          const url = img.toDataURL("image/webp", 0.86);
+          const p = { url, w: img.width, h: img.height, canvas: img };
+          encoded.set(img, p);
+          rec.packedTex.set(t, p);
+          img.width = 0;
+          img.height = 0;
+        } catch {
+          /* keep canvas if encoding fails */
+        }
       }
     }
     t.dispose();
@@ -124,15 +179,20 @@ function restoreRoom(rec: RoomRec, done: () => void): void {
     done();
     return;
   }
-  const entries = [...rec.packedTex.entries()];
+  const groups = new Map<Packed, THREE.Texture[]>();
+  for (const [t, p] of rec.packedTex) {
+    const list = groups.get(p);
+    if (list) list.push(t);
+    else groups.set(p, [t]);
+  }
   rec.packedTex.clear();
-  if (!entries.length) {
+  if (!groups.size) {
     g.visible = true;
     rec.packed = false;
     done();
     return;
   }
-  let left = entries.length;
+  let left = groups.size;
   const finish = () => {
     left--;
     if (left <= 0) {
@@ -141,18 +201,28 @@ function restoreRoom(rec: RoomRec, done: () => void): void {
       done();
     }
   };
-  for (const [t, p] of entries) {
+  for (const [p, textures] of groups) {
     const im = new Image();
-    im.onload = () => {
+    const restore = (ok: boolean) => {
       const c = document.createElement("canvas");
       c.width = p.w;
       c.height = p.h;
-      c.getContext("2d")?.drawImage(im, 0, 0);
-      t.image = c;
-      t.needsUpdate = true;
+      const g2 = c.getContext("2d");
+      if (g2) {
+        if (ok) g2.drawImage(im, 0, 0, p.w, p.h);
+        else {
+          g2.fillStyle = "#e6e1d6";
+          g2.fillRect(0, 0, p.w, p.h);
+        }
+      }
+      for (const t of textures) {
+        t.image = c;
+        t.needsUpdate = true;
+      }
       finish();
     };
-    im.onerror = () => finish();
+    im.onload = () => restore(true);
+    im.onerror = () => restore(false);
     im.src = p.url;
   }
 }

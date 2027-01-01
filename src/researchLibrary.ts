@@ -120,7 +120,7 @@ function makeCanvasTexture(
   garbage: { maps: Set<THREE.Texture> },
   srgb = true,
 ): THREE.CanvasTexture {
-  const [c, g] = createScaledCanvas(w, h, 256);
+  const [c, g] = createScaledCanvas(w, h, 512);
   draw(g, w, h);
   const tex = new THREE.CanvasTexture(c);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
@@ -3266,7 +3266,7 @@ export function buildResearchLibrary(deps: ResearchLibraryDeps): ResearchLibrary
     const PH = PW * (CH / 2400);
     const cy = 1.9;
     const c = document.createElement("canvas");
-    const SC = IS_MOBILE_TIER ? 0.16 : 3;
+    const SC = IS_MOBILE_TIER ? 512 / 2400 : 3;
     c.width = Math.round(2400 * SC);
     c.height = Math.round(CH * SC);
     const g = c.getContext("2d")!;

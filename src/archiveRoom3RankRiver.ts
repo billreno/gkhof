@@ -330,7 +330,7 @@ export function renderRankRiverPoster(division: RankRiverDivision): HTMLCanvasEl
   const rrStart = st.start;
   const rrEnd = st.end;
 
-  const [c, g] = createScaledCanvas(POSTER_W, POSTER_H, 256);
+  const [c, g] = createScaledCanvas(POSTER_W, POSTER_H, 512);
   const P = ROOM3_PALETTE;
 
   // Parchment ground with a fine warm border.

@@ -670,7 +670,7 @@ export function drawBoard2(g: CanvasRenderingContext2D, w = BOARD_W, h = BOARD_H
 }
 
 export function renderBoard(which: 1 | 2): HTMLCanvasElement {
-  const [c, g] = createScaledCanvas(BOARD_W, BOARD_H, 256);
+  const [c, g] = createScaledCanvas(BOARD_W, BOARD_H, 512);
   if (which === 1) drawBoard1(g);
   else drawBoard2(g);
   return c;

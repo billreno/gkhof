@@ -599,7 +599,7 @@ export type PennantCanvas = HTMLCanvasElement & {
 export function drawPennantCanvas(d: Room1PennantDesign): HTMLCanvasElement {
   const W = PENNANT_TEX_W;
   const H = PENNANT_TEX_H;
-  const [c, g] = createScaledCanvas(W, H, 256);
+  const [c, g] = createScaledCanvas(W, H, 512);
   g.clearRect(0, 0, W, H);
 
   // Felt body with a soft vertical shade.

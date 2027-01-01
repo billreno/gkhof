@@ -18,6 +18,7 @@ import { mountChampionsOverlay } from "./champions";
 import { mountStarsOverlay } from "./stars";
 import { mountCards } from "./cards";
 import { mountOverlay } from "./overlay";
+import { MOBILE_LANDSCAPE, isMobilePortraitBlocked, mountLandscapeOverlay } from "./mobileLandscape";
 
 type View = "hall" | "cards";
 
@@ -106,7 +107,7 @@ function applyGame(on: boolean): void {
 }
 
 function lockLandscape(): void {
-  if (!isTouch()) return;
+  if (!MOBILE_LANDSCAPE && !isTouch()) return;
   try {
     const p = (screen.orientation as Orient | undefined)?.lock?.("landscape");
     if (p && typeof p.catch === "function") p.catch(() => {});
@@ -294,15 +295,29 @@ function mountRotateBar(): HTMLElement {
 }
 
 
+function opensStandaloneTab(): boolean {
+  return isIPhone() || (inIframe() && !elementFullscreenSupported());
+}
+
+function enterFromMobileGate(gate: HTMLElement): void {
+  if (!mobileGatePending) return;
+  mobileGatePending = false;
+  gate.classList.add("is-leaving");
+  window.setTimeout(() => gate.remove(), 480);
+  render();
+  applyGame(true);
+}
+
 function mountMobileTapGate(): void {
+  if (MOBILE_LANDSCAPE && document.querySelector(".mobile-tap-gate")) return;
   const gate = document.createElement("div");
   gate.className = "gate mobile-tap-gate";
   gate.setAttribute("role", "dialog");
   gate.setAttribute("aria-modal", "true");
   gate.setAttribute("aria-labelledby", "mobile-gate-title");
-  const iphone = isIPhone();
-  const framed = inIframe();
-  const fsLabel = iphone || (framed && !elementFullscreenSupported()) ? "Open full screen" : "Enter full screen";
+  const standalone = opensStandaloneTab();
+  const fsLabel = standalone ? "Open full screen" : "Enter full screen";
+  const showFs = !standalone || inIframe();
   gate.innerHTML =
     '<img class="mobile-gate-still" src="./art/mobile-lobby-still.jpg" alt="" decoding="async" />' +
     '<div class="mobile-gate-card">' +
@@ -312,43 +327,95 @@ function mountMobileTapGate(): void {
     '<p class="gate-sub">Step through the glass doors and walk the hall of the game\'s greatest goalkeepers.</p>' +
     '<div class="mobile-gate-actions">' +
     '<button type="button" class="gate-enter">Enter the Hall</button>' +
-    '<button type="button" class="gate-fs">' + fsLabel + '</button>' +
+    (showFs ? '<button type="button" class="gate-fs" data-hall-fullscreen>' + fsLabel + '</button>' : '') +
     '</div>' +
     '<p class="mobile-gate-hint">Add to Home Screen for a full-screen museum without browser bars.</p>' +
     '</div>';
   document.body.append(gate);
-  const bar = mountRotateBar();
+  const bar = MOBILE_LANDSCAPE ? null : mountRotateBar();
   const enterBtn = gate.querySelector(".gate-enter") as HTMLButtonElement;
-  const fsBtnGate = gate.querySelector(".gate-fs") as HTMLButtonElement;
-  enterBtn.addEventListener("click", () => {
-    mobileGatePending = false;
-    gate.classList.add("is-leaving");
-    window.setTimeout(() => gate.remove(), 480);
-    render();
-    applyGame(true);
-    window.setTimeout(() => {
-      bar.dataset.armed = "1";
-      if (isPortrait()) bar.hidden = false;
-    }, 650);
-  });
-  fsBtnGate.addEventListener("click", async () => {
-    if (iphone || (framed && !elementFullscreenSupported())) {
-      openStandalone();
+  enterBtn.addEventListener("click", (event) => {
+    if (isMobilePortraitBlocked()) {
+      event.preventDefault();
       return;
     }
+    enterFromMobileGate(gate);
+    if (bar) {
+      window.setTimeout(() => {
+        bar.dataset.armed = "1";
+        if (isPortrait()) bar.hidden = false;
+      }, 650);
+    }
+  });
+}
+
+// One delegated handler serves both the entrance gate and the rotation overlay.
+let fullscreenRequestPending = false;
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest("[data-hall-fullscreen]") as HTMLButtonElement | null;
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (opensStandaloneTab()) {
+    openStandalone();
+    return;
+  }
+  if (fullscreenRequestPending) return;
+  fullscreenRequestPending = true;
+  const fromOverlay = !!button.closest(".rotate-required");
+  const gate = document.querySelector(".mobile-tap-gate") as HTMLElement | null;
+
+  void (async () => {
     try {
       const el = document.documentElement as FsEl;
-      if (typeof el.requestFullscreen === "function") await el.requestFullscreen();
-      else el.webkitRequestFullscreen?.();
+      if (!fsElement()) {
+        if (typeof el.requestFullscreen === "function") await el.requestFullscreen();
+        else await el.webkitRequestFullscreen?.();
+      }
+      if (fsElement()) {
+        nativeEntered = true;
+        lockLandscape();
+      }
     } catch {
-      if (framed) openStandalone();
+      /* Full screen can be refused by the browser; the rotation overlay still enforces landscape. */
+    } finally {
+      fullscreenRequestPending = false;
     }
-    mobileGatePending = false;
-    gate.classList.add("is-leaving");
-    window.setTimeout(() => gate.remove(), 480);
-    render();
-    applyGame(true);
+    if (!fromOverlay && gate && !isMobilePortraitBlocked()) {
+      enterFromMobileGate(gate);
+    }
+    if (!mobileGatePending) applyGame(true);
+    kickResize();
+  })();
+});
+
+function mountHomeScreenTip(): void {
+  if (!MOBILE_LANDSCAPE || inIframe() || isStandalone()) return;
+  const ios = isIPhone() || /iPad/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!ios) return;
+  const key = "gkhof-home-screen-tip-shown";
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+  } catch { /* Storage may be unavailable; still show the tip for this visit. */ }
+
+  const tip = document.createElement("div");
+  tip.className = "home-screen-tip";
+  tip.setAttribute("role", "status");
+  tip.innerHTML =
+    '<span>For true full screen: Share → Add to Home Screen</span>' +
+    '<button type="button" aria-label="Dismiss tip">×</button>';
+  const stop = (event: Event) => event.stopPropagation();
+  tip.addEventListener("pointerdown", stop);
+  tip.querySelector("button")!.addEventListener("click", (event) => {
+    event.stopPropagation();
+    tip.remove();
   });
+  document.body.append(tip);
 }
 
 function mountGlassDoorsGate(): void {
@@ -417,18 +484,30 @@ function elementFullscreenSupported(): boolean {
   return typeof el.requestFullscreen === "function" || typeof el.webkitRequestFullscreen === "function";
 }
 
-/** Open the standalone museum (outside the Squarespace iframe) so it fills the phone screen. */
+let lastStandaloneOpen = 0;
+let standaloneOpened = false;
+
+/** Open the standalone museum (outside the Squarespace iframe), at most once per visit to the embed. */
 function openStandalone(): void {
-  const url = "https://billreno.github.io/gkhof/";
-  const w = window.open(url, "_blank", "noopener");
-  if (!w) {
-    try {
-      (window.top ?? window).location.href = url;
-    } catch {
-      window.location.href = url;
-    }
-  }
+  if (!inIframe()) return;
+  const now = Date.now();
+  if (standaloneOpened && now - lastStandaloneOpen < 3000) return;
+  if (now - lastStandaloneOpen < 1500) return;
+  lastStandaloneOpen = now;
+  standaloneOpened = true;
+  // noopener intentionally makes window.open return null; never navigate the
+  // current page or open another tab as a fallback.
+  window.open("https://billreno.github.io/gkhof/", "_blank", "noopener,noreferrer");
 }
 
 if (mobileGatePending) mountMobileTapGate();
 else if (isMobilePortrait()) mountGlassDoorsGate();
+
+if (MOBILE_LANDSCAPE) {
+  const standalone = opensStandaloneTab();
+  mountLandscapeOverlay({
+    label: standalone ? "Open full screen" : "Enter full screen",
+    visible: !standalone || inIframe(),
+  });
+  mountHomeScreenTip();
+}

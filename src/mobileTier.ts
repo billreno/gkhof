@@ -42,9 +42,10 @@ if (typeof window !== "undefined") {
   (window as unknown as { __gkhofMobileTier?: boolean }).__gkhofMobileTier = IS_MOBILE_TIER;
 }
 
-export const MOBILE_PIXEL_RATIO_CAP = 1.0;
-export const MOBILE_MAX_CANVAS_DIM = 256;
-export const MOBILE_MAX_IMG_DIM = 256;
+export const MOBILE_PIXEL_RATIO_CAP = 1.5;
+export const MOBILE_MAX_CANVAS_DIM = 512;
+export const MOBILE_MAX_IMG_DIM = 512;
+export const MOBILE_MAX_PORTRAIT_DIM = 384;
 
 /**
  * Create a 2D canvas that draws in logical [0..w, 0..h] coordinates.
@@ -100,7 +101,7 @@ export function createScaledCanvas(
 
 function mobileMaxDimForUrl(url: string): number {
   const u = url.toLowerCase();
-  if (u.includes("/cards/") || u.includes("/college-portraits/")) return 256;
+  if (u.includes("/cards/") || u.includes("/college-portraits/")) return MOBILE_MAX_PORTRAIT_DIM;
   if (u.includes("gloves-backdrop")) return 512;
   return MOBILE_MAX_IMG_DIM;
 }
@@ -145,6 +146,17 @@ let guardsInstalled = false;
 export function installMobileTextureGuards(): void {
   if (!IS_MOBILE_TIER || guardsInstalled) return;
   guardsInstalled = true;
+  // CPU-backed mobile canvases make the readback needed for lossless compression fast.
+  const canvasPrototype = HTMLCanvasElement.prototype as unknown as {
+    getContext: (this: HTMLCanvasElement, type: string, options?: unknown) => RenderingContext | null;
+  };
+  const originalGetContext = canvasPrototype.getContext;
+  canvasPrototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
+    if (type === "2d" && !this.isConnected) {
+      return originalGetContext.call(this, type, { willReadFrequently: true, ...((options as object) || {}) });
+    }
+    return originalGetContext.call(this, type, options);
+  };
 
   const imgProto = THREE.ImageLoader.prototype;
   const origImgLoad = imgProto.load;
@@ -172,10 +184,12 @@ export function installMobileTextureGuards(): void {
     onProgress?: (event: ProgressEvent) => void,
     onError?: (err: unknown) => void,
   ): THREE.Texture {
+    const portrait = mobileMaxDimForUrl(url || "") === MOBILE_MAX_PORTRAIT_DIM;
     const tex = origTexLoad.call(
       this,
       url,
       (loaded) => {
+        if (portrait) loaded.userData.__mobilePortrait = true;
         if (loaded.anisotropy > 1) loaded.anisotropy = 1;
         releaseCanvasAfterUpload(loaded);
         if (onLoad) onLoad(loaded);
@@ -183,58 +197,27 @@ export function installMobileTextureGuards(): void {
       onProgress,
       onError,
     );
+    if (portrait) tex.userData.__mobilePortrait = true;
     if (tex.anisotropy > 1) tex.anisotropy = 1;
     releaseCanvasAfterUpload(tex);
     return tex;
   };
 }
 
-const shrunkenTextures = new WeakSet<THREE.Texture>();
+const shrunkenTextures = new WeakMap<THREE.Texture, unknown>();
 
 /**
- * Walk a Three.js Object3D (typically the scene) on mobile and downscale any
- * remaining CanvasTexture whose backing canvas exceeds maxDim, releasing the
- * original oversized 2D canvas immediately. Also caps texture anisotropy to 1.
- * Strict no-op on desktop.
+ * Downscale oversized mobile canvas textures. Every texture that shares a canvas
+ * (including cloned Three.js textures) is switched to the replacement before the
+ * original canvas is released.
  */
 export function shrinkSceneCanvasTextures(root: THREE.Object3D, maxDim: number = MOBILE_MAX_CANVAS_DIM): void {
   if (!IS_MOBILE_TIER) return;
-  const visitTex = (tex: THREE.Texture | null | undefined) => {
-    if (!tex || shrunkenTextures.has(tex)) return;
-    shrunkenTextures.add(tex);
-    if (tex.anisotropy > 1) tex.anisotropy = 1;
-    const img = tex.image as HTMLCanvasElement | undefined;
-    if (!img || !(img instanceof HTMLCanvasElement)) return;
-    const w = img.width;
-    const h = img.height;
-    if (w <= 0 || h <= 0) return;
-    const ud = tex.userData as { __keepCanvas?: boolean; redraw?: () => void } | undefined;
-    // Skip dynamic canvases that explicitly opt out (e.g. live scoreboard) or expose a redraw hook
-    if (ud?.__keepCanvas || typeof ud?.redraw === "function") return;
-    const maxSide = Math.max(w, h);
-    if (maxSide <= maxDim) {
-      // Static canvas already within budget: release its 2D backing store after WebGL uploads it.
-      releaseCanvasAfterUpload(tex);
-      return;
-    }
-    const scale = maxDim / maxSide;
-    const dw = Math.max(1, Math.round(w * scale));
-    const dh = Math.max(1, Math.round(h * scale));
-    const small = document.createElement("canvas");
-    small.width = dw;
-    small.height = dh;
-    const g = small.getContext("2d");
-    if (!g) return;
-    g.drawImage(img, 0, 0, dw, dh);
-    tex.image = small;
-    tex.needsUpdate = true;
-    releaseCanvasAfterUpload(tex);
-    // Release the original oversized 2D canvas backing store immediately.
-    img.width = 0;
-    img.height = 0;
-  };
+  let top: THREE.Object3D = root;
+  while (top.parent) top = top.parent;
 
-  root.traverse((obj) => {
+  const textures = new Set<THREE.Texture>();
+  top.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     const mat = mesh.material;
     if (!mat) return;
@@ -242,12 +225,68 @@ export function shrinkSceneCanvasTextures(root: THREE.Object3D, maxDim: number =
     for (const m of mats) {
       if (!m) continue;
       const anyM = m as unknown as Record<string, unknown>;
-      for (const key of ["map", "alphaMap", "roughnessMap", "metalnessMap", "normalMap", "bumpMap", "emissiveMap"]) {
-        const t = anyM[key];
-        if (t && (t as THREE.Texture).isTexture) visitTex(t as THREE.Texture);
+      for (const key of ["map", "alphaMap", "aoMap", "lightMap", "roughnessMap", "metalnessMap", "normalMap", "bumpMap", "emissiveMap"]) {
+        const t = anyM[key] as THREE.Texture | undefined;
+        if (t && t.isTexture) textures.add(t);
+      }
+      const plaster = m.userData?.mobilePlaster as THREE.Texture | undefined;
+      if (plaster?.isTexture) textures.add(plaster);
+      const uniforms = (m as THREE.ShaderMaterial).uniforms;
+      if (uniforms) {
+        for (const u of Object.values(uniforms)) {
+          const t = u?.value as THREE.Texture | undefined;
+          if (t && t.isTexture) textures.add(t);
+        }
       }
     }
   });
+
+  const byImage = new Map<unknown, THREE.Texture[]>();
+  for (const t of textures) {
+    const list = byImage.get(t.image);
+    if (list) list.push(t);
+    else byImage.set(t.image, [t]);
+  }
+
+  for (const tex of textures) {
+    if (shrunkenTextures.get(tex) === tex.image) continue;
+    if (tex.anisotropy > 1) tex.anisotropy = 2;
+    const img = tex.image as HTMLCanvasElement | undefined;
+    shrunkenTextures.set(tex, img);
+    if (!img || !(img instanceof HTMLCanvasElement)) continue;
+    const w = img.width;
+    const h = img.height;
+    if (w <= 0 || h <= 0) continue;
+    const shared = (byImage.get(img) ?? [tex]).filter((t) => t.image === img);
+    const keep = shared.some((t) => {
+      const ud = t.userData as { __keepCanvas?: boolean; redraw?: () => void };
+      return ud.__keepCanvas || typeof ud.redraw === "function";
+    });
+    if (keep) continue;
+    const portrait = shared.some((t) => (t.userData as { __mobilePortrait?: boolean }).__mobilePortrait);
+    const limit = portrait ? Math.min(maxDim, MOBILE_MAX_PORTRAIT_DIM) : maxDim;
+    const maxSide = Math.max(w, h);
+    if (maxSide <= limit) continue;
+
+    const scale = limit / maxSide;
+    const dw = Math.max(1, Math.round(w * scale));
+    const dh = Math.max(1, Math.round(h * scale));
+    const small = document.createElement("canvas");
+    small.width = dw;
+    small.height = dh;
+    const g = small.getContext("2d");
+    if (!g) continue;
+    g.drawImage(img, 0, 0, dw, dh);
+    for (const t of textures) {
+      if (t.image !== img) continue;
+      t.dispose();
+      t.image = small;
+      t.needsUpdate = true;
+      shrunkenTextures.set(t, small);
+    }
+    img.width = 0;
+    img.height = 0;
+  }
 }
 
 /**

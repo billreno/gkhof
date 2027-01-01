@@ -1195,7 +1195,7 @@ export function buildPathwayPosterSVG(opts: { interactive?: boolean; activeIdx?:
 function createPosterCanvasTexture(garbage: { maps: Set<THREE.Texture> }): THREE.CanvasTexture {
   const W = 2048;
   const H = 1510;
-  const [canvas, ctx] = createScaledCanvas(W, H, 256);
+  const [canvas, ctx] = createScaledCanvas(W, H, 512);
 
   // Immediate warm parchment + walnut mat fallback so there is never a black frame
   ctx.fillStyle = "#2b211a";

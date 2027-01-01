@@ -2,6 +2,8 @@ import { buildAlleyEasterEggs } from "./alleyEasterEggs";
 import { reportBuildProgress } from "./loadingProgress";
 import { IS_MOBILE_TIER, MOBILE_PIXEL_RATIO_CAP, createScaledCanvas, installContextLossRecovery, shrinkSceneCanvasTextures } from "./mobileTier";
 import { registerPackableGroup, updateMobileRooms } from "./mobileRooms";
+import { beginMobileCanvasCompression, installMobileTextureUploads, prepareMobileScene } from "./mobileTextures";
+import { isMobilePortraitBlocked } from "./mobileLandscape";
 import * as THREE from "three";
 import { SPRINT_MULTIPLIER, createSprintState, releaseSprint, sprintActive, sprintKeyDown, sprintKeyUp, resolveWalkStep } from "./sprintMove";
 import {
@@ -272,7 +274,7 @@ async function boot(
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !IS_MOBILE_TIER,
+      antialias: true,
       stencil: true,
       powerPreference: IS_MOBILE_TIER ? "low-power" : "default",
     });
@@ -289,6 +291,7 @@ async function boot(
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE_TIER ? MOBILE_PIXEL_RATIO_CAP : 2));
+  installMobileTextureUploads(renderer);
   const removeContextLossRecovery = installContextLossRecovery(canvas, hall);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0xf3ecdf, 1);
@@ -315,8 +318,13 @@ async function boot(
     if (mapped.map) garbage.maps.add(mapped.map);
     return mat;
   };
+  let lastCanvasCompression = 0;
   const yieldBuild = async (): Promise<boolean> => {
     shrinkSceneCanvasTextures(scene);
+    if (IS_MOBILE_TIER && performance.now() - lastCanvasCompression > 1500) {
+      lastCanvasCompression = performance.now();
+      beginMobileCanvasCompression(scene);
+    }
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     if (!holder.alive) {
       removeContextLossRecovery();
@@ -893,6 +901,19 @@ async function boot(
   };
   resize();
   window.addEventListener("resize", resize, opt);
+  if (IS_MOBILE_TIER) {
+    const orientResize = () => {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE_PIXEL_RATIO_CAP));
+      resize();
+      requestAnimationFrame(resize);
+      window.setTimeout(() => { if (holder.alive) resize(); }, 250);
+    };
+    window.addEventListener("orientationchange", orientResize, opt);
+    window.visualViewport?.addEventListener("resize", resize, opt);
+    const observer = new ResizeObserver(() => { if (holder.alive) resize(); });
+    observer.observe(hall);
+    ac.signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  }
 
   // Enter or Esc dismisses the host's speech bubble. Capture phase + stopImmediatePropagation so
   // the same key press never also activates a focused button or another handler.
@@ -2004,8 +2025,32 @@ async function boot(
     }
     prompt.classList.add("is-visible");
   };
+  let portraitPaused = false;
   const loop = (now: number) => {
     if (!holder.alive) return;
+    if (isMobilePortraitBlocked()) {
+      if (!portraitPaused) {
+        portraitPaused = true;
+        keys.clear();
+        for (const k of Object.keys(held) as Hold[]) held[k] = false;
+        pad.querySelectorAll(".is-held").forEach((el) => el.classList.remove("is-held"));
+        touchPtrs.clear();
+        pinchTouches.clear();
+        pinching = false;
+        lookId = -1;
+        dragged = true;
+        flightReleaseAll(flight);
+        crouchCodes.clear();
+      }
+      last = now;
+      holder.raf = requestAnimationFrame(loop);
+      return;
+    }
+    if (portraitPaused) {
+      portraitPaused = false;
+      resize();
+      last = now;
+    }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const hostD = Math.hypot(host.x - camera.position.x, host.z - camera.position.z);
@@ -2248,6 +2293,7 @@ async function boot(
     archive.update(dt, camera.position);
     library.update(now / 1000, camera.position.x, camera.position.z);
     if (IS_MOBILE_TIER) updateMobileRooms(camera.position.x, camera.position.z);
+    if (IS_MOBILE_TIER) prepareMobileScene(renderer, scene, camera);
     renderer.render(scene, camera);
     holder.raf = requestAnimationFrame(loop);
   };
@@ -2261,6 +2307,7 @@ async function boot(
     registerPackableGroup("entranceGiftShop", scene.getObjectByName("entranceGiftShop"));
     // Build/pack rooms for the spawn position before the first frame.
     updateMobileRooms(camera.position.x, camera.position.z);
+    beginMobileCanvasCompression(scene, 250);
   }
   reportBuildProgress(1);
   applyExteriorOption2(scene);
@@ -2828,6 +2875,7 @@ const PLASTER_TILE = 2.6;
  */
 function applyWallPlaster<M extends THREE.Material>(mat: M): M {
   const tex = wallPlasterTexture();
+  if (IS_MOBILE_TIER) mat.userData.mobilePlaster = tex;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.plasterMap = { value: tex };
     shader.vertexShader =
@@ -2847,8 +2895,11 @@ function applyWallPlaster<M extends THREE.Material>(mat: M): M {
     pw /= max(pw.x + pw.y + pw.z, 1e-4);
     float inv = 1.0 / ${PLASTER_TILE.toFixed(2)};
     vec3 tx = texture2D(plasterMap, vPlasterPos.zy * inv).rgb;
+    ${IS_MOBILE_TIER ? "if (max(tx.r, max(tx.g, tx.b)) < 0.001) tx = vec3(1.0);" : ""}
     vec3 ty = texture2D(plasterMap, vPlasterPos.xz * inv).rgb;
+    ${IS_MOBILE_TIER ? "if (max(ty.r, max(ty.g, ty.b)) < 0.001) ty = vec3(1.0);" : ""}
     vec3 tz = texture2D(plasterMap, vPlasterPos.xy * inv).rgb;
+    ${IS_MOBILE_TIER ? "if (max(tz.r, max(tz.g, tz.b)) < 0.001) tz = vec3(1.0);" : ""}
     diffuseColor.rgb *= tx * pw.x + ty * pw.y + tz * pw.z;
   }`,
       );
@@ -5164,7 +5215,7 @@ function canvasTexture(
   w: number,
   h: number,
 ): THREE.CanvasTexture {
-  const [canvas, g] = createScaledCanvas(w, h, 256);
+  const [canvas, g] = createScaledCanvas(w, h, 512);
   if (!g) throw new Error("no canvas");
   draw(g, w, h);
   const tex = new THREE.CanvasTexture(canvas);

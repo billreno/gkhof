@@ -195,7 +195,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
  */
 export async function loadCutoutTexture(url: string, anisotropy = 8): Promise<THREE.CanvasTexture> {
   const [img, mask] = await Promise.all([loadImage(url), cutoutMask()]);
-  const S = IS_MOBILE_TIER ? 0.3 : 1; // native card resolution on desktop; compact on mobile
+  const S = IS_MOBILE_TIER ? 384 / Math.max(CUT_PX_W, CUT_PX_H) : 1; // native card resolution on desktop; compact on mobile
   const cv = document.createElement("canvas");
   cv.width = Math.round(CUT_PX_W * S);
   cv.height = Math.round(CUT_PX_H * S);
@@ -210,6 +210,7 @@ export async function loadCutoutTexture(url: string, anisotropy = 8): Promise<TH
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = IS_MOBILE_TIER ? 1 : anisotropy;
+  if (IS_MOBILE_TIER) tex.userData.__mobilePortrait = true;
   releaseCanvasAfterUpload(tex);
   return tex;
 }

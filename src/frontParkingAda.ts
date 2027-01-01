@@ -6,7 +6,7 @@ export const ADA_BLUE = "#005eb8";
 const WHITE = "#f7f5ed";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 256);
+  return createScaledCanvas(w, h, 512);
 }
 
 function texture(c: HTMLCanvasElement): THREE.CanvasTexture {

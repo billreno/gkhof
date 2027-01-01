@@ -169,7 +169,7 @@ export interface AmericanArchiveBuild {
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  return createScaledCanvas(w, h, 256);
+  return createScaledCanvas(w, h, 512);
 }
 
 function canvasTex(c: HTMLCanvasElement, repeat = false): THREE.CanvasTexture {
@@ -925,7 +925,7 @@ function drawUnifiedMonolithPlaque(
   const { chapter, paragraphs, quotes, footnotes } = archiveChapterContent(primary, partner);
   const H = 1024;
   const W = Math.max(880, Math.round(H * aspect));
-  const RES = IS_MOBILE_TIER ? Math.min(1.5, 256 / Math.max(W, H)) : 1.5;
+  const RES = IS_MOBILE_TIER ? Math.min(1.5, 512 / Math.max(W, H)) : 1.5;
   const [c, g] = makeCanvas(Math.round(W * RES), Math.round(H * RES));
   const SANS = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
   const BODY = '"Georgia", "EB Garamond", serif';
